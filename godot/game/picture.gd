@@ -39,7 +39,7 @@ func use(l: int, by_itself: bool) -> void:
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q.split]; sun.directional_shadow_max_distance = q.far
 	if q.split == 1: sun.directional_shadow_split_1 = 0.16
 	else: sun.directional_shadow_split_1 = 0.045 * 80.0 / q.far
-	world.detail(level, q.grass); Effects.much = [0.5, 0.7, 1.0, 1.0][level]
+	world.detail(level, q.grass); Effects.much = [0.5, 0.7, 1.0, 1.0][level]; KartView.plain_shadows = level == 0
 	vp.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.6][level]; world.grade.material.set_shader_parameter("cost", q.glow); resize()
 
 ## As many pixels as the level allows. A big, fine screen gets a little less than all of them, and the last step sharpens what is left.

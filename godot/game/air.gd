@@ -5,6 +5,8 @@ extends Node3D
 ## Only numbers change during a race. The one costly thing is the light that comes from the sky, so that follows the clouds in a few steps.
 
 const STEPS := 6
+## The sun's glow in the fog never goes below this, which nobody can see. Up to 0.001 Godot counts it as off and changes to programs without it, so it builds every one again: more than a second of standing still on a phone. tools/builds.py finds such things
+const GLOW_ON := 0.002
 ## One for each of Weather.HOURS. at: where the photo has its sun; from: where ours stands; lit: how bright what has no lighting of its own is, next to the afternoon; opacity: how dark shadows are
 const HOURS: Array[Dictionary] = [
 	{photo = "sky", at = 0.607, from = World.SUN_FROM, colour = Color(1.0, 0.82, 0.60), power = 2.35, gain = 0.62, ambient = 3.6, exposure = 1.55, fog = Color(0.80, 0.70, 0.58), thick = 0.30, cold = Vector3(0.98, 0.93, 0.88), warm = Vector3(1.45, 1.12, 0.78), lit = Vector3.ONE, opacity = 0.84},
@@ -63,7 +65,7 @@ func update(delta: float, cam: Camera3D) -> void:
 	world.sun.light_energy = lerpf(h.power, h.power * (0.92 if night > 0.5 else 0.0), c); world.sun.shadow_opacity = h.opacity * (1.0 - 0.45 * c * (1.0 - night))      # Floodlights don't care about clouds
 	RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("sky_wet", Vector4(line, film, rain, smoothstep(0.02, 0.35, film))); RenderingServer.global_shader_parameter_set("sky_day", Vector4(1.0 if hour == 0 else 0.0, night, c, 0.0))
 	RenderingServer.global_shader_parameter_set("daylight", (h.lit as Vector3).lerp((h.lit as Vector3) * (1.0 if night > 0.5 else 0.62), c))
-	var grey := Color(g.x, g.y, g.z) * 0.80; env.fog_light_color = (h.fog as Color).lerp(grey, c); env.fog_density = lerpf(h.thick, 0.62, c * 0.5) + 0.22 * rain * (1.0 - night); env.fog_depth_end = lerpf(900.0, 420.0, rain); env.fog_sun_scatter = 0.25 * (1.0 - c) * (1.0 - night)
+	var grey := Color(g.x, g.y, g.z) * 0.80; env.fog_light_color = (h.fog as Color).lerp(grey, c); env.fog_density = lerpf(h.thick, 0.62, c * 0.5) + 0.22 * rain * (1.0 - night); env.fog_depth_end = lerpf(900.0, 420.0, rain); env.fog_sun_scatter = maxf(0.25 * (1.0 - c) * (1.0 - night), GLOW_ON)
 	env.tonemap_exposure = h.exposure * (1.0 + (0.22 if night < 0.5 else 0.30) * c)      # The eye opens up when it gets dark
 	var to := roundi(c * STEPS)
 	if to != _step: _step = to; _sky.set_shader_parameter("covered", float(to) / STEPS)
