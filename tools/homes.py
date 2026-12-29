@@ -55,13 +55,13 @@ def eaves(p,x0,x1,y,st,deep=1.5,out=.55):
 def bay(p,x,w,y0,y1,floors,st,seed,shape='angled',deep=.95):
     """A bay window over the ground floor. floors: (sill height, window height) of each. The top gets a small cornice of its own."""
     sl={'angled':min(deep*.95,w*.29),'square':.0,'round':0}[shape]; k=p.k; c=st.get('baywall',st['wall']); kd=st['kind']; w2=w/2
-    if shape=='round': P=[(x-w2*np.cos(t),deep*1.05*np.sin(t)) for t in np.linspace(0,np.pi,6)]
+    if shape=='round': P=[(x-w2*np.cos(t),deep*1.05*np.sin(t)) for t in np.linspace(0,np.pi,5)]
     else: P=[(x-w2,0),(x-w2+sl,deep),(x+w2-sl,deep),(x+w2,0)]
     W=[p.a+p.d*u+p.o*v for u,v in P]; j=0
     for (u,v) in zip(W[:-1],W[1:]):
         L=np.hypot(*(v-u)); d=(v-u)/L; o=A([d[1],-d[0]]); o=o if o@(u+v-2*(p.a+p.d*x-p.o*.5))>0 else -o; q=Pen(k,u,d,o); q.face(0,L,y0,y1,0,c,kd,(.9,.95)); j+=1
         for f,(s,h) in enumerate(floors):
-            ww=min(L-.42,2.7 if shape=='square' else 1.5)
+            ww=min(L-(.16 if shape=='round' else .42),2.7 if shape=='square' else 1.5)
             if ww<.35: continue
             window(q,L/2,s,ww,h,st,(seed*7.3+j*.31+f*.77)%1,frame=min(.10,(L-ww)/2-.03),full=False)
             if st.get('panel') and s-y0>.55 and ww>.5: q.face(L/2-ww/2,L/2+ww/2,s-.72,s-.24,.035,st['trim'],'trim')
@@ -198,7 +198,7 @@ def pipes(p,w,low,top,st,rg,many=False):
     for x in q: e.box(x-.055,x+.055,low,top-.05,0,.11,c,'trim','lr',.95); [e.box(x-.08,x+.08,y,y+.06,0,.13,tint(c,.8),'trim','lrud') for y in np.arange(low+3,top-1,5.)]
 def side(k,a,b,d,o,low,top,ground,lk,st,rg,seed,windows=True,over=None):
     """A wall that does not face the street: plain, with a few windows when it stands free."""
-    w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); p.face(0,w,low,top+.1,0,st['wall'],'boards' if st['kind']=='boards' else st['kind'] if st['kind']!='brick' else 'stucco',(.75,1.)); g=ground(w/2) if over is None else max(over,ground(w/2))      # over: the roof of the house next door
+    w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); p.face(0,w,low,top+.1,0,st['wall'],st['kind'],(.75,1.)); g=ground(w/2) if over is None else max(over,ground(w/2))      # over: the roof of the house next door
     if windows and w>1.9 and top-g>3.6:
         n=max(1,int((top-g-1.2)/3.0)); q=max(1,int(w/2.7)); big=rg.random()<.4; wide_=rg.random(q)<.3
         for f in range(n):

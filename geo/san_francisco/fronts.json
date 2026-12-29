@@ -349,7 +349,7 @@
    -157.1
   ],
   "wall": "boards",
-  "colour": "#6f9cc4",
+  "colour": "#8abdec",
   "trim": "#e4e6e8",
   "bays": 0,
   "garage": 1,
@@ -358,7 +358,7 @@
   "top": "flat",
   "panes": "small",
   "floors": 3,
-  "door": "#6f9cc4",
+  "door": "#8abdec",
   "seen": [
    "1040 Lombard Street, San Francisco (August 2013).jpg",
    "Lombard Street (10064415846).jpg"
@@ -415,8 +415,9 @@
    -23.4,
    -188.7
   ],
+  "all": true,
   "wall": "brick",
-  "colour": "#a34a35",
+  "colour": "#c4604a",
   "trim": "#4f4a43",
   "bays": 2,
   "shape": "square",
