@@ -2,10 +2,15 @@ extends SceneTree
 ## godot --headless --fixed-fps 60 -s test/season_flow.gd: the campaign through the real menus: into a race, start again, leave, finish, count it once, on to the next. One lap a race. With a file name it keeps a picture of the street race, which needs a screen.
 var main: Node
 var bad := 0
+var _hurry := false
 func check(ok: bool, what: String) -> void: print("ok    " if ok else "FAIL  ", what); bad += int(not ok)
 func wait(n: int) -> void: for i in n: await process_frame
 func push(t: String) -> void:
-	for b: Node in main.menu._col.get_children(): if b is Button and b.text.begins_with(t): b.pressed.emit(); await wait(3); return
+	var b: Menu.Item = main.menu.find(t)
+	if b:
+		main.menu.press(b); await wait(3)
+		if not _hurry: while main.state == "moving": await process_frame      # The next race can be on another track
+		return
 	check(false, "there is a row " + t)
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
@@ -23,7 +28,7 @@ func _go() -> void:
 	await push("GO ON"); check(main.state == "menu" and main.menu.page == "season" and Season.round_of(s) == 1, "back at the table"); s.harm = {steering = 0.3}; s.dents = [[0.6, 0.1, 0.05, 1.0]]
 	await push("RACE"); check(absf(main.race.me.sim.steering - 0.3) < 0.01 and main.race.me.sim.dents.size() == 1, "carried damage is on the kart"); await wait(300); main._out(); await push("CAMPAIGN"); await push("GIVE UP"); await push("GIVE UP"); check(main.season.career.series.is_empty() and main.menu.page == "season", "given up")
 	await push("YOUR OWN"); await push("START"); await push("RACE"); check(main.race.racers.size() == main.season.last_cup.cars + 1, "a championship of my own"); main._out()
-	main.season.career.best = 2; await push("CAMPAIGN"); await push("STREET SERIES"); main.season.career.series.quali = 0; main.seasons.table(main.season.career.series); await push("RACE"); main.seasons._go(main.season.career.series)      # The second press comes while the track changes
+	main.season.career.best = 2; await push("CAMPAIGN"); await push("STREET SERIES"); main.season.career.series.quali = 0; main.seasons.table(main.season.career.series); _hurry = true; await push("RACE"); _hurry = false; main.seasons._go(main.season.career.series)      # The second press comes while the track changes
 	for i in 6000:
 		if main.state == "race": break
 		await process_frame

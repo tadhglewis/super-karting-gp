@@ -53,11 +53,11 @@ func _say(js: String) -> void: if main._tests: JavaScriptBridge.eval(js)
 func page() -> void:
 	var menu: Menu = main.menu; menu.show_page("speed", "SPEED TEST", "How many pictures a second this device makes. 60 is as smooth as it gets, and below 30 it stutters.")
 	for r in results:
-		menu.words("%s, %s" % [r.track, r.says], Hud.YELLOW, 24)
-		menu.words("%d a second, %d in the slowest moments, longest wait %d ms" % [roundi(r.fps), roundi(r.slow), roundi(r.worst)], Hud.WHITE, 24)
+		menu.words("%s, %s" % [r.track, r.says], Hud.YELLOW, 18.0)
+		menu.words("%d a second, %d in the slowest moments, longest wait %d ms" % [roundi(r.fps), roundi(r.slow), roundi(r.worst)], Hud.WHITE, 18.0)
 		menu.words("%s, %.1f + %.1f + %.1f ms, %d draws, %d thousand triangles, %d MB of pictures and %d of shapes, started in %.1f s" % [r.look, r.step, r.scripts, r.drawing, r.draws, r.triangles / 1000.0, r.pictures, r.shapes, r.start])
 	if results.size() < CASES.size(): menu.words("The test stopped early.")
-	menu.row("RUN IT AGAIN", run); menu.row("BACK", main._settings_page); menu.focus()
+	menu.act("RUN IT AGAIN", run, true); menu.row("BACK", main._settings_page); menu.focus()
 	if main._tests: JavaScriptBridge.eval("window.kwSpeed=" + JSON.stringify(results))
 
 func _process(_delta: float) -> void:

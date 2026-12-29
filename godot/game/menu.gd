@@ -1,141 +1,575 @@
 class_name Menu
 extends Control
-## The menus: one column of big rows on the left, over the live picture. Works the same with arrow keys, a controller, a mouse and a thumb.
-## A phone on its side is low, so pages with many rows get two columns there, and going back is an arrow beside the title, so nobody has to scroll for it. Upright, the menu takes the whole width and the kart stands below it.
+## The menus, over the live picture. Everything is drawn here and every finger, mouse, key and controller comes in here, so they all behave the same:
+## a finger that moves scrolls and never presses anything, only a mouse makes things light up under it, and only keys and controllers have a yellow ring.
+## A page has a head (back and the title), a list that scrolls, and a dock: the buttons that must always be in reach, at the lower right, or at the bottom of an upright phone.
+## Sizes are in points, times _u.
 
 signal picked(what: String, value: Variant)
-const ROW := 58
-const WIDE := {race = 640.0, cup = 640.0, home = 520.0, settings = 2000.0, season = 760.0, room = 2000.0, result = 620.0, help = 640.0}      ## How wide a page is on a phone on its side, and otherwise 440
+enum { KEYS, MOUSE, FINGER }
+const WIDE := {home = 470.0, race = 500.0, cup = 500.0, settings = 500.0, room = 500.0, garage = 400.0, result = 580.0, help = 560.0, speed = 560.0, season = 540.0, trial = 440.0, pause = 320.0}      ## The most a page is wide, and otherwise 400
+const GAP := 6.0
+const PAD := 14.0
+const SLOP := 9.0          ## How far a finger moves before it is no longer a tap
+const HOLD := 0.42         ## Seconds until a held arrow goes on by itself
+const CARD := Vector2(116, 92)
+const FILL := Color(1, 1, 1, 0.085)
+const GROUND := Color(0.02, 0.022, 0.026)
+
+## Something on a page.
+class Item extends RefCounted:
+	var menu: Menu
+	var kind := ""             ## button, words, head, space, entry, or one with a value: toggle, choice, slide, steps, paint, maps
+	var text := "":
+		set(t): if t != text: text = t; if menu: menu._dirty = true
+	var visible := true:
+		set(on): if on != visible: visible = on; if menu: menu._dirty = true
+	var sub := ""
+	var run: Callable
+	var main_one := false
+	var docked := false
+	var share := 1.0           ## Of the width of the page
+	var values: Array = []
+	var at := 0
+	var colour := Color.WHITE
+	var size := 0.0
+	var ids: Array = []        ## The tracks, or the two colours of each paint
+	var rect := Rect2()        ## In the list, or on the screen for the dock
+	var parts: Array[Rect2] = []      ## Where each value is, from the item's own corner
+	var over := false          ## The name stands above the values, for want of room
+	var slid := 0.0            ## How far the maps are pushed to the left
+	var place := 0
+	var more := ""
+	func valued() -> bool: return kind in ["toggle", "choice", "slide", "steps", "paint", "maps"]
+	func picks() -> bool: return visible and (kind == "button" or valued())
+
 var main: Node
 var page := ""
-var _col: Flow
-var _back: Button
-var _fade: TextureRect
-var _low := false          ## A phone on its side
-var _up := false           ## Upright
-var _many := false         ## A result of more karts than fit below each other
-var _scroll: ScrollContainer
-var _title: Label
-var _logo: TextureRect          ## In place of the title on the first page
-var _sub: Label
-var _panel: PanelContainer
+var _title := Item.new()
+var _sub := Item.new()          ## The line under the title. It can change while the page is open
+var _back: Item                 ## The arrow beside the title, if there is a way back
+var _items: Array[Item] = []
+var _dock: Array[Item] = []
+var _on: Item                   ## Where the keys are
+var _hot: Item                  ## What the mouse is over
+var _by := KEYS
+var _dirty := true
+var _up := false                ## An upright screen
+var _u := 1.0
+var _view := Rect2()            ## Where the list is seen
+var _head := Rect2()
+var _logo_at := Rect2()
+var _tall := 0.0                ## How high the whole list is
+var _pos := 0.0                 ## How far it is scrolled
+var _goal := NAN                ## Where keys or a wheel want it
+var _speed := 0.0
+var _down := {}                 ## The finger or the button of the mouse: item, from, last, since, moved ("", scroll, value, maps, none), id
+var _trail: Array[Vector2] = [] ## Where the finger was lately: seconds, and how far along
+var _repeat := 0.0
+var _born := 0.0                ## When this page came
+var _shown := 1.0
+var _later := Callable()
+var _was := {}                  ## How far pages were scrolled when you left them for a page of theirs
+var _stick := Vector2i.ZERO
+var _stick_for := 0.0
+var _pen: CanvasItem
+var _list: Control
 var _bold: Font = load("res://fonts/BarlowCondensed-Bold.ttf")
-var _head: Font = load("res://fonts/BarlowCondensed-ExtraBoldItalic.ttf")
+var _big: Font = load("res://fonts/BarlowCondensed-ExtraBoldItalic.ttf")
 var _text: Font = load("res://fonts/BarlowCondensed-SemiBold.ttf")
-var _focus: Control
-var _where := {}
+var _logo: Texture2D = load("res://art/logo.svg")
+var _sb := StyleBoxFlat.new()
+var _shade := GradientTexture2D.new()
+static var _maps := {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fade = TextureRect.new(); _fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; _fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; var fade := GradientTexture2D.new(); fade.gradient = Gradient.new(); fade.gradient.offsets = PackedFloat32Array([0.0, 0.62, 0.86, 1.0]); fade.gradient.colors = PackedColorArray([Color(0.02, 0.022, 0.026, 0.86), Color(0.02, 0.022, 0.026, 0.74), Color(0.02, 0.022, 0.026, 0.28), Color(0.02, 0.022, 0.026, 0.0)]); fade.width = 256; fade.height = 256; _fade.texture = fade; add_child(_fade)
-	_panel = PanelContainer.new(); _panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new()); add_child(_panel)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); _panel.add_child(v)
-	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 12); v.add_child(top); _back = _button("‹"); _back.custom_minimum_size = Vector2(56, 50); _back.alignment = HORIZONTAL_ALIGNMENT_CENTER; _back.add_theme_font_size_override("font_size", 46)
-	for k: String in ["normal", "hover", "focus", "pressed"]:
-		var q := (_back.get_theme_stylebox(k) as StyleBoxFlat).duplicate(); q.content_margin_left = 6; q.content_margin_right = 6; q.content_margin_bottom = 8; if k == "normal": q.bg_color.a = 0.14
-		_back.add_theme_stylebox_override(k, q)
-	_back.visible = false; top.add_child(_back)
-	_title = _label("", _head, 50, Hud.YELLOW); top.add_child(_title); _logo = TextureRect.new(); _logo.texture = load("res://art/logo.svg"); _logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; _logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT; _logo.mouse_filter = Control.MOUSE_FILTER_IGNORE; top.add_child(_logo); _sub = _label("", _text, 22, Color(0.86, 0.86, 0.84)); _sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(_sub)
-	_scroll = ScrollContainer.new(); _scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; _scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; _scroll.follow_focus = true; v.add_child(_scroll)
-	_col = Flow.new(); _col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _scroll.add_child(_col); _col.minimum_size_changed.connect(_shade); resized.connect(fit); fit()
+	_shade.gradient = Gradient.new(); _shade.width = 256; _shade.height = 256; _shade.gradient.offsets = PackedFloat32Array([0.0, 0.62, 0.86, 1.0])
+	_shade.gradient.colors = PackedColorArray([Color(GROUND, 0.88), Color(GROUND, 0.78), Color(GROUND, 0.30), Color(GROUND, 0.0)])
+	_list = Control.new(); _list.mouse_filter = Control.MOUSE_FILTER_IGNORE; _list.clip_contents = true; add_child(_list); _list.draw.connect(_draw_list)
+	if _maps.is_empty() and FileAccess.file_exists("res://data/outlines.json"): _maps = JSON.parse_string(FileAccess.get_file_as_string("res://data/outlines.json"))
+	resized.connect(fit)
+	for i: Item in [_title, _sub]: i.menu = self
+	_sub.kind = "words"; _sub.colour = Color(0.86, 0.86, 0.84); _sub.size = 16.0
 
-## Fits the page to the screen.
-func fit() -> void:
-	if not _col: return
-	var touch: bool = Hud.small and main != null and main.controls != null and main.controls.device == Controls.TOUCH; _up = size.y > size.x; _low = touch and not _up; var e := Hud.safe
-	var sb: StyleBoxEmpty = _panel.get_theme_stylebox("panel"); var side := 30.0 if not (_low or _up) else 20.0; var wide := 470.0
-	if _up: wide = minf(size.x, 680.0)
-	elif _many and not _low: wide = 760.0
-	elif page in ["race", "cup"] and not _low: wide = 720.0
-	elif _low: wide = minf(WIDE.get(page, 440.0) + 2 * side, size.x - e.x - e.z)
-	sb.content_margin_left = side + e.x; sb.content_margin_right = side; sb.content_margin_top = (22.0 if not _low else 12.0) + e.y; sb.content_margin_bottom = (20.0 if not _low else 8.0) + e.w
-	if _up: sb.content_margin_top = maxf(e.y, 0.0) + 62.0 * Hud.pt      # Below the button of Devs Listened and the camera
-	_col.cols = 2 if (_low and page in ["home", "race", "cup", "settings", "room", "result", "season"]) or (_up and page in ["home", "result", "season"]) or _many or (page in ["race", "cup"] and not _up) else 1; _col.gap = 7.0 if not _low else 6.0; _title.get_parent().custom_minimum_size.y = 58.0 * Hud.pt - sb.content_margin_top + e.y if _low and not _sub.visible else 0.0
-	var tall := 92.0 if not (_low or _up) else (62.0 if _low else 112.0); _logo.custom_minimum_size = Vector2(tall * _logo.texture.get_width() / _logo.texture.get_height(), tall)
-	_panel.position = Vector2.ZERO; _panel.custom_minimum_size = Vector2(minf(wide + (e.x if _low else 0.0), size.x), size.y); _panel.size = _panel.custom_minimum_size; _col.queue_sort(); _shade()
+# --- what a page is made of
 
-## The dark behind the words: from the left, or from the top as far as they go.
-func _shade() -> void:
-	var g: GradientTexture2D = _fade.texture; g.fill_to = Vector2(0, 1) if _up else Vector2(1, 0); _fade.position = Vector2.ZERO
-	_fade.size = Vector2(_panel.size.x + 210.0, size.y) if not _up else Vector2(size.x, minf(_scroll.position.y + _panel.get_theme_stylebox("panel").content_margin_top + _col.get_combined_minimum_size().y + 190.0, size.y * 1.4))
+## Starts a page. The same page again, because something on it changed, stays where it was scrolled to.
+func show_page(what: String, title: String, sub := "") -> void:
+	var same := visible and what == page and title == _title.text; var was := page
+	if not same: _was[page] = _pos; _pos = _was.get(what, 0.0) if was in ["help", "speed"] else 0.0; _born = _now(); _shown = 0.0; _on = null; _drop()
+	if main.controls.device == Controls.TOUCH: _by = FINGER
+	page = what; visible = true; _title.text = title; _sub.text = sub; _sub.visible = sub != ""; _back = null; _hot = null; _goal = NAN; _speed = 0.0; _later = Callable()
+	_old = _items if same else ([] as Array[Item]); _items = [_sub]; _dock = []; _dirty = true
 
-func _label(t: String, f: Font, s: int, c: Color) -> Label:
-	var l := Label.new(); l.text = t; l.add_theme_font_override("font", f); l.add_theme_font_size_override("font_size", s); l.add_theme_color_override("font_color", c); return l
+var _old: Array[Item] = []
+func _add(kind: String, text: String) -> Item:
+	var i := Item.new(); i.kind = kind; i.text = text; i.menu = self; _items.append(i); _dirty = true; return i
 
-func _style(c: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(3); s.content_margin_left = 16; s.content_margin_right = 14; return s
+## A button. BACK is the arrow beside the title.
+func row(text: String, run: Callable, main_one := false, sub := "", share := 1.0) -> Item:
+	var i := _add("button", text); i.run = run; i.main_one = main_one; i.sub = sub; i.share = share
+	if text == "BACK": _items.erase(i); _back = i
+	return i
 
-func row(text: String, run: Callable, main_one := false) -> Button:
-	if text == "BACK" and (_low or _up):
-		for c in _back.pressed.get_connections(): _back.pressed.disconnect(c.callable)
-		_back.pressed.connect(func() -> void: main.sound.shot("click", 0.6); run.call()); _back.visible = true; if _focus == null: _focus = _back
-		return _back
-	var b := _button(text, main_one); if main_one and page in ["home", "race", "cup"]: b.set_meta("wide", true)
-	b.pressed.connect(func() -> void: main.sound.shot("click", 0.6); run.call()); b.mouse_entered.connect(func() -> void: if not b.disabled and main.controls.device != Controls.TOUCH: b.grab_focus()); _col.add_child(b)
-	if _focus == null: _focus = b
-	return b
+## A button that stays in reach however far you scroll.
+func act(text: String, run: Callable, main_one := false) -> Item:
+	var i := row(text, run, main_one); _items.erase(i); i.docked = true; _dock.append(i); return i
 
-func _button(text: String, main_one := false) -> Button:
-	var b := Button.new(); b.text = text; b.custom_minimum_size.y = ROW if not (_low or _up) else 54; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_override("font", _bold); b.add_theme_font_size_override("font_size", 30 if not (_low or _up) else 27); b.clip_text = true
-	b.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.055) if not main_one else Color(0.80, 0.10, 0.06, 0.95))); b.add_theme_stylebox_override("hover", _style(Color(1, 1, 1, 0.16) if not main_one else Color(0.92, 0.16, 0.10))); b.add_theme_stylebox_override("focus", _style(Hud.YELLOW)); b.add_theme_stylebox_override("pressed", _style(Hud.YELLOW)); b.add_theme_stylebox_override("disabled", _style(Color(0.1, 0.11, 0.12, 0.7)))
-	b.add_theme_color_override("font_focus_color", Hud.INK); b.add_theme_color_override("font_pressed_color", Hud.INK); b.add_theme_color_override("font_hover_color", Color.WHITE); b.add_theme_color_override("font_color", Hud.WHITE); b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.4)); b.add_theme_color_override("font_hover_pressed_color", Hud.INK)
-	return b
+## Something to choose. What it looks like depends on what there is: a switch, all choices beside each other, a slider, or arrows.
+func option(text: String, values: Array, now: int, change: Callable) -> Item:
+	var number: bool = values.size() > 6 and (values[0] is int or (values[0] is String and values[0].left(1).is_valid_int()))
+	var i := _add("toggle" if values == ["Off", "On"] else ("slide" if number and values.size() <= 20 else ("steps" if values.size() > 6 else "choice")), text)
+	i.values = values.map(func(v: Variant) -> String: return str(v)); i.at = clampi(now, 0, values.size() - 1); i.run = change; return i
 
-## A row with a value that goes left and right. The last bit of its name says what it does.
-func option(text: String, values: Array, now: int, set: Callable) -> Button:
-	var b := row(text, func() -> void: pass); var v := _label("", _bold, 28, Hud.WHITE); v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); v.offset_right = -14; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(v)
-	var at := [clampi(now, 0, values.size() - 1)]; var show := func() -> void: v.text = "‹ %s ›" % str(values[at[0]])
-	var move := func(d: int) -> void: at[0] = posmod(at[0] + d, values.size()); show.call(); main.sound.shot("click", 0.45, 1.2); set.call(at[0])
-	b.focus_entered.connect(func() -> void: v.add_theme_color_override("font_color", Hud.INK)); b.focus_exited.connect(func() -> void: v.add_theme_color_override("font_color", Hud.WHITE))
-	b.gui_input.connect(func(e: InputEvent) -> void:
-		if e.is_action_pressed("ui_left", true): move.call(-1); b.accept_event()
-		elif e.is_action_pressed("ui_right", true): move.call(1); b.accept_event()
-		elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed: _where[b] = e.position.x)
-	b.pressed.connect(func() -> void: var x: float = _where.get(b, 9999.0); _where.erase(b); var w := v.get_theme_font("font").get_string_size(v.text, 0, -1, 28).x; move.call(-1 if x > b.size.x - w - 14 and x < b.size.x - w * 0.5 - 14 else 1))
-	show.call(); return b
+## Paint: a round sample of each.
+func paints(text: String, names: Array, colours: Array, now: int, change: Callable) -> Item: var i := option(text, names, now, change); i.kind = "paint"; i.ids = colours; return i
+## Tracks: a card with the map of each, in a row that you push sideways.
+func maps(names: Array, ids: Array, now: int, change: Callable) -> Item: var i := option("Track", names, now, change); i.kind = "maps"; i.ids = ids; i.slid = -1.0; return i
 
-func words(t: String, c := Color(0.80, 0.80, 0.78), s := 21) -> Label: var l := _label(t, _text, s, c); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.set_meta("wide", true); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; _col.add_child(l); return l
-func space(h := 6) -> void: var c := Control.new(); c.custom_minimum_size.y = h; c.set_meta("wide", true); _col.add_child(c)
+func words(t: String, c := Color(0.80, 0.80, 0.78), s := 16.0) -> Item: var i := _add("words", t); i.colour = c; i.size = s; return i
+func head(t: String) -> void: _add("head", t)
+func space(h := 6.0) -> void: _add("space", "").size = h
 
-func show_page(name: String, title: String, sub := "") -> void:
-	page = name; _many = false; visible = true; _title.text = title; _logo.visible = name == "home"; _title.visible = not _logo.visible; _sub.text = sub; _sub.visible = sub != ""; _focus = null; _back.visible = false; _scroll.scroll_vertical = 0
-	for c in _col.get_children(): _col.remove_child(c); c.queue_free()
-	fit()
+## One line of a table.
+func entry(place: int, who: String, t: String, mine: bool) -> void: var i := _add("entry", who); i.place = place; i.more = t; i.main_one = mine
 
-## Two columns of rows whose value changes with left and right: up and down go through them in reading order.
-func _chain() -> void:
-	if _col.cols < 2 or page in ["home", "result", "season"]: return
-	var all := _col.get_children().filter(func(c: Node) -> bool: return c is Button and not c.disabled)
-	for i in all.size(): all[i].focus_neighbor_bottom = all[i].get_path_to(all[(i + 1) % all.size()]); all[i].focus_neighbor_top = all[i].get_path_to(all[i - 1])
-
-func focus() -> void:
-	_chain()
-	if _focus: grab.call_deferred(_focus)
-
-func grab(c: Variant) -> void:
-	if is_instance_valid(c) and c.is_inside_tree() and c.is_visible_in_tree(): c.grab_focus()
-
-func _unhandled_input(e: InputEvent) -> void:
-	if not visible: return
-	if e.is_action_pressed("ui_cancel"): picked.emit("back", page); get_viewport().set_input_as_handled()
-	elif get_viewport().gui_get_focus_owner() == null and (e.is_action_pressed("ui_down") or e.is_action_pressed("ui_up") or e.is_action_pressed("ui_accept")): focus()
-
-## Results, on the right side of the picture.
+## Results.
 func table(race: Race) -> void:
-	_many = race.order.size() > 10 and not _up; if _many: fit()
-	var thin := _low or _up; var pair := _many or (_low and race.order.size() > 6); var tight := 7 if thin and race.order.size() > 12 else 0; var half := ceili(race.order.size() * 0.5); var list := range(race.order.size())
-	if pair: list.sort_custom(func(a: int, b: int) -> bool: return a % half * 2 + a / half < b % half * 2 + b / half)      # Down the left side first, then the right
-	for i: int in list:
-		var r := race.order[i]; var t := lap_of(race, i) if race.session else "did not finish" if r.out else (Hud.clock(r.time + r.penalty) if i == 0 else "+%.2f" % (r.time + r.penalty - race.order[0].time - race.order[0].penalty)); if r.penalty > 0 and not r.out: t += "  (+%ds)" % r.penalty
-		entry(i + 1, r.name, t, r == race.me, not pair, tight)
+	for i in race.order.size():
+		var r := race.order[i]; var t := lap_of(race, i) if race.session else "did not finish" if r.out else (Hud.clock(r.time + r.penalty) if i == 0 else "+%.2f" % (r.time + r.penalty - race.order[0].time - race.order[0].penalty))
+		if r.penalty > 0 and not r.out: t += "  (+%ds)" % r.penalty
+		entry(i + 1, r.name, t, r == race.me)
 
 ## In qualifying: the best lap, or how much slower than the first.
 func lap_of(race: Race, i: int) -> String:
 	var b := race.order[i].best_lap; var t := "no time" if b == 0.0 else (Hud.clock(b) if i == 0 else "+%.3f" % (b - race.order[0].best_lap)); return t if race.session == race.parts or i < race.stay else t + "  OUT"
 
-## One line of a table.
-func entry(place: int, name: String, t: String, mine: bool, wide := true, tight := 0) -> void:
-	var thin := _low or _up; var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", _style(Hud.YELLOW if mine else Color(0.13, 0.15, 0.17, 0.92))); var h := HBoxContainer.new(); p.add_child(h); var c := Hud.INK if mine else Hud.WHITE
-	var a := _label(str(place), _head, 26 - tight, c); a.custom_minimum_size = Vector2(30, 34 if not thin else 28 - tight); h.add_child(a); var n := _label(name, _text, 22 - tight / 2, c); n.size_flags_horizontal = Control.SIZE_EXPAND_FILL; n.clip_text = true; h.add_child(n)
-	h.add_child(_label(t, _text, 21 - tight / 2, c)); if wide: p.set_meta("wide", true)
-	_col.add_child(p)
+## How much of the width the page takes, 0 to 1.
+func covers() -> float: return clampf(_view.end.x / maxf(size.x, 1.0), 0.0, 1.0)
+
+## For tests in a browser: what is on the page and where, in points of the screen.
+func tell() -> Dictionary:
+	var it := func(i: Item) -> Dictionary:
+		var r := i.rect; if not (i.docked or i == _back): r.position += _view.position - Vector2(0, _pos)
+		return {text = i.text, kind = i.kind, value = i.values[i.at] if i.values else "", x = roundf(r.position.x / Hud.pt), y = roundf(r.position.y / Hud.pt), w = roundf(r.size.x / Hud.pt), h = roundf(r.size.y / Hud.pt)}
+	return {title = _title.text, focus = _on.text if _on else "", by = _by, hot = _hot.text if _hot else "", pos = roundf(_pos / Hud.pt), most = roundf(_most() / Hud.pt), view = [_view.position.x / Hud.pt, _view.position.y / Hud.pt, _view.size.x / Hud.pt, _view.size.y / Hud.pt], items = _all().map(it)}
+
+## The page is complete. Keys start at `at`, or at what you most likely want.
+func focus(at: Item = null) -> void:
+	for i in _items:      # The same page again: the maps stay where they were pushed to
+		if i.kind == "maps": for o in _old: if o.kind == "maps" and o.at == i.at: i.slid = o.slid
+	_old = []
+	if at: _on = at
+	elif _on: var all := _all(); var same := all.filter(func(i: Item) -> bool: return i.text == _on.text and i.kind == _on.kind); _on = same[0] if same else null
+	if _on == null: var all := _all(); var first := all.filter(func(i: Item) -> bool: return i.main_one); _on = first[0] if first else (all[0] if all else null)
+	fit()
+	if at == null and _shown == 0.0: for i in _items: if i.kind == "entry" and i.main_one: _show(i)      # Your own line in a long table
+
+func find(text: String) -> Item:
+	for i in _all(): if i.text.begins_with(text): return i
+	return null
+func press(i: Item) -> void:
+	if i.kind == "button": main.sound.shot("click", 0.6); i.run.call()
+	else: _change(i, posmod(i.at + 1, i.values.size()))
+
+## Whether a finger is on the page or it still rolls. Whoever wants to build the page again then waits: `then` is called when it has come to rest.
+func busy(then: Callable) -> bool:
+	if _down.is_empty() and absf(_speed) < 1.0: return false
+	_later = then; return true
+
+## Everything that keys can reach, from top to bottom.
+func _all() -> Array[Item]:
+	var all: Array[Item] = _items.filter(func(i: Item) -> bool: return i.picks()); all.append_array(_dock.filter(func(i: Item) -> bool: return not i.main_one)); all.append_array(_dock.filter(func(i: Item) -> bool: return i.main_one))
+	if _back: all.append(_back)
+	return all
+
+static func _now() -> float: return Time.get_ticks_msec() / 1000.0
+
+# --- where everything goes
+
+func fit() -> void:
+	if _list == null or main == null: return
+	var touch: bool = main.controls != null and main.controls.device == Controls.TOUCH
+	_u = (Hud.pt * (1.0 if Hud.small else 1.14) if touch else maxf(1.32, 0.95 * Hud.pt)) * Hud.words; _lay()
+
+func _lay() -> void:
+	_dirty = false; var z := size; if z.x < 1.0 or z.y < 1.0: return
+	var touch: bool = main.controls != null and main.controls.device == Controls.TOUCH; var e := Hud.safe; var m := (16.0 if touch else 26.0) * _u; _up = z.y > z.x
+	var l := e.x + m; var r := z.x - e.z - m; var low := z.y - maxf(e.w, m if not touch else 12.0 * _u); var most: float = WIDE.get(page, 400.0) * _u; var w := r - l; var side := 0.0
+	var top := e.y + (62.0 * Hud.pt if touch else m) if _up else e.y + (10.0 if touch else 22.0) * _u      # Upright, the button of Devs Listened and the camera are above
+	if _up: w = minf(w, 600.0 * _u); l = (z.x + e.x - e.z - w) * 0.5
+	else:
+		if _dock: side = clampf(w * 0.29, 168.0 * _u, 250.0 * _u); w = minf(most, w - side - 18.0 * _u)
+		else: w = minf(most, w if page in ["help", "speed"] else maxf(w * 0.64, 300.0 * _u))
+	# The head
+	_logo_at = Rect2()
+	if page == "home":
+		var h := minf((104.0 if _up else (46.0 if Hud.small and touch else 76.0)) * _u, w * 0.86 * _logo.get_height() / _logo.get_width()); _logo_at = Rect2(l, top, h * _logo.get_width() / _logo.get_height(), h); _head = Rect2(l, top, w, h + 8.0 * _u)
+	else: _head = Rect2(l, top, w, 50.0 * _u)
+	if _back: _back.rect = Rect2(l, top + 1.0 * _u, 44.0 * _u, 44.0 * _u)
+	# The dock: the main button lowest, where a thumb is
+	var end := z.y; var mains := _dock.filter(func(i: Item) -> bool: return i.main_one); var rest := _dock.filter(func(i: Item) -> bool: return not i.main_one); var y := low
+	for i: Item in mains: var h := 56.0 * _u; y -= h; i.rect = Rect2(l if _up else r - side, y, w if _up else side, h); y -= GAP * _u
+	if _up and rest:
+		var h := 46.0 * _u; y -= h; var each := (w - GAP * _u * (rest.size() - 1)) / rest.size()
+		for k in rest.size(): rest[k].rect = Rect2(l + k * (each + GAP * _u), y, each, h)
+	elif not _up:
+		rest.reverse()
+		for i: Item in rest: var h := 46.0 * _u; y -= h; i.rect = Rect2(r - side, y, side, h); y -= GAP * _u
+	if _up and _dock: end = (y if rest else y + GAP * _u) - 8.0 * _u
+	# The list
+	var from := _head.end.y; if _up and page == "garage": from = maxf(from, z.y * 0.45)      # The kart is above, so you see what you change
+	_view = Rect2(l, from, w, maxf(end - from, 1.0)); y = 2.0 * _u; var line: Array[Item] = []; var sum := 0.0; var seen := _items.filter(func(i: Item) -> bool: return i.visible); var k := 0
+	while k < seen.size():
+		var i: Item = seen[k]
+		if i.kind == "entry":      # A table goes in two halves when it would not fit under each other
+			var n := 0; while k + n < seen.size() and seen[k + n].kind == "entry": n += 1
+			var h := 30.0 * _u; var two: bool = not _up and w > 380.0 * _u and n > 4 and n * h > _view.size.y - y - 20.0 * _u; var half := ceili(n * 0.5) if two else n; var each := (w - GAP * _u) * 0.5 if two else w
+			for q in n: seen[k + q].rect = Rect2(l * 0.0 + (each + GAP * _u if q >= half else 0.0), y + (q % half) * h, each, h - 2.0 * _u)
+			y += half * h + GAP * _u; k += n; continue
+		line.append(i); sum += i.share; k += 1
+		if sum > 0.99 or k == seen.size() or seen[k].share + sum > 1.01:
+			var h := 0.0; var x := 0.0; var room := w - GAP * _u * (line.size() - 1)
+			for q in line: h = maxf(h, _high(q, room * q.share))
+			for q in line: q.rect = Rect2(x, y, room * q.share, h); x += room * q.share + GAP * _u
+			y += h + GAP * _u; line = []; sum = 0.0
+	_tall = y - GAP * _u + ((8.0 * _u) if _up and _dock else z.y - low); _list.position = _view.position; _list.size = _view.size; if _down.is_empty(): _pos = clampf(_pos, 0.0, _most())
+	queue_redraw(); _list.queue_redraw()
+
+## On a phone on its side, other pages than the first only have room for a second line on the main button.
+func _subs(i: Item) -> bool: return i.main_one or _up or not Hud.small or page == "home"
+func _most() -> float: return maxf(_tall - _view.size.y, 0.0)
+func _wide_(f: Font, t: String, s: float) -> float: return f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * _u)).x
+func _longest(i: Item, s: float) -> float: return i.values.reduce(func(a: float, v: String) -> float: return maxf(a, _wide_(_bold, v, s)), 0.0)
+
+## How high something is in this width. Also finds the places of its values.
+func _high(i: Item, w: float) -> float:
+	var u := _u; var pad := PAD * u; i.parts.clear(); var name_ := _wide_(_text, i.text, 18.0) + pad * 2.0
+	match i.kind:
+		"button": return (62.0 if i.main_one else 56.0) * u if i.sub and _subs(i) else (54.0 if i.main_one else 46.0) * u
+		"words": return _text.get_multiline_string_size(i.text, HORIZONTAL_ALIGNMENT_LEFT, w, int(i.size * u)).y + 4.0 * u
+		"head": return 34.0 * u
+		"space": return i.size * u
+		"toggle": i.parts.append(Rect2(w - 50.0 * u - pad, 11.0 * u, 50.0 * u, 26.0 * u)); return 48.0 * u
+		"choice":
+			var each: Array[float] = []; var all := 0.0
+			for v: String in i.values: each.append(maxf(_wide_(_bold, v, 17.0) + 20.0 * u, 44.0 * u)); all += each[-1]
+			i.over = name_ + all + 4.0 * u > w; var room := w - 8.0 * u
+			if all > room:      # Too long for this screen: smaller letters
+				for k in each.size(): each[k] *= room / all
+				all = room
+			var x := w - all - 4.0 * u; var y := 4.0 * u
+			if i.over: var k := room / all; x = 4.0 * u; y = 32.0 * u; for q in each.size(): each[q] *= k
+			for q in each: i.parts.append(Rect2(x, y, q, 40.0 * u)); x += q
+			return 76.0 * u if i.over else 48.0 * u
+		"slide":
+			var v := _longest(i, 18.0) + pad; i.over = name_ + v + 150.0 * u > w; var x := maxf(name_, w * 0.36); i.parts.append(Rect2(x, 0.0, w - x - v - 12.0 * u, 48.0 * u) if not i.over else Rect2(pad + 4.0 * u, 26.0 * u, w - 2.0 * pad - 8.0 * u, 42.0 * u)); return 68.0 * u if i.over else 48.0 * u
+		"steps":
+			var v := minf(_longest(i, 18.0) + 10.0 * u, w - 100.0 * u); i.over = name_ + v + 96.0 * u > w; var y := 2.0 * u if not i.over else 28.0 * u; var x := w - v - 92.0 * u if not i.over else 4.0 * u
+			i.parts.append(Rect2(x, y, 44.0 * u, 44.0 * u)); i.parts.append(Rect2(w - 48.0 * u, y, 44.0 * u, 44.0 * u)); return 76.0 * u if i.over else 48.0 * u
+		"paint":
+			var many := maxi(floori((w - pad) / (46.0 * u)), 1); var each := (w - pad) / many
+			for k in i.values.size(): i.parts.append(Rect2(pad * 0.5 + (k % many) * each, 34.0 * u + (k / many) * 46.0 * u, each, 46.0 * u))
+			return 38.0 * u + ceilf(float(i.values.size()) / many) * 46.0 * u
+		"maps":
+			# As wide as leaves half a card at the edge, which says that there are more
+			var c := CARD * u; var n := i.values.size(); c.x = maxf((w + GAP * u) / n, c.x + GAP * u) - GAP * u if n * (c.x + GAP * u) <= w + GAP * u else w / (maxf(floorf(w / (c.x + GAP * u) - 0.5), 1.0) + 0.5) - GAP * u
+			for k in i.values.size(): i.parts.append(Rect2(k * (c.x + GAP * u), 0.0, c.x, c.y))
+			if i.slid < 0.0: i.slid = i.parts[i.at].get_center().x - w * 0.5
+			i.slid = clampf(i.slid, 0.0, maxf(i.parts[-1].end.x - w, 0.0)); return c.y
+	return 0.0
+
+# --- fingers, mouse, keys and controllers
+
+func _input(e: InputEvent) -> void:
+	if not visible or main.state in ["loading", "moving"]: _drop(); return
+	if _dirty: _lay()
+	if e is InputEventScreenTouch:
+		_by = FINGER; _hot = null
+		if e.pressed and _down.is_empty(): _begin(e.position, e.index)
+		elif not e.pressed and _down.get("id") == e.index: _end(e.position, e.canceled)
+	elif e is InputEventScreenDrag:
+		if _down.get("id") == e.index: _drag(e.position)
+	elif e is InputEventMouse:
+		get_viewport().set_input_as_handled()
+		if e.device == InputEvent.DEVICE_ID_EMULATION: return      # That was the finger again
+		if e is InputEventMouseMotion:
+			if e.relative == Vector2.ZERO: return
+			_by = MOUSE; if _down.is_empty(): _hover(e.position)
+			elif _down.id == -1: _drag(e.position)
+		elif e is InputEventMouseButton:
+			_by = MOUSE; var wheel: float = {MOUSE_BUTTON_WHEEL_UP: -1.0, MOUSE_BUTTON_WHEEL_DOWN: 1.0}.get(e.button_index, 0.0); var across: float = {MOUSE_BUTTON_WHEEL_LEFT: -1.0, MOUSE_BUTTON_WHEEL_RIGHT: 1.0}.get(e.button_index, 0.0); var much: float = e.factor if e.factor > 0.0 else 1.0
+			if e.button_index == MOUSE_BUTTON_LEFT:
+				if e.pressed and _down.is_empty(): _begin(e.position, -1)
+				elif not e.pressed and _down.get("id") == -1: _end(e.position, false); _hover(e.position)
+			elif wheel and e.pressed: _goal = clampf((_pos if is_nan(_goal) else _goal) + wheel * much * 80.0 * _u, 0.0, _most())
+			elif across and e.pressed and _hot and _hot.kind == "maps": _hot.slid = clampf(_hot.slid + across * much * 60.0 * _u, 0.0, maxf(_hot.parts[-1].end.x - _hot.rect.size.x, 0.0))
+		_paint()
+	elif e is InputEventKey or e is InputEventJoypadButton:
+		var pad := e is InputEventJoypadButton; if pad: main.controls.pad = e.device
+		if not e.pressed: return
+		main.controls._use(Controls.PAD if pad else Controls.KEYS); if _dirty: _lay()
+		var go := ""; var once: bool = pad or not e.echo
+		if e.is_action_pressed("ui_cancel"): go = "back"
+		elif e.is_action_pressed("ui_accept") and once: go = "press"
+		elif not pad:
+			match e.keycode:
+				KEY_UP: _step(Vector2i.UP)
+				KEY_DOWN: _step(Vector2i.DOWN)
+				KEY_LEFT: _step(Vector2i.LEFT)
+				KEY_RIGHT: _step(Vector2i.RIGHT)
+				KEY_TAB: _next(-1 if e.shift_pressed else 1)
+				KEY_PAGEUP: _roll(-0.8 * _view.size.y)
+				KEY_PAGEDOWN: _roll(0.8 * _view.size.y)
+				KEY_HOME: _roll(-_tall)
+				KEY_END: _roll(_tall)
+				_: return
+		else: return      # The cross of a controller is read in _process, so that it can repeat
+		get_viewport().set_input_as_handled(); if not _down.is_empty(): _drop()
+		_by = KEYS; _hot = null
+		if go == "back": _leave()
+		elif go == "press" and _on: press(_on)
+		_paint()
+
+func _leave() -> void:
+	if _back: main.sound.shot("click", 0.6); _back.run.call()
+	else: picked.emit("back", page)
+
+func _paint() -> void: queue_redraw(); _list.queue_redraw()
+func _drop() -> void: _down = {}; _trail.clear()
+
+## What is at this place on the screen.
+func _what(p: Vector2) -> Item:
+	if _back and _back.rect.grow(9.0 * _u).has_point(p): return _back
+	for i in _dock: if i.rect.grow(GAP * 0.5 * _u).has_point(p): return i
+	if not _view.has_point(p): return null
+	var q := p - _view.position + Vector2(0, _pos)
+	for i in _items: if i.picks() and i.rect.grow(GAP * 0.5 * _u).has_point(q): return i
+	return null
+
+func _hover(p: Vector2) -> void: _hot = _what(p); _at_mouse = p; if _hot: _on = _hot      # Keys go on from there
+var _at_mouse := Vector2.ZERO
+## A place on the screen, from the corner of an item.
+func _inside(i: Item, p: Vector2) -> Vector2: return p - i.rect.position - (Vector2.ZERO if i.docked or i == _back else _view.position - Vector2(0, _pos))
+## Which of its values is there, -1 for none.
+func _part(i: Item, p: Vector2) -> int:
+	var q := _inside(i, p); if i.kind == "maps": q.x += i.slid
+	for k in i.parts.size(): if i.parts[k].grow_individual(0, 6.0 * _u, 0, 6.0 * _u).has_point(q): return k
+	return -1
+
+func _begin(p: Vector2, id: int) -> void:
+	if id >= 0 and _now() - _born < 0.2: return      # The second half of a double tap was meant for the page before
+	var rolling := absf(_speed) > 60.0 * _u; _speed = 0.0; _goal = NAN; var i := _what(p); if rolling and not (i and (i.docked or i == _back)): i = null      # A finger that stops a rolling page presses nothing
+	_down = {item = i, from = p, last = p, since = _now(), moved = "", id = id, part = _part(i, p) if i and i.valued() else -1}; _trail = [Vector2(_now(), p.y)]; _repeat = 0.0
+	if id < 0 and i and i.kind == "slide" and _down.part == 0: _down.moved = "value"; _slide(i, p)      # A mouse takes hold of a slider at once
+	_paint()
+
+func _drag(p: Vector2) -> void:
+	var way: Vector2 = p - _down.from; var i: Item = _down.item; var step: Vector2 = p - _down.last; _down.last = p
+	if _down.moved == "" and way.length() > SLOP * _u:
+		var across := absf(way.x) > absf(way.y)
+		if across and i and i.kind == "slide" and _down.part == 0: _down.moved = "value"
+		elif across and i and i.kind == "maps": _down.moved = "maps"
+		elif _down.id >= 0: _down.moved = "scroll" if not across and _view.has_point(_down.from) else "none"
+		if _down.moved: step = Vector2.ZERO      # Starts here, so that nothing jumps
+	match _down.moved:
+		"value": _slide(i, p)
+		"maps": i.slid = clampf(i.slid - step.x, 0.0, maxf(i.parts[-1].end.x - i.rect.size.x, 0.0)); _trail.append(Vector2(_now(), p.x))
+		"scroll": var out := _pos < 0.0 or _pos > _most() or _most() == 0.0; _pos -= step.y * (0.35 if out else 1.0); _trail.append(Vector2(_now(), p.y))
+	while _trail.size() > 2 and _now() - _trail[0].x > 0.09: _trail.pop_front()
+	_paint()
+
+func _end(p: Vector2, cancelled: bool) -> void:
+	var d := _down; var i: Item = d.item; _down = {}
+	if d.moved == "scroll" and not cancelled and _trail.size() > 1 and _now() - _trail[-1].x < 0.06: _speed = clampf(-(_trail[-1].y - _trail[0].y) / maxf(_trail[-1].x - _trail[0].x, 0.008), -3600.0 * _u, 3600.0 * _u); if _most() == 0.0: _speed = 0.0
+	_trail.clear(); _paint()
+	if cancelled or d.moved != "" or i == null or _repeat > 0.0 or (d.id < 0 and _what(p) != i): return      # A finger has not moved. What lies under it may have: the first touch on a computer makes everything as big as a finger needs
+	_on = i
+	if i.kind == "button": press(i); return
+	var k := _part(i, p) if d.id < 0 else d.part as int; if k != d.part and i.kind != "toggle": return
+	match i.kind:
+		"toggle": press(i)
+		"steps": if k >= 0: _change(i, posmod(i.at + (1 if k == 1 else -1), i.values.size()))
+		"slide": if k == 0: _slide(i, p)
+		_: if k >= 0: _change(i, k)
+
+func _slide(i: Item, p: Vector2) -> void:
+	var t := i.parts[0]; _change(i, clampi(roundi((_inside(i, p).x - t.position.x) / maxf(t.size.x, 1.0) * (i.values.size() - 1)), 0, i.values.size() - 1))
+
+func _change(i: Item, to: int) -> void:
+	if to == i.at: return
+	i.at = to; main.sound.shot("click", 0.45, 1.2); _bring(i); _paint(); i.run.call(to)
+
+## Pushes the maps until the one you picked is all there.
+func _bring(i: Item) -> void:
+	if i.kind == "maps" and i.parts: var c := i.parts[i.at]; var edge := 30.0 * _u; i.slid = clampf(clampf(i.slid, c.end.x + edge - i.rect.size.x, c.position.x - edge), 0.0, maxf(i.parts[-1].end.x - i.rect.size.x, 0.0))
+
+## Scrolls until this one can be seen.
+func _show(i: Item) -> void:
+	if i == null or i.docked or i == _back: return
+	var edge := 26.0 * _u; var now := _pos if is_nan(_goal) else _goal; var to := now
+	if i.rect.end.y + edge > now + _view.size.y: to = i.rect.end.y + edge - _view.size.y
+	if i.rect.position.y - edge < to: to = i.rect.position.y - edge
+	if to != now: _goal = clampf(to, 0.0, _most())
+
+func _roll(by: float) -> void: _goal = clampf((_pos if is_nan(_goal) else _goal) + by, 0.0, _most())
+func _next(d: int) -> void: var all := _all(); if all: _on = all[posmod(all.find(_on) + d, all.size())]; _show(_on)
+
+func _step(d: Vector2i) -> void:
+	_by = KEYS; _hot = null; var all := _all(); if all.is_empty() or _on == null: _roll(d.y * 90.0 * _u); return
+	var list := _items.filter(func(i: Item) -> bool: return i.picks()); var here := _on.rect.get_center(); var in_list := _on in list
+	if d.x != 0:
+		if _on.valued(): _change(_on, clampi(_on.at + d.x, 0, _on.values.size() - 1) if _on.kind == "slide" else posmod(_on.at + d.x, _on.values.size())); return
+		var beside := (list if in_list else _dock).filter(func(i: Item) -> bool: return absf(i.rect.get_center().y - here.y) < 6.0 * _u and signf(i.rect.get_center().x - here.x) == d.x); beside.sort_custom(func(a: Item, b: Item) -> bool: return absf(a.rect.get_center().x - here.x) < absf(b.rect.get_center().x - here.x))
+		if beside: _on = beside[0]
+		elif in_list and d.x > 0 and _dock and not _up: _on = all.filter(func(i: Item) -> bool: return i.docked)[-1]
+		elif _on.docked and d.x < 0 and list and not _up: _on = list.reduce(func(a: Item, b: Item) -> Item: return a if absf(a.rect.position.y - _pos) < absf(b.rect.position.y - _pos) else b)
+		_show(_on); return
+	if list.is_empty() and _most() > 0.0 and (_dock.size() < 2 or _on == _back): _roll(d.y * 90.0 * _u); return      # Only words to read
+	if in_list:      # The nearest one in the next line
+		var next := list.filter(func(i: Item) -> bool: return (i.rect.get_center().y - here.y) * d.y > 6.0 * _u)
+		if next: next.sort_custom(func(a: Item, b: Item) -> bool: var ya := absf(a.rect.get_center().y - here.y); var yb := absf(b.rect.get_center().y - here.y); return ya < yb if absf(ya - yb) > 6.0 * _u else absf(a.rect.get_center().x - here.x) < absf(b.rect.get_center().x - here.x)); _on = next[0]; _show(_on); return
+		_on = all[posmod(all.find(list[-1]) + 1, all.size())] if d.y > 0 else all[-1]
+	elif list and d.y > 0 and (_on == _back or _on == all.filter(func(i: Item) -> bool: return i.docked)[-1]): _on = list[0]      # The arrow back is above the first row, and Esc or B does the same
+	else: _on = all[posmod(all.find(_on) + d.y, all.size())]
+	_show(_on)
+
+## The cross and the left stick of a controller, which repeat when you hold them. The right stick scrolls.
+func _pad(delta: float) -> void:
+	var c: Controls = main.controls; if c.pad < 0 or c.device != Controls.PAD: return
+	var d := Vector2i(int(Input.is_joy_button_pressed(c.pad, JOY_BUTTON_DPAD_RIGHT)) - int(Input.is_joy_button_pressed(c.pad, JOY_BUTTON_DPAD_LEFT)), int(Input.is_joy_button_pressed(c.pad, JOY_BUTTON_DPAD_DOWN)) - int(Input.is_joy_button_pressed(c.pad, JOY_BUTTON_DPAD_UP)))
+	var s := Vector2(Input.get_joy_axis(c.pad, JOY_AXIS_LEFT_X), Input.get_joy_axis(c.pad, JOY_AXIS_LEFT_Y)); if d == Vector2i.ZERO and s.length() > (0.55 if _stick == Vector2i.ZERO else 0.4): d = Vector2i(int(signf(s.x)), 0) if absf(s.x) > absf(s.y) else Vector2i(0, int(signf(s.y)))
+	if d.x != 0 and d.y != 0: d.x = 0
+	var look := Input.get_joy_axis(c.pad, JOY_AXIS_RIGHT_Y); if absf(look) > 0.25: _roll(look * delta * 700.0 * _u)
+	var new := d != _stick; _stick = d
+	if d == Vector2i.ZERO: return
+	if new: _stick_for = HOLD
+	else:
+		_stick_for -= delta; if _stick_for > 0.0: return
+		_stick_for = 0.11
+	_step(d); _paint()
+
+func _process(delta: float) -> void:
+	if not visible: _stick = Vector2i(9, 9); return      # A cross still held from the race does nothing until it is let go
+	if not main.state in ["loading", "moving"]: _pad(delta)
+	if _dirty: _lay()
+	var was := _pos
+	if not _down.is_empty():
+		var i: Item = _down.item; if i and i.kind == "steps" and _down.moved == "" and _down.part >= 0 and _now() - _down.since > HOLD:
+			_repeat += delta; var each := 0.12 if _now() - _down.since < 1.8 else 0.045
+			if _repeat > each: _repeat = 0.001; _change(i, posmod(i.at + (1 if _down.part == 1 else -1), i.values.size()))
+		if _now() - _down.since < 0.3: _paint()      # The mark of a finger comes a moment later
+	elif not is_nan(_goal):
+		_pos = lerpf(_pos, _goal, 1.0 - exp(-delta * 18.0)); if absf(_pos - _goal) < 0.5: _pos = _goal; _goal = NAN
+	else:
+		_pos += _speed * delta; _speed *= exp(-delta * 2.6)
+		if absf(_speed) < 12.0 * _u: _speed = 0.0
+		if _pos < 0.0 or _pos > _most(): _speed *= exp(-delta * 22.0); var edge := clampf(_pos, 0.0, _most()); _pos = lerpf(_pos, edge, 1.0 - exp(-delta * 13.0)); if absf(_pos - edge) < 0.5: _pos = edge
+	if _shown < 1.0: _shown = minf(_shown + delta * 7.0, 1.0); _paint()
+	if _pos != was: if _by == MOUSE: _hot = _what(_at_mouse)
+	if _pos != was or _speed != 0.0: _paint()
+	if _later.is_valid() and _down.is_empty() and absf(_speed) < 1.0: var f := _later; _later = Callable(); f.call()
+
+# --- the picture of it
+
+func _box(r: Rect2, c: Color, corner := 7.0) -> void: _sb.draw_center = true; _sb.set_border_width_all(0); _sb.bg_color = c; _sb.set_corner_radius_all(int(corner * _u)); _pen.draw_style_box(_sb, r)
+func _ring(r: Rect2, c: Color, corner := 7.0) -> void: _sb.draw_center = false; _sb.border_color = c; _sb.set_border_width_all(maxi(int(2.4 * _u), 2)); _sb.set_corner_radius_all(int(corner * _u)); _pen.draw_style_box(_sb, r)
+## Writes one line whose middle is at y, smaller if it doesn't fit. `align`: 0 from x on, 1 around it, 2 up to it.
+func _put(f: Font, x: float, y: float, t: String, s: float, c: Color, align := 0, room := INF) -> void:
+	var px := int(s * _u); var w := f.get_string_size(t, 0, -1, px).x
+	if w > room: px = maxi(int(px * room / w), int(9.0 * _u)); w = f.get_string_size(t, 0, -1, px).x
+	_pen.draw_string(f, Vector2(x - w * align * 0.5, y + (f.get_ascent(px) - f.get_descent(px)) * 0.5), t, HORIZONTAL_ALIGNMENT_LEFT, -1, px, c)
+func _arrow(p: Vector2, d: float, c: Color, s := 6.0) -> void: _pen.draw_polyline(PackedVector2Array([p + Vector2(-d * s * 0.5, -s) * _u, p + Vector2(d * s * 0.5, 0) * _u, p + Vector2(-d * s * 0.5, s) * _u]), c, 2.8 * _u, true)
+
+## How much something is lit: 1 for the mouse, 2 for a finger or a button that is down.
+func _lit(i: Item) -> int:
+	if _down.get("item") == i and _down.moved == "" and (_down.id < 0 or _now() - _down.since > 0.07): return 2
+	return 1 if _by == MOUSE and _hot == i else 0
+
+func _draw() -> void:
+	_pen = self; var z := size; var g := _shade
+	if _up: g.fill_to = Vector2(0, 1); var far := _view.position.y + _tall - _pos + 110.0 * _u; draw_texture_rect(g, Rect2(0, 0, z.x, clampf(far, z.y * 0.35, z.y * 1.8) if page != "garage" else z.y * 0.3), false)
+	else: g.fill_to = Vector2(1, 0); draw_texture_rect(g, Rect2(0, 0, _view.end.x * 1.34, z.y), false)
+	if _up and page == "garage": _box(Rect2(0, _view.position.y - 8.0 * _u, z.x, z.y), Color(GROUND, 0.88), 14.0)
+	if _up and _dock and _tall > _view.size.y: draw_rect(Rect2(0, _view.end.y, z.x, z.y - _view.end.y), Color(GROUND, 0.55))
+	if _logo_at.has_area(): draw_texture_rect(_logo, _logo_at, false)
+	else:
+		var x := _head.position.x
+		if _back: _box(_back.rect, [Color(1, 1, 1, 0.13), Color(1, 1, 1, 0.24), Color(1, 1, 1, 0.38)][_lit(_back)], 22.0); _arrow(_back.rect.get_center() - Vector2(1.5 * _u, 0), -1.0, Hud.WHITE, 7.5); if _by == KEYS and _on == _back: _ring(_back.rect.grow(3.0 * _u), Hud.YELLOW, 25.0)
+		if _back: x += 56.0 * _u
+		_put(_big, x, _head.position.y + 23.0 * _u, _title.text, 36.0, Hud.YELLOW, 0, minf(_head.end.x - x, INF if _up else maxf(z.x * 0.5 - 60.0 * _u - x, 150.0 * _u)))
+	for i in _dock: _button(i, i.rect)
+	if _most() > 0.0:      # How far down you are
+		var h := _view.size.y - 16.0 * _u; var part := maxf(h * _view.size.y / _tall, 28.0 * _u); var x := _view.end.x + 5.0 * _u; var y := _view.position.y + 4.0 * _u + (h - part) * clampf(_pos / _most(), 0.0, 1.0)
+		_box(Rect2(x, y, 3.0 * _u, part), Color(1, 1, 1, 0.55 if not _down.is_empty() or _speed != 0.0 else 0.26), 1.5)
+
+func _draw_list() -> void:
+	_pen = _list; _list.draw_set_transform(Vector2(0, -_pos + (1.0 - _shown) * (1.0 - _shown) * 14.0 * _u)); _list.modulate.a = 0.25 + 0.75 * _shown
+	for i in _items:
+		if not i.visible or i.rect.end.y < _pos - 30.0 or i.rect.position.y > _pos + _view.size.y + 30.0: continue
+		var r := i.rect; var u := _u
+		match i.kind:
+			"button": _button(i, r)
+			"words": var px := int(i.size * u); _list.draw_multiline_string(_text, r.position + Vector2(0, _text.get_ascent(px)), i.text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, px, -1, i.colour)
+			"head": _put(_bold, r.position.x + 2.0 * u, r.position.y + 21.0 * u, i.text, 15.0, Hud.YELLOW)
+			"entry":
+				var ink := Hud.INK if i.main_one else Hud.WHITE; _box(r, Hud.YELLOW if i.main_one else Color(0.13, 0.15, 0.17, 0.92), 4.0); var y := r.get_center().y; var t := _wide_(_text, i.more, 16.0)
+				_put(_big, r.position.x + 20.0 * u, y, str(i.place), 19.0, ink, 1); _put(_text, r.position.x + 40.0 * u, y, i.text, 17.0, ink, 0, r.size.x - t - 58.0 * u); _put(_text, r.end.x - 10.0 * u, y, i.more, 16.0, ink, 2)
+			"maps": _cards(i)
+			"space": pass
+			_: _valued(i)
+	_list.draw_set_transform(Vector2.ZERO); _pen = self
+
+func _button(i: Item, r: Rect2) -> void:
+	var lit := _lit(i); var here := _by == KEYS and _on == i; var u := _u; var ink := Hud.INK if i.main_one else Hud.WHITE; if lit == 2: r = r.grow(-1.5 * u)
+	if i.main_one: _box(r, Hud.YELLOW.lightened([0.0, 0.18, 0.4][lit]))
+	else:
+		if i.docked: _box(r, Color(GROUND, 0.72))
+		_box(r, Color(1, 1, 1, [0.085, 0.19, 0.32][lit] if not i.docked else [0.13, 0.24, 0.36][lit]))
+	var x := r.position.x + PAD * u; var room := r.size.x - 2.0 * PAD * u; var y := r.get_center().y; var middle := i.docked
+	if i.sub and _subs(i): _put(_bold, x, y - 9.0 * u, i.text, 25.0 if i.main_one else 20.0, ink, 0, room); _put(_text, x, y + (14.0 if i.main_one else 12.0) * u, i.sub, 14.0, Color(ink, 0.78), 0, room)
+	elif middle: _put(_bold, r.get_center().x, y, i.text, 23.0 if i.main_one else 18.0, ink, 1, room)
+	else: _put(_bold, x, y, i.text, 23.0 if i.main_one else 20.0, ink, 0, room)
+	if here: _ring(r.grow(2.0 * u), Hud.WHITE if i.main_one else Hud.YELLOW, 9.0)
+
+## A row with something to choose.
+func _valued(i: Item) -> void:
+	var u := _u; var r := i.rect; var o := r.position; var lit := _lit(i); _box(r, Color(1, 1, 1, 0.13) if lit == 1 or (lit == 2 and i.kind == "toggle") else FILL); var line := 24.0 * u if not (i.over or i.kind == "paint") else 17.0 * u; var pad := PAD * u
+	var left := r.size.x - pad * 2.0; if i.kind in ["choice", "steps", "slide"] and not i.over: left = i.parts[0].position.x - pad
+	elif i.kind == "toggle": left -= 60.0 * u
+	_put(_text, o.x + pad, o.y + line, i.text, 18.0, Hud.WHITE, 0, left)
+	match i.kind:
+		"toggle": var t := Rect2(o + i.parts[0].position, i.parts[0].size); var on := i.at == 1; _box(t, Hud.YELLOW if on else Color(1, 1, 1, 0.20), 13.0); _list.draw_circle(Vector2(t.end.x - 13.0 * u if on else t.position.x + 13.0 * u, t.get_center().y), 10.0 * u, Hud.INK if on else Hud.WHITE, true, -1.0, true)
+		"choice":
+			var all := Rect2(o + i.parts[0].position, i.parts[-1].end - i.parts[0].position); _box(all, Color(0, 0, 0, 0.30), 6.0); var over: int = _part(i, _at_mouse) if lit == 1 else (_down.part if lit == 2 else -1)
+			for k in i.parts.size():
+				var p := Rect2(o + i.parts[k].position, i.parts[k].size); var on := k == i.at; if on: _box(p.grow(-2.0 * u), Hud.YELLOW, 5.0)
+				elif k == over: _box(p.grow(-2.0 * u), Color(1, 1, 1, 0.16 if lit == 1 else 0.3), 5.0)
+				_put(_bold, p.get_center().x, p.get_center().y, i.values[k], 17.0, Hud.INK if on else Color(Hud.WHITE, 0.86), 1, p.size.x - 10.0 * u)
+		"slide":
+			var t := Rect2(o + i.parts[0].position, i.parts[0].size); var y := t.get_center().y; var x := t.position.x + t.size.x * i.at / maxf(i.values.size() - 1, 1); _box(Rect2(t.position.x, y - 3.0 * u, t.size.x, 6.0 * u), Color(1, 1, 1, 0.22), 3.0); _box(Rect2(t.position.x, y - 3.0 * u, x - t.position.x, 6.0 * u), Hud.YELLOW, 3.0)
+			_list.draw_circle(Vector2(x, y), (11.0 if _down.get("item") != i or _down.moved != "value" else 14.0) * u, Hud.WHITE, true, -1.0, true); _put(_bold, r.end.x - pad, o.y + line, i.values[i.at], 18.0, Hud.WHITE, 2)
+		"steps":
+			for k in 2: var p := Rect2(o + i.parts[k].position, i.parts[k].size).grow(-2.0 * u); var down: bool = lit == 2 and _down.part == k; _box(p, Color(1, 1, 1, 0.36 if down else (0.24 if lit == 1 and _part(i, _at_mouse) == k else 0.13)), 6.0); _arrow(p.get_center(), -1.0 if k == 0 else 1.0, Hud.WHITE)
+			var a := i.parts[0].end.x; var b := i.parts[1].position.x; _put(_bold, o.x + (a + b) * 0.5, o.y + i.parts[0].get_center().y, i.values[i.at], 18.0, Hud.WHITE, 1, b - a - 6.0 * u)
+		"paint":
+			_put(_bold, r.end.x - pad, o.y + line, i.values[i.at], 17.0, Hud.WHITE, 2, r.size.x * 0.6)
+			for k in i.parts.size():
+				var c := o + i.parts[k].get_center(); var two: Array = i.ids[k]; if k == i.at: _list.draw_circle(c, 20.5 * u, Hud.YELLOW, true, -1.0, true); _list.draw_circle(c, 17.8 * u, GROUND, true, -1.0, true)
+				_list.draw_circle(c, 15.5 * u, two[0], true, -1.0, true); var half := PackedVector2Array(); for q in 17: half.append(c + Vector2.from_angle(-PI * 0.25 + PI * q / 16.0) * 15.5 * u)
+				_list.draw_colored_polygon(half, two[1]); _list.draw_arc(c, 15.5 * u, 0, TAU, 32, Color(1, 1, 1, 0.35), 1.0 * u, true)
+	if _by == KEYS and _on == i: _ring(r.grow(1.0 * u), Hud.YELLOW)
+
+func _cards(i: Item) -> void:
+	var u := _u; var o := i.rect.position; var lit := _lit(i); var over: int = _part(i, _at_mouse) if lit == 1 else (_down.part if lit == 2 else -1)
+	for k in i.parts.size():
+		var p := i.parts[k]; p.position += o - Vector2(i.slid, 0); if p.end.x < 0.0 or p.position.x > i.rect.size.x: continue
+		var on := k == i.at; _box(p, Color(1, 1, 1, 0.20 if on else ([0.085, 0.16, 0.30][lit] if k == over else 0.085))); var room := Rect2(p.position + Vector2(12, 9) * u, p.size - Vector2(24, 40) * u); var it: Dictionary = _maps.get(i.ids[k], {})
+		if it:
+			var q: Array = it.points; var lo := Vector2(it.box[0], it.box[1]); var far := Vector2(it.box[2], it.box[3]) - lo; var s := minf(room.size.x / far.x, room.size.y / far.y); var from := room.get_center() - far * s * 0.5; var way := PackedVector2Array()
+			for n in range(0, q.size(), 2): way.append(from + (Vector2(q[n], q[n + 1]) - lo) * s)
+			way.append(way[0]); _list.draw_polyline(way, Hud.YELLOW if on else Color(1, 1, 1, 0.78), 2.4 * u, true)
+		_put(_bold, p.get_center().x, p.end.y - 16.0 * u, i.values[k], 16.0, Hud.WHITE if on else Color(Hud.WHITE, 0.86), 1, p.size.x - 12.0 * u)
+		if on: _ring(p, Hud.YELLOW)
+		if on and _by == KEYS and _on == i: _ring(p.grow(-4.0 * u), Hud.WHITE, 4.0)
