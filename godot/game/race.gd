@@ -50,7 +50,7 @@ var _blue_told := -9.0
 var _yellow_told := -9.0
 
 func setup(t: Track, w: World) -> void:
-	track = t; world = w; pits = PitLane.new(t, w.pit, w.boxes); flags.resize(w.panels.size())
+	track = t; world = w; pits = PitLane.new(t, w.pit, w.boxes); w.pit_signs(pits); flags.resize(w.panels.size())
 	for k in w.walls.size():
 		var q: Array = w.walls[k]; var a := Vector2(q[0], -q[1]); var b := Vector2(q[2], -q[3]); var lo := a.min(b) - Vector2(1.6, 1.6); var hi := a.max(b) + Vector2(1.6, 1.6)
 		for x in range(floori(lo.x / 6.0), floori(hi.x / 6.0) + 1): for y in range(floori(lo.y / 6.0), floori(hi.y / 6.0) + 1):
@@ -97,7 +97,7 @@ func line_up() -> void:
 func rate() -> float: return clampf(75.0 / maxf(laps, 1.0), 1.0, 14.0) if long else 1.0
 
 func go() -> void:
-	phase = LIGHTS; clock = 0.0; lights_at = LAMP * 5.0 + randf_range(0.7, 1.9); _lamps = 0
+	world.loose.tidy(); phase = LIGHTS; clock = 0.0; lights_at = LAMP * 5.0 + randf_range(0.7, 1.9); _lamps = 0
 	if practice: lights_out()
 
 ## How far behind the line a place on the grid is. The front wheels stand just behind it.
@@ -143,7 +143,7 @@ func step(delta: float) -> void:
 		_where(r); _walls(r)
 		_rules(r, delta)
 		_trouble(r, delta)
-	_contacts(); _sort()
+	_contacts(); world.loose.step(delta, racers, track, func(at: Vector3, hard: float, mine: bool) -> void: hit.emit(at, hard, 1, mine), me); _sort()
 	if _frame % 15 == 0: _panels()
 	if flag_for > 0.0:
 		flag_for -= delta
@@ -274,7 +274,6 @@ func rescue(r: Racer) -> void:
 	if r.pit != Racer.TRACK: return
 	var s := r.sim; var lat := clampf(r.lat, -track.half_r[s.at] + 0.8, track.half_l[s.at] - 0.8); s.reset(track.place(r.s, lat), track.heading(r.s)); r.stuck = 0.0; r.ghost = 2.5; r.spun = false; r.off_for = 0.0
 	if r.ai: r.ai.offset = lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
-	for i in 4: if s.puncture[i] > 0.5: s.new_tyre(i)     # They bring a wheel along
 	if r == me: said.emit("rescue", {})
 
 func _panels() -> void:

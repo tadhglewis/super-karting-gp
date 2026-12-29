@@ -9,7 +9,10 @@ func _init() -> void:
 	r.laps = int(o[0]); r.long = o[1] == "1"; r.level = int(o[2])
 	for i in int(o[3]): r.add(Racer.COMPUTER, Race.NAMES[i], i + 3, i, i)
 	r.me = r.racers[3]; var hits := [0, 0.0]
-	r.said.connect(func(k: String, m: Dictionary) -> void: print("  %.1f  %s %s" % [r.time, k, m])); r.hit.connect(func(_p: Vector3, h: float, k: int, _m: bool) -> void: if h > 2.0: hits[0] += 1; hits[1] = maxf(hits[1], h))
+	r.said.connect(func(k: String, m: Dictionary) -> void: print("  %.1f  %s %s" % [r.time, k, m]))
+	r.hit.connect(func(p: Vector3, h: float, k: int, _m: bool) -> void:
+		if h > 8.0: print("   HIT %.1f kind %d at %.0f %.0f" % [h, k, p.x, p.z])
+		if h > 2.0: hits[0] += 1; hits[1] = maxf(hits[1], h))
 	r.line_up(); r.go(); var worst := {}; var began := Time.get_ticks_msec()
 	var changes := 0; var last := []
 	for f in 60 * 60 * 20:

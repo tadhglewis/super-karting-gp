@@ -2,7 +2,7 @@ extends Node3D
 ## Holds it all together: loading, menus, the camera, and the steps of a race.
 
 const SAVE := "user://kart.json"
-var opt := {name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 0, damage = true, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, looks = -1, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0}
+var opt := {name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 0, damage = true, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0}
 var track: Track
 var world: World
 var race: Race
@@ -26,7 +26,6 @@ var _count := 0.0
 var _said := {}
 var _orbit := 0.0
 var _slow := 0.0
-var _frames := 0
 var _place := 0
 var _passes := 0          ## Places I took back or won in this race
 var _worst := 0
@@ -39,28 +38,35 @@ var _sheet_tell: JavaScriptObject
 var _sheet_done: Callable
 var _end_cam := 0.0
 var _notice := ""
-var _fps := 60.0
 var _tests := false
+var _debug_word := ""
+var picture: Picture
 
 var _show_race := false     # #watch in the address: a computer drives my kart, to see and measure a race without touching anything
 func _ready() -> void:
 	_read(); _loading(); await get_tree().process_frame; await get_tree().process_frame
-	light = _is_slow() if opt.looks < 0 else opt.looks == 0
+	light = _is_slow()
 	if OS.has_feature("web"):
 		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??({'#speed':'1','#watch':'watch'}[location.hash]??'')"))
-		if q: _tests = true; light = q in ["plain", "blind"] or (light and q != "full")
-		if q == "watch": _show_race = true
+		_debug_word = q
+		if q: _tests = true; light = q in ["plain", "blind"] or (light and not "full" in q)
+		if "watch" in q: _show_race = true
 		if q == "blind": get_viewport().disable_3d = true
-	track = Track.new(); _progress(0.15); await get_tree().process_frame
+	track = Track.new(); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
-	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.15 + 0.7 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
+	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
 	race = Race.new(); add_child(race); race.setup(track, world); effects = Effects.new(); add_child(effects); effects.setup(track, light); effects.dots.visible = false
-	cam = Camera3D.new(); cam.near = 0.06; cam.far = 1000.0; add_child(cam); cam.current = true
+	cam = Camera3D.new(); cam.near = 0.06; cam.far = 1000.0; add_child(cam); cam.current = true; picture = Picture.new(); picture.world = world; add_child(picture)
 	sound = Sound.new(); sound.race = race; add_child(sound); controls = Controls.new(); add_child(controls)
 	_ui = CanvasLayer.new(); _ui.layer = 4; add_child(_ui); hud = Hud.new(); hud.race = race; hud.controls = controls; hud.visible = false; _ui.add_child(hud)
 	var top := CanvasLayer.new(); top.layer = 8; add_child(top); menu = Menu.new(); menu.main = self; menu.visible = false; top.add_child(menu)
-	net = Net.new(); net.race = race; add_child(net); _progress(0.92); await get_tree().process_frame
-	_wire(); _apply(); _quality(); _showroom(); await get_tree().process_frame; _progress(1.0)
+	net = Net.new(); net.race = race; add_child(net); _progress(0.54); await get_tree().process_frame
+	_wire(); _apply(); picture.level = 0 if light else (1 if OS.has_feature("web_android") or OS.has_feature("web_ios") else 2); _quality()
+	if not "cold" in _debug_word: await _prepare(0.55)
+	if opt.quality < 0 and not light and picture.level == 2:
+		var best: int = await picture.pick(func(_f: float) -> void: await get_tree().process_frame)
+		if best < picture.level: picture.level = best; _quality(); await _prepare(0.75)
+	_showroom(); await get_tree().process_frame; _progress(1.0)
 	for i in 3: await get_tree().process_frame
 	_load.get_parent().queue_free(); home(); sound.hush(true)
 	var room := str(JavaScriptBridge.eval("window.Sheet?window.Sheet.invited():''")) if OS.has_feature("web") else ""
@@ -93,10 +99,20 @@ func _apply() -> void:
 	sound.volume = opt.volume / 10.0; sound.voice_on = opt.voice; controls.help = opt.help; controls.sense = 0.6 + opt.sense * 0.08; controls.touch_steer = opt.touch_steer; controls.auto_gas = opt.auto_gas; controls.swap = opt.swap; controls.rumble = opt.rumble
 
 func _quality() -> void:
-	var phone := OS.has_feature("web_android") or OS.has_feature("web_ios"); var vp := get_viewport(); vp.msaa_3d = Viewport.MSAA_DISABLED if light else (Viewport.MSAA_2X if phone else Viewport.MSAA_4X); vp.scaling_3d_scale = 0.6 if light else 1.0; world.sun.shadow_enabled = not light
-	if light: RenderingServer.directional_shadow_atlas_set_size(1024, true)
-	_window()
-	if not get_window().size_changed.is_connected(_window): get_window().size_changed.connect(_window)
+	picture.use(opt.quality if opt.quality >= 0 else picture.level, opt.quality < 0); _window()
+	if not get_window().size_changed.is_connected(_window): get_window().size_changed.connect(func() -> void: _window(); picture.resize())
+
+## Changing the picture makes the graphics card prepare everything again: that happens here, behind the yellow screen, and never in a race.
+func _look_soon() -> void:
+	_asked += 1; var n := _asked; await get_tree().create_timer(0.8).timeout
+	if n == _asked: _new_look()
+
+var _asked := 0
+func _new_look() -> void:
+	_loading(); await get_tree().process_frame; await get_tree().process_frame; _quality(); await _prepare(0.0); _load.get_parent().queue_free(); _settings_page()
+
+func _prepare(from: float) -> void:
+	await picture.warm(cam, race, effects, func(f: float) -> void: _progress(from + (1.0 - from) * f); await get_tree().process_frame)
 
 ## On a phone everything is drawn bigger, so that thumbs can hit it.
 func _window() -> void:
@@ -157,18 +173,18 @@ func _garage_page() -> void:
 
 func _settings_page() -> void:
 	menu.show_page("settings", "SETTINGS"); var done := func() -> void: _apply(); save()
+	menu.option("Graphics", ["Automatic", "Low", "Medium", "High", "Ultra"], opt.quality + 1, func(i: int) -> void: opt.quality = i - 1; save(); _look_soon()); menu.words("Now: " + picture.label(), Color(0.70, 0.70, 0.68), 18)
 	menu.option("Steering help", ["None", "Some", "A lot"], opt.help, func(i: int) -> void: opt.help = i; done.call()); menu.option("Steering strength", range(1, 11), opt.sense - 1, func(i: int) -> void: opt.sense = i + 1; done.call()); menu.option("Racing line", ["Off", "On"], int(opt.line), func(i: int) -> void: opt.line = i == 1; done.call())
 	menu.option("View", ["Helmet", "Behind", "Nose"], opt.camera, func(i: int) -> void: opt.camera = i; done.call()); menu.option("Shaking", range(0, 11), opt.shake, func(i: int) -> void: opt.shake = i; done.call())
 	menu.option("Sound", range(0, 11), opt.volume, func(i: int) -> void: opt.volume = i; done.call()); menu.option("Race control", ["Off", "On"], int(opt.voice), func(i: int) -> void: opt.voice = i == 1; done.call())
 	menu.option("Touch steering", ["Slide", "Buttons", "Tilt"], opt.touch_steer, func(i: int) -> void: opt.touch_steer = i; if i == 2: controls.ask_tilt(); done.call()); menu.option("Gas by itself (touch)", ["Off", "On"], int(opt.auto_gas), func(i: int) -> void: opt.auto_gas = i == 1; done.call()); menu.option("Pedals (touch)", ["Right", "Left"], int(opt.swap), func(i: int) -> void: opt.swap = i == 1; done.call()); menu.option("Vibration", ["Off", "On"], int(opt.rumble), func(i: int) -> void: opt.rumble = i == 1; done.call())
-	menu.option("Graphics", ["Automatic", "Plain", "Full"], opt.looks + 1, func(i: int) -> void: opt.looks = i - 1; done.call(); menu._sub.visible = true; menu._sub.text = "Graphics change the next time you open the game.")
 	menu.row("BACK", func() -> void: _pause_page() if race.me else home()); menu.focus()
 
 func _help_page() -> void:
 	menu.show_page("help", "HOW TO DRIVE")
-	menu.words("Keyboard: arrows or WASD. Space tightens wheel nuts, C changes the view, R puts you back on the track, T starts the race again, Shift looks back, Esc pauses.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
+	menu.words("Keyboard: arrows or WASD. Space tightens wheel nuts, C changes the view, R puts you back on the track, keep the brake on when you stand still to push the kart back, T starts the race again, Shift looks back, Esc pauses.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
 	menu.words("A kart has no suspension. The frame itself bends, and when you turn, it lifts the inside rear wheel. Brake in a straight line, turn once, and let it roll. Both rear wheels are on one axle, so a kart that slides is a slow kart.", Hud.YELLOW)
-	menu.words("Pits: drive into the lane on the left before the last corner. It slows and parks by itself. Hit the green to be quicker.\n\nKeep a wheel inside the white lines. Three warnings, then five seconds. Pushing people off, jumping the start and finishing with a hanging front bumper cost time too."); menu.words("The track is a real one, from the public laser scan of the USGS. Buildings, roads and railway: © OpenStreetMap contributors. Scanned things: Poly Haven.", Color(1, 1, 1, 0.55), 17); menu.row("BACK", home); menu.focus()
+	menu.words("Pits: follow the blue signs into the lane on the left before the last corner. It slows and parks by itself. New tyres and repairs are only there: getting put back on the track fixes nothing. Hit the green to be quicker.\n\nKeep a wheel inside the white lines. Three warnings, then five seconds. Pushing people off, jumping the start and finishing with a hanging front bumper cost time too."); menu.words("The track is a real one, from the public laser scan of the USGS. Buildings, roads and railway: © OpenStreetMap contributors. Scanned things: Poly Haven.", Color(1, 1, 1, 0.55), 17); menu.row("BACK", home); menu.focus()
 
 func _wait_page(t: String) -> void: menu.show_page("wait", "ONE MOMENT", t); menu.row("BACK", func() -> void: net.leave(); home()); menu.focus()
 
@@ -264,6 +280,11 @@ func _solo() -> void:
 
 func _net_race(grid: Array, late: bool) -> void:
 	race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.level = int(net.cfg.level); race.damage = net.cfg.damage
+	var worn := []      # Two players with the same colours: the later one on the grid gets the next free ones, the same on every screen
+	for g: Dictionary in grid:
+		var l := int(g.livery) % 12
+		while l in worn and worn.size() < 12: l = (l + 1) % 12
+		worn.append(l); g.livery = l
 	for g: Dictionary in grid: race.add(Racer.ME if g.id == DevsListened.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id))
 	_begin(late)
 
@@ -313,11 +334,11 @@ func _process(delta: float) -> void:
 			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
 		_camera(delta); effects.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
 		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.rpm); if race._frame % 30 == 0 and me.view.small.size() > 2: me.view.small[2].text = str(maxi(me.lap, 1)); if race._frame % 6 == 0 and me.view.display: me.view.display.text = "%d" % int(me.sim.speed() * 3.6) if race.time - me.lap_from > 4.0 or me.last_lap == 0.0 else "%.2f" % me.last_lap
-	sound.update(delta, opt.camera == 0); _rumble(delta); _watch_speed(delta)
+	sound.update(delta, opt.camera == 0); _rumble(delta); picture.watch(delta)
 
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.
 func _debug() -> void:
-	var me := race.me; var it := {state = state, page = menu.page, fps = roundf(_fps), light = light, device = controls.device, msaa = get_viewport().msaa_3d, scale = get_viewport().scaling_3d_scale, physics = snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1), process = snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}
+	var me := race.me; var it := {state = state, page = menu.page, fps = roundf(picture.fps), look = picture.label(), ease = picture.ease, light = light, device = controls.device, msaa = get_viewport().msaa_3d, scale = get_viewport().scaling_3d_scale, physics = snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1), process = snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}
 	if net.on: it.net = {code = net.code(), host = net.host(), run = net.run, racing = net.racing, here = net.here().size()}
 	if me: it.merge({kmh = roundf(me.sim.speed() * 3.6), steer = snappedf(me.sim.steer, 0.01), gas = me.sim.throttle, brake = snappedf(me.sim.brake, 0.01), s = roundf(me.s), lat = snappedf(me.lat, 0.1), place = me.place, lap = me.lap, phase = race.phase, time = snappedf(race.time, 0.1), pit = me.pit, penalty = me.penalty, camera = opt.camera, all = race.racers.map(func(r: Racer) -> Array: return [r.name, r.who, roundf(r.done), roundf(r.sim.pos.x * 10) / 10, roundf(r.sim.pos.z * 10) / 10, r.finished, r.place])})
 	JavaScriptBridge.eval("window.kw=" + JSON.stringify(it))
@@ -359,17 +380,6 @@ func _rumble(delta: float) -> void:
 	if _slow > 0.0 or state != "race": return
 	_slow = 0.1; var s := race.me.sim; var weak := clampf(s.shake * 0.5 + maxf(maxf(s.slip[2], s.slip[3]) - 1.1, 0.0) * 0.4, 0.0, 0.8) if s.speed() > 3.0 else 0.0; var strong := s.kerb * 0.35 * clampf(s.speed() / 12.0, 0, 1)
 	if weak > 0.12 or strong > 0.05: controls.shake(weak, strong, 0.12)
-
-## Turns the extras down when the machine can't keep up, and tells nobody.
-func _watch_speed(delta: float) -> void:
-	_fps = lerpf(_fps, 1.0 / maxf(delta, 0.001), 0.02); _frames += 1
-	if light or opt.looks == 1 or state != "race" or _frames < 240: return
-	if _fps < 42.0:
-		var vp := get_viewport(); _frames = 0
-		if vp.msaa_3d != Viewport.MSAA_DISABLED: vp.msaa_3d = Viewport.MSAA_DISABLED
-		elif world.sun.directional_shadow_mode != DirectionalLight3D.SHADOW_ORTHOGONAL: world.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; world.sun.directional_shadow_max_distance = 35.0
-		elif world._tufts.size() and world._tufts[0].visible: for t in world._tufts: t.visible = false
-		elif vp.scaling_3d_scale > 0.55: vp.scaling_3d_scale -= 0.15
 
 ## Says whom I went past, and gives a little push in the back.
 func _passed(me: Racer) -> void:
@@ -440,10 +450,10 @@ func _heard(what: String, more: Dictionary) -> void:
 		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1); sound.say("limits_last")
 		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + str(more.why), true)
 		"no_stop": hud.tell("+%d SECONDS" % n, "You never made your pit stop", 1, 5.0); sound.say("no_stop", true)
-		"orange": hud.tell("YOUR KART IS BROKEN", "Pit lane: on the left before the last corner", 1, 6.0); sound.say("orange", true)
+		"orange": hud.tell("YOUR KART IS BROKEN", "Follow the blue signs to the pits", 1, 6.0); sound.say("orange", true)
 		"tyre_warn": hud.tell("%s TYRE IS GOING" % ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][more.tyre], "Go easy on it, or get a new one in the pits", 1, 4.0); if _cool("tyre_warn", 12.0): sound.say("tyre_warn")
-		"tyre_burst": hud.tell("BLOWOUT", ("Nearly there, bring it home on the rim. Or stop and press %s" if race.laps - race.me.lap < 2 else "Pit lane: on the left before the last corner. Or stop and press %s") % ("RESET" if controls.device == Controls.TOUCH else "R"), 1, 5.0); sound.say("tyre_burst", true)
-		"must_stop": hud.tell("PIT STOP STILL TO DO", "%d laps left. Pit lane: on the left before the last corner" % n, 0, 5.0); sound.say("must_stop")
+		"tyre_burst": hud.tell("BLOWOUT", "Nearly there, bring it home on the rim" if race.laps - race.me.lap < 1 else "Limp to the pits for a new one. Follow the blue signs", 1, 5.0); sound.say("tyre_burst", true)
+		"must_stop": hud.tell("PIT STOP STILL TO DO", "%d laps left. Follow the blue signs" % n, 0, 5.0); sound.say("must_stop")
 		"spin": if _cool("spin", 9.0): sound.say("spin")
 		"bumped": if _cool("bumped", 20.0): sound.say("bumped")
 		"yellow", "blue": if _cool(what, 16.0): sound.say(what)

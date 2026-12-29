@@ -9,6 +9,7 @@ var walls: Array = []        ## [x1, north1, x2, north2, kind, half thickness]. 
 var boxes: Array = []        ## Pit boxes: x, north, direction
 var pit := PackedVector3Array()
 var panels: Array = []       ## Flag panels: where along the track, and their material
+var loose := Loose.new() ## What flies when you hit it
 var lamps := []          ## Two to each start light, each with its lens and its glow
 var sun: DirectionalLight3D
 var env: Environment
@@ -41,6 +42,7 @@ func _materials() -> void:
 	mats.iron = shader("pack", {pack = tex("iron"), noise = noise, scale = 0.36, colour = Color(0.86, 0.86, 0.85), rough = 0.5, metal = 0.1, dirt = 0.25})
 	mats.shutter = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.32, colour = Color(0.9, 0.9, 0.9), rough = 0.45, dirt = 0.3})
 	mats.concrete = shader("pack", {pack = tex("concrete"), noise = noise, scale = 0.5, colour = Color(0.72, 0.71, 0.68), rough = 0.85, dirt = 0.5})
+	mats.cone = shader("cone")
 	mats.cloth = shader("tent", {cloth = tex("cloth"), noise = noise}); 
 	mats.steel = plain(Color.WHITE, 0.42, 0.6)
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
@@ -70,7 +72,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		var n := MeshInstance3D.new(); n.mesh = mesh; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
-	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft(), folk = _tree(), sail = _sail(), leaf = _leaf(), bloom = _bloom()}
+	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft(), folk = _tree(), sail = _sail(), leaf = _leaf(), bloom = _bloom(), cone = _cone()}
 	if not light: _real(shapes)
 	var things: Node = load("res://models/props.scn").instantiate()
 	for m: Node in things.get_children(): shapes["prop" + String(m.name).substr(1)] = m.mesh
@@ -81,8 +83,9 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		if light and (m.kind in ["tuft", "bloom"] or m.kind.begins_with("real")): continue
 		if m.kind == "folk": _people(cut.call(m.b).to_float32_array())
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = cut.call(m.b).to_float32_array()
-		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.bits if m.kind in ["leaf", "bloom"] else mats.props if m.kind.begins_with("prop") else mats.cars if m.kind.begins_with("car") else mats.get(m.kind); add_child(n)
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "sail"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.bits if m.kind in ["leaf", "bloom"] else mats.cone if m.kind == "cone" else mats.props if m.kind.begins_with("prop") else mats.cars if m.kind.begins_with("car") else mats.get(m.kind); add_child(n)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "sail", "cone"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if Loose.KINDS.has(m.kind): loose.take(m.kind, mm)
 		if m.kind.begins_with("real"): n.visibility_range_end = REACH + 45.0
 		if m.kind in ["leaf", "bloom"]: n.visibility_range_end = 95.0
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
@@ -208,6 +211,21 @@ func _bit(v: Array, col: Array, ix: Array) -> ArrayMesh:
 	for i: int in ix: st.set_color(col[i]); st.add_vertex(v[i])
 	st.generate_normals(); st.index(); return st.commit()
 
+## A road cone of soft orange plastic with two white bands, on a rubber foot.
+func _cone() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var black := Color(0.02, 0.02, 0.02); var orange := Color(0.80, 0.12, 0.012); var white := Color(0.78, 0.78, 0.75)
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+		st.set_color(col); st.set_normal((c - a).cross(b - a).normalized())
+		for q: Vector3 in [a, b, c, a, c, d]: st.add_vertex(q)
+	var f := 0.15; var h := 0.035
+	quad.call(Vector3(-f, h, f), Vector3(-f, h, -f), Vector3(f, h, -f), Vector3(f, h, f), black)
+	for i in 4: var a := Basis(Vector3.UP, i * PI / 2); quad.call(a * Vector3(-f, 0, f), a * Vector3(-f, h, f), a * Vector3(f, h, f), a * Vector3(f, 0, f), black)
+	var rings := [[h, 0.105, orange], [0.17, 0.083, white], [0.25, 0.067, orange], [0.32, 0.054, white], [0.38, 0.043, orange], [0.47, 0.026, orange]]
+	for k in 5: for i in 16:
+		var a := TAU * i / 16.0; var b := TAU * (i + 1) / 16.0; var lo: Array = rings[k]; var hi: Array = rings[k + 1]
+		quad.call(Vector3(cos(a) * lo[1], lo[0], sin(a) * lo[1]), Vector3(cos(a) * hi[1], hi[0], sin(a) * hi[1]), Vector3(cos(b) * hi[1], hi[0], sin(b) * hi[1]), Vector3(cos(b) * lo[1], lo[0], sin(b) * lo[1]), lo[2])
+	return st.commit()
+
 func _leaf() -> ArrayMesh:   # Curled up a little, so that the low sun catches it
 	var o := Color(1, 1, 1, 1)
 	return _bit([Vector3(-0.5, 0.10, 0), Vector3(0, 0.02, -0.30), Vector3(0.5, 0.13, 0.05), Vector3(0.05, 0.16, 0.30), Vector3(0, 0.05, 0)], [o, o, o, o, o], [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4])
@@ -245,6 +263,18 @@ func _lights(it: Dictionary) -> void:
 	for p: Array in it.panels:
 		var m := shader("panel"); var n := MeshInstance3D.new(); n.mesh = quad; n.material_override = m; add_child(n); n.position = Vector3(p[0], p[1], -p[2]); var h := Vector3(p[3], 0, -p[4]); n.basis = Basis.looking_at(h); panels.append({s = p[5], mat = m})
 	panels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.s < b.s)
+
+## Blue boards before the way into the pits, and the word on the road with an arrow.
+func pit_signs(pits: PitLane) -> void:
+	var board := QuadMesh.new(); board.size = Vector2(1.9, 0.95); var m := StandardMaterial3D.new(); m.albedo_texture = tex("pit_sign"); m.roughness = 0.6; m.emission_enabled = true; m.emission_texture = tex("pit_sign"); m.albedo_color = Color(0.55, 0.55, 0.55); m.emission_energy_multiplier = 0.10
+	var back := BoxMesh.new(); back.size = Vector3(1.98, 1.03, 0.05); var dark := StandardMaterial3D.new(); dark.albedo_color = Color(0.10, 0.10, 0.11); dark.roughness = 0.7; var post := BoxMesh.new(); post.size = Vector3(0.07, 1.7, 0.07)
+	var road := PlaneMesh.new(); road.size = Vector2(1.9, 5.2); var rm := StandardMaterial3D.new(); rm.albedo_texture = tex("pit_road"); rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.roughness = 0.9; rm.render_priority = -3
+	for back_m: float in [95.0, 45.0, 4.0]:
+		var s := pits.from - back_m; var i := track.nearest(track.place(s, 0.0).x, track.place(s, 0.0).z); var way := Basis(Vector3.UP, track.heading(s)); var lat := track.half_l[i] + 1.9; var p := track.place(s, lat); p.y = track.land(p.x, p.z)
+		for q: Array in [[board, m, Vector3(0, 1.75, 0.035)], [back, dark, Vector3(0, 1.75, 0)], [post, dark, Vector3(-0.7, 0.8, -0.02)], [post, dark, Vector3(0.7, 0.8, -0.02)]]:
+			var n := MeshInstance3D.new(); n.mesh = q[0]; n.material_override = q[1]; n.transform = Transform3D(way, p) * Transform3D(Basis(), q[2]); add_child(n)
+		var e := way.x * 0.95; walls.append([p.x - e.x, -(p.z - e.z), p.x + e.x, -(p.z + e.z), 2, 0.06])
+		var r := MeshInstance3D.new(); r.mesh = road; r.material_override = rm; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var rp := track.place(s + 6.0, track.half_l[i] - 1.7); r.transform = Transform3D(way, rp + Vector3(0, 0.012, 0)); add_child(r)
 
 func start_lights(count: int) -> void:
 	for i in lamps.size():

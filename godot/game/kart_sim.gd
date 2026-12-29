@@ -65,6 +65,7 @@ var kerb := 0.0
 var at := 0               ## Nearest point of the track
 var hang := 0.0           ## 0 to 1: the driver throws the back out on purpose, and holds it there with the steering
 var hang_way := 1.0       ## 1 to the left, -1 to the right
+var backing := false      ## A kart has no reverse: you push it back with your hands on the wheels
 var tow := 0.0            ## 0 to 1, behind another kart
 # Damage, 0 fine to 1 broken
 var bumper := 0.0         ## The front fairing. From 0.5 it hangs down, and that costs 5 seconds
@@ -150,7 +151,7 @@ func advance(delta: float, steps: int) -> void:
 	if flap > 0.0: aim += (sin(_phase) * 0.011 * (0.4 + flap) + (puncture[0] - puncture[1]) * 0.03) * minf(vel.length() / 10.0, 1.0)     # A tyre that is coming apart shakes the wheel
 	var frame_k := 10000.0 * (1.0 - 0.35 * frame); var frame_c := 230.0; var frame_i := 1.5
 	var r := ratio(); var i_axle := 0.135 + 0.00095 * r * r
-	var brake_force := brake * 420.0
+	var brake_force := brake * 420.0 if not backing else 0.0
 	var drag := 0.36 * (1.0 - 0.45 * tow)
 	var ground_l := track.land(pos.x, pos.z)
 	# Fuel, and an engine that is damaged or empty
@@ -244,6 +245,7 @@ func advance(delta: float, steps: int) -> void:
 		axle_torque = drive - long_rear
 		axle += axle_torque * dt / (i_axle + stiff * dt)
 		var slow := stop * dt / (i_axle + stiff * dt); axle = 0.0 if absf(axle) < slow else axle - slow * signf(axle)
+		if backing: axle = move_toward(axle, -1.9 / RADIUS_R, 40.0 * dt)
 		_phase += axle * dt
 		vel += force * (inv_m * dt)
 		# Turn in the kart's own axes, where the inertia is

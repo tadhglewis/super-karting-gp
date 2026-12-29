@@ -1,0 +1,77 @@
+class_name Picture
+extends Node
+## How the picture is made: four levels, one chosen by itself, and everything the graphics card has to prepare is prepared before you drive.
+##
+## Only the resolution may change during a race. Anything else (shadows, edges) makes the graphics card build its programs again, and in a browser that stands still for seconds.
+
+const NAMES := ["Low", "Medium", "High", "Ultra"]
+## Pixels in millions, edge smoothing, shadow map, how far shadows go, splits, how far the grass goes, glow, sharpening
+const LEVELS := [
+	{mp = 0.95, msaa = Viewport.MSAA_DISABLED, map = 1024, far = 36.0, split = 0, grass = 0.0, glow = 0.0, sharp = 0.55},
+	{mp = 1.9, msaa = Viewport.MSAA_2X, map = 2048, far = 55.0, split = 1, grass = 32.0, glow = 1.0, sharp = 0.45},
+	{mp = 3.7, msaa = Viewport.MSAA_4X, map = 4096, far = 80.0, split = 2, grass = 48.0, glow = 1.0, sharp = 0.38},
+	{mp = 99.0, msaa = Viewport.MSAA_4X, map = 8192, far = 130.0, split = 2, grass = 75.0, glow = 1.0, sharp = 0.25}]
+var world: World
+var level := 2
+var auto := true
+var ease := 1.0            ## Automatic only: takes the resolution down a little when frames come late, and back up when they don't
+var fps := 60.0
+var _times := PackedFloat32Array()
+var _good := 0
+
+func use(l: int, by_itself: bool) -> void:
+	level = clampi(l, 0, 3); auto = by_itself; ease = 1.0; var q: Dictionary = LEVELS[level]; var vp := get_viewport(); var sun := world.sun
+	vp.msaa_3d = q.msaa; RenderingServer.directional_shadow_atlas_set_size(q.map, q.map <= 2048); sun.shadow_enabled = not world.light
+	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q.split]; sun.directional_shadow_max_distance = q.far
+	if q.split == 1: sun.directional_shadow_split_1 = 0.16
+	else: sun.directional_shadow_split_1 = 0.045 * 80.0 / q.far
+	for t in world._tufts: t.visible = q.grass > 0.0; t.visibility_range_end = maxf(q.grass, 1.0)
+	vp.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.6][level]; world.grade.material.set_shader_parameter("cost", q.glow); resize()
+
+## As many pixels as the level allows. A big, fine screen gets a little less than all of them, and the last step sharpens what is left.
+func resize() -> void:
+	var vp := get_viewport(); var s := Vector2(get_window().size); var most := sqrt(LEVELS[level].mp * 1e6 / maxf(s.x * s.y, 1.0)); var k := clampf(minf(most, 1.0) * ease, 0.4, 1.0); vp.scaling_3d_scale = k
+	world.grade.material.set_shader_parameter("sharp", lerpf(LEVELS[level].sharp, 0.9, clampf((1.0 - k) * 1.4, 0.0, 1.0)))
+
+func label() -> String: return "%s, %d × %d" % [NAMES[level], int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale)]
+
+## Called every frame of a race. One long frame says nothing about the graphics card, so it looks at the middle one of many.
+func watch(delta: float) -> void:
+	_times.append(delta)
+	if _times.size() < 90: return
+	_times.sort(); var mid := _times[45]; var late := _times[75]; _times.clear(); fps = 1.0 / maxf(mid, 0.0001)
+	if not auto: return
+	if mid > 1.0 / 50.0: ease = maxf(ease * clampf(sqrt(1.0 / 56.0 / mid), 0.82, 0.96), 0.55); _good = 0; resize()
+	elif late < 1.0 / 56.0 and ease < 1.0:
+		_good += 1
+		if _good >= 8: _good = 0; ease = minf(ease * 1.05, 1.0); resize()
+
+## Shows the whole track, every effect and every kart once behind the yellow screen, so that nothing is new to the graphics card later on.
+func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
+	var t := world.track; var was := cam.global_transform; var kinds: Array[Racer] = []
+	var own := race.racers.is_empty()      # Not when a race is only paused
+	if own: for i in 2: race.add(Racer.COMPUTER, "warm", i + 1, i, i)
+	if own: race.line_up()
+	kinds.assign(race.racers)
+	for r in kinds: r.view.visible = true; r.view.update(r.sim, 0.016)
+	if own: kinds[1].sim.puncture[2] = 1.0; kinds[1].sim.wear[3] = 0.9; kinds[1].sim.bumper = 0.6; world.start_lights(5)
+	for f in race.world.panels: f.mat.set_shader_parameter("flag", 3)
+	var spots := 16
+	for i in spots:
+		var s := t.length * i / spots; var p := t.place(s, 0.0) + Vector3(0, 1.6, 0); cam.global_position = p; cam.look_at(t.place(s + 14.0, (3.0 if i % 2 else -3.0)) + Vector3(0, 1.0, 0)); cam.fov = 95.0
+		if not own: await step.call(float(i) / spots); continue
+		var k := kinds[i % 2]; k.sim.reset(t.place(s + 5.0, 0.6), t.heading(s + 5.0) + i); k.view.bare_head = i % 3 == 0; k.view.update(k.sim, 0.016, 5.0); k.view.transform = Transform3D(k.sim.basis, k.sim.pos)
+		var at := k.sim.pos
+		effects.puff(at, Vector3.UP, 0.4, 1.0, 1.0, Color(0.8, 0.8, 0.8, 0.4)); effects.sparks(at, 8.0); effects.shards(at, 8.0, kinds)
+		if i == 2: effects._loose(at, k.sim, Vector3.RIGHT)
+		effects.update(0.016, kinds, p); effects.dots.visible = true; await step.call(float(i) / spots)
+	cam.global_transform = was
+	if not own: return
+	for f in race.world.panels: f.mat.set_shader_parameter("flag", 0)
+	effects.clear_marks(); effects.dots.visible = false; world.start_lights(0); race.clear()
+
+## Which level this machine can hold: draws the grid a few times and counts. The clock of a browser stops at 60 a second, so only slow ones show.
+func pick(step: Callable) -> int:
+	var n := 0; var t := PackedFloat32Array(); var last := Time.get_ticks_usec()
+	while n < 26: await step.call(1.0); var now := Time.get_ticks_usec(); t.append((now - last) / 1e6); last = now; n += 1
+	t.sort(); var mid := t[13]; return 2 if mid < 0.021 else (1 if mid < 0.034 else 0)

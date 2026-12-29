@@ -31,6 +31,7 @@ var _shape := {}
 var _soft := 0.0
 var _turned := 0.0        ## Seconds the steering has been well over
 var _braked := false
+var _still := 0.0
 var _flick := false       ## The brake came after the steering: throw the back out
 
 func _ready() -> void:
@@ -150,6 +151,8 @@ func read(delta: float, s: KartSim) -> void:
 		var rear := maxf(s.slip[2], s.slip[3])
 		out_b *= lerpf(1.0, 0.30, clampf(maxf(absf(s.g_force.x) / 2.0, absf(steer) / most * 0.9), 0.0, 1.0))
 		if rear > 1.1 and out_b > 0.0: out_b *= clampf(2.0 - rear * 0.9, 0.25 if help == 1 else 0.15, 1.0)
+	# Keep the brake on once you stand still, and you push the kart back
+	_still = _still + delta if b > 0.3 and g < 0.1 and (v < 0.5 or s.backing) and not s.held else 0.0; s.backing = _still > 0.45
 	s.steer = steer; s.throttle = gas if out_b < 0.05 or help == 0 else 0.0; s.brake = out_b
 	if help > 0 and v < 20.0: s.throttle *= lerpf(1.0, 0.55, clampf((maxf(s.slip[2], s.slip[3]) - 1.25) / 0.6, 0.0, 1.0))
 

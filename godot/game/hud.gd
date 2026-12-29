@@ -65,6 +65,7 @@ func _draw() -> void:
 	var me := race.me; var touch := controls.device == Controls.TOUCH; var k := 1.35 if touch else 1.0; draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k)); var z := size / k; var m := 18.0
 	_top(m, me)
 	if not race.practice and z.y > 420: _names(m, m + 62, touch)
+	if race.phase != Race.OVER: _tags(k, me); _to_pits(z, k, me)
 	_minimap(Rect2(z.x - 168 - m, m, 168, 150))
 	_kart(Vector2(z.x - m - 44, z.y - 78) if not touch else Vector2(z.x - m - 214, m + 58), me)
 	if not inside: _speed(Vector2(z.x * 0.5, z.y - 26), me)
@@ -100,6 +101,36 @@ func _names(x: float, y: float, touch: bool) -> void:
 			var d := r.done - race.me.done; g = "%+d L" % int(-d / race.track.length) if absf(d) > race.track.length else "%+.1f" % (-d / maxf(race.me.sim.speed() * 0.5 + 9.0, 9.0))
 		_count(_text, Vector2(x + 198, ry + 18), g, 16, SOFT, 2)
 
+const PIT := Color(0.16, 0.52, 1.0)
+## Whether there is something the pits could do for me.
+func pit_wanted(r: Racer) -> bool:
+	if race.practice and not r.sim.puncture.has(1.0) or r.finished: return false
+	var s := r.sim; return s.puncture.has(1.0) or r.orange_lap >= 0 or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper)) > 0.5 or (race.long and r.stops == 0 and (race.laps - r.lap <= 3 or maxf(s.wear[2], s.wear[3]) > 0.7))
+
+## The way into the pits: a sign that hangs over the entry and says how far, only while you need it.
+func _to_pits(z: Vector2, k: float, me: Racer) -> void:
+	if me.pit != Racer.TRACK or not pit_wanted(me): return
+	var cam := get_viewport().get_camera_3d(); var way := fposmod(race.pits.from - me.s, race.track.length); if way > race.track.length - 25.0: way = 0.0
+	var gate := race.pits.path[mini(race.pits.leaves + 4, race.pits.path.size() - 1)] + Vector3(0, 2.6, 0); var p := cam.unproject_position(gate) / k; var behind := cam.is_position_behind(gate); var here := not behind and Rect2(Vector2(60, 90), z - Vector2(120, 260)).has_point(p)
+	var words := "PITS %d m" % (roundi(way / 10.0) * 10) if way > 15.0 else "PITS, NOW"; var w := _bold.get_string_size(words, 0, -1, 24).x + 58.0; var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
+	if not here or way > 160.0: p = Vector2(z.x * 0.5, 132.0 if controls.device != Controls.TOUCH else 176.0)
+	var r := Rect2(p - Vector2(w * 0.5, 40), Vector2(w, 34)); _box(r, Color(PIT.darkened(0.35), 0.92), 6); draw_rect(Rect2(r.position + Vector2(6, 5), Vector2(24, 24)), WHITE); _put(_head, r.position + Vector2(18, 26), "P", 26, PIT.darkened(0.3), 1); _put(_bold, r.position + Vector2(40, 26), words, 24, WHITE)
+	if here and way <= 160.0: draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -4), p + Vector2(9, -4), p + Vector2(0, 8)]), Color(PIT, beat))
+	elif way < 120.0: var c := r.position + Vector2(-20, 17); draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(6, -10), c + Vector2(6, 10)]), Color(PIT, beat))
+
+## Who that is in front of you.
+func _tags(k: float, me: Racer) -> void:
+	if race.phase == Race.LIGHTS: return
+	var cam := get_viewport().get_camera_3d(); var list := race.racers.duplicate(); var taken: Array[Rect2] = []; list.sort_custom(func(a: Racer, b: Racer) -> bool: return a.view.global_position.distance_squared_to(cam.global_position) < b.view.global_position.distance_squared_to(cam.global_position))
+	for r: Racer in list:
+		if r == me: continue
+		var p := r.view.global_position + Vector3(0, 1.02, 0); var d := p.distance_to(cam.global_position)
+		if d < 4.4 or d > 34.0 or cam.is_position_behind(p): continue
+		var a := clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - 4.4) / 1.2, 0.0, 1.0) * 0.92; var at := cam.unproject_position(p) / k; var size_ := int(clampf(19.0 - d * 0.22, 12.0, 18.0)); var n := r.name.get_slice(" ", 0) if r.who == Racer.COMPUTER else r.name; var w := _bold.get_string_size(n, 0, -1, size_).x
+		var box := Rect2(at + Vector2(-w * 0.5 - 13, -size_ - 3), Vector2(w + 20, size_ + 7))
+		if taken.any(func(q: Rect2) -> bool: return q.intersects(box)): continue      # The nearest one is the one that counts
+		taken.append(box); _box(box, Color(GLASS, 0.50 * a), 4); draw_rect(Rect2(at + Vector2(-w * 0.5 - 8, -size_ + 1), Vector2(4, size_ - 1)), Color(_seen(KartView.LIVERIES[r.livery % 12][0]), a)); _put(_bold, at + Vector2(-w * 0.5 + 1, 0), n, size_, Color(WHITE, a))
+
 ## A kart's colour, light enough for a dark ground.
 static func _seen(c: Color) -> Color: return c.lightened(clampf(0.7 - c.get_luminance(), 0.08, 0.5))
 
@@ -112,6 +143,8 @@ func _minimap(r: Rect2) -> void:
 	var k := minf(r.size.x / (_hi.x - _lo.x), r.size.y / (_hi.y - _lo.y)); var o := Vector2(r.end.x - (_hi.x - _lo.x) * k - 6, r.position.y + 8); var to := func(p: Vector3) -> Vector2: return o + (Vector2(p.x, p.z) - _lo) * k
 	var line := PackedVector2Array(); for p in _map: line.append(o + (p - _lo) * k)
 	var all := Rect2(o, (_hi - _lo) * k).grow(13); _box(all, Color(GLASS, 0.46), 10); draw_polyline(line, Color(0, 0, 0, 0.55), 6.5, true); draw_polyline(line, Color(0.93, 0.94, 0.95), 3.4, true)
+	var way := PackedVector2Array(); for i in range(0, race.pits.path.size(), 4): way.append(to.call(race.pits.path[i]))
+	draw_polyline(way, PIT, 3.0 if pit_wanted(race.me) else 2.0, true)
 	var d := (line[1] - line[line.size() - 2]).normalized(); var side := Vector2(-d.y, d.x) * 6.0; draw_line(line[0] - side, line[0] + side, WHITE, 2.4, true)
 	for f in race.flags.size(): if race.flags[f] in [2, 3]: var i := int(float(race.world.panels[f].s)) % t.n; draw_circle(to.call(t.points[i]), 7.0, Color(YELLOW, 0.35 + 0.25 * sin(Time.get_ticks_msec() * 0.01)), true, -1.0, true)
 	for r2 in race.racers:

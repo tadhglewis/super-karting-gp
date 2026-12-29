@@ -8,7 +8,7 @@ func axis(a: JoyAxis, v: float) -> void: var e := InputEventJoypadMotion.new(); 
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
 	var o := OS.get_cmdline_user_args(); var t := Track.new(); var s := KartSim.new(); s.track = t; s.reset(t.place(-60, 0), t.heading(-60)); c = Controls.new(); root.add_child(c); await process_frame; c.help = int(o[0]); c.device = {keys = 0, pad = 1, slide = 2}[o[1]]; c.pad = 0; var pace := float(o[2]); c.driving = true
-	var line: Array = []; var time := 0.0; var last := 1100.0; var from := 0.0; var laps := 0; var spins := 0; var spun := 0.0; var off := 0; var changes := 0; var was := 0; var held := 0.0; var brain := AiDriver.new(s, pace)
+	var line: Array = []; var time := 0.0; var last := 1100.0; var from := 0.0; var laps := 0; var spins := 0; var gone := 0.0; var slid := 0.0; var spun := 0.0; var off := 0; var changes := 0; var was := 0; var held := 0.0; var brain := AiDriver.new(s, pace)
 	for i in 4: s.temp[i] = 72.0
 	while time < 330.0 and laps < 4:
 		brain.drive(1.0 / 60); var place := t.locate(s.pos, s.at).x + 2.4 + s.speed() * 0.34; var goal := t.place(place, t.at(t.line, place)) - s.pos; var gx := goal.dot(s.basis.x); var gz := goal.dot(-s.basis.z); var bend := -2.0 * gx / maxf(gx * gx + gz * gz, 0.5); var full := clampf(atan(bend * 1.04) * (1.0 + s.speed() * s.speed() * 0.0013) / 0.40, -1.0, 1.0); line.append([full, s.throttle, s.brake])
@@ -32,6 +32,8 @@ func _go() -> void:
 		c.read(1.0 / 60, s); s.advance(1.0 / 60, 4); time += 1.0 / 60
 		if o.size() > 3 and int(time * 60) % 6 == 0 and t.locate(s.pos, s.at).x > float(o[3]) and t.locate(s.pos, s.at).x < float(o[4]) and laps == 1: var q := t.locate(s.pos, s.at); print("s%.0f lat %.1f/%.1f v%.0f/%.0f want st %.2f got %.2f th %.2f br %.2f/%.2f slip %.1f %.1f %.1f %.1f yaw %.2f beta %.2f" % [q.x, q.y, t.line[s.at], s.speed() * 3.6, t.speed[s.at] * 3.6, w[0], c.steer, s.throttle, w[2], s.brake, s.slip[0], s.slip[1], s.slip[2], s.slip[3], s.spin.y, atan2(s.vel.dot(s.basis.x), s.vel.dot(-s.basis.z))])
 		var h := t.locate(s.pos, s.at); if absf(h.y) > 5.5: off += 1
+		if absf(h.y) > 5.5 and time > gone: print("   off at %.0f, %.0f km/h, slide %.2f" % [h.x, s.speed() * 3.6, slid]); gone = time + 3.0
+		slid = maxf(s.hang, slid - 1.0 / 120)
 		if absf(atan2(s.vel.dot(s.basis.x), s.vel.dot(-s.basis.z))) > 0.7 and s.speed() > 4.0 and time > spun: spun = time + 3.0; spins += 1; print("   spin at %.0f, %.0f km/h" % [h.x, s.speed() * 3.6])
 		if last > 1000.0 and h.x < 200.0: laps += 1; print("%s help %s  lap %d  %.2f  spins %d  off the track %.1f s  key changes %d" % [o[1], o[0], laps, time - from, spins, off / 60.0, changes]); from = time; spins = 0; off = 0; changes = 0
 		if s.speed() < 1.0 and time > 5.0: s.reset(t.place(h.x, 0), t.heading(h.x))

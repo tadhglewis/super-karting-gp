@@ -88,6 +88,7 @@ for sgn,kk,half in ((1,at(KL),l),(-1,at(KR),r)):
         ix=grid_ix(len(prof),len(c)); ix=ix[:,[0,2,1]] if sgn>0 else ix
         mesh('kerb',np.stack([x,z,y],-1),n1,np.stack([np.broadcast_to(prof,la.shape),np.broadcast_to((s[c]*LEN/N)[:,None],la.shape)],-1).reshape(-1,2),ix); i=j
 # --- helpers for things that stand
+SOLID=[]      # Everything that stands: what you can see, you can hit (see the end)
 class Kit:
     def __init__(s,mat): s.mat=mat; s.v=[];s.n=[];s.u=[];s.t=[];s.c=[];s.i=[];s.k=0
     def quad(s,p,uv=None,col=(1,1,1)):
@@ -97,6 +98,7 @@ class Kit:
         s.v+=list(p); s.n+=[w]*4; s.t+=[a/(np.linalg.norm(a)+1e-9)]*4; s.u+=uv; s.c+=[tuple(col)+(1,)]*4; k=s.k; s.i+=[(k,k+2,k+1),(k,k+3,k+2)]; s.k+=4
     def box(s,c,ax,sx,sy,sz,col=(1,1,1),bottom=False):
         """Middle of the floor, direction of the long side on the ground, then length, height and width."""
+        SOLID.append((float(c[0]),float(c[2]),float(c[1]),float(ax[0]),float(ax[1]),sx,sy,sz))
         ax=np.array([ax[0],0,ax[1]],float); ax/=np.linalg.norm(ax); o=np.array([-ax[2],0,ax[0]]); up=np.array([0,1.,0]); c=np.asarray(c,float)
         def P(a,b,h): return c+ax*a*sx/2+o*b*sz/2+up*h*sy
         s.quad([P(-1,-1,0),P(1,-1,0),P(1,-1,1),P(-1,-1,1)],col=col); s.quad([P(1,1,0),P(-1,1,0),P(-1,1,1),P(1,1,1)],col=col)
@@ -277,19 +279,23 @@ for k in range(18):      # A row of cars on the gravel by the shed
     if R.random()<.82 and edge_gap(*c)>8: vehicle([1,1,2,1,1,0][k%6],c,ov*(1 if k%4 else -1)+dv*R.normal(0,.04),[(.60,.60,.59),(.02,.022,.026),(.03,.10,.28),(.26,.27,.29),(.36,.02,.02),(.42,.40,.34),(.05,.10,.07)][int(R.integers(7))])
 print('vans',n_,sum(map(len,cars.values())))
 cone=Kit('cloth')
+cones=[]
 def a_cone(x,n):
+    cones.append((float(x),float(n))); return
     h=float(land(x,n)); cone.box([x,h-.01,n],(1,R.random()),.27,.035,.27,(.05,.05,.05)); t=np.linspace(0,2*np.pi,9)
     for lo,hi,col in ((.03,.20,(.90,.17,.03)),(.20,.31,(.85,.85,.83)),(.31,.46,(.90,.17,.03))):
         r=lambda y:.105*(1-y/.46)+.022
         for i in range(8): 
             g=lambda i,y:[x+r(y)*np.cos(t[i]),h+y,n+r(y)*np.sin(t[i])]; cone.quad([g(i,lo),g(i+1,lo),g(i+1,hi),g(i,hi)],col=col)
+PIT=np.array([(-36,131),(-20,131),(0,127),(18,122),(30,115),(36,108),(36,98),(29,84),(18,64),(10,48),(1,28),(-6,15),(-14,10),(-24,8),(-32,-2),(-45,-22),(-58,-42),(-68,-53),(-80,-59),(-92,-57)],float)      # Where the pit lane runs
+near_pit=lambda p:min(np.linalg.norm(p-(a+(b-a)*np.clip(((p-a)@(b-a))/((b-a)@(b-a)),0,1))) for a,b in zip(PIT[:-1],PIT[1:]))
 posts=0
 for sm in range(60,int(LEN)-40,130):
     done_=False
     for ds in (0,12,-12,24,-24):
         for sd in (1,-1):
             i=int((sm+ds)%LEN/LEN*N)%N; o=(L[i] if sd>0 else RR[i])+4.2; p=C[i]+LF[i]*sd*o
-            if done_ or not(3.7<float(edge_gap(*p))<4.6): continue
+            if done_ or not(3.7<float(edge_gap(*p))<4.6) or near_pit(p)<4: continue
             jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4)
             if ground[jy,ix_]!=0: continue
             done_=True; posts+=1; huts.append((np.array(p),np.array(-LF[i]*sd),np.array(H[i]))); g=float(land(*p)); inw=-LF[i]*sd; H_=H[i]; con2=(.62,.62,.60)
@@ -315,7 +321,7 @@ for k in range(9): a_cone(*(np.array([-23.,2.])+np.array([-.53,-.85])*k*2.2+R.no
 print('posts',posts)
 for k in (van,vg,rub,cone): k.done()
 # --- paint in the pit lane
-pn=Kit('paint'); PIT=np.array([(-36,131),(-20,131),(0,127),(18,122),(30,115),(36,108),(36,98),(29,84),(18,64),(10,48),(1,28),(-6,15),(-14,10),(-24,8),(-32,-2),(-45,-22),(-58,-42),(-68,-53),(-80,-59),(-92,-57)],float)
+pn=Kit('paint'); 0
 pit=along(smooth(PIT),1.0)
 def strip(a,b,w,col=(1,1,1)):
     a=np.array(a,float); b=np.array(b,float); k=max(int(np.linalg.norm(b-a)),1); d=(b-a)/np.linalg.norm(b-a); o=np.array([-d[1],d[0]])*w/2
@@ -441,6 +447,7 @@ P_=np.random.default_rng(77); things={}; feet=[]
 def prop(k,x,n,ang=0,col=(1,1,1),up=0.,sc=1.,room=3.):
     """ang turns it against the clock seen from above; its front looks south at 0."""
     if edge_gap(np.array([x]),np.array([n]))[0]<room: return
+    if np.hypot(pit[:,0]-x,pit[:,1]-n).min()<3.6: return      # Never in the pit lane
     h=float(land(x,n)) if not isinstance(up,tuple) else up[0]
     things.setdefault(k,[]).append(xf(x,n,h+(up if not isinstance(up,tuple) else 0)-.01,ang,sc,(*col,0)))
     if up==0.: feet.append([round(float(v),2) for v in (x,n,SZ[k][0]*sc,SZ[k][1]*sc,SZ[k][2]*sc,ang)])
@@ -499,17 +506,45 @@ for p,inw,H_ in huts: q=p-inw*.15+H_*F.uniform(-.25,.25); person(q,int(F.choice(
 for sm in np.arange(12,LEN,27.):
     for side in (1,-1):
         i=int(sm/LEN*N)%N; p=C[i]+LF[i]*side*((L[i] if side>0 else RR[i])+5.2+F.uniform(0,2))
-        if F.random()<.55 and free(p,4.6,9,.5): c=[(.80,.05,.04),(.02,.16,.55),(.90,.62,.03),(.02,.02,.025),(.85,.30,.03),(.04,.40,.20)][F.integers(6)]; flags_.append(xf(p[0],p[1],float(land(*p))-.05,F.uniform(-.25,.25)+.35,F.uniform(.92,1.08),(*c,F.random())))
+        if F.random()<.55 and free(p,4.6,9,.5) and near_pit(p)>3: c=[(.80,.05,.04),(.02,.16,.55),(.90,.62,.03),(.02,.02,.025),(.85,.30,.03),(.04,.40,.20)][F.integers(6)]; flags_.append(xf(p[0],p[1],float(land(*p))-.05,F.uniform(-.25,.25)+.35,F.uniform(.92,1.08),(*c,F.random())))
 for i in range(0,len(stood),9):      # Bins, benches and bags where people stand
     p=stood[i][0]; q=p+P_.normal(0,1,2)*1.6
-    if free(q,8.,22): prop([BIN,CHAIR,BENCH,CHAIR,BIN,PICNIC][i//9%6],*q,P_.random()*6.283,room=8)
+    if free(q,8.,22,1.2) and behind(q,C[int(np.argmin(np.hypot(*(C-q).T)))],7): d_=C[int(np.argmin(np.hypot(*(C-q).T)))]-q; prop([BIN,CHAIR,CHAIR,BIN][i//9%4],*q,np.arctan2(d_[1],d_[0])+np.pi/2+P_.normal(0,.2),room=8)
 for p,inw,H_ in huts: q=p+H_*1.35-inw*.2; prop(EXT,*q,np.arctan2(H_[1],H_[0]),room=3.2); q=p-H_*1.45; prop(CHAIR,*q,np.arctan2(H_[1],H_[0])+P_.normal(0,.4),room=3.2)
 for k,v in things.items(): inst('prop%d'%k,v)
 for k,v in cars.items(): inst('car%d'%k,v)
 feet+=carfeet
 print('things',sum(map(len,things.values())))
 for v in folk.values(): inst('folk',v)
-inst('sail',flags_); print('people',sum(map(len,folk.values())),'flags',len(flags_))
+inst('sail',flags_)
+# --- what you can see, you can hit
+LOOSE={JER,JERG,BOX,CHAIR,BIN,BAG,STOOL,CRATE}; n0_=len(walls)
+def solid(x,n,ax,sx,sz,kind):
+    ax=np.array(ax,float); ax/=np.linalg.norm(ax)+1e-9
+    if sz>sx: ax=np.array([-ax[1],ax[0]]); sx,sz=sz,sx
+    e=ax*max(sx/2-sz/2,.01); walls.append([round(float(v),2) for v in (x-e[0],n-e[1],x+e[0],n+e[1])]+[kind,round(max(sz/2,.03),2)])
+XY=np.array([(q[0],q[1]) for q in SOLID]); near__=edge_gap(XY[:,0],XY[:,1])<48; g_=land(XY[:,0],XY[:,1])
+for q,k_,g__ in zip(SOLID,near__,g_):
+    if k_ and q[2]<g__+.45 and q[2]+q[6]>g__+.20 and max(q[5],q[7])<60: solid(q[0],q[1],(q[3],q[4]),q[5],q[7],2)
+for k,v in things.items():
+    if k in LOOSE or k in(EXT,TOOLS,AIR): continue
+    for m_ in v:
+        x,n=m_[3],-m_[11]
+        if edge_gap(np.array([x]),np.array([n]))[0]>48 or m_[7]>float(land(x,n))+.35: continue
+        if k==OLDT: solid(x,n,(1,0),.5,.5,0)
+        else: a_=np.arctan2(m_[2],m_[0]); solid(x,n,(np.cos(a_),np.sin(a_)),SZ[k][0],SZ[k][1],2)
+for m_ in flags_: solid(m_[3],-m_[11],(1,0),.08,.08,3)
+for v in folk.values():
+    for m_ in v:
+        if edge_gap(np.array([m_[3]]),np.array([-m_[11]]))[0]<48: solid(m_[3],-m_[11],(1,0),.34,.34,3)
+for k_,v in close.items():
+    for m_ in v:
+        if edge_gap(np.array([m_[3]]),np.array([-m_[11]]))[0]<48: solid(m_[3],-m_[11],(1,0),.36,.36,2)
+for v in cells.values():      # Bushes give way, but they do hold you up
+    for m_ in v:
+        if m_[12] in(9,10) and edge_gap(np.array([m_[3]]),np.array([-m_[11]]))[0]<26: solid(m_[3],-m_[11],(1,0),.7,.7,3)
+lane_=[(round(float(a),1),round(float(b),1),q[4]) for q in walls for a,b in [((q[0]+q[2])/2,(q[1]+q[3])/2)] if np.hypot(pit[:,0]-a,pit[:,1]-b).min()<1.15+q[5] or edge_gap(np.array([a]),np.array([b]))[0]<.5]; print('IN THE WAY',lane_)
+inst('cone',[xf(x,n,float(land(x,n)),P_.random()*6,1.,(1,1,1,0)) for x,n in cones]); print('solid things',len(walls)-n0_,'cones',len(cones)); print('people',sum(map(len,folk.values())),'flags',len(flags_))
 # --- grass that stands up beside the track
 cells={}; cnt=0
 for i in range(N):

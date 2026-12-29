@@ -39,6 +39,19 @@ func _go() -> void:
 		main.effects.shards(me.sim.pos + me.sim.basis.x * 0.6, 8.0, main.race.racers); main._hit(me.sim.pos + me.sim.basis.x * 0.6, 8.0, 4, true); await wait(0.1); await shot("e4")
 		me.sim.new_tyre(3); me.ai = null; me.sim.hang = 1.0; me.sim.hang_way = 1.0; for i in 50: me.sim.hang = 1.0; me.sim.hang_way = 1.0; me.sim.steer = 0.5; me.sim.throttle = 0.8; me.sim.calm = 0.6; await process_frame
 		await shot("e5"); print(Engine.time_scale)
+	if "pit" in a[1]:      # The way into the pits with a burst tyre
+		main.opt.races = 9; main.opt.cars = 7; main.opt.camera = 1; main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); while main.race.time < 5.0: await process_frame
+		await shot("q0"); me.sim.puncture[2] = 1.0; me.wants_pit = false; me.ai.top = 14.0; var L: float = main.track.length; var i := 1
+		for back: float in [150.0, 60.0, 14.0]:
+			var at: float = main.race.pits.from - back; me.sim.reset(main.track.place(at, main.track.at(main.track.line, at)), main.track.heading(at)); me.sim.vel = me.sim.forward() * 11.0; me.sim.puncture[2] = 1.0; me.s = fposmod(at, L); await wait(0.5); await shot("q%d" % i); i += 1
+	if "colours" in a[1]:  # All karts on the grid from the front, and cones that fly
+		main.opt.races = 9; main.opt.cars = 11; main.opt.camera = 1; main._solo(); await wait(1.0); var f: Vector3 = -main.race.racers[0].view.global_basis.z; main.set_process(false); var c := Camera3D.new(); c.fov = 38; root.add_child(c); c.make_current()
+		var p0: Vector3 = main.race.racers[0].view.global_position; c.look_at_from_position(p0 + f * 7.0 + Vector3(0, 3.4, 0) + f.cross(Vector3.UP) * 3.0, p0 - f * 9.0 + f.cross(Vector3.UP) * -1.0); main.hud.hide(); await shot("c1"); c.queue_free(); main.hud.show(); main.set_process(true)
+		var me: Racer = main.race.me; while main.race.phase != Race.GREEN: await process_frame
+		me.sim.bumper = 1.0; me.sim.reset(me.sim.pos, 0.0); var way := me.sim.forward(); var best := 1e9; var near := Vector3.ZERO
+		for q: Dictionary in main.world.loose._all:
+			if q.wide == 0.17 and q.home.origin.distance_to(me.sim.pos) < best: best = q.home.origin.distance_to(me.sim.pos); near = q.home.origin
+		me.sim.reset(near - way * 7.0 + Vector3(0.2, 0.1, 0), 0.0); me.sim.vel = way * 16.0; await wait(0.42); await shot("c2"); await wait(0.25); await shot("c3")
 	if "screen" in a[1]:
 		main._solo(); await wait(2.0); RenderingServer.render_loop_enabled = true; for i in 4: await process_frame
 		var v: SubViewport = main.race.me.view.find_children("*", "SubViewport", true, false)[0]; v.get_texture().get_image().save_png(out + "/v.png"); await shot("k1"); main.opt.camera = 1; await shot("k2")

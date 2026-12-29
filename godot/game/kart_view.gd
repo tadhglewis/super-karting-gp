@@ -7,9 +7,8 @@ const COLUMN := Vector3(0, 0.76822, 0.64018)   ## Up out of the steering wheel, 
 const RIM := 0.165                                ## From the middle of the steering wheel to the middle of its rim
 const LOCK := 3.9                                 ## Turn of the steering wheel for each turn of the front wheels: about 90 degrees at full lock
 const EYE := Vector3(0, 0.8292, 0.3000)
-const LIVERIES := [[Color(0.80, 0.04, 0.03), Color(0.92, 0.92, 0.90), Color(0.03, 0.03, 0.035)], [Color(0.02, 0.16, 0.62), Color(0.95, 0.80, 0.05), Color(0.02, 0.03, 0.08)], [Color(0.93, 0.93, 0.92), Color(0.95, 0.30, 0.02), Color(0.09, 0.09, 0.10)], [Color(0.03, 0.42, 0.20), Color(0.93, 0.93, 0.88), Color(0.02, 0.06, 0.04)],
-	[Color(0.93, 0.93, 0.92), Color(0.05, 0.38, 0.80), Color(0.04, 0.05, 0.10)], [Color(0.05, 0.05, 0.06), Color(0.55, 0.90, 0.05), Color(0.30, 0.30, 0.32)], [Color(0.62, 0.05, 0.42), Color(0.98, 0.75, 0.15), Color(0.10, 0.02, 0.08)], [Color(0.10, 0.62, 0.68), Color(0.95, 0.95, 0.93), Color(0.90, 0.20, 0.10)],
-	[Color(0.95, 0.76, 0.04), Color(0.05, 0.05, 0.06), Color(0.75, 0.04, 0.03)], [Color(0.33, 0.35, 0.38), Color(0.90, 0.06, 0.05), Color(0.03, 0.03, 0.03)], [Color(0.40, 0.70, 0.92), Color(0.93, 0.35, 0.55), Color(0.95, 0.95, 0.95)], [Color(0.36, 0.02, 0.03), Color(0.85, 0.70, 0.40), Color(0.05, 0.02, 0.02)]]
+const LIVERIES := [      # Twelve that nobody mixes up: the first colour covers most of the kart, the suit and the helmet
+	[Color(0.8, 0.035, 0.03), Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.035)], [Color(0.02, 0.13, 0.62), Color(0.95, 0.8, 0.05), Color(0.02, 0.03, 0.08)], [Color(0.96, 0.33, 0.015), Color(0.05, 0.05, 0.06), Color(0.93, 0.93, 0.92)], [Color(0.02, 0.4, 0.12), Color(0.93, 0.93, 0.9), Color(0.02, 0.07, 0.04)], [Color(0.92, 0.92, 0.9), Color(0.8, 0.04, 0.05), Color(0.04, 0.05, 0.1)], [Color(0.5, 0.86, 0.04), Color(0.05, 0.05, 0.06), Color(0.3, 0.3, 0.32)], [Color(0.3, 0.05, 0.52), Color(0.95, 0.72, 0.12), Color(0.06, 0.02, 0.1)], [Color(0.02, 0.56, 0.58), Color(0.94, 0.93, 0.9), Color(0.02, 0.1, 0.12)], [Color(0.95, 0.76, 0.03), Color(0.02, 0.1, 0.42), Color(0.05, 0.05, 0.06)], [Color(0.035, 0.035, 0.042), Color(0.95, 0.55, 0.05), Color(0.45, 0.46, 0.48)], [Color(0.92, 0.12, 0.42), Color(0.95, 0.94, 0.92), Color(0.1, 0.02, 0.08)], [Color(0.34, 0.66, 0.93), Color(0.05, 0.06, 0.1), Color(0.95, 0.95, 0.95)]]
 
 static var _made := {}
 static var _model: PackedScene
@@ -75,7 +74,7 @@ func driver_setup(livery: int, style: int, number: int) -> void:
 
 func _dress(livery: int, style: int, number: int) -> void:
 	if suit == null: return
-	var c: Array = LIVERIES[livery % LIVERIES.size()]; var swap := (style + number) % 2 == 1
+	var c: Array = LIVERIES[livery % LIVERIES.size()]; var swap := false
 	suit.set_shader_parameter("one", c[1] if swap else c[0]); suit.set_shader_parameter("two", c[0] if swap else c[1]); shell.set_shader_parameter("one", c[0]); shell.set_shader_parameter("two", c[1])
 	shell.set_shader_parameter("design", (number + style) % 4); shell.set_shader_parameter("tint", [Color(1.0, 0.50, 0.10), Color(0.25, 0.45, 1.0), Color(0.75, 0.78, 0.82), Color(0.95, 0.25, 0.12)][(number + livery) % 4])
 

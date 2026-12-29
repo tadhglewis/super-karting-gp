@@ -9,9 +9,14 @@ uniform float life = 1.16;        // Colour, more for dull colours than for stro
 uniform float glow = 0.30;
 uniform vec3 warm = vec3(1.030, 1.005, 0.965);
 uniform vec3 cool = vec3(0.935, 0.990, 1.085);
+uniform float sharp = 0.3;        // Brings back edges that were drawn with fewer pixels than the screen has
 uniform float cost = 1.0;         // 0 leaves the glow out, for slow machines
 void fragment() {
 	vec3 c = textureLod(screen, SCREEN_UV, 0.0).rgb;
+	if (sharp > 0.0) {     // Only as far as the neighbours go, so that edges get no halo
+		vec2 px = SCREEN_PIXEL_SIZE; vec3 n = textureLod(screen, SCREEN_UV + vec2(0.0, px.y), 0.0).rgb, s = textureLod(screen, SCREEN_UV - vec2(0.0, px.y), 0.0).rgb, e = textureLod(screen, SCREEN_UV + vec2(px.x, 0.0), 0.0).rgb, w = textureLod(screen, SCREEN_UV - vec2(px.x, 0.0), 0.0).rgb;
+		vec3 lo = min(min(n, s), min(min(e, w), c)), hi = max(max(n, s), max(max(e, w), c)); c = clamp(c + (c - (n + s + e + w) * 0.25) * sharp * 1.6, lo * 0.94, hi * 1.05 + 0.002);
+	}
 	c = min(c, 1.0); vec3 g = pow(c, vec3(lift));
 	g = mix(g, g * g * (3.0 - 2.0 * g), bite);
 	float l = dot(g, vec3(0.21, 0.72, 0.07)); g *= mix(cool, warm, smoothstep(0.12, 0.62, l));
