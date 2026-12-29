@@ -34,7 +34,8 @@ def is_tyres(p):      # Old tyres on the outside of the corners, from the turn-i
     i=int(RT.query(p)[1]); lat=float((p-C[i])@LF[i])
     for ap,sg,a,b in bends:
         d=(i-ap+N//2)%N-N//2
-        if -9<d<26 and lat*sg<0 and near_pit(p)>4.6: return True
+        lo,hi=(-5,6) if 'tight' in W and min(abs((ap-q[0]+N//2)%N-N//2) for q in bends if q[0]!=ap)<24 else (-9,26)      # One bend after another: only where it matters, they are the dearest thing to draw
+        if lo<d<hi and lat*sg<0 and near_pit(p)>4.6: return True
     return False
 rows={'tyres':[],'block':[]}; BAR=[]
 isles=[g for q in drive.interiors for z in [Polygon(q).buffer(-W.get('tips',0)).buffer(W.get('tips',0))] for g in (z.geoms if hasattr(z,'geoms') else [z]) if g.area>3]      # `tips`: how much to blunt a corner between road and pits that sticks out
@@ -318,7 +319,7 @@ if 'beds' in W:      # Flower beds along a street: round bushes, some of them in
     r_=np.random.default_rng(8); a_,b_=[np.array(q,float) for q in W['beds']]; L_=np.hypot(*(b_-a_)); e_=(b_-a_)/L_; o_=np.array([-e_[1],e_[0]]); free_=drive.buffer(1.15); shut=unary_union([ALL[j] for j in TREE.query(LineString([a_,b_]).buffer(12))]).buffer(.6); done_=[]
     for _ in range(9000):
         if len(done_)>=520: break
-        p=a_+e_*r_.uniform(0,L_)+o_*r_.uniform(-10.5,10.5); shrub=len(done_)<150; w=r_.uniform(.8,1.1) if shrub else r_.uniform(.22,.38)
+        p=a_+e_*r_.uniform(0,L_)+o_*r_.uniform(-10.5,10.5); shrub=len(done_)<110; w=r_.uniform(.8,1.1) if shrub else r_.uniform(.22,.38)
         if free_.distance(Point(p))<w*.35 or free_.contains(Point(p)) or shut.contains(Point(p)) or (done_ and min(np.hypot(*(p-q)) for q in done_)<(1.25 if shrub else .45)): continue
         done_.append(p); g=float(land(*p))-.05
         if shrub: BUSH.append((p[0],p[1],r_.uniform(1.7,2.5))); continue
@@ -404,6 +405,26 @@ for _ in range(620):
     shape(x,n,R.uniform(10,24),R.uniform(10,30),R.uniform(*W.get('town',(7,16))),an0+(R.normal(0,.05) if TOWER>20 else 0),HUE[int(R.integers(len(HUE)))])
 for x,n,w,l,h,*q in W.get('skyline',[]): shape(x,n,w,l,h,an0,*((hexed(q[0]),(abs(x)*7+abs(n)*3)%97/98+.005) if q else ((.52,.54,.56),)))
 if 'river' in W: q=np.array(W['river']['to'],float); f0=W['river']['from']; t=np.array([-q[1],q[0]]); P=[q*f0-t*3000,q*(f0+W['river'].get('wide',700))-t*3000,q*(f0+W['river'].get('wide',700))+t*3000,q*f0+t*3000]; mesh('water',[[p[0],z0-.35,p[1]] for p in P],[[0,1,0]]*4,[(0,0)]*4,[(0,1,2),(0,2,3)] if (P[1]-P[0])[0]*(P[2]-P[0])[1]-(P[1]-P[0])[1]*(P[2]-P[0])[0]<0 else [(0,2,1),(0,3,2)])
+for x,n,r_,h_ in W.get('columns',[]):      # A round tower far off: fluted, with an arcade under its crown
+    k=Kit('concrete'); y=float(rise(x,n))-1; an=np.arange(17)*np.pi/8; ring_=lambda rr,y_:[[x+rr*np.cos(t),y_,n+rr*np.sin(t)] for t in an]
+    for (r0,y0_),(r1,y1_),c_ in (((r_*1.5,0),(r_*1.5,h_*.08),.62),((r_*1.5,h_*.08),(r_,h_*.09),.6),((r_,h_*.09),(r_*.93,h_*.80),.66),((r_*.86,h_*.80),(r_*.86,h_*.89),.16),((r_*.97,h_*.89),(r_*.97,h_*.93),.66),((r_*.78,h_*.93),(r_*.78,h_),.62),((r_*.78,h_),(.1,h_),.5)):
+        A,B_=ring_(r0,y+y0_),ring_(r1,y+y1_)
+        for i in range(16): k.quad([A[i+1],A[i],B_[i],B_[i+1]],col=tuple(v*(c_ if i%2 else c_*.93) for v in (1,.98,.92)))
+    kits[('column',x,n)]=k
+for x,n,dx,dy in W.get('trams',[]):      # A cable car that waits: a closed cabin behind, open seats in front, the deck round it and a raised roof
+    p=np.array([x,n],float); d=np.array([dx,dy],float); d/=np.hypot(*d); o=np.array([-d[1],d[0]]); k=Kit('steel'); hs=[float(land(*(p+d*u))) for u in (-3.6,3.6)]; slope=(hs[1]-hs[0])/7.2; red,cream,wood,dark,brass=(.26,.030,.035),(.62,.55,.38),(.20,.095,.04),(.03,.03,.035),(.55,.42,.16)
+    def lay(u,w_,y,l,hi_,wide,c_):      # Along, to the left, up: laid on the slope in pieces
+        q=p+d*u+o*w_; k.box([q[0],(hs[0]+hs[1])/2+slope*u+y,q[1]],d,l,hi_,wide,c_,True)
+    for u in np.arange(-3.6,3.7,1.2): lay(u,0,.38,1.21,.16,2.3,wood); lay(u,0,2.86,1.21,.10,2.35,cream); lay(u,0,2.96,1.21,.26,1.25,red); lay(u,0,3.22,1.21,.06,1.4,cream)
+    for u in np.arange(-3.0,.7,1.2):
+        for w_ in (1.0,-1.0): lay(u,w_,.54,1.21,.95,.07,red); lay(u,w_,1.49,1.21,.06,.10,brass); lay(u,w_,2.36,1.21,.5,.07,red); lay(u,w_,1.55,1.05,.82,.03,(.05,.07,.09)); lay(u+.6,w_,1.5,.09,.9,.09,cream)
+    for u in (-3.62,.65): lay(u,0,.54,.07,1.0,2.0,red); lay(u,0,1.55,.05,.82,1.8,(.05,.07,.09)); lay(u,0,2.36,.07,.5,2.0,red)
+    for u in (1.3,2.5,3.7):
+        for w_ in (1.05,-1.05): lay(u,w_,.54,.06,2.32,.06,brass)
+    for w_ in (.35,-.35): lay(2.4,w_,.54,2.6,.45,.40,wood); lay(2.4,w_*.55,.95,2.6,.55,.06,wood)
+    lay(3.85,0,.54,.07,.85,1.7,red); lay(3.9,0,1.05,.10,.24,.24,brass); lay(4.05,0,.30,.30,.12,1.9,dark); lay(-3.95,0,.30,.30,.12,1.9,dark)
+    for u in (-2.2,2.2): lay(u,0,.02,1.9,.36,1.5,dark)
+    kits[('tram',x,n)]=k; q=[p+d*i*4.1+o*j*1.2 for i,j in ((-1,-1),(1,-1),(1,1),(-1,1))]; walls+=[[*map(float,q[i]),*map(float,q[(i+1)%4]),1,.1] for i in range(4)]
 # --- out with it
 def finish(k):
     if not k.k: return
