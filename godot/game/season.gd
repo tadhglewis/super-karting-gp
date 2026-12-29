@@ -6,7 +6,6 @@ extends RefCounted
 static var file := "user://season.json"      ## The tests use one of their own
 const POINTS := [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
 const FASTEST := 1          ## For the fastest lap of the race
-const STREETS := ["new_orleans"]
 const PARTS := ["bumper", "steering", "bent_axle", "frame", "engine"]
 const UP := 3               ## This place or better in the table moves you up
 
@@ -65,8 +64,7 @@ func save() -> void:
 # --- putting one together
 
 static var rains := false         ## Whether it may rain in a season. Off until rain can be seen as well as felt
-static var switches := false      ## The game can go to another track than the first
-static func tracks(kind := "") -> Array: return Track.ALL.keys().filter(func(id: String) -> bool: return Track.here(id) and (switches or id == Track.FIRST) and (kind == "" or (id in STREETS) == (kind == "street")))
+static func tracks(kind := "") -> Array: return Track.ALL.keys().filter(func(id: String) -> bool: return Track.here(id) and (kind == "" or (id in Track.STREET) == (kind == "street")))
 static func open(stage: int) -> bool: return not tracks(STAGES[stage].on).is_empty()
 
 ## `list` is the races: [laps, endurance, weather]. The tracks take turns.
