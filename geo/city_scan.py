@@ -25,6 +25,28 @@ for b in json.load(open(IN+'/building.json')):
         if len(s)<8: continue
         eave,ridge=np.percentile(s[:,2],[25,92]); q=q.simplify(.35); j0,j1,i0,i1=int(y0+R)-1,int(y1+R)+2,int(x0+R)-1,int(x1+R)+2; roofs[j0:j1,i0:i1]|=contains_xy(q.buffer(1.),xx[j0:j1,i0:i1],yy[j0:j1,i0:i1])
         out.append(dict(p=[[round(v,2) for v in p] for p in list(q.exterior.coords)[:-1]],eave=round(float(eave),1),ridge=round(float(ridge),1),most=round(float(s[:,2].max()),1),name=b.get('name')))
+PL=json.load(open(OUT+'/place.json'))
+if PL.get('setback'):      # Tall houses: `eave` is the height of the roof right behind the front on the lap's streets, and whatever stands well above that is a house of its own on top
+    from shapely.geometry import LineString,box
+    from shapely.ops import unary_union
+    L=LineString(PL['route']+PL['route'][:1]); T=np.nan_to_num(grid(P[P[:,4]!=7],P[P[:,4]!=7][:,2],1.,'max'))-H; T=median_filter(T,3); more=[]
+    for b in out:
+        q=Polygon(b['p']).buffer(0); x0,y0,x1,y1=q.bounds
+        if b['most']<22: continue
+        gx,gy=np.meshgrid(np.arange(int(x0),x1+1)+.5,np.arange(int(y0),y1+1)+.5); ok=contains_xy(q.buffer(-1.5),gx,gy); xs,ys=gx[ok],gy[ok]
+        if len(xs)<20: continue
+        h=T[(ys+R).astype(int).clip(0,2*R-1),(xs+R).astype(int).clip(0,2*R-1)]; d=np.array([L.distance(Point(u)) for u in zip(xs,ys)]); d0=L.distance(q)
+        near=d<d0+8 if d0<40 else np.ones(len(h),bool); f0=float(np.median(h[near&(h>3)])) if (near&(h>3)).sum()>10 else float(np.median(h)); b['was']=b['eave']; b['eave']=round(f0,1); b['ridge']=round(max(f0,min(b['ridge'],f0+3)),1)
+        up=h>f0+max(9,.15*f0)
+        while up.sum()>60:
+            lv=float(np.median(h[up])); m=up&(h>lv-max(8,.12*lv)); g=unary_union([box(x-.51,y-.51,x+.51,y+.51) for x,y in zip(xs[m],ys[m])]).buffer(1.6,join_style=2).buffer(-3.1,join_style=2).buffer(1.5,join_style=2)
+            for w in getattr(g,'geoms',[g]):
+                if w.geom_type!='Polygon' or w.area<70: continue
+                r=w.minimum_rotated_rectangle; w=r if w.area>.72*r.area else Polygon(w.exterior).simplify(1.6); w=w.intersection(q.buffer(-.4)); 
+                if w.geom_type!='Polygon': continue
+                more.append(dict(p=[[round(v,2) for v in c] for c in list(w.simplify(.3).exterior.coords)[:-1]],eave=round(lv,1),ridge=round(lv,1),most=round(float(h[m].max()),1),name=None,on=b['name'] or '?'))
+            up=up&(h>lv+max(9,.12*lv))
+    out+=more; print(len(more),'towers on top')
 json.dump(out,open(OUT+'/buildings.json','w'),separators=(',',':'))
 # Trees: high points that let some light through and are no roof
 veg=np.where(roofs,0,top); s=gf(np.minimum(veg,25),1.); pk=(s==maximum_filter(s,7))&(s>3.0)&(s<24); j,i=np.nonzero(pk); json.dump([[int(i_-R),int(j_-R),round(float(s[j_,i_]*1.15),1)] for j_,i_ in zip(j,i)],open(OUT+'/trees.json','w'),separators=(',',':'))

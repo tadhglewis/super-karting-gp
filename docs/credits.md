@@ -21,7 +21,7 @@ If you change the map files and share the result, the ODbL asks you to share the
 | Shape of the ground, roof heights and trees: Mooresville | USGS 3DEP laser scan `NC_Phase4_Iredell_2017` | Public domain |
 | The same: New Orleans | USGS 3DEP `LA_2021GNO_1_C22` | Public domain |
 | The same: Savannah | USGS 3DEP `GA_Statewide_B5_2018` | Public domain |
-| The same: Chicago (being built, on the `circuits` branch) | USGS 3DEP `IL_4County_Cook_2017_LAS_2019` | Public domain |
+| The same: Chicago | USGS 3DEP `IL_4County_Cook_2017_LAS_2019` | Public domain |
 | Traces of two more kart tracks (`geo/circuits/`) | USGS 3DEP `IN_Statewide_Opt1_B3_2017` and `PA_WesternPA_2_2019` | Public domain |
 | Hills up to 3 km away (`geo/hills.npy`) | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), from USGS 3DEP and others | Public domain in this area |
 | Skies | Poly Haven: [`kloofendal_overcast_puresky`](https://polyhaven.com/a/kloofendal_overcast_puresky) (Greg Zaal), [`kloppenheim_06_puresky`](https://polyhaven.com/a/kloppenheim_06_puresky) (Greg Zaal, Jarod Guest), [`industrial_sunset_puresky`](https://polyhaven.com/a/industrial_sunset_puresky) (Jarod Guest, Sergej Majboroda), [`kloofendal_48d_partly_cloudy_puresky`](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) (Greg Zaal, Jarod Guest), [`belfast_sunset_puresky`](https://polyhaven.com/a/belfast_sunset_puresky) (Greg Zaal, Dimitrios Savva, Jarod Guest), [`kloppenheim_02_puresky`](https://polyhaven.com/a/kloppenheim_02_puresky) (Greg Zaal, Jarod Guest), [`mud_road_puresky`](https://polyhaven.com/a/mud_road_puresky) (Sergey Rudavin, Jarod Guest) | CC0 |
