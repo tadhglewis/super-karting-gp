@@ -9,7 +9,7 @@ from shapely.geometry import Polygon,LineString,Point
 from shapely.ops import unary_union
 from PIL import Image
 IN,OUT=sys.argv[1:3]; W=json.load(open(IN+'/place.json')); os.makedirs(OUT+'/data',exist_ok=True); os.makedirs(OUT+'/art',exist_ok=True); os.makedirs(OUT+'/world',exist_ok=True)
-H0=np.load(IN+'/ground.npz')['h'].astype(float); BASE=np.percentile(H0,1); H0=H0-BASE; B=json.load(open(IN+'/buildings.json')); B=[b for b in B if not any(Point(q).distance(Polygon(b['p']).buffer(0))<.3 for q in W.get('skip',[]))]; polys=[Polygon(b['p']).buffer(0) for b in B];      # `skip`: a corner of each thing the map calls a house but that hangs over the street
+HZ=np.load(IN+'/ground.npz'); H0=HZ['h'].astype(float); REACH=len(H0)//2; BASE=np.percentile(H0,1) if 'level' not in HZ else float(HZ['level']); H0=H0-BASE; BARE=HZ['bare']-BASE if 'bare' in HZ else None; LAWNS=json.load(open(IN+'/lawns.json')) if os.path.exists(IN+'/lawns.json') else []; B=json.load(open(IN+'/buildings.json')); B=[b for b in B if not any(Point(q).distance(Polygon(b['p']).buffer(0))<.3 for q in W.get('skip',[]))]; polys=[Polygon(b['p']).buffer(0) for b in B];      # `skip`: a corner of each thing the map calls a house but that hangs over the street
 U=unary_union([q for q in polys if q.distance(LineString(W['route']+W['route'][:1]))<45]).simplify(.05)
 def at(A,x0,y0,r,p):
     p=np.asarray(p,float); u=(p[...,0]-x0)/r-.5; v=(p[...,1]-y0)/r-.5; h,w=A.shape; u=np.clip(u,0,w-1.001); v=np.clip(v,0,h-1.001); i=u.astype(int);j=v.astype(int);u=u-i;v=v-j
@@ -26,11 +26,11 @@ def clear(C,far=16.):
         out.append(r)
     return np.array(out)
 def arcs(V,sharp,rad):
-    out=[]; n=len(V)
+    out=[]; n=len(V); each=dict(zip(sharp,rad)) if isinstance(rad,list) else {}
     for i in range(n):
         a,b,c=V[i-1],V[i],V[(i+1)%n]
         if i not in sharp: out.append(b[None]); continue
-        u=(a-b)/np.hypot(*(a-b)); w=(c-b)/np.hypot(*(c-b)); th=np.arccos(np.clip(u@w,-1,1)); d=rad/np.tan(th/2); m=(u+w)/np.hypot(*(u+w)); o=b+m*rad/np.sin(th/2); p,q=b+u*d,b+w*d; a0=np.arctan2(*(p-o)[::-1]); a1=np.arctan2(*(q-o)[::-1]); da=(a1-a0+np.pi)%(2*np.pi)-np.pi; t=a0+da*np.linspace(0,1,16); out.append(o+rad*np.c_[np.cos(t),np.sin(t)])
+        rad=each.get(i,rad); u=(a-b)/np.hypot(*(a-b)); w=(c-b)/np.hypot(*(c-b)); th=np.arccos(np.clip(u@w,-1,1)); d=rad/np.tan(th/2); m=(u+w)/np.hypot(*(u+w)); o=b+m*rad/np.sin(th/2); p,q=b+u*d,b+w*d; a0=np.arctan2(*(p-o)[::-1]); a1=np.arctan2(*(q-o)[::-1]); da=(a1-a0+np.pi)%(2*np.pi)-np.pi; t=a0+da*np.linspace(0,1,16); out.append(o+rad*np.c_[np.cos(t),np.sin(t)])
     return np.vstack(out)
 V=np.array(W['route'],float); sharp=W['corners']
 legs=[]      # Each street between two corners is moved as a whole, so that it stays straight
@@ -80,8 +80,8 @@ K=g1(K,1.2,axis=0,mode='wrap'); corners.sort(); print(len(corners),'corners',[(q
 # ---- the window the fine maps cover
 PT=W['pits']; o=np.array(PT['along'][0],float); e=np.array(PT['along'][1],float); r_=np.array([e[1],-e[0]]); A=lambda u,w: o+e*u+r_*w      # u along the straight, w to its right, away from the houses
 pad=36; x0,y0=np.floor((C.min(0)-pad)/10)*10; x1,y1=np.ceil((C.max(0)+pad)/10)*10; x0,y0,x1,y1=[int(q) for q in (x0,y0,x1,y1)]; print('window',x0,y0,x1,y1)
-near=gf(at(H0,-400,-400,1.,np.stack(np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5),-1)),2.5)
-farv=gf(H0,3.)[:800,:800].reshape(200,4,200,4).mean((1,3))
+finer=lambda H,s:gf(at(H,-REACH,-REACH,1.,np.stack(np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5),-1)),s); near=finer(H0,2.5 if BARE is None else 1.5); bare=near if BARE is None else finer(BARE,1.); q_=REACH//2
+farv=gf(H0 if BARE is None else BARE,3.).reshape(q_,4,q_,4).mean((1,3))
 # ---- the pits, in the open beside the straight: the way in, eight boxes at an angle, a second lane behind them and the way back (as tools/pits.py)
 HALF=2.8; TURN=np.radians(42); BEND=7.; OVER=7.1; STEP=4.4; COUNT=8; ease=lambda t:t*t*(3-2*t)
 def along(P,step):
@@ -113,6 +113,7 @@ print('pit lane',len(AA),'m, tightest',round(1/bend(AA),1),'second',round(1/bend
 rb=.25; nx,ny=int((x1-x0)/rb),int((y1-y0)/rb); G=np.full((ny,nx),2,'u1'); X,Y=np.meshgrid(x0+(np.arange(nx)+.5)*rb,y0+(np.arange(ny)+.5)*rb)
 px=lambda P,r=rb:np.round((np.asarray(P,float)-[x0,y0])/r*16-8).astype('i4').reshape(-1,1,2)
 for q in W['grass']: cv2.fillPoly(G,[px(q)],0,shift=4)
+for q in LAWNS: cv2.fillPoly(G,[px(r) for r in q],0,shift=4)
 f=np.linspace(0,1,4,endpoint=False); fine=np.concatenate([C+(np.roll(C,-1,0)-C)*z for z in f]); fi=np.concatenate([np.arange(n)+z for z in f]); D,j=cKDTree(fine).query(np.c_[X.ravel(),Y.ravel()],distance_upper_bound=9); ok=np.isfinite(D); jo=np.where(ok,j,0); j0=np.floor(fi[jo]).astype(int)%n; lat=((np.c_[X.ravel(),Y.ravel()]-fine[jo])*N[j0]).sum(1)
 aa,bb=a[j0],b[j0]; kerb=((lat>=aa)&(lat<aa+.95)&(K[j0,0]>.5))|((lat<=-bb)&(lat>-bb-.95)&(K[j0,1]>.5)); g=G.ravel(); g[ok&kerb]=3; g[ok&(lat<aa)&(lat>-bb)]=1; G=g.reshape(ny,nx)
 lay=np.zeros_like(G); cv2.polylines(lay,[px(AA),px(BB)],False,1,int(2*(HALF+.4)/rb),shift=4); cv2.fillPoly(lay,[np.concatenate([px(AA[int(first)-6:int(end)]),px(BB[:int(end-first)])[::-1]])],1,shift=4); G[(lay>0)&(G==0)]=2      # Pits are paved, also where they cross a lawn
@@ -122,9 +123,9 @@ def pack(name,H): q=np.clip((H+20)*1000,0,65535).astype(int).ravel(); q=((np.dif
 pack('near',near); pack('far',farv); open(OUT+'/data/ground.gz','wb').write(gzip.compress(G.tobytes(),9,mtime=0))
 sm=np.arange(n)*step; back=LEN-sm; gb=(back<78)&(back>4); cg=C[gb].mean(0); ax=np.linalg.svd(C[gb]-cg)[2][0]; ax=ax*np.sign((T[gb].mean(0)*ax).sum()); lane=np.where(back<100,(ax[0]*(cg[1]-C[:,1])-ax[1]*(cg[0]-C[:,0]))/(ax[0]*N[:,1]-ax[1]*N[:,0]),0)*np.clip((100-back)/15,0,1); print('grid off the middle at most',abs(lane).max().round(2))
 rd=lambda A,k=3:[round(float(q),k) for q in np.ravel(A)]
-json.dump({'length':LEN,'n':n,'c':rd(C),'l':rd(a),'r':rd(b),'z':rd(at(near,x0,y0,1.,C)),'line':rd(al),'v':rd(v,2),'kl':rd(K[:,0],2),'kr':rd(K[:,1],2),'curv':rd(kr,4),'corners':corners,'near':[x0,x1,y0,y1,1.],'far':[-400,400,-400,400,4],'ground':[x0,x1,y0,y1,rb],'grid':rd(np.r_[cg,ax],5),'lane':rd(lane)},open(OUT+'/data/track.json','w'),separators=(',',':'))
+json.dump({'length':LEN,'n':n,'c':rd(C),'l':rd(a),'r':rd(b),'z':rd(at(near,x0,y0,1.,C)),'line':rd(al),'v':rd(v,2),'kl':rd(K[:,0],2),'kr':rd(K[:,1],2),'curv':rd(kr,4),'corners':corners,'near':[x0,x1,y0,y1,1.],'far':[-REACH,REACH,-REACH,REACH,4],'ground':[x0,x1,y0,y1,rb],'grid':rd(np.r_[cg,ax],5),'lane':rd(lane)},open(OUT+'/data/track.json','w'),separators=(',',':'))
 r=lambda P:[[round(float(z),3) for z in p] for p in P]; json.dump(dict(path=r(AA),out=r(BB),boxes=boxes,half=HALF,turn=float(TURN),wide=float(STEP*np.sin(TURN)),bend=BEND,over=OVER),open(OUT+'/data/pits.json','w'))
-np.savez_compressed(IN+'/road.npz',near=near,far=farv,ground=G,first=first,end=end,i0=i0,last=last)
+np.savez_compressed(IN+'/road.npz',near=near,bare=bare,far=farv,ground=G,first=first,end=end,i0=i0,last=last)
 g=np.random.default_rng(3); nz=cv2.resize(g.normal(size=(ny//40,nx//40)).astype('f4'),(nx//2,ny//2),interpolation=cv2.INTER_CUBIC); G2=G[::2,::2]; b_=lambda m,s:cv2.GaussianBlur(m.astype('f4'),(0,0),s)
 Image.fromarray((np.dstack([np.clip((b_(G2>0,.6)-.5)*1.6+.5,0,1),np.zeros(G2.shape),np.clip(.40+.05*nz+.25*(G2==0),0,1)])*255).round().astype('u1')).save(OUT+'/art/land.png')
 if len(sys.argv)>3:      # A picture of it all, to look at

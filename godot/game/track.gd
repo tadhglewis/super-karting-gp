@@ -14,9 +14,9 @@ static func kerb_height(over: float) -> float:
 	return 0.018 * smoothstep(0.0, 0.40, over) + 0.022 * smoothstep(0.46, 0.68, over) * (1.0 if over < 0.80 else maxf((KERB_WIDTH - over) / 0.15, 0.0)) - 0.018 * smoothstep(0.80, 0.95, over)
 
 ## Every track there is. The first is at the root of the project, the others each in a folder of their own in tracks/, laid out the same.
-const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans", savannah = "Savannah", chicago = "Chicago"}
+const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans", savannah = "Savannah", chicago = "Chicago", melbourne = "Melbourne"}
 const FIRST := "mooresville"
-const STREET := ["new_orleans", "savannah", "chicago"]      ## Raced between houses
+const STREET := ["new_orleans", "savannah", "chicago", "melbourne"]      ## Raced between houses
 var id := FIRST
 var n := 0
 var length := 0.0
@@ -37,7 +37,7 @@ var lane := PackedFloat32Array()     ## Where the middle between the two start l
 var corners: Array = []
 
 var _near := PackedFloat32Array()
-var _far := PackedFloat32Array()
+var _far := PackedFloat32Array(); var _wide := 400.0; var _nf := 200      ## The coarse heights: how far they reach each way, and how many there are on a side
 var _ground := PackedByteArray()
 var window := Vector4(-215, -80, 290, 285)   ## The part the scan is fine in: west, south, width, height
 var _nw := 580
@@ -75,7 +75,7 @@ func _init(which := FIRST) -> void:
 	for i in n:
 		var d := points[(i + 1) % n] - points[(i - 1 + n) % n]; d.y = 0.0; d = d.normalized()
 		heads.append(d); lefts.append(Vector3(d.z, 0, -d.x))
-	_near = _read(path("data/near.gz"), _nw * _nh); _far = _read(path("data/far.gz"), 200 * 200)
+	_near = _read(path("data/near.gz"), _nw * _nh); _wide = float(it.far[1]); _nf = roundi(_wide * 0.5); _far = _read(path("data/far.gz"), _nf * _nf)
 	_ground = FileAccess.get_file_as_bytes(path("data/ground.gz")).decompress(_gw * _gh, FileAccess.COMPRESSION_GZIP)
 	for i in n:
 		var key := _cell(points[i].x, points[i].z)
@@ -100,9 +100,9 @@ func land(x: float, z: float) -> float:
 	return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
 
 func _land_far(x: float, z: float) -> float:
-	var u := clampf((x + 400.0) * 0.25 - 0.5, 0.0, 198.99); var v := clampf((-z + 400.0) * 0.25 - 0.5, 0.0, 198.99)
-	var i := int(u); var j := int(v); u -= i; v -= j; var k := j * 200 + i
-	return lerpf(lerpf(_far[k], _far[k + 1], u), lerpf(_far[k + 200], _far[k + 201], u), v)
+	var u := clampf((x + _wide) * 0.25 - 0.5, 0.0, _nf - 1.01); var v := clampf((-z + _wide) * 0.25 - 0.5, 0.0, _nf - 1.01)
+	var i := int(u); var j := int(v); u -= i; v -= j; var k := j * _nf + i
+	return lerpf(lerpf(_far[k], _far[k + 1], u), lerpf(_far[k + _nf], _far[k + _nf + 1], u), v)
 
 func surface(x: float, z: float) -> int:
 	var i := int((x - _x0) * 4.0); var j := int((-z - _y0) * 4.0)
