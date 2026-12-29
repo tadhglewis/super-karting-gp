@@ -382,7 +382,8 @@ for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[
     for _ in range(int(n)):
         for _ in range(12):
             j=(i+int(F.normal(0,9)/LEN*N))%N; o=(L[j] if side>0 else RR[j])+8.5+F.exponential(2.2); p=C[j]+LF[j]*side*o
-            if free(p,8.0,22) and all(np.hypot(*(p-q))>.85 for q in stood): stood.append(p); person(p,int(F.choice([0,1,2,3,4,6,7,8,10,11],p=[.12,.11,.11,.12,.10,.08,.08,.09,.09,.10])),F.uniform(.90,1.04)); break
+            if free(p,8.0,22) and all(np.hypot(*(p-q))>.85 for q,_ in stood):
+                near={k for q,k in stood if np.hypot(*(p-q))<9}; pick=[k for k in(0,1,2,3,4,6,7,8,10,11,12,13,14,15) if k not in near] or [int(F.integers(0,4))]; k=int(F.choice(pick)); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); break
 for p,inw,H_ in huts: q=p-inw*.15+H_*F.uniform(-.25,.25); person(q,int(F.choice([5,9])),1.0)
 for sm in np.arange(12,LEN,27.):
     for side in (1,-1):

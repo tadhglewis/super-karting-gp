@@ -29,7 +29,7 @@ func _ready() -> void:
 	for r: float in REV:
 		_on.append(_player(loop("engine_%d_on" % r))); _off.append(_player(loop("engine_%d_off" % r)) if r > 3000.0 else null)
 	for n: String in ["wind", "squeal", "rub", "grass", "kerb", "flap", "rim"]: _loops[n] = _player(loop(n))
-	_voice = _player(null); _lines = JSON.parse_string(FileAccess.get_file_as_string("res://voice/lines.json"))
+	_voice = _player(null); _script()
 	for i in 5: _shots.append(_player(null))
 
 func _player(s: AudioStream) -> AudioStreamPlayer:
@@ -93,6 +93,13 @@ func _level(n: String, loud: float, pitch: float) -> void: _loops[n].volume_db =
 func shot(n: String, loud := 1.0, pitch := 1.0) -> void:
 	var p := _shots[_k % _shots.size()]; _k += 1; p.stream = load("res://sound/%s.wav" % n); p.volume_db = db(loud * volume); p.pitch_scale = pitch; p.play()
 
+## Every line is in voice/script.json, and its clip is voice/<id>.ogg. To change a voice, only replace the clips.
+func _script() -> void:
+	for l: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://voice/script.json")).lines:
+		if not ResourceLoader.exists("res://voice/%s.ogg" % l.id): continue
+		if not _lines.has(l.event): _lines[l.event] = []
+		_lines[l.event].append([l.id, l.text])
+
 ## Race control says something. Urgent lines push away what waits; the rest only comes when it is quiet.
 func say(key: String, urgent := false) -> void:
 	if not _lines.has(key): return
@@ -107,5 +114,5 @@ func quiet() -> void: _queue.clear(); _voice.stop(); _wait = 0.0
 func _speak(delta: float) -> void:
 	_wait -= delta
 	if _wait > 0.0 or _queue.is_empty(): return
-	var l: Array = _queue.pop_front(); _wait = l[1] + 0.35; speaking.emit(l[2], l[1] + 0.6)
-	if voice_on: _voice.stream = load("res://voice/%s.ogg" % l[0]); _voice.volume_db = db(volume * 1.0); _voice.play()
+	var l: Array = _queue.pop_front(); var clip: AudioStream = load("res://voice/%s.ogg" % l[0]); _wait = clip.get_length() + 0.35; speaking.emit(l[1], clip.get_length() + 0.9)
+	if voice_on: _voice.stream = clip; _voice.volume_db = db(volume * 1.0); _voice.play()
