@@ -14,6 +14,7 @@ const ROW := 4.2         ## Metres between the rows of the grid
 const CIRCLES := [-0.46, 0.0, 0.46]
 const RADIUS := 0.60
 const SOFT := [[0.22, 0.45], [0.18, 0.30], [0.34, 0.25], [0.10, 0.35]]   ## How much it bounces and rubs: tyres, plastic, concrete, fence
+const WAIT := 40.0        ## Seconds for the others to finish, after the first one did
 const NAMES := ["Dizzy Lindqvist", "Marge Overtaker", "Slick Ricky", "Nonna Turbo", "Bruno Brakes", "Two-Stroke Tina", "Wide Load Walt", "Apex Annie", "Colin Kerb", "Late Lena", "Gravel Gus", "Hairpin Hana"]
 
 var track: Track
@@ -42,12 +43,14 @@ var closing := -1.0
 var help := 0.6
 var shake_view := 0.0
 var free_run := false
+var touched := Callable()  ## A kart of ours touched one that is driven elsewhere: ours, theirs, the impulse theirs got, where, and how far it is pushed
 var _grid := {}
 var _lamps := 0
 var _flag_clock := 0.0
 var _frame := 0
 var _blue_told := -9.0
 var _yellow_told := -9.0
+var _contacts_felt := 0.0      ## m/s my kart got from other karts, for tests
 
 func setup(t: Track, w: World) -> void:
 	track = t; world = w; pits = PitLane.new(t, w.pit, w.boxes); w.pit_signs(pits); flags.resize(w.panels.size())
@@ -60,7 +63,7 @@ func setup(t: Track, w: World) -> void:
 
 func clear() -> void:
 	for r in racers: r.view.queue_free()
-	racers.clear(); order.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; free_run = false; flag_me = 0; _yellow_told = -9.0; _blue_told = -9.0
+	racers.clear(); order.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; free_run = false; touched = Callable(); flag_me = 0; _yellow_told = -9.0; _blue_told = -9.0
 	world.start_lights(0)
 
 func add(who: int, name: String, number: int, livery: int, style: int, id := "") -> Racer:
@@ -68,6 +71,9 @@ func add(who: int, name: String, number: int, livery: int, style: int, id := "")
 	r.sim = KartSim.new(); r.sim.track = track; r.view = KartView.new(); add_child(r.view); r.view.setup(livery, style, number)
 	if who == Racer.ME: me = r; r.view.with_screen()
 	racers.append(r); order.append(r); return r
+
+## Its player left a race without computer drivers.
+func retire(r: Racer) -> void: r.out = true; r.ghost = 1e9; r.view.visible = false; r.sim.vel = Vector3.ZERO; r.who = Racer.REMOTE; r.ai = null
 
 func remove(r: Racer) -> void:
 	r.view.queue_free(); racers.erase(r); order.erase(r)
@@ -196,7 +202,7 @@ func _finish(r: Racer) -> void:
 	r.finished = true; r.time = time
 	if long and r.stops == 0: r.penalty += 40; if r == me: said.emit("no_stop", {n = 40})
 	if r.sim.bumper >= 0.5 and laps >= 2: _fine(r, 5, "fairing")
-	if closing < 0.0: closing = 40.0
+	if closing < 0.0: closing = WAIT
 	if r.ai == null: r.ai = AiDriver.new(r.sim, 0.7); r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 	r.ai.top = 17.0
 	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("finish", {place = _final(r), of = racers.size()})
@@ -212,6 +218,7 @@ func _final(r: Racer) -> int:
 
 func _sort() -> void:
 	order.sort_custom(func(a: Racer, b: Racer) -> bool:
+		if a.out != b.out: return b.out
 		if a.finished != b.finished: return a.finished
 		if a.finished: return a.time + a.penalty < b.time + b.penalty
 		return a.done > b.done)
@@ -561,6 +568,8 @@ func _contacts() -> void:
 			if slip.length() > 0.1: j -= slip.normalized() * minf(into * m * 0.18, slip.length() * m * 0.3)
 			if not fa: a.sim.vel -= j / a.sim.mass(); a.sim.spin.y -= ra.cross(j).y / 26.0
 			if not fb: b.sim.vel += j / b.sim.mass(); b.sim.spin.y += rb.cross(j).y / 26.0
+			if fa != fb and touched.is_valid(): touched.call(b if fa else a, a if fa else b, -j if fa else j, at, n * deep * (-share if fa else share))
+			if a == me or b == me: _contacts_felt += j.length() / me.sim.mass()
 			if into > 0.7:
 				hit.emit(at, into, 4, a == me or b == me)
 				if damage:

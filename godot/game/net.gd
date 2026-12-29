@@ -1,107 +1,163 @@
 class_name Net
 extends Node
-## Racing with others. Every browser drives its own kart and tells where it is 20 times a second. The host's browser also drives the computer karts, and starts and ends the race.
-## If the host goes, the room picks another, and that one takes over the computer karts where they are.
+## Racing with others. Every browser drives its own kart, at once and without waiting for anyone, and tells where it is 20 times a second.
+## The host's browser also drives the computer karts, gives out the seats, and starts and ends the race. If the host goes, the room picks another, and that one takes over the computer karts where they are.
+##
+## How it stays fair with a delay (test/net measures all of this):
+## - far_kart.gd shows the others where they are now, not where they were when they said so.
+## - When two karts touch, each browser works out its own half at once. Then both tell each other what they saw, and make up the difference (`_took_hit`).
+## - Nobody can touch a kart whose player went silent. It drives on by itself and lets others through until they are back.
+## What others send is never trusted blindly: see FarKart.believe and `_took_hit`.
 
 signal changed                       ## Who is here, or what the host chose
 signal problem(why: String)
 signal race_on(grid: Array, late: bool)
 signal race_over
+signal news(what: String, more: String)
 
 const SEATS := 8
+const SEND := 0.05                   ## Seconds between two times that we tell where we are
+const SILENT := 3000.0               ## A computer takes over a kart after this many ms without a word
+const BREAK := 14000.0               ## Between two public races
+const IDLE := 12.0                   ## Seconds without touching anything until the kart drives itself
+const LEAVE := 60.0                  ## And until someone in a public race gives up the seat
+const HIT := 0.35                    ## m/s. Smaller touches aren't worth a message
+var dl: Node                         ## The connection: the DevsListened add-on, or a stand-in in tests
 var race: Race
 var on := false
 var open_to_all := false
 var look := {}                       ## name, number, livery, style
 var run := 0
-var cfg := {laps = 5, long = false, level = 1, damage = true, cars = 6}
-var racing := false
+var cfg := {laps = 3, long = false, level = 1, damage = true, cars = 8}
+var racing := false                  ## I have a kart in the race that is on
+var auto := false                    ## My kart drives itself, until I touch something
+var late_car := {}                   ## The kart that a latecomer takes over, as it is
 var _go := 0.0
 var _lights := 0.0
 var _since := 0.0
 var _turn := 0
 var _rolled := false
 var _over := 0
-var _away := {}
-var _rooms: Array = []
-var _rooms_told: JavaScriptObject
-signal _rooms_in
+var _far := {}                       ## Racer to FarKart
+var _out := {}                       ## Hits to tell others about
+var _where := {}                     ## Racer to where it was in the last second: [time, place]
+var _off := 0.0                      ## What to add to the clock of the add-on to get the host's
+var _off_to := 0.0
+var _pings: Array = []               ## [round trip, offset] of the last ones
+var _ping_in := 0.0
+var _duty_in := 0.0
+var _merge_in := 0.0
+var _last := 0.0
+var _liars := {}                     ## Player to how much they said that can't be true
+var _asleep := false                 ## The page stood still for so long that a computer has my kart
+var _still := 0.0
+var _hands := Vector3.ZERO
+var _auto_for := 0.0
+var _probe := KartSim.new()
+var _look_for: JavaScriptObject
+signal _rooms_in(list: Array)
 
 func _ready() -> void:
-	DevsListened.opened.connect(_opened)
-	DevsListened.ended.connect(func(why: String) -> void:
+	if dl == null: dl = get_node("/root/DevsListened")
+	dl.opened.connect(_opened)
+	dl.ended.connect(func(why: String) -> void:
 		if on: on = false; racing = false; if why != "left": problem.emit(why))
-	DevsListened.player_joined.connect(func(_p: Dictionary) -> void: changed.emit())
-	DevsListened.player_left.connect(func(p: Dictionary, _w: String) -> void: _gone(p.id); changed.emit())
-	DevsListened.host_changed.connect(func() -> void:
-		if on and DevsListened.is_host: _take_over()
-		changed.emit())
-	DevsListened.share_changed.connect(func(_v: Dictionary) -> void: _shared())
+	dl.player_joined.connect(func(_p: Dictionary) -> void: changed.emit())
+	dl.player_left.connect(func(p: Dictionary, _w: String) -> void: _gone(p); changed.emit())
+	dl.host_changed.connect(_host_changed)
+	dl.share_changed.connect(func(_v: Dictionary) -> void: _shared())
+	dl.message.connect(_message)
+	dl.went_offline.connect(func() -> void: if on: news.emit("CONNECTION LOST", "Keep driving, you'll be back in a moment"))
+	dl.back_online.connect(func() -> void: if on: _pings.clear(); _ping_in = 0.0; news.emit("BACK ONLINE", ""))
 
-func host() -> bool: return DevsListened.is_host
-func here() -> Array: return DevsListened.players
-func code() -> String: return DevsListened.code
+func host() -> bool: return dl.is_host
+func here() -> Array: return dl.players
+func code() -> String: return dl.code
+func with_computers() -> bool: return int(cfg.cars) > 1
+## A race is on in this room, with or without me.
+func busy() -> bool: var s: Dictionary = dl.shared; return on and int(s.get("run", 0)) > 0 and int(s.get("over", 0)) != int(s.run)
+## Seconds until the next public race. 0 when there is none planned.
+func next_in() -> float: return maxf((float(dl.shared.get("next", 0.0)) - now()) / 1000.0, 0.0) if on and open_to_all and not busy() else 0.0
 
+func _options() -> Dictionary: return {maxPlayers = SEATS, name = look.name, runHidden = true}
 func open(all: bool) -> void:
-	open_to_all = all
-	if all:
-		var free := (await rooms()).filter(func(r: Dictionary) -> bool: return int(r.players) < int(r.maxPlayers))
-		if free.size() > 0: enter(str(free[0].code)); return
-	var why := await DevsListened.join({maxPlayers = SEATS, name = look.name})
+	open_to_all = all; var o := _options()
+	if all: cfg = {laps = 3, long = false, level = 1, damage = true, cars = SEATS}
+	var why := ""
+	if all: why = await dl.play_online(o)
+	else: why = await dl.join(o)
 	if why: problem.emit(why)
 
 func enter(room := "") -> void:
-	var o := {maxPlayers = SEATS, name = look.name}
+	var o := _options(); open_to_all = false
 	if room: o.code = room; o.create = false
-	var why := await DevsListened.join(o)
+	var why: String = await dl.join(o)
 	if why: problem.emit(why)
 
-func leave() -> void: on = false; racing = false; DevsListened.leave()
-
-## The add-on has no public rooms yet, so this asks the page itself.
-func rooms() -> Array:
-	if not DevsListened.available(): return []
-	if _rooms_told == null: _rooms_told = JavaScriptBridge.create_callback(func(a: Array) -> void: _rooms = JSON.parse_string(str(a[0])); _rooms_in.emit()); JavaScriptBridge.get_interface("window").kartRooms = _rooms_told
-	JavaScriptBridge.eval("DevsListened.publicRooms().then(r=>window.kartRooms(JSON.stringify(r)),()=>window.kartRooms('[]'))"); await _rooms_in; return _rooms
-
-func _public(yes: bool) -> void:
-	JavaScriptBridge.eval("DevsListened.room&&(DevsListened.room.%s)" % ("makePublic({laps:%d})" % cfg.laps if yes else "makePrivate()"))
+func leave() -> void: on = false; racing = false; dl.leave()
 
 func _opened() -> void:
-	on = true; racing = false; run = 0; DevsListened.set_mine({look = look})
+	on = true; racing = false; run = 0; _off = 0.0; _off_to = 0.0; _pings.clear(); _ping_in = 0.0; _last = now(); _merge_in = 3.0
+	dl.set_mine({look = look, s = 1})
 	if host():
-		if open_to_all: _public(true)
-		DevsListened.share({cfg = cfg, all = open_to_all})
+		if int(dl.shared.get("run", 0)) == 0: dl.share({cfg = cfg, all = open_to_all})
+		if open_to_all and not busy(): start(); return      # Nobody ever waits in an empty public room: the computer drivers are there already
 	_shared(); changed.emit()
 
 func set_cfg(c: Dictionary) -> void:
-	cfg = c; if on and host(): DevsListened.share({cfg = cfg})
+	cfg = c; if on and host(): dl.share({cfg = cfg})
 
 func set_look(l: Dictionary) -> void:
-	look = l; if on: DevsListened.set_mine({look = look})
+	look = l; if on: dl.set_mine({look = look})
+
+# --- one clock for everyone
+
+## Milliseconds on the host's clock. The add-on's own is late by the time that a message takes, which would put a kart metres away from where it is.
+func now() -> float: return float(dl.now()) + _off
+
+func _keep_time(delta: float) -> void:
+	_ping_in -= delta; _off = _off_to if absf(_off_to - _off) > 120.0 else lerpf(_off, _off_to, minf(delta * 2.0, 1.0))
+	if _ping_in <= 0.0 and not host(): _ping_in = 0.2 if _pings.size() < 5 else 2.0; dl.send("ping", float(dl.now()), "host")
+
+func _pong(sent: float, theirs: float) -> void:
+	var back := float(dl.now()); var trip := back - sent
+	if trip < 0.0 or trip > 4000.0: return
+	_pings.append([trip, theirs - (sent + back) * 0.5]); if _pings.size() > 10: _pings.pop_front()
+	var best: Array = _pings[0]; for p: Array in _pings: if p[0] < best[0]: best = p      # The quickest one waited the least on its way
+	_off_to = best[1]
+
+func _message(name: String, data: Variant, from: Dictionary) -> void:
+	match name:
+		"ping": if host() and (data is float or data is int): dl.send("pong", [data, now()], from.id)
+		"pong": if data is Array and data.size() == 2 and _is_host(from.id): _pong(float(data[0]), float(data[1]))
+		"hit": if data is Array and data.size() == 8 and data.all(func(x: Variant) -> bool: return x is float or x is int): _took_hit(data, from)
+
+func _is_host(id: String) -> bool: return here().any(func(p: Dictionary) -> bool: return p.id == id and p.isHost)
+
+# --- seats
 
 func _entry(p: Dictionary) -> Dictionary:
 	var l: Variant = p.get("look"); var d: Dictionary = l if l is Dictionary else {}
 	return {id = p.id, name = str(p.name).left(20), number = clampi(int(d.get("number", 7)), 0, 99), livery = clampi(int(d.get("livery", 0)), 0, 11), style = clampi(int(d.get("style", 0)), 0, 4)}
 
-## The host starts: people first in a random order among the computer drivers.
+## The host starts: everyone who is here, in a random order among the computer drivers.
 func start() -> void:
-	if not host(): return
-	var grid := []; for p: Dictionary in here(): grid.append(_entry(p))
+	if not host() or busy(): return
+	var grid := []; for p: Dictionary in here(): if not p.get("away", false) and grid.size() < SEATS: grid.append(_entry(p))
 	var names := Race.NAMES.duplicate(); names.shuffle(); var k := 0
 	while grid.size() < mini(int(cfg.cars), SEATS): grid.append({id = "c%d" % k, name = names[k], number = randi_range(2, 98), livery = (k * 5 + 3) % 12, style = k % 5}); k += 1
-	grid.shuffle(); var go := DevsListened.now() + 5000.0; DevsListened.share({run = int(DevsListened.shared.get("run", 0)) + 1, over = 0, cfg = cfg, grid = grid, go = go, lights = go + randf_range(4450.0, 5650.0), all = open_to_all})
+	grid.shuffle(); var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, go = go, lights = go + randf_range(4450.0, 5650.0), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
 
 func _shared() -> void:
 	if not on: return
-	var s := DevsListened.shared
-	if s.has("cfg") and not host(): cfg = s.cfg
-	open_to_all = s.get("all", false)
-	var n := int(s.get("run", 0))
-	if n > 0 and s.has("grid"):
-		if n != run and int(s.get("over", 0)) != n:
-			var mine := _slot(s.grid, DevsListened.me.id)
-			if mine >= 0: run = n; _go = s.go; _lights = s.lights; _rolled = false; racing = true; _over = 0; race_on.emit(s.grid, DevsListened.now() > _lights + 1500.0)
+	var s: Dictionary = dl.shared
+	if s.get("cfg") is Dictionary and not host(): var c: Dictionary = cfg.duplicate(); c.merge(s.cfg, true); cfg = c
+	open_to_all = bool(s.get("all", false)); var n := int(s.get("run", 0))
+	if n > 0 and s.get("grid") is Array:
+		if (n != run or not racing) and busy() and _over != n:
+			if _slot(s.grid, dl.me.id) >= 0:
+				run = n; _go = s.go; _lights = s.lights; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _out.clear(); _where.clear()
+				var e: Dictionary = s.grid[_slot(s.grid, dl.me.id)]; late_car = e.get("car", {}); race_on.emit(s.grid.duplicate(true), now() > _lights + 1500.0)
 		elif n == run and racing: _regrid(s.grid)
 		if int(s.get("over", 0)) == run and racing and _over != run: _over = run; race.finish_now(); race_over.emit()
 	changed.emit()
@@ -109,87 +165,250 @@ func _shared() -> void:
 static func _slot(grid: Array, id: String) -> int:
 	for i in grid.size(): if grid[i].id == id: return i
 	return -1
+static func _is_computer(id: String) -> bool: return id.begins_with("c") and id.length() <= 3      # A player's id is longer
 
+## Someone else has a seat now. Everyone does this, and the host drives the karts that have no player.
 func _regrid(grid: Array) -> void:
-	for i in mini(grid.size(), race.racers.size()):
+	for i in grid.size():
+		var g: Dictionary = grid[i]
+		if i >= race.racers.size():     # A race without computer drivers has room for more: they come out of the pits
+			var fresh := race.add(Racer.REMOTE, str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); race.join_late(fresh); fresh.sim.held = false; race.order = race.racers.duplicate(); news.emit("%s IS HERE" % fresh.name.to_upper(), "On the way out of the pits"); continue
 		var r := race.racers[i]
-		if r.id == grid[i].id: continue
-		r.id = grid[i].id; r.name = grid[i].name; r.livery = grid[i].livery; r.number = grid[i].number; r.style = grid[i].style; r.view.colour(r.livery, r.style, r.number)
-		if r.id.begins_with("c"): if host(): race.give_to_computer(r)
-		else: r.who = Racer.REMOTE; r.ai = null
-		if not r.id.begins_with("c") and r != race.me: r.who = Racer.REMOTE; r.ai = null
+		if g.get("gone", false): race.retire(r)
+		if r.id == str(g.id): continue
+		var was := r.id; var was_name := r.name; r.id = str(g.id)
+		if r == race.me:     # I was away and a computer kept my seat, or I have it back
+			if r.id == dl.me.id and _asleep: _asleep = false; _wake(g.get("car", {}))
+			continue
+		r.name = str(g.name); r.livery = int(g.livery); r.number = int(g.number); r.style = int(g.style); r.view.colour(r.livery, r.style, r.number)
+		if _is_computer(r.id):
+			if host() and not r.out: _drive_for(r, was)
+			if not _is_computer(was) and not r.out: news.emit("%s DROPPED OUT" % was_name.to_upper(), "A computer drives on")
+		else:
+			r.who = Racer.REMOTE; r.ai = null; _far[r] = FarKart.new(r, race.track, pack(r, now()), now())
+			news.emit("%s IS %s" % [r.name.to_upper(), "BACK" if g.has("back") else "IN THE RACE"], "" if g.has("back") else "In %s's kart" % was_name)
 
-func _gone(id: String) -> void:
-	if not host() or not racing: return
-	var grid: Array = DevsListened.shared.get("grid", []).duplicate(true); var i := _slot(grid, id)
-	if i >= 0: grid[i].id = "c9%d" % i; DevsListened.share({grid = grid})
+## This device drives a kart from where it is now.
+func _drive_for(r: Racer, was: String) -> void:
+	_far.erase(r)
+	for p: Dictionary in here(): if p.id == was and p.get("w") is Array: _put_wear(r.sim, p.w)
+	race.give_to_computer(r)
 
-func _take_over() -> void:
-	race.judge = true
-	for r in race.racers: if r.id.begins_with("c") and r.who == Racer.REMOTE: race.give_to_computer(r)
-	if open_to_all: _public(true)
-	if racing:   # Whoever left together with the old host
-		var ids := here().map(func(p: Dictionary) -> String: return p.id)
-		for r in race.racers: if not r.id.begins_with("c") and r.id not in ids: _gone(r.id)
+## Everything about a kart, for whoever drives it next.
+func _car(r: Racer) -> Dictionary: return {k = pack(r, now()), w = pack_wear(r.sim)}
 
-## Someone new in the middle of a race gets the seat of a computer driver.
-func _seat_latecomers() -> void:
-	var s := DevsListened.shared
-	if not racing or not s.has("grid") or int(s.get("over", 0)) == run or DevsListened.now() < _lights + 2000.0: return
+func _gone(p: Dictionary) -> void:
+	if not host() or not busy(): return
+	var grid: Array = dl.shared.get("grid", []).duplicate(true)
+	for i in grid.size(): if grid[i].id == p.id or grid[i].get("was", "") == p.id:
+		grid[i].erase("was"); grid[i].id = "c9%d" % i
+		if not with_computers(): grid[i].gone = true
+		dl.share({grid = grid}); return
+
+## A player who takes over a room in which others race can't go on with a race that they never saw.
+func _host_changed() -> void:
+	if on:
+		_pings.clear(); _ping_in = 0.0
+		if racing: race.judge = host()
+		if host():
+			_off_to = _off
+			if racing:
+				for r in race.racers: if _is_computer(r.id) and r.who == Racer.REMOTE and not r.out: _drive_for(r, "")
+			elif busy(): dl.share({over = int(dl.shared.run), next = now() + 3000.0})
+		elif racing:
+			for r in race.racers: if r.who == Racer.COMPUTER: r.who = Racer.REMOTE; r.ai = null; _far[r] = FarKart.new(r, race.track, pack(r, now()), now())
+	changed.emit()
+
+## The host gives a seat to whoever has none, and to a computer driver what belongs to someone who went silent.
+func _seats() -> void:
+	var s: Dictionary = dl.shared
+	if not racing or not busy() or race.phase != Race.GREEN or not s.get("grid") is Array: return
 	for p: Dictionary in here():
-		_away[p.id] = int(_away.get(p.id, 0)) + 1 if p.get("away", false) else 0
-		if _away[p.id] == 5: _gone(p.id); return     # A computer drives on for whoever lost the connection. Back again, they get a seat like any latecomer
-		if _slot(s.grid, p.id) >= 0 or not p.has("look") or p.get("away", false): continue
-		var grid: Array = s.grid.duplicate(true)
-		for i in range(grid.size() - 1, -1, -1):
-			if str(grid[i].id).begins_with("c") and not race.racers[i].finished: grid[i] = _entry(p); DevsListened.share({grid = grid}); return
+		if p.isMe: continue
+		var i := _slot(s.grid, p.id); var away: bool = p.get("away", false)
+		if i >= 0 and i < race.racers.size():
+			var r := race.racers[i]; var f: FarKart = _far.get(r)
+			if not r.finished and f and (away or now() - f.heard > SILENT) and now() - f.heard > SILENT * 0.5:
+				var grid: Array = s.grid.duplicate(true); grid[i].was = p.id; grid[i].id = "c9%d" % i; grid[i].erase("car"); grid[i].erase("back"); dl.share({grid = grid}); return
+		elif i < 0 and not away and p.has("look") and int(p.get("s", 0)) == 1:
+			var grid: Array = s.grid.duplicate(true); var at := -1; var e := _entry(p)
+			for q in grid.size(): if grid[q].get("was", "") == p.id: at = q; e.back = true
+			if at < 0: at = _free_seat(grid)
+			if at >= 0: e.car = _car(race.racers[at]); grid[at] = e; dl.share({grid = grid}); return
+			if grid.size() < SEATS and not with_computers() and race.order[0].lap < race.laps: grid.append(e); dl.share({grid = grid}); return
+
+## The computer kart in the middle of the field: someone new has karts to catch and karts to hold off. -1 when the race is nearly over.
+func _free_seat(grid: Array) -> int:
+	var free := race.order.filter(func(r: Racer) -> bool: return r.slot < grid.size() and _is_computer(r.id) and r.who == Racer.COMPUTER and not grid[r.slot].has("was") and not r.out and not r.finished and r.pit == Racer.TRACK and r.ghost <= 0.0 and r.done < race.laps * race.track.length - 300.0)
+	return free[free.size() / 2].slot if free else -1
 
 func over() -> void:
-	if host(): DevsListened.share({over = run})
+	if host(): dl.share({over = run, next = now() + BREAK if open_to_all else 0.0})
 	_over = run; race_over.emit()
 
-func done() -> void: racing = false
+func done() -> void: racing = false; dl.set_mine({s = 1})
 
+## Runs all the time while in a room.
+func _physics_process(delta: float) -> void: duty(delta)
+func duty(delta: float) -> void:
+	if not on: return
+	_keep_time(delta); _duty_in -= delta
+	if _duty_in > 0.0: return
+	_duty_in = 0.25
+	if not host(): return
+	_seats()
+	if not open_to_all or busy(): return
+	if now() >= float(dl.shared.get("next", 0.0)): start(); return
+	_merge_in -= 0.25
+	if _merge_in <= 0.0: _merge_in = 5.0; _find_others()
+
+## Two people who opened a public race at the same moment are each alone in theirs. Between races, one of them moves over.
+func _find_others() -> void:
+	if here().size() > 1 or not OS.has_feature("web"): return
+	if _look_for == null: _look_for = JavaScriptBridge.create_callback(func(a: Array) -> void: var l: Variant = JSON.parse_string(str(a[0])); _rooms_in.emit(l if l is Array else [])); JavaScriptBridge.get_interface("window").kartRooms = _look_for
+	JavaScriptBridge.eval("DevsListened.publicRooms().then(r=>window.kartRooms(JSON.stringify(r)),()=>window.kartRooms('[]'))"); var list: Array = await _rooms_in
+	if not on or here().size() > 1 or busy(): return
+	for r: Dictionary in list:
+		if r.code != code() and int(r.players) < int(r.maxPlayers) and (int(r.players) > 1 or str(r.code) < code()): var o := _options(); o.code = r.code; o.create = false; on = false; var why: String = await dl.join(o); if why: open(true); return
+		elif r.code != code(): continue
+
+# --- what we tell
+
+## t, place (cm), turn, speed (cm/s), turning, how the speed changes, wheel and pedals, revs, how far, penalty, finish, best lap, pit, stops, bumper, flags
 static func pack(r: Racer, t: float) -> Array:
-	var s := r.sim; var q := s.basis.get_rotation_quaternion(); var m := 100.0
-	return [int(fmod(t, 1e9)), roundi(s.pos.x * m), roundi(s.pos.y * m), roundi(s.pos.z * m), roundi(q.x * 1000), roundi(q.y * 1000), roundi(q.z * 1000), roundi(q.w * 1000), roundi(s.vel.x * m), roundi(s.vel.z * m), roundi(s.spin.y * m), roundi(s.steer * m), roundi(s.throttle * 10), roundi(s.rpm / 50.0), roundi(r.done * 10), r.penalty, roundi(r.time * 1000) if r.finished else 0, roundi(s.bumper * 20), r.pit, roundi(minf(s.slip[2], 5.0) * 10), roundi(r.best_lap * 1000), 1 if r.out else 0, r.stops]
+	var s := r.sim; var q := s.basis.get_rotation_quaternion(); var flags := (1 if r.out else 0) + (2 if r.ghost > 0.0 else 0); for i in 4: if s.puncture[i] > 0.5: flags += 4 << i
+	return [roundi(fmod(t, 1e9)), roundi(s.pos.x * 100), roundi(s.pos.y * 100), roundi(s.pos.z * 100), roundi(q.x * 2000), roundi(q.y * 2000), roundi(q.z * 2000), roundi(q.w * 2000), roundi(s.vel.x * 100), roundi(s.vel.z * 100), roundi(s.spin.y * 100), roundi(clampf(s.g_force.z, -3.0, 3.0) * 98.1),
+		roundi(s.steer * 100), roundi(s.throttle * 10), roundi(s.brake * 10), roundi(s.rpm / 50.0), roundi(r.done * 10), r.penalty, roundi(r.time * 1000) if r.finished else 0, roundi(r.best_lap * 1000), r.pit, r.stops, roundi(s.bumper * 20), flags]
 
-func _unpack(r: Racer, k: Array, delta: float) -> void:
-	if k.size() < 23: return
-	var s := r.sim; var age := clampf((fmod(DevsListened.now(), 1e9) - float(k[0])) / 1000.0, 0.0, 0.5); var v := Vector3(k[8] / 100.0, 0, k[9] / 100.0); var w: float = k[10] / 100.0
-	var turn := w * age; var p := Vector3(k[1] / 100.0, k[2] / 100.0, k[3] / 100.0) + v.rotated(Vector3.UP, turn * 0.5) * age; var b := Basis(Vector3.UP, turn) * Basis(Quaternion(k[4] / 1000.0, k[5] / 1000.0, k[6] / 1000.0, k[7] / 1000.0).normalized()); v = v.rotated(Vector3.UP, turn)
-	if absf(p.x) > 500.0 or absf(p.z) > 500.0 or v.length() > 60.0: return
-	if p.distance_to(s.pos) > 5.0: s.pos = p; s.basis = b
-	else: s.pos += v * delta; s.pos = s.pos.lerp(p, minf(delta * 9.0, 1.0)); s.basis = s.basis.slerp(b, minf(delta * 11.0, 1.0)).orthonormalized()
-	s.vel = v; s.spin = Vector3(0, w, 0); s.steer = k[11] / 100.0; s.angle = lerpf(s.angle, s.steer * 0.40, minf(delta * 12.0, 1.0)); s.throttle = k[12] / 10.0; s.rpm = k[13] * 50.0; s.at = race.track.nearest(s.pos.x, s.pos.z, s.at)
-	var f := v.dot(s.forward()); s.wheel_l = f / KartSim.RADIUS_F; s.axle = f / KartSim.RADIUS_R; s.bumper = k[17] / 20.0; r.pit = clampi(int(k[18]), 0, 4); s.held = r.pit == Racer.SERVICE; s.slip[2] = k[19] / 10.0; s.slip[3] = s.slip[2]
-	for i in 4: s.load[i] = 450.0; s.ground[i] = race.track.surface(s.pos.x, s.pos.z)
-	s.g_force = s.g_force.lerp(Vector3(-w * f / 9.81, 0, 0), 0.1)
-	r.done = k[14] / 10.0 + v.length() * age; r.lap = maxi(floori(r.done / race.track.length) + 1, 0); r.penalty = int(k[15]); r.best_lap = k[20] / 1000.0; r.out = int(k[21]) == 1; r.stops = int(k[22])
-	if int(k[16]) > 0: r.finished = true; r.time = k[16] / 1000.0; if race.closing < 0.0: race.closing = 40.0
+static func pack_wear(s: KartSim) -> Array:
+	var a := []; for i in 4: a.append(roundi(s.wear[i] * 1000)); a.append(roundi(s.temp[i]))
+	return a + [roundi(s.fuel * 100), roundi(s.steering * 100 * s.steering_side), roundi(s.bent_axle * 100), roundi(s.frame * 100), roundi(s.engine * 100)]
+static func _put_wear(s: KartSim, w: Array) -> void:
+	if w.size() != 13 or not w.all(func(x: Variant) -> bool: return x is float or x is int): return
+	for i in 4: s.wear[i] = clampf(w[i * 2] / 1000.0, 0.0, 1.0); s.temp[i] = clampf(w[i * 2 + 1], 20.0, 160.0)
+	s.fuel = clampf(w[8] / 100.0, 0.0, 8.5); s.steering = clampf(absf(w[9]) / 100.0, 0.0, 1.0); s.steering_side = signf(w[9]) if w[9] != 0 else 1.0; s.bent_axle = clampf(w[10] / 100.0, 0.0, 1.0); s.frame = clampf(w[11] / 100.0, 0.0, 1.0); s.engine = clampf(w[12] / 100.0, 0.0, 1.0)
+
+## Right after the karts were set up. A latecomer sits down in a kart that is already going.
+func begin(late: bool) -> void:
+	for r in race.racers:
+		if r.who == Racer.REMOTE: _far[r] = FarKart.new(r, race.track, [], now())
+	race.touched = _touched
+	if not late: return
+	race.phase = Race.GREEN; race.time = maxf((now() - _lights) / 1000.0, 0.0); race.world.start_lights(0); _rolled = true
+	var car := late_car
+	if car.is_empty() and dl.me.get("k") is Array and int(dl.me.get("r", 0)) == run: car = {k = dl.me.k, w = dl.me.get("w", [])}      # The page was loaded again: the room still knows where I was
+	if car.is_empty(): race.join_late(race.me); return
+	_wake(car)
+
+## Takes a kart as someone else left it, a moment later than that.
+func _wake(car: Dictionary) -> void:
+	var r := race.me; var k: Array = car.get("k", [])
+	if k.size() != FarKart.SIZE: return
+	var f := FarKart.new(r, race.track, k, now()); f.sit(); _put_wear(r.sim, car.get("w", [])); r.finished = false; r.out = false; r.lap_from = race.time; r.pit = Racer.TRACK
+	drive_itself(true); _forward(clampf(f.age(now()), 0.0, 3.0)); news.emit("P%d IS YOURS" % r.place, "Press the gas to take the wheel")
+
+## Lets a computer catch up on time that I missed.
+func _forward(secs: float) -> void:
+	var r := race.me; var ai := r.ai if r.ai else AiDriver.new(r.sim, 0.86)
+	for i in int(secs * 60.0): ai.drive(1.0 / 60.0); r.sim.advance(1.0 / 60.0, 2); race._where(r)
+
+# --- each step of the race
 
 ## Runs just before the race moves on by a step.
 func tick(delta: float) -> void:
-	if not on or not racing: return
-	var now := DevsListened.now()
-	if not _rolled and now >= _go: _rolled = true; if race.phase == Race.WAITING: race.go()
-	if race.phase == Race.LIGHTS and now >= _lights: race.lights_out()
-	if race.phase == Race.GREEN: var off := (now - _lights) / 1000.0 - race.time; race.time += off if absf(off) > 0.5 else off * 0.05
+	if not on or not racing or race.me == null: return
+	var t := now(); var gap := t - _last; _last = t
+	if gap > 400.0 and race.phase == Race.GREEN and not race.me.finished:     # The page stood still, such as on a locked phone
+		if gap > SILENT: _asleep = true
+		else: _forward(gap / 1000.0)
+	if not _rolled and t >= _go: _rolled = true; if race.phase == Race.WAITING: race.go()
+	if race.phase == Race.LIGHTS and t >= _lights: race.lights_out()
+	if race.phase == Race.GREEN: var off := (t - _lights) / 1000.0 - race.time; race.time += off if absf(off) > 0.5 else off * 0.05
 	var by := {}; var bots: Dictionary = {}
 	for p: Dictionary in here():
 		by[p.id] = p
-		if p.isHost and not p.isMe and p.get("ai") is Dictionary: bots = p.ai
+		if p.isHost and not p.isMe and p.get("ai") is Dictionary and int(p.get("r", 0)) == run: bots = p.ai
 	for i in race.racers.size():
 		var r := race.racers[i]
-		if r.who != Racer.REMOTE: continue
-		var k: Variant = bots.get(str(i)) if r.id.begins_with("c") else (by[r.id].get("k") if by.has(r.id) and int(by[r.id].get("r", 0)) == run else null)
-		if k is Array and k.all(func(x: Variant) -> bool: return x is float or x is int): _unpack(r, k, delta)
+		if r.who != Racer.REMOTE:
+			var trail: Array = _where.get_or_add(r, []); trail.append([t, r.sim.pos]); if trail.size() > 60: trail.pop_front()
+			continue
+		var f: FarKart = _far.get(r)
+		if f == null: f = FarKart.new(r, race.track, [], t); _far[r] = f
+		var k: Variant = bots.get(str(i)) if _is_computer(r.id) else (by[r.id].get("k") if by.has(r.id) and int(by[r.id].get("r", 0)) == run else null)
+		if not r.out: f.step(k if k is Array else [], t, delta, race)
+		if f.lies > 0 and by.has(r.id):     # One of them is a bad moment. Two seconds full of them is somebody who cheats
+			_liars[r.id] = float(_liars.get(r.id, 0.0)) + f.lies; f.lies = 0
+			if _liars[r.id] > 40.0 and host(): _liars.erase(r.id); dl.kick(r.id)
+	for id: String in _liars: _liars[id] = maxf(_liars[id] - delta * 1.5, 0.0)
+	if not _asleep: dl.set_mine({k = pack(race.me, t)})      # The add-on sends the newest 20 times a second, so it has to be the newest all the time
 	_since += delta
-	if _since < 0.05: return
-	_since = 0.0; _turn += 1; var mine := {r = run, k = pack(race.me, now)}
-	if host():
-		if _turn % 2 == 0:
-			var a := {}; for i in race.racers.size(): if race.racers[i].who == Racer.COMPUTER: a[str(i)] = pack(race.racers[i], now)
-			mine.ai = a
-		if _turn % 20 == 0: _seat_latecomers()
-	DevsListened.set_mine(mine)
+	if _since < SEND: return
+	_since = fmod(_since, SEND); _turn += 1; var seated: bool = race.me.id == dl.me.id
+	var mine := {r = run, s = 0 if seated and not _asleep else 1}
+	if _turn % 20 == 0: mine.w = pack_wear(race.me.sim)
+	if host() and _turn % 2 == 0:
+		var a := {}; for i in race.racers.size(): if race.racers[i].who == Racer.COMPUTER: a[str(i)] = pack(race.racers[i], t)
+		mine.ai = a
+	dl.set_mine(mine); _tell_hits()
+
+# --- touching
+
+## Two karts touched, and one of them is driven elsewhere. `j` is what the other one got. We did our half already.
+func _touched(mine: Racer, other: Racer, j: Vector3, at: Vector3, push: Vector3) -> void:
+	var f: FarKart = _far.get(other)
+	if f == null: return
+	var t := now(); f.nudge(t, j, at - other.sim.pos, push); f.felt.append([t, mine, -j])
+	var key := [mine.slot, other.slot]
+	if not _out.has(key): _out[key] = {t = t, j = Vector3.ZERO, at = at - other.sim.pos}
+	_out[key].j += j
+
+func _tell_hits() -> void:
+	for key: Array in _out:
+		var h: Dictionary = _out[key]; var r := race.racers[key[1]]
+		if h.j.length() / r.sim.mass() < HIT: continue
+		dl.send("hit", [run, key[0], key[1], roundi(fmod(h.t, 1e9)), roundi(h.j.x), roundi(h.j.z), roundi(h.at.x * 100), roundi(h.at.z * 100)], "host" if _is_computer(r.id) else r.id)
+	_out.clear()
+
+## Someone says that they touched a kart of ours. If we saw the same, we only make up the difference, so both end up with the same hit. If we saw nothing, we take most of it, as long as it can be true: when we see it a moment later, the rest comes by itself.
+func _took_hit(d: Array, from: Dictionary) -> void:
+	if not racing or int(d[0]) != run or race.phase != Race.GREEN: return
+	var a := int(d[1]); var b := int(d[2])
+	if a < 0 or b < 0 or a >= race.racers.size() or b >= race.racers.size() or a == b: return
+	var them := race.racers[a]; var r := race.racers[b]; var f: FarKart = _far.get(them)
+	if r.who == Racer.REMOTE or f == null or r.ghost > 0.0 or r.pit != Racer.TRACK or not (them.id == from.id or (_is_computer(them.id) and _is_host(from.id))): return
+	var t := now(); var ago: float = fposmod(fmod(t, 1e9) - float(d[3]), 1e9); if ago > 1e9 - 200.0: ago = 0.0
+	if ago > 900.0 or not f.may_claim(t): return
+	var m := r.sim.mass(); var j := Vector3(d[4], 0, d[5]); var arm := Vector3(d[6] / 100.0, 0, d[7] / 100.0).limit_length(1.3); var place := r.sim.pos
+	for q: Array in _where.get(r, []): if q[0] <= t - ago: place = q[1]
+	if place.distance_to(f.place_at(t - ago)) > 3.4 + f.trip * 0.004 or j.length() / m > 14.0: f.lies += 2; return
+	var had := Vector3.ZERO; for q: Array in f.felt: if q[1] == r and absf(q[0] - (t - ago)) < 260.0: had += q[2]
+	f.felt = f.felt.filter(func(q: Array) -> bool: return q[1] != r or absf(q[0] - (t - ago)) >= 260.0)
+	var seen := had.length() > j.length() * 0.25; var more := (j - had) * (0.5 if seen else 0.6)
+	if more.length() / m < HIT: return
+	more = more.limit_length(m * 8.0); r.sim.vel += more / m; r.sim.spin.y += clampf(arm.cross(more).y / 26.0, -2.5, 2.5)
+	if seen: return
+	var hard := j.length() / m * 1.7; race.hit.emit(r.sim.pos + arm, hard, 4, r == race.me)
+	if race.damage: r.sim.hurt(r.sim.basis.inverse() * arm.normalized(), hard * 0.62)
+
+# --- nobody at the wheel
+
+func drive_itself(yes: bool) -> void:
+	if race.me == null or race.me.finished: auto = false; return
+	auto = yes; _auto_for = 0.0; _still = 0.0
+	if yes: race._make_ai(race.me); race.me.wants_pit = false
+	else: race.me.ai = null
+
+## My kart drives itself while the menu is open, and when I haven't touched anything for a while, so it never stands in the way. True while it does.
+func hands_off(delta: float, controls: Controls, menu: bool) -> bool:
+	var me := race.me
+	if me == null or me.finished or race.phase != Race.GREEN: auto = false; return false
+	if auto:
+		_auto_for += delta; me.ai.skill = minf(me.ai.skill, 0.80)
+		_probe.track = race.track; _probe.vel = me.sim.vel; _probe.pos = me.sim.pos; _probe.basis = me.sim.basis; controls.read(delta, _probe)
+		if not menu and _auto_for > 0.7 and (absf(_probe.steer) > 0.3 or _probe.brake > 0.3 or (_probe.throttle > 0.3 and not controls.auto_gas)): drive_itself(false); me.sim.steer = controls.steer; return false
+		if open_to_all and _auto_for > LEAVE: leave(); problem.emit("idle"); return true
+		return true
+	var hands := Vector3(me.sim.steer, me.sim.throttle, me.sim.brake); _still = 0.0 if hands.distance_to(_hands) > 0.01 or me.pit != Racer.TRACK else _still + delta; _hands = hands
+	if (menu or _still > IDLE) and me.pit == Racer.TRACK: drive_itself(true); if not menu: news.emit("DRIVING ITSELF", "Press the gas to take the wheel")
+	return auto

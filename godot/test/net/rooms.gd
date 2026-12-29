@@ -1,0 +1,72 @@
+extends SceneTree
+## godot --headless --path godot -s test/net/rooms.gd -- <public|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+const DT := 1.0 / 60
+var room := FakeRoom.new()
+var ps: Array[TestPlayer] = []
+var bad := 0
+var _was := {}
+var jumps := {}
+func _init() -> void: _go.call_deferred()
+func check(ok: bool, what: String) -> void: print("  ", "ok    " if ok else "FAIL  ", what); bad += int(not ok)
+func run(secs: float, stop := func() -> bool: return false) -> float:
+	for f in int(secs * 60):
+		room.step(DT); for p in ps: p.step(DT)
+		for v in ps: if v.in_race and v.race.phase == Race.GREEN: for r in v.race.racers:       # Nothing may ever jump in front of my eyes
+			var key := [v.name, r.slot, v.net.run]; if _was.has(key) and v.race.me and not r.out: var d: float = r.sim.pos.distance_to(_was[key]); if d > 3.0 and r.sim.pos.distance_to(v.race.me.sim.pos) < 80.0: jumps[key] = jumps.get(key, 0) + 1
+			_was[key] = r.sim.pos
+		if stop.call(): return f / 60.0
+	return secs
+func player(who: String, lag := 0.05) -> TestPlayer: var p := TestPlayer.new(root, room, who, lag, 0.008, 0.005); ps.append(p); return p
+func racing(p: TestPlayer) -> bool: return p.in_race and p.net.racing and p.race.phase == Race.GREEN
+func grid_ids() -> Array: return room.state.get("grid", []).map(func(g: Dictionary) -> String: return g.id)
+func _go() -> void:
+	seed(3); var o := OS.get_cmdline_user_args(); print(o[0].to_upper()); await call(o[0]); print("  jumps seen: ", jumps); print("DONE ", "with %d FAIL" % bad if bad else "ok"); quit()
+
+func public() -> void:
+	var a := player("Ada"); a.net.open(true); var t := run(15.0, func() -> bool: return racing(a)); check(racing(a) and t < 10.0, "alone in a public race: green after %.1f s, %d karts" % [t, a.race.racers.size()])
+	run(25.0); var b := player("Ben", 0.09); b.net.open(true); t = run(8.0, func() -> bool: return racing(b)); check(racing(b) and t < 2.5, "someone new races after %.1f s" % t)
+	run(0.3); var m := b.race.me; check(m.sim.speed() > 3.0 and m.done > 100.0, "in a kart that is going: %.0f km/h, %.0f m into the race, P%d of %d" % [m.sim.speed() * 3.6, m.done, m.place, b.race.racers.size()])
+	run(3.0); check(a.of("Ben") != null and a.of("Ben").sim.pos.distance_to(m.sim.pos) < 1.5, "and Ada sees them where they are"); check(absf(a.race.time - b.race.time) < 0.1, "with the same race time")
+	var more: Array[TestPlayer] = []; for n: String in ["Cat", "Dan", "Eve", "Fay", "Gus", "Hal"]: var p := player(n, 0.06); p.net.open(true); more.append(p); run(1.0)
+	run(3.0); check(more.all(func(p: TestPlayer) -> bool: return racing(p)), "a full room: %s" % [grid_ids()]); check(not grid_ids().any(func(i: String) -> bool: return i.begins_with("c")), "no computer left")
+	var orders := ps.map(func(p: TestPlayer) -> Array: return p.race.order.map(func(r: Racer) -> int: return r.slot)); print("  orders: ", orders)
+	t = run(230.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER)); check(ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER), "over for everyone after %.0f s more" % t)
+	var ends := ps.map(func(p: TestPlayer) -> Array: return p.race.order.map(func(r: Racer) -> int: return r.slot)); check(ends.all(func(e: Array) -> bool: return e == ends[0]), "everyone sees the same result %s" % [ends[0]])
+	var first := a.net.run; t = run(25.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return p.net.run > first and racing(p))); check(t < 24.0, "and the next race is on after %.0f s" % t)
+
+func drop() -> void:
+	var a := player("Ada"); var b := player("Ben"); a.net.open(true); run(1.0); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); run(12.0)
+	var far := a.of("Ben"); b.link.drop(1.5); run(1.4); check(far.ghost > 0.0 and far.sim.speed() > 3.0, "silent for a moment: drives on, and nobody can hit it"); run(2.5); check("Ben" in grid_ids(), "back in time: still the same seat"); run(1.0); check(far.sim.pos.distance_to(b.race.me.sim.pos) < 1.0, "seen where they are again, off by %.2f m" % far.sim.pos.distance_to(b.race.me.sim.pos))
+	b.link.drop(8.0); run(6.0); check(not "Ben" in grid_ids() and far.who == Racer.COMPUTER, "gone for longer: a computer drives"); var d0 := b.race.me.done; run(6.0); check("Ben" in grid_ids() and far.who == Racer.REMOTE and far.name == "Ben", "back: the kart is theirs again")
+	check(b.race.me.done > d0 and b.race.me.who == Racer.ME, "Ben drove on all the time, %.0f m" % (b.race.me.done - d0)); run(1.5); check(far.sim.pos.distance_to(b.race.me.sim.pos) < 1.0, "off by %.2f m" % far.sim.pos.distance_to(b.race.me.sim.pos))
+	b.net.leave(); ps.erase(b); run(2.0); check(far.who == Racer.COMPUTER, "left for good: a computer has it")
+
+func sleep() -> void:
+	var a := player("Ada"); var b := player("Ben"); a.net.open(true); run(1.0); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); run(10.0)
+	b.frozen = true; run(2.0); b.frozen = false; run(1.5); var far := a.of("Ben"); check(far != null and far.sim.pos.distance_to(b.race.me.sim.pos) < 1.5, "page asleep for 2 s: caught up")
+	b.frozen = true; run(9.0); check(not "Ben" in grid_ids(), "asleep for 9 s: a computer has it"); b.frozen = false; run(2.0); far = a.of("Ben"); check(far != null, "awake: they have it back"); if far: check(far.sim.pos.distance_to(b.race.me.sim.pos) < 1.5 and b.race.me.sim.speed() > 2.0, "where the computer took it, off by %.2f m" % far.sim.pos.distance_to(b.race.me.sim.pos))
+	# The page is loaded again: a new game, the same seat
+	b.link.close(); ps.erase(b); run(1.0); var b2 := TestPlayer.new(root, room, "Ben", 0.05); ps.append(b2); b2.net.open(false); run(6.0); far = a.of("Ben"); check(racing(b2) and far != null, "page loaded again: back in the race"); if far: check(far.sim.pos.distance_to(b2.race.me.sim.pos) < 1.5, "in the same kart, %.0f m into the race" % b2.race.me.done)
+
+func host() -> void:
+	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(true); run(1.0); b.net.open(true); c.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c)); run(15.0)
+	var bots := b.race.racers.filter(func(r: Racer) -> bool: return r.id.begins_with("c")); var was := bots.map(func(r: Racer) -> float: return r.done); a.link.close(); ps.erase(a); run(3.5)
+	check(bots.all(func(r: Racer) -> bool: return r.sim.speed() > 2.0), "the host is gone: computer karts drive on"); run(4.0); check(b.net.host(), "Ben is the host"); check(bots.all(func(r: Racer) -> bool: return r.who == Racer.COMPUTER), "and drives them")
+	var gone := range(bots.size()).map(func(i: int) -> float: return bots[i].done - was[i]); check(gone.all(func(x: float) -> bool: return x > 50.0), "they went on: %s m" % [gone.map(func(x: float) -> int: return int(x))]); run(1.0)
+	var off := bots.map(func(r: Racer) -> float: return snappedf(r.sim.pos.distance_to(c.race.racers[r.slot].sim.pos), 0.01)); check(off.all(func(x: float) -> bool: return x < 1.5), "Cat sees the same, off by %s m" % [off]); check(grid_ids().filter(func(i: String) -> bool: return i.begins_with("c")).size() == 6, "Ada's kart has a computer")
+	var t := run(230.0, func() -> bool: return c.race.phase == Race.OVER); check(c.race.phase == Race.OVER and b.race.phase == Race.OVER, "the race ends, after %.0f s more" % t)
+
+func friends() -> void:
+	var a := player("Ada"); var b := player("Ben"); a.net.open(false); run(1.0); b.net.enter("FAKES"); run(2.0); check(not a.net.busy(), "friends wait in the room"); a.net.set_cfg({laps = 3, long = false, level = 1, damage = true, cars = 0}); run(0.5); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b)); check(a.race.racers.size() == 2, "only the two of them"); run(15.0)
+	var c := player("Cat"); c.net.enter("FAKES"); run(4.0); check(racing(c) and a.race.racers.size() == 3 and b.race.racers.size() == 3, "a third one joins from the pits"); run(20.0); check(a.of("Cat") and a.of("Cat").sim.pos.distance_to(c.race.me.sim.pos) < 1.0 and c.race.me.pit == Racer.TRACK and c.race.me.done > 0.0, "and is on the track, %.0f m" % c.race.me.done)
+	b.link.drop(7.0); run(6.0); check(not "Ben" in grid_ids() and not a.race.racers.any(func(r: Racer) -> bool: return r.out), "Ben drops out: a computer keeps the kart going"); run(4.0); check(a.of("Ben") != null, "and gives it back")
+	b.net.leave(); ps.erase(b); run(2.0); check(a.race.racers.any(func(r: Racer) -> bool: return r.out and r.name == "Ben"), "Ben leaves for good: the kart is gone"); check(a.race.order.back().name == "Ben", "and last")
+	var t := run(230.0, func() -> bool: return c.race.phase == Race.OVER and a.race.phase == Race.OVER); check(a.race.phase == Race.OVER and c.race.phase == Race.OVER, "over after %.0f s more: %s" % [t, a.race.order.map(func(r: Racer) -> String: return r.name)]); run(20.0); check(not a.net.busy(), "the next one waits for the host")
+
+func cheat() -> void:
+	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(true); run(1.0); b.net.open(true); c.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c)); run(10.0)
+	var far := a.of("Ben"); c.race.me.penalty = 5; run(0.3); c.race.me.penalty = 0; run(0.5); check(a.of("Cat").penalty == 5, "a penalty can't be taken back"); c.race.me.penalty = 5; run(0.5); var d0 := far.done
+	b.race.me.done += 2 * b.race.track.length; run(0.5); check(far.done < d0 + 60.0, "two laps for free: nobody believes it"); b.race.me.finished = true; b.race.me.time = 20.0; run(0.3); check(not far.finished, "nor a finish out of nowhere"); b.race.me.finished = false; b.race.me.time = 0.0; b.race.me.done -= 2 * b.race.track.length; run(2.0)
+	c.link.send("hit", [a.net.run, a.of("Cat").slot, a.race.me.slot, 0, 90000, 90000, 0, 0], "Ada"); var v := a.race.me.sim.speed(); run(0.3); check(absf(a.race.me.sim.speed() - v) < 5.0, "a hit out of nowhere does nothing")
+	check(room.members.size() == 3, "nobody is thrown out for a moment's trouble"); b.drive = func(p: TestPlayer) -> void: p.race.me.sim.pos += p.race.me.sim.vel.normalized() * 1.1       # 66 m/s faster than a kart
+	run(12.0); check(not room.members.has("Ben"), "far too fast for long: thrown out")
