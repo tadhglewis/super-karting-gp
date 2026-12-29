@@ -37,6 +37,7 @@ func _go() -> void:
 				"note": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.puncture[3] = 1.0; main.race.flag_me = 2; main.race.flag_for = 4.0; main.hud.tell("TRACK LIMITS", "Warning 2 of 3. Then five seconds.", 1, 4.0); main.hud.said = "Yellow flag, slow down, no overtaking"; main.hud.said_for = 4.0; await wait(0.4)
 				"buttons": main.controls.touch_steer = Controls.BUTTONS; main.controls.auto_gas = true; main.hud.note_for = 0.0; main.hud.said_for = 0.0; main.race.flag_for = 0.0; main.opt.camera = 0; await wait(0.3); main.controls._view.queue_redraw()
 				"pits": main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; var me: Racer = main.race.me; main.opt.camera = 0; me.jobs = ["tyres", "repairs"]; me.service = 9.0; me.clock = 2.2; me.nuts = 2; me.pit = Racer.SERVICE; await wait(0.05)
+				"trial": main._trial_page()
 				"pause": main.race.me.pit = Racer.TRACK; main.state = "race"; main.controls.driving = true; main._pressed("pause")
 				"result":
 					main.race.clear(); main._solo(); for r: Racer in main.race.racers: r.finished = true; r.time = 180.0 + r.place * 1.7; r.best_lap = 58.2

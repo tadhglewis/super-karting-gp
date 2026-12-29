@@ -102,13 +102,21 @@ func line_up() -> void:
 	phase = WAITING; clock = 0.0; time = 0.0; order = racers.duplicate(); order.sort_custom(func(a: Racer, b: Racer) -> bool: return a.slot < b.slot)
 	for r in racers:
 		var back := grid_back(r.slot); var side := 1.45 if r.slot % 2 == 0 else -1.45
-		if practice: side = 0.0
+		if practice: back = run_up(); side = track.at(track.line, -back) - track.at(track.lane, -back)
 		var s := track.length - back; r.sim.reset(track.place(s, track.at(track.lane, s) + side), track.heading(s)); r.sim.held = true; r.sim.wear_rate = rate(); r.sim.fuel = 6.0 if not long else minf(laps * 0.62 * 0.23 * track.lap * rate(), 7.5)
 		r.lap = 0; r.done = -back; r.s = s; r.wait = 0.0; r.react = -1.0
 		if r.who == Racer.COMPUTER: _make_ai(r); r.ai.offset = side + track.at(track.lane, s) - track.at(track.line, s); r.ai.want_offset = r.ai.offset
 		r.sim.new_tyres()
 		for i in 4: r.sim.temp[i] = 72.0     # The formation lap warmed them up
 	world.start_lights(0)
+
+## A timed lap begins at full speed: you start before the last corner, where the track is straight.
+func run_up() -> float:
+	var best := 200.0; var least := 9.0
+	for d in range(150, 280, 10):
+		var bend := 0.0; for k in 6: bend += absf(track.at(track.curve, -d - 5.0 + k * 5.0))
+		if bend < least: least = bend; best = d
+	return best
 
 ## In a long race a set of tyres lasts a bit more than half of it, however short it is.
 func rate() -> float: return clampf(75.0 / (maxf(laps, 1.0) * track.lap), 1.0, 14.0) if long else 1.0
@@ -198,10 +206,11 @@ func _where(r: Racer) -> void:
 	r.done += d
 	var now := floori(r.done / track.length) + 1
 	if now > r.lap and not r.finished and phase == GREEN:
+		var line := time - clampf((r.done - (now - 1) * track.length) / maxf(r.sim.speed(), 1.0), 0.0, 1.0 / 60.0)      # When it crossed the line, which is somewhere between this step and the last
 		if r.lap > 0:
-			var t := time - r.lap_from; r.last_lap = t
-			if r.best_lap == 0.0 or t < r.best_lap: r.best_lap = t
-		r.lap = now; r.lap_from = time
+			var t := line - r.lap_from; r.last_lap = t; r.last_foul = r.foul
+			if (r.best_lap == 0.0 or t < r.best_lap) and not (practice and r.foul): r.best_lap = t
+		r.foul = false; r.lap = now; r.lap_from = line
 		if r.lap > 1:
 			if record == 0.0 or r.last_lap < record: record = r.last_lap; fastest = r
 			lap_done.emit(r)
@@ -213,7 +222,7 @@ func _where(r: Racer) -> void:
 			elif fastest == me and racers.size() > 1 and r.lap > 2: said.emit("fastest", {})
 
 func _finish(r: Racer) -> void:
-	r.finished = true; r.time = time
+	r.finished = true; r.time = r.lap_from
 	if long and r.stops == 0: r.penalty += 40; if r == me: said.emit("no_stop", {n = 40})
 	if r.sim.bumper >= 0.5 and laps >= 2: _fine(r, 5, "fairing")
 	if closing < 0.0: closing = WAIT
@@ -257,7 +266,8 @@ func _rules(r: Racer, delta: float) -> void:
 		r.off_for += delta
 		# Only counts when it did not cost any time: losing speed on the grass is punishment enough
 		if r.off_for > 0.35 and not r.off_counted and v > track.speed[r.sim.at] * 0.82 and v > r.off_speed * 0.85 and v > 9.0 and pits.away(r.sim.pos, pits.near(r.sim.pos)) > 3.0:
-			r.off_counted = true
+			r.off_counted = true; r.foul = true
+			if r == me and practice: said.emit("foul", {})
 			if r == me and not practice:
 				r.strikes += 1
 				if r.strikes < 3: said.emit("limits", {n = r.strikes})
@@ -307,7 +317,7 @@ func _tyre_talk(r: Racer) -> void:
 ## Two marshals lift the kart back on the track, facing the right way.
 func rescue(r: Racer, why := "rescue") -> void:
 	if r.pit != Racer.TRACK: return
-	var s := r.sim; var i := int(r.s / track.step) % track.half_l.size(); var lat := clampf(r.lat, -track.half_r[i] + 0.8, track.half_l[i] - 0.8); r.astray = 0.0; s.reset(track.place(r.s, lat), track.heading(r.s)); r.stuck = 0.0; r.ghost = 2.5; r.spun = false; r.off_for = 0.0
+	r.foul = true; var s := r.sim; var i := int(r.s / track.step) % track.half_l.size(); var lat := clampf(r.lat, -track.half_r[i] + 0.8, track.half_l[i] - 0.8); r.astray = 0.0; s.reset(track.place(r.s, lat), track.heading(r.s)); r.stuck = 0.0; r.ghost = 2.5; r.spun = false; r.off_for = 0.0
 	if r.ai: r.ai.offset = lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 	if r == me: said.emit(why, {})
 
@@ -379,7 +389,7 @@ func _pits(r: Racer, delta: float) -> void:
 
 ## Into the lane: from here the kart steers itself.
 func _enter(r: Racer, near: int, box: int, delta: float) -> void:
-	r.feet = Vector2(r.sim.throttle, r.sim.brake); r.pit = Racer.LANE; r.pit_i = near; r.pit_out = false; r.served = false; r.in_pits = 0.0; r.box = box; _way_to_box(r); _roll(r, delta); _came_in(r)
+	r.foul = true; r.feet = Vector2(r.sim.throttle, r.sim.brake); r.pit = Racer.LANE; r.pit_i = near; r.pit_out = false; r.served = false; r.in_pits = 0.0; r.box = box; _way_to_box(r); _roll(r, delta); _came_in(r)
 
 func box_of(r: Racer) -> int: return r.box if r.box >= 0 else r.slot % pits.boxes.size()
 
