@@ -503,7 +503,7 @@ func _plan(r: Racer) -> void:
 	var s := r.sim; r.jobs = []; var t := 1.0; var worst := maxf(maxf(s.wear[0], s.wear[1]), maxf(s.wear[2], s.wear[3])); var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
 	if long or worst > 0.4 or flat or r.who == Racer.ME: r.jobs.append("tyres"); t += 4.5
 	var broken := s.bumper + s.steering + s.bent_axle + s.frame + s.engine
-	if broken > 0.15: r.jobs.append("repairs"); t += 1.5 + broken * 1.6
+	if broken > 0.15 or not s.dents.is_empty(): r.jobs.append("repairs"); t += 1.5 + broken * 1.6
 	var need := (laps - r.lap + 1.5) * 0.23 * rate() - s.fuel
 	if long and need > 0.1: r.jobs.append("fuel"); t += minf(0.5 + need * 0.35, 2.5)
 	r.service = t; r.nuts = 0; r.saved = 0.0

@@ -200,6 +200,7 @@ for P,wl in (([(-210,20),(-207,45),(-197,75),(-180,107),(-160,116),(-140,140),(-
 fk.done(False)
 # --- buildings
 iron=Kit('iron'); shut=Kit('shutter'); con=Kit('concrete'); glass=Kit('glass'); win=Kit('window'); roof=Kit('iron')
+DOORS=[]      # Where people walk in and out: nothing stands in front
 def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,floors=1):
     P=np.array(P,float); c=P.mean(0)
     # Longest side first, against the clock
@@ -229,6 +230,7 @@ def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,fl
             for e in range(1,bars+1): bx(st,u-ww/2+ww*e/(bars+1),y0,.035,.045,hh,.07,fc)
             if sill: bx(con,u,y0-.10,.10,ww+.24,.06,.22,(.70,.69,.66))
         def door(u,col_):
+            DOORS.append(a+d*u)
             b0=base+gr(u); bx(st,u,b0+.12,.05,1.0,2.12,.10,(.16,.165,.18)); bx(iron,u,b0+.14,.085,.86,2.0,.06,col_); bx(st,u+.33,b0+1.08,.14,.12,.035,.06,(.75,.75,.76)); bx(st,u,b0+2.62,.10,.30,.10,.16,(.85,.80,.60)); bx(con,u,b0,.42,1.3,.14,.75,(.6,.6,.58))
         if glazed:
             for fl in range(floors):
@@ -509,6 +511,10 @@ def bench(p,d,o,w=1.75):      # Oak slats on two metal frames, its back to the w
 def by_wall(a,b,off,things_):
     a=np.array(a,float); b=np.array(b,float); d=(b-a)/np.linalg.norm(b-a); o=np.array([d[1],-d[0]]); L_=np.linalg.norm(b-a); face=np.arctan2(d[1],d[0])
     for f,k,*q in things_:
+        far=.65+(.9 if k==BENCH else SZ[k][0]/2)
+        for q_ in DOORS:
+            u=float((q_-a)@d); v=float((q_-a)@o)
+            if abs(v)<1.5 and abs(u-L_*f)<far: f=(u+(far if L_*f>=u else -far))/L_
         if k==BENCH: bench(a+d*L_*f+o*(off+.34),d,o); continue
         p=a+d*L_*f+o*(off+SZ[k][1]/2); prop(k,*p,face+(P_.normal(0,.05) if k not in(AIR,UTIL) else 0),**(q[0] if q else {}))
 mess=[(.03,UTIL),(.10,BAR),(.115,BAR2),(.127,BAR,dict(col=(.6,.8,1.2))),(.20,AIR),(.27,BIN),(.285,BAG),(.36,BENCH),(.43,AIR),(.50,BOX),(.505,BOX),(.512,CRATE),(.58,BAR2),(.592,BAR2,dict(col=(1.2,.8,.5))),(.66,BENCH),(.72,AIR),(.78,BIN),(.795,BAG),(.806,BAG),(.88,GAS),(.89,GAS),(.95,UTIL)]
