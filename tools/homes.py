@@ -1,7 +1,7 @@
 """Town houses as real shapes: bay windows, framed windows, cornices on brackets, garages and doorways cut into the front, fire escapes, tiled eaves.
 city.py calls `front` for a wall on the street and `side` for the others. Everything goes into one mesh for shaders/home.gdshader: the colour is the paint, its alpha says what it is made of (KIND), UV is in metres, UV2.y how much light gets there."""
 import numpy as np
-KIND=dict(stucco=0,boards=1,brick=2,glass=3,garage=4,trim=5,tile=6,door=7,roof=8,iron=9,awning=10,stone=11,courses=12,copper=13)
+KIND=dict(stucco=0,boards=1,brick=2,glass=3,garage=4,trim=5,tile=6,door=7,roof=8,iron=9,awning=10,stone=11,courses=12,copper=13,shards=14,zinc=15)
 A=np.array
 def tint(c,f): return tuple(float(min(v*f,.95)) for v in c)
 class Pen:

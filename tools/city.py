@@ -450,7 +450,7 @@ for j,sm in enumerate(np.arange(20,LEN,31.)):
     for u in (-1.8,0,1.8): z=p+h*u+o*.05; st.box([z[0],g-.05,z[1]],h,.05,1.5,.05,(.5,.5,.52))
 # --- trees where the scan has them
 FIT=json.load(open(HERE+'/../godot/data/trees_fit.json')); SHAPE={0:0,1:1,4:2,7:3,6:4}; cells={}; close={}; cover=[]; KINDS={}; tr=[t for t in json.load(open(IN+'/trees.json')) if t[2]>=W.get('tree',0)]
-own_=set()
+own_=set(); tr=[t for t in tr if not any(Point(t[:2]).within(Polygon(q)) for q in W.get('fell',[])) ]      # fell: trees that make room for something from landmarks.py
 for row in W.get('rows',[]):      # Street trees in a row beside the road: from and to in metres of the lap, side, how far from the edge, step, height, which kinds. The scan sees them too, but not one by one
     a_,b_=row['from'],row['to']; tr=[t for t in tr if not (float(edge_gap(t[0],t[1]))<7 and a_<int(RT.query(t[:2])[1])*LEN/N<b_)]
     for sd in row['sides']:

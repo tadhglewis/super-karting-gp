@@ -7,8 +7,8 @@ func _go() -> void:
 	var cam := Camera3D.new(); cam.near = 0.05; cam.far = 4000.0; root.add_child(cam); cam.current = true; cam.fov = 62.0
 	var a := OS.get_cmdline_user_args(); var at := (a[1] if a.size() > 1 else "0.985,0.10,0.24,0.38,0.52,0.66,0.80,0.92").split(",")
 	for k in at.size():
-		if at[k].begins_with("@"):     # @east/north/height/east/north/height
-			var e := Array(at[k].substr(1).split("/")).map(func(v: String) -> float: return float(v)); cam.global_position = Vector3(e[0], t.land(e[0], -e[1]) + e[2], -e[1]); cam.look_at(Vector3(e[3], t.land(e[3], -e[4]) + e[5], -e[4])); RenderingServer.render_loop_enabled = true
+		if at[k].begins_with("@"):     # @east/north/height/east/north/height, and how wide the view is if not 62 degrees from top to bottom
+			var e := Array(at[k].substr(1).split("/")).map(func(v: String) -> float: return float(v)); cam.fov = e[6] if e.size() > 6 else 62.0; cam.global_position = Vector3(e[0], t.land(e[0], -e[1]) + e[2], -e[1]); cam.look_at(Vector3(e[3], t.land(e[3], -e[4]) + e[5], -e[4])); RenderingServer.render_loop_enabled = true
 			for j in 5: await process_frame
 			await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s/r%d.png" % [a[0], k]); RenderingServer.render_loop_enabled = false
 			continue

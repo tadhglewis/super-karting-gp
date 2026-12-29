@@ -112,11 +112,11 @@ def globes(k,g,c,y,h,col,r=.24,arms=3):
         lathe(k,q,[(.10,z-.06),(.13,z+.03)],6,col,'iron'); lathe(g,q,[(.10,z),(r*.8,z+r*.35),(r,z+r*.95),(r*.75,z+r*1.6),(.02,z+r*2)],8,(1.,.94,.80),'iron'); lathe(k,q,[(.09,z+r*1.95),(.03,z+r*2.6)],5,col,'iron')
 def palm(k,g,c,y,h,r_,R=4.6,n=34):
     """A date palm: g takes the trunk, k the leaves (art/palm.png), which stand up in the middle and hang at the sides."""
-    lathe(g,c,[(.62,y-.3),(.50,y+.5),(.44,y+h*.8),(.62,y+h*.93),(.80,y+h),(.45,y+h+.5)],9,(.105,.080,.055),'shingles'); k.w=getattr(k,'w',[])
+    lathe(g,c,[(.62,y-.3),(.50,y+.5),(.44,y+h*.8),(.62,y+h*.93),(.80,y+h),(.45,y+h+.5)],9,(.105,.080,.055),'tile'); k.w=getattr(k,'w',[])
     for i in range(n):
         f=(i+.5)/n; t=i*2.39996+r_.uniform(-.2,.2); el=1.30-1.75*f+r_.uniform(-.1,.1); L=R*r_.uniform(.88,1.1)*(.8+.3*f); u=A([np.cos(t),np.sin(t)]); v=A([-u[1],u[0]]); p=A([0.,y+h+.2]); wd=.60*r_.uniform(.9,1.1); N=5; P=[]
         for j in range(N+1): P.append(p.copy()); p=p+A([np.cos(el),np.sin(el)])*L/N; el-=.30+.10*j*(1-f*.5)
-        tint_=r_.uniform(.75,1.15)*(.62 if f>.86 else 1); c_=(tint_*(1.25 if f>.86 else 1),tint_,tint_*.8)
+        tint_=r_.uniform(.48,.75)*(.75 if f>.86 else 1); c_=(tint_*(1.25 if f>.86 else 1),tint_,tint_*.95)
         for j in range(N):
             for s in (1,-1):
                 q=[]; droop=.30
@@ -126,3 +126,6 @@ def beam(k,a,b,w,col,kind='iron',sides=3):
     """A thin rod from a to b (east, height, north)."""
     a,b=A(a,float),A(b,float); d=b-a; L=np.linalg.norm(d); d/=L; e=np.cross(d,[0,1,0] if abs(d[1])<.9 else [1,0,0]); e/=np.linalg.norm(e); f=np.cross(d,e); t=[2*np.pi*i/sides for i in range(sides)]; O=[(e*np.cos(v)+f*np.sin(v))*w/2 for v in t]
     for i in range(sides): p,q=O[i],O[(i+1)%sides]; n=p+q; put(k,[a+p,a+q,b+q],col,kind,[(0,0)]*3,n); put(k,[a+p,b+q,b+p],col,kind,[(0,0)]*3,n)
+def lancet(x,y,w,h,n=6,k=1.):
+    """An opening with a pointed head: h up to where the point starts. k: how tall the point is, next to its width."""
+    h=max(h,.2); r=w*k; a=np.linspace(0,np.arccos((r-w/2)/r),n+1); R=[(x+w/2-r+r*np.cos(t),y+h+r*np.sin(t)) for t in a]; return Polygon([(x-w/2,y),(x+w/2,y)]+R+[(2*x-p,q) for p,q in R[::-1][1:]])
