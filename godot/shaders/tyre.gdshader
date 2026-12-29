@@ -10,6 +10,9 @@ uniform float hot = 0.0;       // 0 cold to 1 far too hot
 uniform float blister = 0.0;
 uniform float burst = 0.0;     // 1 when it has blown: hanging in rags around the rim
 uniform float dirt = 0.0;
+uniform float grooved = 0.0;   // 1 for a rain tyre
+uniform float soaked = 0.0;    // Water on it
+#include "res://shaders/day.gdshaderinc"
 uniform float spin = 0.0;      // radians per frame
 uniform vec2 down = vec2(-1.0, 0.0);   // the way to the ground, as the wheel sees it (y, z)
 uniform float squash = 0.0;    // how deep it is pressed in, metres
@@ -49,6 +52,11 @@ void fragment() {
 		// Gone: smooth and dull, and the threads come through
 		float cord = smoothstep(0.56, 0.66, big.r + 0.22 * (1.0 - across) - 0.05) * smoothstep(0.90, 1.0, worn); float thread = 0.5 + 0.5 * sin(p.x * 1400.0 + a * TAU * 60.0);
 		c = mix(c, vec3(0.110, 0.104, 0.097) * (0.75 + 0.5 * mid.g), bald * 0.85); rough = mix(rough, 0.62, bald); h *= 1.0 - 0.7 * bald; c = mix(c, vec3(0.30, 0.27, 0.21) * mix(0.55 + 0.6 * thread, 0.85, smoothstep(0.8, 3.0, far)), cord * 0.9);
+		if (grooved > 0.5) {      // A rain tyre: two channels around it and slanted cuts from them to the edges
+			float s_ = p.x / half_width; float ring_ = smoothstep(0.075, 0.045, abs(abs(s_) - 0.26)); float cut = abs(fract(a * 26.0 + abs(s_) * 0.95 + step(0.0, s_) * 0.5) - 0.5); float soft = 0.05 + 0.45 * smoothstep(0.02, 0.12, smear) ; float slant = smoothstep(0.20 + soft, 0.20 - soft, cut) * smoothstep(0.24, 0.32, abs(s_));
+			float deep = max(ring_, slant * mix(1.0, 0.55, smoothstep(0.02, 0.12, smear))) * tread; c = mix(c, vec3(0.003), deep * 0.92); rough = mix(rough, 0.95, deep); h -= deep * 2.4 * (1.0 - fast); ao *= 1.0 - 0.6 * deep;
+		}
+		c *= 1.0 - 0.45 * soaked * tread; rough = mix(rough, 0.22, soaked * 0.8 * tread);
 		// The sidewall keeps its paint and gets dull and scuffed
 		float face = smoothstep(0.075, 0.082, r) * (1.0 - smoothstep(radius * 0.90, radius * 0.93, r)); vec3 wall = mix(vec3(0.011), vec3(0.030, 0.029, 0.028), 0.25 + 0.5 * worn + 0.3 * (mid.r - 0.5)); float wall_rough = 0.46 + 0.22 * worn + 0.10 * mid.g;
 		vec2 t = vec2(a * 2.0 * sign(p.x), 1.0 - (r - radius * 0.655) / (radius * 0.215)); vec2 tx = vec2(dax * 2.0, dFdx(r) / (radius * 0.215)); vec2 ty = vec2((day + smear * 0.25) * 2.0, dFdy(r) / (radius * 0.215));
@@ -64,5 +72,5 @@ void fragment() {
 	} else {
 		mid = texture(noise, p.yz * 5.0 + p.x * 2.0).rgb; ao = mix(0.72, 1.0, mat.z); c = tint * (0.85 + 0.3 * mid.g); rough = mat.x + 0.18 * mid.r * (0.4 + worn); metal = mat.y * 0.45; c = mix(c, vec3(0.045, 0.040, 0.035), clamp(0.15 + 0.5 * worn, 0.0, 0.7) * smoothstep(0.35, 0.75, mid.b)); c = mix(c, vec3(0.13, 0.105, 0.068), clamp(dirt * mid.b, 0.0, 0.6)); spec = 0.5;
 	}
-	ALBEDO = c * mix(1.0, ao, 0.6); ROUGHNESS = clamp(rough, 0.05, 1.0); if (COLOR.a * 16.0 < 5.5 || COLOR.a * 16.0 > 6.5) { vec3 nw = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz; EMISSION = c * mix(vec3(0.48, 0.46, 0.42), vec3(0.20), nw.y * 0.5 + 0.5); } METALLIC = metal; SPECULAR = spec; AO = ao; NORMAL = n;
+	ALBEDO = c * mix(1.0, ao, 0.6); ROUGHNESS = clamp(rough, 0.05, 1.0); if (COLOR.a * 16.0 < 5.5 || COLOR.a * 16.0 > 6.5) { vec3 nw = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz; EMISSION = daylight * c * mix(vec3(0.48, 0.46, 0.42), vec3(0.20), nw.y * 0.5 + 0.5); } METALLIC = metal; SPECULAR = spec; AO = ao; NORMAL = n;
 }

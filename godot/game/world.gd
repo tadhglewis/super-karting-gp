@@ -20,6 +20,8 @@ var mats := {}
 var noise: Texture2D
 var star := Vector4()       ## Where your kart is (x, z) and how fast it goes
 var _news: Array[Vector4] = [Vector4(0, 0, 99, 0), Vector4(0, 0, 99, 0), Vector4(0, 0, 99, 0), Vector4(0, 0, 99, 0)]
+var air: Air               ## The hour and the weather as you see them
+var sunny: Array[ShaderMaterial] = []      ## Materials that want to know where the sun stands
 var kit := {}       ## Meshes others may use
 var _crowd: Node3D          ## The people beside the track, one mesh each
 var _lit_road: ShaderMaterial
@@ -73,6 +75,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 	for m: Dictionary in it.meshes:
 		var a := []; a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = _v3(cut.call(m.v)); a[Mesh.ARRAY_NORMAL] = _v3(cut.call(m.n)); a[Mesh.ARRAY_TANGENT] = cut.call(m.t).to_float32_array()
+		if m.mat == "lampglass": _street_lamps(a[Mesh.ARRAY_VERTEX])
 		a[Mesh.ARRAY_TEX_UV] = _v2(cut.call(m.uv)); a[Mesh.ARRAY_INDEX] = cut.call(m.i).to_int32_array()
 		if m.has("uv2"): a[Mesh.ARRAY_TEX_UV2] = _v2(cut.call(m.uv2))
 		if m.has("col"): a[Mesh.ARRAY_COLOR] = _col(cut.call(m.col))
@@ -100,7 +103,15 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
-	_lights(it); _alive()
+	_lights(it); _alive(); air = Air.new(); add_child(air); air.setup(self, it.get("masts", []))
+
+## Where the lamps of a street hang: in the middle of each piece of glass.
+var street: Array[Vector3] = []
+func _street_lamps(v: PackedVector3Array) -> void:
+	for p in v:
+		var known := false
+		for q in street: if q.distance_squared_to(p) < 1.5: known = true; break
+		if not known: street.append(p)
 
 ## Something the people nearby should have seen: 1 a pass or a finish, 2 a crash.
 func react(at: Vector3, what: int) -> void:
@@ -264,7 +275,8 @@ func _alive() -> void:
 	for kind: String in ["birds", "drift"]:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = st.commit() if kind == "birds" else _tree(); mm.instance_count = 5 if kind == "birds" else (70 if light else 190)
 		for i in mm.instance_count: mm.set_instance_transform(i, Transform3D()); mm.set_instance_custom_data(i, Color(rng.randf() if kind == "drift" else rng.randf() * 0.16 + (i % 3) * 0.33, rng.randf() if kind == "drift" else (i % 3) * 0.33 + rng.randf() * 0.10, rng.randf(), rng.randf()))
-		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = shader(kind, {sun_at = SUN_FROM.normalized()} if kind == "drift" else {}); n.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 400, 1800)); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = shader(kind, {sun_at = SUN_FROM.normalized()} if kind == "drift" else {}); n.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 400, 1800)); if kind == "drift": sunny.append(n.material_override)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
 
 func _tuft() -> ArrayMesh:   # Three crossed cards with a picture of real grass
 	var v := []; var uv := []; var ix := []

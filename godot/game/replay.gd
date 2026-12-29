@@ -81,7 +81,7 @@ func open(from: String, picture := false) -> void:
 func close() -> void:
 	if not on: return
 	var there: bool = _kept.all(func(k: Array) -> bool: return k[0] in main.race.racers); _let_go(); if there: main.race.me = _me
-	main.race.weather.at(main.race.time); main.race.world.start_lights(0); for i in main.race.flags.size(): main.race.world.panels[i].mat.set_shader_parameter("flag", main.race.flags[i])
+	main.race.weather.at(main.race.time); main.race.world.air.update(0.0, main.cam); main.race.world.start_lights(0); for i in main.race.flags.size(): main.race.world.panels[i].mat.set_shader_parameter("flag", main.race.flags[i])
 	for it: Dictionary in tape.loose: it.mm.set_instance_transform(it.i, it.t)
 	main.effects.clear_marks(); main.backfire.clear(); main.ghost.visible = _ghost_seen
 	for r: Racer in main.race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.bare_head = r == _me and main.opt.camera == 0 and _from == "pause"; r.view.update(r.sim, 0.016)
@@ -95,7 +95,7 @@ func _let_go() -> void:
 	for k: Array in _kept:
 		for q: String in k[1]: k[0].set(q, k[1][q])
 		if is_instance_valid(k[0].view): k[0].view.visible = k[2]
-	_kept.clear(); main.effects.clear_marks()
+	_kept.clear(); main.effects.clear_marks(); main.race.world.air.hold(-1.0)
 
 func _process(_delta: float) -> void: if on and main.state != "replay": _let_go()
 
@@ -148,7 +148,7 @@ func frame(delta: float) -> void:
 		t += step
 		if t >= tape.now(): t = tape.now(); play(false)
 	if not photo.busy:
-		pose(step); film(delta)
+		pose(step); film(delta); main.race.world.air.update(step, main.cam)
 		if photo.on: photo.watch(delta)
 	if playing and not photo.on: _listen(delta)
 	_still = not playing; bar.queue_redraw()
@@ -158,12 +158,14 @@ func pose(step: float) -> void:
 	var race: Race = main.race; var cam: Camera3D = main.cam; var fx: Effects = main.effects
 	if not _still or step > 0.0:
 		var near := tan(deg_to_rad(cam.fov * 0.5)) / tan(deg_to_rad(35.0))
+		var sky := race.weather; sky.at(maxf(t - tape.green / Tape.RATE, 0.0) if tape.green >= 0 else 0.0); race.world.air.hold(t)
 		for k in tape.karts:
 			var r: Racer = k.r; if not is_instance_valid(r.view) or r not in race.racers: continue
 			r.view.visible = tape.put(k, t)
+			if not sky.dry(): r.sim.water = sky.line if absf(r.lat - race.track.at(race.track.line, r.s)) < 1.8 else sky.film
 			if ago >= 0.0 and turned.has(r): r.view.turned = turned[r].x - r.sim.wheel_l * ago; r.view.axle_turned = turned[r].y - r.sim.axle * ago
 			if r.view.visible: r.view.bare_head = r == focus and camera == HELMET and not photo.on; r.view.update(r.sim, 0.0 if ago >= 0.0 else maxf(step, 0.0001 if playing else 0.1), r.sim.pos.distance_to(cam.position) * near)      # A long lens brings it near
-		race.weather.at(maxf(t - tape.green / Tape.RATE, 0.0) if tape.green >= 0 else 0.0); tape.put_loose(t); var lamps: int = Tape.last(tape.lamps, t); if lamps != _lamps: _lamps = lamps; race.world.start_lights(lamps); if lamps > 0 and playing: main.sound.shot("beep", 0.4, 0.8)
+		tape.put_loose(t); var lamps: int = Tape.last(tape.lamps, t); if lamps != _lamps: _lamps = lamps; race.world.start_lights(lamps); if lamps > 0 and playing: main.sound.shot("beep", 0.4, 0.8)
 		var f: Variant = Tape.last(tape.flags, t); if f != null and f != _flags: _flags = f; for i in f.size(): race.world.panels[i].mat.set_shader_parameter("flag", f[i])
 		race.world.star = Vector4(focus.sim.pos.x, focus.sim.pos.z, focus.sim.speed(), 0.0)
 		if focus.view.display: focus.view.set_revs(focus.sim.revs()); focus.view.show_speed(focus.sim.speed() * 3.6, maxi(focus.lap, 1), maxf(step, 0.02))
