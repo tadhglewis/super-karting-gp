@@ -4,11 +4,13 @@ HERE=os.path.dirname(os.path.abspath(__file__))
 R=lambda **k:k
 OUT,OLD,NEW,FF=sys.argv[1:5]; size=json.loads(sys.argv[5]); level,every,samples=map(int,sys.argv[6:9])
 base=dict(cars=11,laps=3,level=2,livery=1,style=1,number=40)
+MEL=NEW+'/../../mel/godot'      # Melbourne comes from a later version of the game
 def seat(track,sky,hour,seed,t,secs,**k): return dict(game=NEW,seed=seed,opt=dict(base,track=track,sky=sky,hour=hour),clip=dict(kind='seat',t=t,secs=secs,**k))
 P=[('0open',dict(game=OLD,seed=8,opt=dict(cars=11,laps=3,level=2,camera=1,livery=11,style=0,number=20),clip=dict(kind='open',t=7.2,secs=4.5,who=1,eye=[2.7,.55,3.9],at=[-.32,.4,-2],fov=39,hold=1.2,swing=2.3,dive=1.4,move=3.0))),
-('1nola_night',seat('new_orleans',0,4,4,12.6,.6)),
-('2moo_rain',seat('mooresville',2,0,3,5.0,.6)),
-('3sav_morn',seat('savannah',0,1,5,14.6,.6)),
+('1nola_night',seat('new_orleans',0,4,4,12.6,.5)),
+('2moo_rain',seat('mooresville',2,0,3,5.0,.5)),
+('3sav_morn',seat('savannah',0,1,5,14.6,.5)),
+('4mel_sun',dict(seat('melbourne',0,2,21,106.3,.5),game=MEL)),
 ('7moo_sun',(lambda d:(d['clip'].update(kind='out'),d)[1])(seat('mooresville',0,3,8,18.0,3.3,out=1.1,left=1,eye=[-2.35,.55,1.0],at=[0,.25,-.35],fov=44,hold=0,swing=2.3,dive=1.4,move=3.0,
     mine=[[.95,.9],[1.1,1.0],[1.24,.8],[1.38,1.0],[1.52,.8],[1.66,1.0],[1.82,.9],[1.98,1.0]],slide=[[2.0,.8,1.0],[2.4,-.8,.6]],pops=[[2.4,0],[2.6,3],[2.8,1]])))]
 if os.path.exists(HERE+'/moments.json'):      # {piece: seconds}, where this machine's race needs another moment

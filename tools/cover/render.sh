@@ -5,7 +5,7 @@
 set -euo pipefail
 W=$1; G=$2; F=$3; SIZE=${4:-[1920,1080]}; LEVEL=${5:-3}; SAMPLES=${6:-12}; EVERY=${7:-1}
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE" && git rev-parse --show-toplevel); mkdir -p "$W/pieces"; W=$(cd "$W" && pwd)
-for v in old:6c06ea3 new:df1818a; do
+for v in old:6c06ea3 new:df1818a mel:b665eb5; do
   d=$W/${v%%:*}; [ "$(cat "$d/ready" 2>/dev/null)" = "${v##*:}" ] && continue
   rm -rf "$d"
   mkdir -p "$d"; git -C "$REPO" archive "${v##*:}" godot | tar x -C "$d"
@@ -16,7 +16,7 @@ P
   "$G" --headless --path "$d/godot" --import > "$W/import-${v%%:*}.log" 2>&1 || true
   echo "${v##*:}" > "$d/ready"
 done
-for d in old new; do cp "$HERE/cover.gd" "$W/$d/godot/test/"; done
+for d in old new mel; do cp "$HERE/cover.gd" "$W/$d/godot/test/"; done
 python3 "$HERE/plan.py" "$W/pieces" "$W/old/godot" "$W/new/godot" "$F" "$SIZE" "$LEVEL" "$EVERY" "$SAMPLES"
 last=
 for p in "$W"/pieces/*.json; do
