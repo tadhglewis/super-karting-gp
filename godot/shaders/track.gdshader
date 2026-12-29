@@ -6,6 +6,7 @@ uniform sampler2D asphalt : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D land : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_disable;   // From tools/marks.py: rubber, patches and dust, skid marks
+uniform vec2 bricks = vec2(-1.0); uniform vec2 cable = vec2(-1.0);      // From where to where the road is laid with bricks, and has the rails of a cable car in it
 uniform float length_m = 1203.5;
 uniform vec3 lamp_tone = vec3(0.85, 0.92, 1.0);
 uniform vec4 heads[12];      // Where the floodlights hang, and 1
@@ -27,10 +28,14 @@ void fragment() {
 	float stone = a.b; float grain = mix(stone, a2.b, 0.35);
 	vec3 c = mix(vec3(0.050, 0.050, 0.052), vec3(0.258, 0.256, 0.250), smoothstep(0.10, 0.95, grain)) * (0.72 + 0.50 * mid.r) * (0.78 + 0.75 * clamp(scan - 0.2, 0.0, 0.5)) * 1.18;
 	c += vec3(0.20) * smoothstep(0.80, 1.0, stone) * (1.0 - far);
+	if (UV.y > bricks.x && UV.y < bricks.y) {
+		vec2 q = UV / vec2(0.21, 0.10); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q); vec2 e = fwidth(UV) / vec2(0.21, 0.10); float see = 1.0 - smoothstep(0.35, 1.0, max(e.x, e.y)); float gap = 1.0 - smoothstep(0.02, 0.06 + e.x, min(f.x, 1.0 - f.x)) * smoothstep(0.04, 0.12 + e.y, min(f.y, 1.0 - f.y));
+		vec3 b = vec3(0.34, 0.135, 0.092) * (0.70 + 0.55 * mix(0.5, fract(sin(dot(floor(q), vec2(127.1, 311.7))) * 43758.5), see)) * (0.75 + 0.5 * mid.r) * (0.85 + 0.3 * stone); c = mix(b, vec3(0.16, 0.13, 0.11), mix(0.18, gap * 0.8, see)) * smoothstep(-0.2, 1.0, min(COLOR.r, COLOR.g) * 6.0 + 0.6); }
 	c = mix(c, vec3(0.275, 0.258, 0.225) * (0.6 + 0.7 * fine.g), clamp(dust * (0.45 + 0.8 * fine.r), 0.0, 0.50));
 	c = mix(c, vec3(0.030), clamp(tar, 0.0, 0.85));
 	float laid = clamp(rub * (0.80 + 0.35 * grain) * 1.05, 0.0, 0.90); c = mix(c, vec3(0.046, 0.045, 0.045) * (0.70 + 0.6 * stone), laid);
 	float s1 = clamp(skid * 1.35 * (0.60 + 0.75 * smoothstep(0.75, 0.30, stone)), 0.0, 0.92); c = mix(c, vec3(0.013), s1);
+	if (UV.y > cable.x && UV.y < cable.y) { float x = abs(UV.x) - 1.62; float bed = 1.0 - smoothstep(0.95, 1.0, abs(x)); c = mix(c, c * 0.72 + 0.035, bed); float ax = abs(x); c = mix(c, vec3(0.42, 0.41, 0.40), band(ax, 0.535, 0.06) * 0.8); c = mix(c, vec3(0.02), max(band(ax, 0.49, 0.035), band(x, 0.0, 0.03)) * 0.85); c = mix(c, vec3(0.30, 0.29, 0.28), band(ax, 0.055, 0.07) * 0.6); }
 	// Cracks: long ones that were filled with tar, and fine open ones where the road is old
 	float old = smoothstep(0.42, 0.62, mid.b * 0.6 + big.r * 0.4); float cw = fwidth(crack.g) + 0.0015;
 	float sealed = smoothstep(0.011 + cw, 0.011 - cw * 0.3, abs(crack.g - 0.5)) * smoothstep(0.46, 0.54, big.g) * clamp(0.011 / cw, 0.0, 1.0); c = mix(c, vec3(0.022) + 0.02 * stone, sealed * 0.85);
