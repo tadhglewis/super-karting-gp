@@ -71,7 +71,9 @@ PAINTED=extra('colours.json'); PTREE=STRtree([Point(q['at']) for q in PAINTED]) 
 def painted(p):      # What the scan saw on the walls and the roof of a house
     k=[int(j) for j in PTREE.query(p) if p.contains(Point(PAINTED[j]['at']))] if PAINTED else []; return PAINTED[k[0]] if k else {}
 def floors(h,n=0): n=n or max(1,int(round((h-.6-4.1)/3.7))+1); k=(h-.6)/(4.1+3.7*(n-1)); return n,k
-kits={}
+kits={}; HOMES=bool(W.get('homes')); from homes import front as home_front,side as home_side,style as home_style
+def near_kit(mat,p):      # What nobody sees from further away
+    k=kits.setdefault((mat,'near',int(p[0]//50),int(p[1]//50)),Kit(mat)); k.far=80; return k
 def kit(mat,p): return kits.setdefault((mat,int(p[0]//110),int(p[1]//110)),Kit(mat))
 GAL=[]; stand=[]; CW=[]
 HUE=W.get('hues',HUE); KNOWN=W.get('known',{})      # Houses with a look of their own, by a part of their name: colour, seed of the windows, gallery or not, towers
@@ -181,7 +183,7 @@ def foot(a,b,d,o,base,low,lk,rg,trim,w):
         if not door:
             for z in (.55,1.1,1.65): s.box([c[0]+o[0]*.06,g+z,c[1]+o[1]*.06],d,ww,.035,.07,tuple(v*.45 for v in tone))
         x+=ww+.35
-fronts=0
+fronts=0; CLIMB=[]
 for hi,H_ in enumerate(houses):
     p=H_['p']; q=np.array(p.exterior.coords)[:-1]
     if Polygon(q).exterior.is_ccw is False: q=q[::-1]
@@ -196,6 +198,19 @@ for hi,H_ in enumerate(houses):
     c=q.mean(0); high=h>TOWER or 'front' in lk; fk=kit('tower' if high else 'facade',c)
     if high and 'seed' in lk: seed=lk['seed']
     elif high and 'seed' not in kn: seed=float(rg.uniform(.74,.99) if rg.random()<(.60 if h>95 else .16) else rg.uniform(.01,.70))
+    if HOMES and H_['near']<W['homes'] and not high and not church:      # Real shapes, tools/homes.py. The bays that the outline shows are drawn as bays, so off with them first
+        z=p.buffer(-1.75,join_style=2).buffer(1.75,join_style=2); z=max(z.geoms,key=lambda v:v.area) if hasattr(z,'geoms') and len(z.geoms) else z; z=z if z.geom_type=='Polygon' and z.area>.72*p.area else p; z=z.simplify(.55); Q=np.array(z.exterior.coords)[:-1]; Q=Q if Polygon(Q).exterior.is_ccw else Q[::-1]; sty=home_style(rg,lk,hexed,HUE); hk=kit('home',c); hk.fine=near_kit('home',c); E=[]
+        for i in range(len(Q)):
+            a,b=Q[i],Q[(i+1)%len(Q)]; w=float(np.hypot(*(b-a)))
+            if w<.05: continue
+            d=(b-a)/w; o=np.array([d[1],-d[0]]); m=(a+b)/2; g=float(edge_gap(*m)); to=C[int(RT.query(m)[1])]-m; to/=np.hypot(*to)+1e-9; hit=lambda f: any(ALL[j].contains(Point(m+o*f)) and j!=hi for j in TREE.query(Point(m+o*f))); E.append((w>3 and g<(30 if 'colour' in lk else 19) and to@o>(.45 if 'colour' in lk else .72) and not hit(1.2),a,b,d,o,w,m,g,to@o,hit(1.)))
+        for is_,a,b,d,o,w,m,g,face,shut_ in E:
+            pav=lambda x: float(land(*(a+d*x+o*.7)))+.10; low=min(float(land(*z)) for z in (a,m,b))-.4; top=base+h
+            if is_ and top-max(pav(.3),pav(w-.3))>3.2: fronts+=1; home_front(hk,a,b,d,o,low,top,pav,lk,sty,rg,seed,min(g,near_pit(m)-HW-.3)); CLIMB.append((a,b,d,o,w,low,top)) if lk.get('climber') and face>.6 else 0
+            else: home_side(hk,a,b,d,o,low,top,pav,lk,sty,rg,seed,not shut_ and face>-.3 and H_['near']<45)
+        if 'roof' in lk: n0=hk.k; roof_on(z.buffer(.5,join_style=2),base+h,base+h+2.4,hk,sty['roof']); hk.w+=[(0,1)]*(hk.k-n0); hk.c[n0:]=[(*sty['roof'],6.5/16)]*(hk.k-n0)
+        else: roof_on(z,base+h+.1,base+h+.3,kit('roof',c),(.30,.30,.30),True)
+        continue
     for i in range(len(q)):
         a,b=q[i],q[(i+1)%len(q)]; w=np.hypot(*(b-a))
         if w<.05: continue
@@ -367,30 +382,36 @@ for qi,q in enumerate(W['grass']):
             if float(edge_gap(*m))<1.2: continue
             h=float(land(*m)); lace(lc,u,v,h-.05,1.75,1.); st.box([u[0],h-.05,u[1]],(1,0),.09,1.95,.09,(.03,.035,.035))
 BUSH=[]
+def plant(p,g,size,kind,r_,cards=3):
+    """A plant of the garden on cards that cross each other: pink or blue hydrangea, a leafy shrub, a tall one (art/plants.png)."""
+    k=kit('plant',p); k.w=getattr(k,'w',[]); t0=r_.uniform(0,np.pi); u,v=(kind%2)*.5,(kind//2)*.5; c=tuple(r_.uniform(.88,1.12)*np.array([r_.uniform(.94,1.08),1,.95])*(.78 if kind<2 else .60)); hi=size*(1.0 if kind<3 else 1.25)
+    for i in range(cards):
+        a=t0+np.pi*i/cards; d=np.array([np.cos(a),np.sin(a)])*size/2; o=np.array([-d[1],d[0]])*r_.uniform(-.25,.25); q=k.k; A_,B_=p-d+o,p+d+o; k.quad([[A_[0],g,A_[1]],[B_[0],g,B_[1]],[B_[0]+o[0]*.6,g+hi,B_[1]+o[1]*.6],[A_[0]+o[0]*.6,g+hi,A_[1]+o[1]*.6]],[(u+.004,v+.496),(u+.496,v+.496),(u+.496,v+.004),(u+.004,v+.004)],c); k.w+=[(0,.25),(0,.25),(0,1),(0,1)]
+        for j,z in enumerate((-d,d,d,-d)): n_=np.array([z[0]/size*1.2,.55 if j<2 else 1.2,z[1]/size*1.2]); k.n[q+j]=n_/np.linalg.norm(n_)
+for a,b,d,o,w,low,top in CLIMB:      # Bougainvillea up a wall
+    r_=np.random.default_rng(3)
+    for i in range(34): f=r_.random(); x=w*(.10+.34*r_.random()*(.35+f)); plant(a+d*x+o*r_.uniform(.15,.55),low+2.2+(top-low-3.2)*f,r_.uniform(1.3,2.1),0,r_,2); k=kit('plant',a+d*x); k.c[-8:]=[(.62,.12,.62,1)]*8
 if 'beds' in W:      # Flower beds along a street: round bushes, some of them in bloom
     r_=np.random.default_rng(8); a_,b_=[np.array(q,float) for q in W['beds']]; L_=np.hypot(*(b_-a_)); e_=(b_-a_)/L_; o_=np.array([-e_[1],e_[0]]); free_=drive.buffer(1.15); shut=unary_union([ALL[j] for j in TREE.query(LineString([a_,b_]).buffer(12))]).buffer(.6); done_=[]
     for _ in range(9000):
         if len(done_)>=950: break
-        p=a_+e_*r_.uniform(0,L_)+o_*r_.uniform(-10.5,10.5); shrub=len(done_)<110; w=r_.uniform(.8,1.1) if shrub else r_.uniform(.22,.38)
-        if free_.distance(Point(p))<w*.35 or free_.contains(Point(p)) or shut.contains(Point(p)) or (done_ and min(np.hypot(*(p-q)) for q in done_)<(1.25 if shrub else .45)): continue
+        p=a_+e_*r_.uniform(0,L_)+o_*r_.uniform(-10.5,10.5); shrub=len(done_)<70; w=r_.uniform(.55,.8) if shrub else r_.uniform(.45,.72)
+        if free_.distance(Point(p))<w*.35 or free_.contains(Point(p)) or shut.contains(Point(p)) or (done_ and min(np.hypot(*(p-q)) for q in done_)<(1.25 if shrub else .62)): continue
         done_.append(p); g=float(land(*p))-.05
-        if shrub: BUSH.append((p[0],p[1],r_.uniform(1.7,2.5))); continue
-        k=kit('concrete',p); col=(.11,.24,.06); top_=[(.70,.26,.36),(.72,.42,.54),(.42,.44,.70),(.78,.74,.70),(.74,.50,.20)][int(r_.integers(5))]; an=np.arange(6)*np.pi/2.5+r_.random()
-        ring_=lambda rr,y:[[p[0]+rr*w*np.cos(t),g+y*w,p[1]+rr*w*np.sin(t)] for t in an]
-        for A,B_,c_ in ((ring_(.7,-.7),ring_(1,.6),col),(ring_(1,.6),ring_(.1,1.2),top_)):
-            for i in range(5): k.quad([A[i],A[i+1],B_[i+1],B_[i]],col=tuple(v*r_.uniform(.8,1.15) for v in c_))
+        plant(p,g,w*r_.uniform(1.9,2.3) if shrub else w*2.1,int(r_.integers(2,4)) if shrub else (2 if r_.random()<.30 else int(r_.random()<.45)),r_)
     a_=int(np.argmin(((C-a_)**2).sum(1))); b_=int(np.argmin(((C-b_)**2).sum(1)))      # And a clipped hedge behind the barriers
     for sd in (1,-1):
         run=[]
-        for i in [*range(a_,b_,2),None]:
+        for i in [*range(a_,b_,3),None]:
             p=None if i is None else C[i]+LF[i]*sd*((L if sd>0 else RR)[i]+1.95)
             if p is None or float(edge_gap(*p))<1.8 or shut.distance(Point(p))<.5 or (run and np.hypot(*(p-run[-1]))<.7):
                 if p is not None and run and np.hypot(*(p-run[-1]))<.7: continue
                 run=[]; continue
             if run:
-                a,b=run[-1],p; d=(b-a)/np.hypot(*(b-a)); o=np.array([d[1],-d[0]])*.42; k=kit('concrete',p); ha,hb=float(land(*a))-.1,float(land(*b))-.1; g_=lambda q,h: [q[0],h,q[1]]; c_=tuple(v*r_.uniform(.72,1.28) for v in (.15,.31,.07))
-                for u,v,x,y in ((a+o,b+o,ha,hb),(b-o,a-o,hb,ha)): k.quad([g_(u,x),g_(v,y),g_(v,y+.95),g_(u,x+.95)],col=c_)
-                k.quad([g_(a+o,ha+.95),g_(b+o,hb+.95),g_(b-o,hb+.95),g_(a-o,ha+.95)],col=tuple(v*1.25 for v in c_))
+                a,b=run[-1],p; k=kit('hedge',p); k.w=getattr(k,'w',[]); side_=lambda q,i_: np.array(LF[i_]); g_=lambda q,h: [q[0],h,q[1]]; oa,ob=LF[i-3]*.44,LF[i]*.44; ha,hb=float(land(*a))-.12,float(land(*b))-.12; l0=getattr(k,'far_',0.); l1=l0+float(np.hypot(*(b-a))); k.far_=l1; c_=(.8,.78,.8); tl=1.05
+                prof=[(1.02,0.),(1.0,.80),(.72,1.02),(-.72,1.02),(-1.0,.80),(-1.02,0.)]; v_=0.
+                for (z0,y0_),(z1,y1_) in zip(prof[:-1],prof[1:]):
+                    dv=float(np.hypot((z1-z0)*.44,y1_-y0_)); P_=[g_(a+oa*z0,ha+y0_),g_(b+ob*z0,hb+y0_),g_(b+ob*z1,hb+y1_),g_(a+oa*z1,ha+y1_)]; uv=[(l0/tl,-v_/tl),(l1/tl,-v_/tl),(l1/tl,-(v_+dv)/tl),(l0/tl,-(v_+dv)/tl)]; n_=np.cross(np.subtract(P_[1],P_[0]),np.subtract(P_[3],P_[0])); want=np.array([oa[0]*(z0+z1)/2,(y0_+y1_)/2-.4,oa[1]*(z0+z1)/2]); flip=(-n_)@want<0; k.quad(P_[::-1] if flip else P_,uv[::-1] if flip else uv,c_); sh=[min(.35+.65*y/.8,1.) for y in (y0_,y0_,y1_,y1_)]; k.w+=[(0,x_) for x_ in (sh[::-1] if flip else sh)]; v_+=dv
             run.append(p); stand.append((float(p[0]),float(p[1])))
     print('bushes',len(done_))
 def lantern(p):
@@ -427,11 +448,17 @@ for j,sm in enumerate(np.arange(20,LEN,31.)):
     v0=(j*3%8)/8; bn.quad([[a[0],g+.62,a[1]],[b[0],g+.62,b[1]],[b[0],g+1.42,b[1]],[a[0],g+1.42,a[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)]); a,b=a+o*.03,b+o*.03; bn.quad([[b[0],g+.62,b[1]],[a[0],g+.62,a[1]],[a[0],g+1.42,a[1]],[b[0],g+1.42,b[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)])
     for u in (-1.8,0,1.8): z=p+h*u+o*.05; st.box([z[0],g-.05,z[1]],h,.05,1.5,.05,(.5,.5,.52))
 # --- trees where the scan has them
-FIT=json.load(open(HERE+'/../godot/data/trees_fit.json')); SHAPE={0:0,1:1,4:2,7:3,6:4}; cells={}; close={}; cover=[]; tr=[t for t in json.load(open(IN+'/trees.json')) if t[2]>=W.get('tree',0)]
+FIT=json.load(open(HERE+'/../godot/data/trees_fit.json')); SHAPE={0:0,1:1,4:2,7:3,6:4}; cells={}; close={}; cover=[]; KINDS={}; tr=[t for t in json.load(open(IN+'/trees.json')) if t[2]>=W.get('tree',0)]
+own_=set()
+for row in W.get('rows',[]):      # Street trees in a row beside the road: from and to in metres of the lap, side, how far from the edge, step, height, which kinds. The scan sees them too, but not one by one
+    a_,b_=row['from'],row['to']; tr=[t for t in tr if not (float(edge_gap(t[0],t[1]))<7 and a_<int(RT.query(t[:2])[1])*LEN/N<b_)]
+    for sd in row['sides']:
+        for s_ in np.arange(a_,b_,row['step']):
+            i=int((s_+R.uniform(-.8,.8)+(row['step']/2 if sd<0 else 0))/LEN*N)%N; q=C[i]+LF[i]*sd*((L if sd>0 else RR)[i]+row.get('off',2.6)); t=(float(q[0]),float(q[1]),float(R.uniform(*row['high']))); tr.append(t); own_.add(t[:2]); KINDS[t[:2]]=int(R.choice(row['kinds']))
 for x,n,h in tr:
     p=Point(x,n); g=min(float(edge_gap(x,n)),near_pit((x,n))-HW)
     if g<1.6 or drive.buffer(1.1).contains(p) or any(ALL[j].distance(p)<.6 for j in TREE.query(p.buffer(1.))): continue
-    k=int(R.choice([4,4,1,0])) if h>8 else int(R.choice([4,7,6])); b=float(land(x,n)); h=min(h,W.get('tall',15.))
+    k=int(R.choice([4,4,1,0])) if h>8 else int(R.choice([4,7,6])); k=KINDS.get((x,n),k); b=float(land(x,n)); h=min(h,W.get('tall',15.))
     if g<80: q=(R.random(),R.uniform(.80,1.16),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16; walls.append([x-.05,n,x+.05,n,2,.2]) if g<14 else 0; cover.append((x,n,h))
     cells.setdefault((int(x//130),int(n//130)),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.80,1.12),R.random())))
 for x,n,h in BUSH:      # A bush is a small tree with its trunk in the ground
@@ -503,7 +530,8 @@ for x,n,dx,dy in W.get('trams',[]):      # A cable car that waits: a closed cabi
 # --- out with it
 def finish(k):
     if not k.k: return
-    mesh(k.mat,k.v,k.n,k.u,k.i,k.t,uv2=np.array(k.w) if hasattr(k,'w') else None,col=np.array(k.c),shadow=k.mat in('facade','tower','roof','steel','concrete','lace'))
+    mesh(k.mat,k.v,k.n,k.u,k.i,k.t,uv2=np.array(k.w) if hasattr(k,'w') else None,col=np.array(k.c),shadow=not hasattr(k,'far') and k.mat in('home','hedge','facade','tower','roof','steel','concrete','lace'))
+    if hasattr(k,'far'): meshes[-1]['far']=k.far
 for k in [*kits.values(),bn,st,con,lc,lamp_,gl,fk,rk]: finish(k)
 for w in walls: w[:4]=[round(float(v),2) for v in w[:4]]
 lane_=[w for w in walls if near_pit(((w[0]+w[2])/2,(w[1]+w[3])/2))<HW+w[5]-.05 or float(edge_gap((w[0]+w[2])/2,(w[1]+w[3])/2))<w[5]-.05]; print('IN THE WAY',len(lane_),lane_[:4])
