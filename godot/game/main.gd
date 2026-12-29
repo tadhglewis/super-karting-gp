@@ -54,6 +54,8 @@ var _tests := false
 var _debug_word := ""
 var picture: Picture
 var replay := Replay.new()
+var packs: Packs
+var _fetching := false
 
 var _show_race := false     # #watch in the address: a computer drives my kart, to see and measure a race without touching anything
 func _ready() -> void:
@@ -66,7 +68,8 @@ func _ready() -> void:
 		if "watch" in q: _show_race = true
 		if "level" in q: opt.quality = int(q.substr(q.find("level") + 5, 1))
 		if "quick" in q: Engine.max_physics_steps_per_frame = 200; Engine.time_scale = 3.0; Engine.physics_ticks_per_second = 180      # A whole race in a third of the time, on a slow computer too
-	track = Track.new(opt.track if Track.here(opt.track) else Track.FIRST); _progress(0.12); await get_tree().process_frame
+	packs = Packs.new(); add_child(packs); var first: String = opt.track if Track.here(opt.track) else Track.FIRST; if not await packs.fetch(first, func(f: float) -> void: _progress(0.1 * f)): first = Track.FIRST
+	track = Track.new(first); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
 	race = Race.new(); add_child(race); race.setup(track, world); boxes = PitBoxes.new(); add_child(boxes); boxes.setup(race); boxes.gun.connect(func(r: Racer) -> void: if r == race.me: sound.shot("gun", 0.55)); effects = Effects.new(); add_child(effects); effects.setup(track, light); world.sunny.append(effects.haze); effects.dots.visible = false; backfire = Backfire.new(); add_child(backfire); backfire.setup(effects); backfire.pop.connect(_popped)
@@ -168,15 +171,19 @@ func use_track(id: String) -> bool:
 	if id == track.id: return true
 	if not Track.here(id): return false
 	var was := state; state = "moving"; _loading(); for i in 2: await get_tree().process_frame
+	if not await packs.fetch(id, func(f: float) -> void: _progress(0.1 * f)): _load.get_parent().queue_free(); state = was; return false
 	sound.hush(true); sound.quiet(); sound.forget(); race.clear(); effects.clear_marks(); hud.visible = false; cam.reparent(self); world.queue_free(); await get_tree().process_frame
 	track = Track.new(id); _progress(0.12); await get_tree().process_frame; var steps := [0]
 	world = World.new(); add_child(world); world.eye = picture.view; await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.5 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
 	race.setup(track, world); effects.track = track; world.sunny.append(effects.haze); net.track = ""; ghost.setup(track); picture.world = world; cam.reparent(picture.view); cam.current = true; _stand(); _quality(); await _prepare(0.65)
 	_load.get_parent().queue_free(); world.start_lights(3); state = was; net.loaded(id); return true
 
+## Back to the menu, because the track that was asked for can't be had.
+func no_track(id: String) -> void: net.leave(); _notice = "%s couldn't be downloaded. Check your connection and try again." % Track.ALL.get(id, "That track"); home()
+
 ## The option row that picks one of the tracks on this device.
 func track_row(changed: Callable) -> void:
-	var ids := Track.ALL.keys().filter(Track.here); if ids.size() > 1: menu.option("Track", ids.map(func(i: String) -> String: return Track.ALL[i]), maxi(ids.find(opt.track), 0), func(i: int) -> void: opt.track = ids[i]; save(); changed.call())
+	var ids := Track.ALL.keys().filter(Track.here); if ids.size() > 1: menu.option("Track", ids.map(func(i: String) -> String: return Track.ALL[i]), maxi(ids.find(opt.track), 0), func(i: int) -> void: opt.track = ids[i]; save(); packs.soon(ids[i]); changed.call())
 
 # --- the showroom behind the menus
 
@@ -227,7 +234,8 @@ func _race_page() -> void:
 
 ## Alone against the clock, your own best lap or the one a friend sent.
 func _trial_page() -> void:
-	await use_track(rival.track if rival else opt.track)
+	var on: String = rival.track if rival else opt.track
+	if not await use_track(on): no_track(on); return
 	var mine := ghost.best(); menu.show_page("trial", "TIME TRIAL" if rival == null else "BEAT %s" % _their_name().to_upper(), _trial_says(mine)); menu.row("START", _time_trial, true); if rival == null: track_row(_trial_page)
 	var names := ["Nobody"]; if mine: names.append("Your best lap")
 	if rival: names.append(_their_name() + "  " + Hud.clock(rival.time))
@@ -324,7 +332,12 @@ func _room_track_soon() -> void:
 	if n == _track_asked: _room_track()
 func _room_track() -> void:
 	if not net.on or state != "menu" or str(net.cfg.track) == track.id or not Track.here(str(net.cfg.track)): return
-	await use_track(str(net.cfg.track)); if net.on and state == "menu": _room_page(false); _room_track()
+	var id := str(net.cfg.track)
+	if not Track.loaded(id):      # The page stays while it comes in
+		if _fetching: return
+		_fetching = true; var ok := await packs.fetch(id); if not ok: await get_tree().create_timer(4.0).timeout
+		_fetching = false; _room_track(); return
+	await use_track(id); if net.on and state == "menu": _room_page(false); _room_track()
 
 func _pause_page() -> void:
 	menu.show_page("pause", "PAUSED" if not net.on else "MENU", "" if not net.on else "The race goes on. Your kart drives itself meanwhile."); menu.row("CARRY ON", _resume, true)
@@ -409,7 +422,8 @@ func _again() -> void:
 	elif not season.scored(): seasons.race()
 
 func _start_alone() -> void:
-	await use_track(rival.track if _trial and rival else opt.track)
+	var on: String = rival.track if _trial and rival else opt.track
+	if not await use_track(on): no_track(on); return
 	season.leave(); _beaten = false; _by_myself = true; if not "quick" in _debug_word: Engine.max_physics_steps_per_frame = 4
 	race.clear(); race.judge = true; race.practice = _trial; race.long = opt.kind == 1 and not _trial; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage; race.sky = opt.sky; race.hour = opt.hour; race.seed_ = randi() % 100000
 	var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
