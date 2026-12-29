@@ -38,6 +38,7 @@ var lights_at := 4.0
 var weather := Weather.new()
 var sky := Weather.DRY   ## Which kind of weather, and the number that says how it goes. Everyone in a room has the same
 var seed_ := 0
+var hour := 0            ## Time of day, one of Weather.HOURS
 var flags := PackedInt32Array()
 var flag_me := 0
 var flag_for := 0.0
@@ -116,7 +117,7 @@ func line_up() -> void:
 
 ## Rain comes from the race's settings and its clock alone. Everybody starts on the right tyres.
 func begin_weather() -> void:
-	_sky_told = {}; weather.begin(track, sky, seed_, minf(laps, 30.0) * 58.0 * track.lap)
+	_sky_told = {}; weather.begin(track, Weather.DRY if practice else sky, seed_, minf(laps, 30.0) * 58.0 * track.lap)
 	for r in racers: r.sim.weather = weather; r.sim.wets = weather.pick(0.0); if r.sim.wets: for i in 4: r.sim.temp[i] = 45.0
 
 ## A timed lap begins at full speed: you start before the last corner, where the track is straight.
@@ -360,7 +361,7 @@ func _sky_talk() -> void:
 	if weather.rain > 0.10 and not _sky_told.has("rain") and time > 2.0: _sky_told.rain = true; if _sky_told.has("soon"): said.emit("rain", {})
 	if weather.rain < 0.05 and _sky_told.has("rain") and weather.film > 0.3: _sky_told = {}; if time > 6.0: said.emit("rain_over", {})
 	var key := "slicks" if me.sim.wets else "wets"
-	if not me.wants_pit and not _sky_told.has(key) and time > 8.0 and laps - me.lap >= 1 and weather.gain(me.sim.wets, time, laps - me.lap + 1.0 - me.s / track.length) > (8.0 if long and me.stops == 0 else STOP) + 2.0: _sky_told[key] = true; said.emit(key, {})
+	if not me.wants_pit and not _sky_told.has(key) and time > 8.0 and laps - me.lap >= 1 and weather.swap(me.sim.wets, time, laps - me.lap + 1.0 - me.s / track.length, 8.0 if long and me.stops == 0 else STOP + 3.0, 0.2): _sky_told[key] = true; said.emit(key, {})
 
 # --- the pits
 
@@ -569,7 +570,7 @@ func _think(r: Racer, delta: float) -> void:
 				if maxf(room_l, room_r) > 1.35: want = (best.lat + 1.5 if go_left else best.lat - 1.5) - line
 			elif gap > 4.0 and v > 14.0 and absf(track.at(track.curve, r.s + 10.0)) < 0.012: want = clampf(best.lat, edge_r, edge_l) - line     # Sit in the hole it makes in the air
 			var room := 0.7 if best.who != Racer.COMPUTER and best != foe else 0.0      # You brake when you like, so they keep a little more off your bumper
-			if absf(best.lat - r.lat) < 1.38 and gap < 2.6 + room + maxf(close, 0.0) * (0.9 + room * 0.5): a.top = best.sim.speed() + (gap - 2.2 - room) * 0.8 + (mood.top if best == foe else 0.0)
+			if absf(best.lat - r.lat) < 1.38 and gap < 2.6 + room + maxf(close, 0.0) * (0.9 + room * 0.5) * (1.0 + 0.8 * weather.line): a.top = best.sim.speed() + (gap - 2.2 - room) * 0.8 + (mood.top if best == foe else 0.0)
 		# Someone right behind: cover the inside of the next corner, once, and then hold that line. And sweat a bit
 		var hunter: Racer = null; var back := 11.0
 		for o in racers:

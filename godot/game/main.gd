@@ -553,7 +553,7 @@ func _cool(k: String, secs: float) -> bool:
 
 func _lap(r: Racer) -> void:
 	if r != race.me: return
-	var l := ghost.finished(r); var mine := ghost.best(); var clean: bool = r.off_for == 0.0 and not r.last_foul
+	var l := ghost.finished(r); var mine := ghost.best(); var clean: bool = r.off_for == 0.0 and not r.last_foul and race.weather.dry()
 	if not clean and race.practice: hud.tell(Hud.clock(r.last_lap), "This one doesn't count", 1, 3.4); return
 	var better: bool = clean and l and (mine == null or l.time < mine.time)
 	if better:
