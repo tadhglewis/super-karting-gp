@@ -10,10 +10,10 @@ const STREETS := ["new_orleans"]
 const PARTS := ["bumper", "steering", "bent_axle", "frame", "engine"]
 const UP := 3               ## This place or better in the table moves you up
 
-## The campaign. `on` is what kind of track it wants, `races` are [laps, endurance]. `level` runs from 0, the easiest rivals there are, to 1, the best.
+## The campaign. `on` is what kind of track it wants, `races` are [laps, endurance, weather]. `level` runs from 0, the easiest rivals there are, to 1, the best.
 const STAGES := [
 	{name = "CLUB", on = "kart", field = 7, level = 0.0, kits = 1, races = [[3, false], [3, false], [5, false]], about = "Three short races close to home. Finish in the top three overall to move up."},
-	{name = "NATIONAL", on = "kart", field = 9, level = 0.5, kits = 2, races = [[5, false], [5, false], [12, true], [5, false], [8, false]], about = "Five races, and a long one with a pit stop. The same rivals, only quicker."},
+	{name = "NATIONAL", on = "kart", field = 9, level = 0.5, kits = 2, races = [[5, false], [5, false, Weather.CHANGING], [12, true], [5, false, Weather.WET], [8, false]], about = "Five races, and a long one with a pit stop. The same rivals, only quicker."},
 	{name = "STREET SERIES", on = "street", field = 11, level = 0.9, kits = 2, races = [[5, false], [8, false], [12, true]], about = "City streets with a wall on both sides. Win this one and you are the champion."},
 ]
 
@@ -43,7 +43,7 @@ const PEOPLE := {
 
 var cup := {}               ## The championship that is on, or empty
 var career := {stage = 0, best = 0, won = [], top = [], cups = 0, minds = {}, series = {}}      ## best: the furthest stage that is open
-var last_cup := {rounds = 3, laps = 3, kind = 0, cars = 7, level = 0.0}       ## What you picked last time
+var last_cup := {rounds = 3, laps = 3, kind = 0, cars = 7, level = 0.0, sky = 0}       ## What you picked last time
 var on := {}                ## The one of them being raced now
 var _opened := []           ## What the campaign had open and won before this race
 var _was := {}              ## It as it was before this race, so that counting the same race again changes nothing
@@ -64,17 +64,19 @@ func save() -> void:
 
 # --- putting one together
 
+static var rains := false         ## Whether it may rain in a season. Off until rain can be seen as well as felt
 static var switches := false      ## The game can go to another track than the first
 static func tracks(kind := "") -> Array: return Track.ALL.keys().filter(func(id: String) -> bool: return Track.here(id) and (switches or id == Track.FIRST) and (kind == "" or (id in STREETS) == (kind == "street")))
 static func open(stage: int) -> bool: return not tracks(STAGES[stage].on).is_empty()
 
-## `list` is the races: [laps, endurance]. The tracks take turns.
+## `list` is the races: [laps, endurance, weather]. The tracks take turns.
 static func make(name: String, list: Array, on_tracks: Array, field: Array, level: float, kits: int, minds := {}) -> Dictionary:
-	var rounds := []; for i in list.size(): rounds.append({track = on_tracks[i % on_tracks.size()], laps = list[i][0], long = list[i][1]})
+	var rounds := []; for i in list.size(): rounds.append({track = on_tracks[i % on_tracks.size()], laps = list[i][0], long = list[i][1], sky = list[i][2] if list[i].size() > 2 else Weather.DRY, seed = randi() % 100000})
 	return {name = name, rounds = rounds, field = field, level = level, kits = kits, minds = minds.duplicate(true), harm = {}, dents = [], results = [], said = {}}
 
 func start_cup() -> void:
-	var o := last_cup; var list := []; for i in int(o.rounds): list.append([maxi(int(o.laps), 5), true] if o.kind == 1 or (o.kind == 2 and i % 3 == 2) else [int(o.laps), false])
+	var o := last_cup; var list := []
+	for i in int(o.rounds): var long: bool = o.kind == 1 or (o.kind == 2 and i % 3 == 2); list.append([maxi(int(o.laps), 5) if long else int(o.laps), long, [Weather.DRY, [Weather.DRY, Weather.CHANGING, Weather.DRY, Weather.WET][i % 4], Weather.WET][clampi(int(o.sky), 0, 2)]])
 	var names := PEOPLE.keys(); names.shuffle(); cup = make("CHAMPIONSHIP", list, tracks(), names.slice(0, int(o.cars)), float(o.level), 1 + int(o.rounds) / 4); cup.said = _greeting(cup); save()
 
 ## Who has raced you before stays in the field, those you fight with first.

@@ -8,7 +8,7 @@ func order(s: Dictionary, first: Array) -> Array: return first + (s.field + [""]
 func _init() -> void:
 	Season.file = "user://test_season_a.json"; DirAccess.remove_absolute(Season.file); seed(3)
 	var a := Season.new(); a.last_cup.rounds = 5; a.last_cup.kind = 2; a.start_cup(); var s := a.cup
-	check(s.rounds.size() == 5 and s.rounds[2].long and s.rounds[2].laps == 5 and not s.rounds[0].long, "five races, the third with a pit stop"); check(s.field.size() == 7 and Season.grid(s).size() == 8 and Season.grid(s)[4] == "", "I start in the middle")
+	check(s.rounds.size() == 5 and s.rounds[2].long and s.rounds[2].laps == 5 and not s.rounds[0].long, "five races, the third with a pit stop"); check(s.rounds.all(func(q: Dictionary) -> bool: return q.sky == Weather.DRY), "dry unless asked"); check(s.field.size() == 7 and Season.grid(s).size() == 8 and Season.grid(s)[4] == "", "I start in the middle")
 	var x: String = s.field[0]; var y: String = s.field[1]
 	s.results.append({order = order(s, [x, "", y]), fast = ""}); var t := Season.table(s)
 	check(t[0].name == x and t[0].points == 15 and t[1].name == "" and t[1].points == 13, "15 for a win, 12 and one for the fastest lap"); check(Season.grid(s)[-1] == x and Season.grid(s)[-2] == "", "the leader starts last")
