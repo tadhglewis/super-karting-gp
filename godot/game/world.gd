@@ -49,10 +49,10 @@ static func plain(c: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
 func _materials() -> void:
 	noise = tex("noise"); var land := own("land"); var asphalt := tex("asphalt")
 	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise, baked = own("light"), window = track.window}
-	mats.ground = shader("ground", soil); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
+	mats.ground = shader("ground", soil); mats.ground.set_shader_parameter("streets", track.streets); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
 	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = own("marks"), baked = own("light"), window = track.window, length_m = track.length, grid = track.grid, bricks = track.bricks, cable = track.cable, tram = track.tram})
 	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise, baked = own("light"), window = track.window})
-	mats.fence = shader("fence"); mats.water = shader("water", {noise = noise})
+	mats.fence = shader("fence"); mats.water = shader("river" if track.brown else "water", {noise = noise})
 	mats.tree = shader("tree", {trees = tex("trees")})
 	mats.iron = shader("pack", {pack = tex("iron"), noise = noise, scale = 0.36, colour = Color(0.86, 0.86, 0.85), rough = 0.5, metal = 0.1, dirt = 0.25})
 	mats.shutter = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.32, colour = Color(0.9, 0.9, 0.9), rough = 0.45, dirt = 0.3})
