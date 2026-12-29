@@ -111,13 +111,7 @@ def monument(c,d,size,flag):
     if flag: b0=(c[0]-d[0]*.5+o[0]*-.7,y+5.6,c[1]-d[1]*.5-o[1]*.7); b1=(b0[0]-d[0]*1.,y+9.4,b0[2]-d[1]*1.); beam(k,b0,b1,.07,BRONZE); M=[b1,(b1[0]+d[0]*1.7,y+7.6,b1[2]+d[1]*1.7),(b0[0]+d[0]*.0,y+7.,b0[2])]; [put(k,M,BRONZE,'iron',[(0,0),(1,0),(1,1)],(s*o[0],0,s*o[1])) for s in (1,-1)]
 def paths(c,square,r=6.2,wide=2.6):
     """Brick paths from the corners and the middles of the sides of a square to a round place in its middle, just above the grass."""
-    q=Polygon(square); e=np.array(q.exterior.coords)[:-1]; O_=shapely.geometry.Point(c); L=[shapely.LineString([c,v]).buffer(wide/2,cap_style=2) for v in [*e,*((e+np.roll(e,-1,0))/2)]]; z=shapely.unary_union([O_.buffer(r,32),*L]).intersection(q.buffer(-.3)).difference(drive.buffer(1.5)).difference(O_.buffer(2.5)); k=kit('home',c)
-    for g in getattr(z,'geoms',[z]):
-        for i in range(-60,61,6):
-            for j in range(-60,61,6):
-                s=g.intersection(B4(c[0]+i,c[1]+j,c[0]+i+6,c[1]+j+6))
-                for t in (shapely.constrained_delaunay_triangles(s).geoms if not s.is_empty and s.area>.01 else []):
-                    v=np.array(t.exterior.coords)[:3]; v=v if Polygon(v).exterior.is_ccw else v[::-1]; put(k,[(x,float(land(x,n))+.045,n) for x,n in v],(.27,.135,.10),'brick',[tuple(x) for x in v],(0,1,0))
+    q=Polygon(square); e=np.array(q.exterior.coords)[:-1]; O_=shapely.geometry.Point(c); L=[shapely.LineString([c,v]).buffer(wide/2,cap_style=2) for v in [*e,*((e+np.roll(e,-1,0))/2)]]; z=shapely.unary_union([O_.buffer(r,32),*L]).intersection(q.buffer(-.3)).difference(drive.buffer(1.5)).difference(O_.buffer(2.5)); lay(kit,land,z,6.,.045,(.27,.135,.10),'brick')
 G_=W['grass']; paths((-76.,98.),G_[0]); paths((55.,-214.),G_[1],7.5); paths((-151.5,-148.),G_[2])
 SOUTH=(.296,-.955); NORTH=(-.296,.955)
 for c,f in (((55.,-214.),fountain),((-76.,98.),lambda c:monument(c,SOUTH,1.7,False)),((-151.5,-148.),lambda c:monument(c,SOUTH,1.5,True))): print('square',c,'clear',clear_of(c,4.5)); f(c) if clear_of(c,4.5) else None

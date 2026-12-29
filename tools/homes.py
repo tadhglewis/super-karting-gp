@@ -217,6 +217,7 @@ def verandah(p,w,ground,y,room,st,how='posts',seed=0.):
         for i in range(n+1): x=min(max(w*i/n,.15),w-.15); f.quad([f.at(x-.02,D-.1,low+.05),f.at(x+.02,D-.1,low+.05),f.at(x+.02,.02,y+1.9),f.at(x-.02,.02,y+1.9)],(.06,.06,.06),'iron'); f.quad([f.at(x+.02,D-.1,low+.05),f.at(x-.02,D-.1,low+.05),f.at(x-.02,.02,y+1.9),f.at(x+.02,.02,y+1.9)],(.06,.06,.06),'iron')
 def office(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
     """A tall front of stone or brick from about 1890 to 1960: shops below, piers from the first floor to the cornice, windows deep between them."""
+    if lk.get('cut'): return loft(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room)
     w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); G=[ground(x) for x in np.linspace(.3,w-.3,7)]; gx=max(G); wall,trim,kd=st['wall'],st['trim'],st['kind']; stone='stucco'; c2=lk.get('stone') and st['trim'] or tint(trim,.9)
     y1=min(gx+4.6,top-3); n=lk.get('floors') or max(1,round((top-1.2-y1)/3.7)); fh=(top-1.2-y1)/n; m=max(1,round(w/float(lk.get('bay',3.3)))); s=w/m; pw=min(.95,s*.28); art=lk.get('age','old'); st['roofed']=room_y(lk,room,0)
     x=0.
@@ -243,6 +244,61 @@ def office(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
         p.run(0,w,[(0,top-.1),(.08,top),(.08,top+.45),(-.25,top+.47),(-.25,top-.2)],c2)
     else: p.run(0,w,[(0,top-.1),(.16,top),(.16,top+.35),(-.25,top+.37),(-.25,top-.2)],c2)
     if st['roofed']: verandah(p,w,ground,min(gx+3.75,y1-.4),room,st,lk['verandah'],seed)
+CUTS=dict(punched=(2.9,1.25,.56,1,0.),pairs=(4.5,1.25,.56,2,.42),wide=(5.2,4.3,.66,3,0.),bays=(3.5,1.35,.58,1,0.))      # From pier to pier, how wide a window is, its share of the floor, how many, and the wall between them
+def loft(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
+    """A tall front from about 1885 to 1930, as they stand side by side in Chicago. cut: punched, single windows in a stone wall; pairs, two and two; wide, one broad window from pier to pier; bays, curved out in every second row, with arches at the top.
+    foot: shops, arches, or columns, a ground floor twice as high between flat columns."""
+    from stone import flat,hole,rim,glass,arch
+    import shapely
+    w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); gx=max(ground(x) for x in np.linspace(.3,w-.3,7)); wall,kd=st['wall'],st['kind']; c2=st['trim']; cut=lk['cut']; ft=lk.get('foot','shops'); tall=top-gx; base=c2 if kd=='brick' else tint(wall,.94)
+    if w<6 or tall<14: ft='shops' if w>3 else 'none'
+    y1=min(gx+{'arches':6.6,'columns':10.4,'shops':4.7,'none':4.7}[ft],top-3.); rows='courses' if kd!='brick' or ft!='shops' else 'stucco'; st2={**st,'steps':1,'base':base,'basekind':'stucco'}
+    # --- the ground floor
+    if ft=='shops':
+        m=max(1,round(w/5.)); s=w/m; pw=min(1.,s*.24); x=0.
+        for i in range(m):
+            x0,x1=s*i+pw/2,s*(i+1)-pw/2; g=ground((x0+x1)/2)+.08; yt=y1-.8; what='entry' if i==m//2 and m>2 else 'shop'; p.face(x,x0,low,y1,0,base,'stucco',(.75,1.)); p.face(x0,x1,low,g,0,base,'stucco',(.7,.7)); p.face(x0,x1,yt,y1,0,base,'stucco'); opening(p,x0,x1,g,yt,.45 if what=='shop' else 1.3,st2,what,(seed+x0*.37)%1); x=x1
+        p.face(x,w,low,y1,0,base,'stucco',(.75,1.))
+    elif ft=='none': p.face(0,w,low,y1,0,base,rows)
+    else:
+        m=max(1,round(w/(4.7 if ft=='arches' else 4.4))); s=w/m; ww=s*(.64 if ft=='arches' else .56); H=[hole(s*(i+.5),gx+.45,ww,y1-gx-.95-ww/2-.45,True,8) if ft=='arches' else hole(s*(i+.5),gx+.6,ww,y1-gx-2.6) for i in range(m)]
+        flat(p,shapely.box(0,low,w,y1).difference(shapely.union_all(H)),0,base,rows)
+        for i,q in enumerate(H):
+            rim(p,q.exterior.coords[:-1],-.5,0,base,'stucco'); glass(p,q,-.5,0,(seed+i*.37)%1,(2,2 if ft=='arches' else 0),(.03,.032,.035),.07)
+            if ft=='arches': arch(p,s*(i+.5),q.bounds[3]-ww/2,ww/2,ww/2+.38,0,.14,c2,n=8)
+            else:
+                p.box(s*(i+.5)-ww/2,s*(i+.5)+ww/2,gx+4.7,gx+5.9,-.5,-.3,(.035,.037,.04),'iron','ud'); u=s*i
+                p.box(max(u-s*.11,0),u+s*.11,gx,y1-1.4,0,.26,c2,'stucco','lr'); p.box(max(u-s*.14,0),u+s*.14,y1-1.4,y1-.95,0,.38,c2,'trim')
+    p.run(0,w,[(0,y1-.5),(.16,y1-.42),(.16,y1-.1),(.38,y1),(.38,y1+.24),(0,y1+.36)],c2)
+    # --- the floors above
+    n=lk.get('floors') or max(1,round((top-1.3-y1)/3.75)); n=max(1,min(n,int((top-1.3-y1)/2.9))); fh=(top-1.3-y1)/n; s0,ww,sh,q,gap=CUTS[cut]; m=max(1,round(w/s0)); s=w/m; ww=min(ww*s/s0 if cut=='wide' else ww,s-.5); z=-.30; head=2 if cut=='bays' and n>6 and top-gx>30 else 0; ye=top-1.3-head*fh; U=[]
+    for i in range(m):
+        t=(q if cut!='wide' else 1); tot=t*ww+(t-1)*gap; tot=min(tot,s-.3); e=(tot-(t-1)*gap)/t; U+=[(s*(i+.5)-tot/2+j*(e+gap),s*(i+.5)-tot/2+j*(e+gap)+e,i) for j in range(t)]
+    x=0.; spc=c2 if cut=='wide' else wall; spk='trim' if cut=='wide' else kd; spz=-.12 if cut=='wide' else 0.; out_=[i%2==1 and 0<i<m-1 for i in range(m)] if cut=='bays' and room>1.2 else [False]*m; bot=.24 if cut!='wide' else .19
+    for u,v,i in U: p.face(x,u,y1,ye,0,wall,kd,(.95,.95)); x=v; p.left(u,z,0,y1,ye,wall,kd,.6); p.right(v,z,0,y1,ye,wall,kd,.6)
+    p.face(x,w,y1,ye,0,wall,kd,(.95,.95))
+    for u,v,i in U:
+        yy=y1
+        for f in range(n-head):
+            y=y1+fh*f; ya,yb=y+fh*bot,y+fh*(bot+sh); p.face(u,v,yy,ya,spz,spc,spk,(.92,.92)); p.fine.box(u-.10,v+.10,ya-.16,ya,min(spz,0),.10,c2,'trim','ud'); yy=yb; own=(seed+u*.37+f*.61)%1
+            p.face(u,v,ya,yb,z,(min((v-u)/6,1),min((yb-ya)/6,1),.5/8),'glass',(.95,.55),own=own,uv0=(0,0))
+            if cut=='wide': [p.box(u+(v-u)*r-.07,u+(v-u)*r+.07,ya,yb,z,z+.12,c2,'trim','lr') for r in (.24,.76)]; e_=((u,u+(v-u)*.24),(u+(v-u)*.76,v))
+            else: e_=((u,v),)
+            for g0,g1 in e_: p.fine.face(g0,g1,(ya+yb)/2-.04,(ya+yb)/2+.04,z+.05,st['sash'],'trim')
+        p.face(u,v,yy,ye,spz,spc,spk,(.92,.92))
+    for i in range(m):      # Windows that stand out, one over the other
+        if not out_[i] or n-head<4: continue
+        x=s*(i+.5); r=min(s*.86,3.1)/2; f0,f1=1,n-head-1; A_,B_=y1+fh*f0-.2,y1+fh*f1; Dp=.8; side=r*.42; P=[(x-r,0),(x-r+side,Dp),(x+r-side,Dp),(x+r,0)]
+        for (u0,z0),(u1,z1) in zip(P[:-1],P[1:]):
+            L=float(np.hypot(u1-u0,z1-z0)); dd=(p.d*(u1-u0)+p.o*(z1-z0))/L; r_=Pen(k,p.a+p.d*u0+p.o*z0,dd,A([dd[1],-dd[0]])); r_.face(0,L,A_,B_,0,wall,kd)
+            for f in range(f0,f1): y=y1+fh*f; r_.face(.14,L-.14,y+fh*.26,y+fh*.82,.02,(min(L/6,1),fh*.56/6,.5/8),'glass',(.95,.6),own=(seed+f*.61+u0*.3)%1,uv0=(0,0)); r_.fine.box(0,L,y+fh*.84,y+fh*.93,0,.07,c2,'trim','ud'); [r_.fine.face(q_-.05,q_+.05,y+fh*.26,y+fh*.82,.05,c2,'trim') for q_ in ((L/2,) if L>1.2 else ())]; r_.fine.face(.14,L-.14,y+fh*.60,y+fh*.60+.07,.05,c2,'trim')
+        for y,up in ((B_,1),(A_,0)): Q=[p.at(*v[:1],v[1],y) for v in P]; p.quad(Q if up else Q[::-1],c2,'trim')
+    if head:      # Arches over the last two floors
+        H=[hole(s*(i+.5),ye+.75,s*.56,head*fh-1.5-s*.28,True,8) for i in range(m)]; flat(p,shapely.box(0,ye,w,top-1.3).difference(shapely.union_all(H)),0,wall,kd)
+        for i,q_ in enumerate(H): rim(p,q_.exterior.coords[:-1],-.45,0,c2,'trim'); glass(p,q_,-.45,0,(seed+i*.31)%1,(2,2),c2,.12); arch(p,s*(i+.5),q_.bounds[3]-s*.28,s*.28,s*.28+.22,0,.12,c2,n=8)
+        p.run(0,w,[(0,ye-.1),(.22,ye),(.22,ye+.3),(0,ye+.42)],c2)
+    for f in ([1] if n<5 else [1,n-head-1] if cut!='wide' else []): y=y1+fh*f; p.run(0,w,[(0,y-.10),(.18,y-.04),(.18,y+.12),(0,y+.18)],c2) if not any(out_) else None
+    p.face(0,w,top-1.3,top,0,wall,kd); big={'old':1.5,'deco':.7,'plain':.6}[lk.get('age','old')]; cornice(p,-.02,w+.02,top+.4,{**st,'trim':c2},big,lk.get('age','old')=='old')
 def town(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
     """A house of the old South from about 1820 to 1880: a low ground floor half under the street, stairs up to the front door, windows in even rows with shutters, a cornice."""
     w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); G=[ground(x) for x in np.linspace(.3,w-.3,7)]; g0=max(G); wall,kd,trim=st['wall'],st['kind'],st['trim']; hi=top-g0; up=1.65 if hi>7.5 and w>3.5 else .45; y0=g0+up; n=max(1,int(round((top-.95-y0)/3.7))); fh=(top-.95-y0)/n; m=max(1,int(round(w/2.95))); s=w/m

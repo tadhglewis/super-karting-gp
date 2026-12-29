@@ -141,6 +141,14 @@ def beam(k,a,b,w,col,kind='iron',sides=3):
 def lancet(x,y,w,h,n=6,k=1.):
     """An opening with a pointed head: h up to where the point starts. k: how tall the point is, next to its width."""
     h=max(h,.2); r=w*k; a=np.linspace(0,np.arccos((r-w/2)/r),n+1); R=[(x+w/2-r+r*np.cos(t),y+h+r*np.sin(t)) for t in a]; return Polygon([(x-w/2,y),(x+w/2,y)]+R+[(2*x-p,q) for p,q in R[::-1][1:]])
+def lay(kit,land,g,step,up,col,kind):
+    """A thin floor that follows the ground: g is its outline from above, step how large its pieces are, up how far it lies above the ground."""
+    x0,n0,x1,n1=g.bounds
+    for x in np.arange(x0,x1,step):
+        for n in np.arange(n0,n1,step):
+            s=g.intersection(shapely.box(x,n,x+step,n+step))
+            for t in (shapely.constrained_delaunay_triangles(s).geoms if not s.is_empty and s.area>.01 else []):
+                v=A(t.exterior.coords)[:3]; v=v if Polygon(v).exterior.is_ccw else v[::-1]; put(kit('home',(x+step/2,n+step/2)),[(a,float(land(a,b))+up,b) for a,b in v],col,kind,[tuple(a) for a in v],(0,1,0))
 def blob(k,c,r,col,d=(1,0),n=9,m_=6):
     """A stretched ball: how far it goes along d, up, and across."""
     d=np.array(d,float); o=np.array([-d[1],d[0]]); P=[[(lambda a,u,s:(c[0]+d[0]*a+o[0]*s,c[1]+u,c[2]+d[1]*a+o[1]*s))(r[0]*np.sin(f)*np.cos(t),r[1]*np.cos(f),r[2]*np.sin(f)*np.sin(t)) for t in np.linspace(0,2*np.pi,n+1)] for f in np.linspace(0,np.pi,m_+1)]

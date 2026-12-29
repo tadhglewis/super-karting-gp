@@ -209,12 +209,13 @@ for hi,H_ in enumerate(houses):
     if office_:
         if not lk or lk.get('auto'): brick_=rg.random()<OFF.get('brick',.4); lk={**OFF.get('look',{}),'auto':True,'colour':str(rg.choice(OFF.get('bricks',['#8f5a45','#a87a58','#7a4638']) if brick_ else OFF.get('stones',['#b9b09d','#a8a294','#c4b89c','#9c978c']))),'wall':'brick' if brick_ else 'plaster','trim':str(rg.choice(['#b9b09d','#a8a294','#c4b89c'])),'age':str(rg.choice(['old','old','deco','plain']))}
         elif 'age' not in lk: lk={**lk,'age':'old'}
+        if OFF and OFF.get('cuts') and 'cut' not in lk: lk={**lk,'cut':OFF['cuts'][int(abs(c[0]*7+c[1]*3))%len(OFF['cuts'])]}      # cuts: which kinds of windows there are, tools/homes.py, loft
         if W.get('verandahs') and 'verandah' not in lk and rg.random()<W['verandahs'].get('share',.7): lk['verandah']=W['verandahs'].get('how','rods')
     elif HOMES and lk and W.get('verandahs') and lk.get('ground')=='shop' and 'verandah' not in lk and rg.random()<W['verandahs'].get('share',.7): lk={**lk,'verandah':W['verandahs'].get('how','posts')}
     if office_ or HOMES and H_['near']<W['homes'] and not high and not church:      # Real shapes, tools/homes.py. The bays that the outline shows are drawn as bays, so off with them first
-        up_=OFF['upper'] if office_ and OFF and h>OFF.get('upper',999)*1.35 else 0; hc_=high_code({'floors':0,**lk,'front':lk['front'] if lk.get('front') in ('windows','piers','bands') else ('windows','piers','windows','bands')[int(abs(c[0])*3)%4],'foot':'none'}) if up_ else 0      # upper: from this height on, a tall office house is drawn by the shader of the towers, because nobody drives past up there
+        tall_=lk.get('upper',OFF.get('upper',999)) if OFF else 999; up_=tall_ if office_ and OFF and h>tall_*1.35 else 0; hc_=high_code({'floors':0,**lk,'front':lk['front'] if lk.get('front') in ('windows','piers','bands') else ('windows','piers','windows','bands')[int(abs(c[0])*3)%4],'foot':'none'}) if up_ else 0      # upper: from this height on, a tall office house is drawn by the shader of the towers, because nobody drives past up there
         if up_ and lk.get('floors'): fl_=lk['floors']; lk={**lk,'floors':max(1,round((up_-5.8)/(h/fl_)))}; hc_=high_code({**lk,'foot':'none','front':lk['front'] if lk.get('front')!='office' else 'windows','floors':max(1,round(fl_*(h-up_)/h))})
-        z=p.buffer(-1.75,join_style=2).buffer(1.75,join_style=2); z=max(z.geoms,key=lambda v:v.area) if hasattr(z,'geoms') and len(z.geoms) else z; z=z if z.geom_type=='Polygon' and z.area>.72*p.area else p; z=z.simplify(.55); Q=np.array(z.exterior.coords)[:-1]; Q=Q if Polygon(Q).exterior.is_ccw else Q[::-1]; sty=home_style(rg,lk,hexed,HUE); hk=kit('home',c); hk.fine=near_kit('home',c); sty['signs']=near_kit('shops',c); E=[]
+        z=p.buffer(-1.75,join_style=2).buffer(1.75,join_style=2); z=max(z.geoms,key=lambda v:v.area) if hasattr(z,'geoms') and len(z.geoms) else z; z=z if z.geom_type=='Polygon' and z.area>.72*p.area else p; z=z.simplify(.55); Q=np.array(z.exterior.coords)[:-1]; Q=Q if Polygon(Q).exterior.is_ccw else Q[::-1]; sty=home_style(rg,lk,hexed,HUE); sty['kind']=('brick' if sty['wall'][0]>2*sty['wall'][1] else 'stucco') if STYLE and 'red' in STYLE and 'colour' not in lk else sty['kind']; hk=kit('home',c); hk.fine=near_kit('home',c); sty['signs']=near_kit('shops',c); E=[]
         for i in range(len(Q)):
             a,b=Q[i],Q[(i+1)%len(Q)]; w=float(np.hypot(*(b-a)))
             if w<.05: continue
@@ -425,7 +426,7 @@ for qi,q in enumerate(W['grass']):
             m=(u+v)/2
             if float(edge_gap(*m))<1.2: continue
             h=float(land(*m)); lace(lc,u,v,h-.05,1.75,1.); st.box([u[0],h-.05,u[1]],(1,0),.09,1.95,.09,(.03,.035,.035))
-BUSH=[]; CARS_=[]
+BUSH=[tuple(q) for q in W.get('bushes',[])]; CARS_=[]
 def plant(p,g,size,kind,r_,cards=3):
     """A plant of the garden on cards that cross each other: pink or blue hydrangea, a leafy shrub, a tall one (art/plants.png)."""
     k=kit('plant',p); k.w=getattr(k,'w',[]); t0=r_.uniform(0,np.pi); u,v=(kind%2)*.5,(kind//2)*.5; c=tuple(r_.uniform(.88,1.12)*np.array([r_.uniform(.94,1.08),1,.95])*(.80 if kind<2 else .74)); hi=size*(1.0 if kind<3 else 1.25)
@@ -507,10 +508,10 @@ for x,n,h in tr:
     if g<80: q=(R.random(),R.uniform(.80,1.16)*W.get('leaf',1.),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16; walls.append([x-.05,n,x+.05,n,2,.2]) if g<14 else 0; cover.append((x,n,h))
     if W.get('moss') and h>7.5 and g<45 and R2_.random()<W['moss']:      # moss: which share of the big trees has Spanish moss hanging from it
         mk=near_kit('home',(x,n))
-        for _ in range(int(h*1.9)):      # A clump: a few thin strands of different lengths, seen from both sides
-            t_=R2_.uniform(0,6.283); f__=np.sqrt(R2_.uniform(.08,1)); r__=h*.40*f__; mx_,mn_=x+r__*np.cos(t_),n+r__*np.sin(t_); hy=b+h*(R2_.uniform(.50,.68)-.10*f__*f__); u__=R2_.uniform(0,np.pi); q_=np.array([np.cos(u__),np.sin(u__)]); col_=np.array((.115,.13,.10))*R2_.uniform(.8,1.25)
+        for _ in range(int(h*2.3)):      # A clump: a few thin strands of different lengths, seen from both sides
+            t_=R2_.uniform(0,6.283); f__=np.sqrt(R2_.uniform(.08,1)); r__=h*.40*f__; mx_,mn_=x+r__*np.cos(t_),n+r__*np.sin(t_); hy=b+h*(R2_.uniform(.50,.68)-.10*f__*f__); u__=R2_.uniform(0,np.pi); q_=np.array([np.cos(u__),np.sin(u__)]); col_=np.array((.135,.15,.11))*R2_.uniform(.8,1.25)
             for s__ in range(6):
-                L__=R2_.uniform(.5,2.0)*(1-.09*abs(s__-2.5)); a__=(s__-2.5)*.085+R2_.uniform(-.03,.03); z__=R2_.uniform(-.12,.12); v_=np.array([mx_,mn_])+q_*a__+np.array([-q_[1],q_[0]])*z__; w__=q_*R2_.uniform(.022,.05); sg=1 if s__%2 else -1; e_=v_+q_*R2_.uniform(-.1,.1)
+                L__=R2_.uniform(.5,2.0)*(1-.09*abs(s__-2.5)); a__=(s__-2.5)*.085+R2_.uniform(-.03,.03); z__=R2_.uniform(-.12,.12); v_=np.array([mx_,mn_])+q_*a__+np.array([-q_[1],q_[0]])*z__; w__=q_*R2_.uniform(.04,.075); sg=1 if s__%2 else -1; e_=v_+q_*R2_.uniform(-.1,.1)
                 if hy-L__<b+2.6: continue
                 put_(mk,[(v_[0]-w__[0]*sg,hy,v_[1]-w__[1]*sg),(v_[0]+w__[0]*sg,hy-.1,v_[1]+w__[1]*sg),(e_[0],hy-L__,e_[1])],tuple(col_),'roof',[(0,0),(1,0),(.5,2)],(0,1.,0))
     cells.setdefault((int(x//(130 if BIG<=110 else BIG)),int(n//(130 if BIG<=110 else BIG))),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.80,1.12)*W.get('leaf',1.),R.random())))

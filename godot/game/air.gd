@@ -41,14 +41,17 @@ func hold(t: float) -> void: _drops.set_shader_parameter("held", t)
 func look(what: int, sky: Weather) -> void:
 	hour = clampi(what, 0, HOURS.size() - 1); weather = sky; var h := HOURS[hour]; var from: Vector3 = h.from; var sun := world.sun; var env := world.env; if hour == 4 and not world.street.is_empty(): from = Vector3(-0.20, 1.0, 0.16)
 	from = from.normalized(); _mirror(from)
-	sun.look_at_from_position(from, Vector3.ZERO); sun.light_color = h.colour if hour != 4 or world.street.is_empty() else Color(1.0, 0.80, 0.58); env.ambient_light_energy = h.ambient; env.tonemap_exposure = h.exposure
+	sun.look_at_from_position(from, Vector3.ZERO); sun.light_color = (h.colour as Color).lerp(HOURS[2].colour, _white()) if hour != 4 or world.street.is_empty() else Color(1.0, 0.80, 0.58); env.ambient_light_energy = h.ambient; env.tonemap_exposure = h.exposure
 	var way := atan2(from.x, -from.z) / TAU + 0.5; _sky.set_shader_parameter("photo", load("res://art/%s.png" % h.photo)); _sky.set_shader_parameter("clouds", load("res://art/sky_rain.png")); _sky.set_shader_parameter("turn", h.at - way); _sky.set_shader_parameter("turn2", 0.254 - way); _sky.set_shader_parameter("gain", h.gain); _sky.set_shader_parameter("sun_at", from)
-	_sky.set_shader_parameter("lit", 1.0 if hour != 4 else 1.6); _sky.set_shader_parameter("grey", _grey()); _sky.set_shader_parameter("haze_cold", h.cold); _sky.set_shader_parameter("haze_warm", h.warm)
+	_sky.set_shader_parameter("lit", 1.0 if hour != 4 else 1.6); _sky.set_shader_parameter("grey", _grey()); _sky.set_shader_parameter("haze_cold", (h.cold as Vector3).lerp(HOURS[2].cold, _white())); _sky.set_shader_parameter("haze_warm", (h.warm as Vector3).lerp(HOURS[2].warm, _white()))
 	var wet: PackedVector4Array = PackedVector4Array(); wet.resize(12)
 	if sky: for i in mini(sky.pools.size(), 12): wet[i] = sky.pools[i]
 	for m: String in ["track", "ground"]: world.mats[m].set_shader_parameter("pools", wet)
 	for m: ShaderMaterial in world.sunny: m.set_shader_parameter("sun_at", from); m.set_shader_parameter("sun_way", from)
 	_step = -1; warm(false); update(0.0, null)
+
+## How far the afternoon goes towards midday on this circuit
+func _white() -> float: return world.track.white if hour == 0 else 0.0
 
 func _grey() -> Vector3:
 	match hour:
@@ -65,7 +68,7 @@ func update(delta: float, cam: Camera3D) -> void:
 	world.sun.light_energy = lerpf(h.power, h.power * (0.92 if night > 0.5 else 0.0), c); world.sun.shadow_opacity = h.opacity * (1.0 - 0.45 * c * (1.0 - night))      # Floodlights don't care about clouds
 	RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("sky_wet", Vector4(line, film, rain, smoothstep(0.02, 0.35, film))); RenderingServer.global_shader_parameter_set("sky_day", Vector4(1.0 if hour == 0 else 0.0, night, c, 0.0))
 	RenderingServer.global_shader_parameter_set("daylight", (h.lit as Vector3).lerp((h.lit as Vector3) * (1.0 if night > 0.5 else 0.62), c))
-	var grey := Color(g.x, g.y, g.z) * 0.80; env.fog_light_color = (h.fog as Color).lerp(grey, c); env.fog_density = lerpf(h.thick * world.track.haze, 0.62, c * 0.5) + 0.22 * rain * (1.0 - night); env.fog_depth_end = lerpf(900.0, 420.0, rain); env.fog_sun_scatter = maxf(0.25 * (1.0 - c) * (1.0 - night), GLOW_ON)
+	var grey := Color(g.x, g.y, g.z) * 0.80; env.fog_light_color = (h.fog as Color).lerp(HOURS[2].fog, _white()).lerp(grey, c); env.fog_density = lerpf(h.thick * world.track.haze, 0.62, c * 0.5) + 0.22 * rain * (1.0 - night); env.fog_depth_end = lerpf(900.0, 420.0, rain); env.fog_sun_scatter = maxf(0.25 * (1.0 - c) * (1.0 - night), GLOW_ON)
 	env.tonemap_exposure = h.exposure * (1.0 + (0.22 if night < 0.5 else 0.30) * c)      # The eye opens up when it gets dark
 	var to := roundi(c * STEPS)
 	if to != _step: _step = to; _sky.set_shader_parameter("covered", float(to) / STEPS)
