@@ -46,12 +46,15 @@ func hush(quiet: bool) -> void:
 	if quiet == _hushed: return
 	_hushed = quiet
 	for p: AudioStreamPlayer in _on + _off + _loops.values(): if p: p.stop() if quiet else p.play()
-	for o: Array in _others.values(): for q: AudioStreamPlayer3D in o: q.stop() if quiet else q.play()
+	for o: Array in _others.values():
+		for q: Variant in o:
+			if not is_instance_valid(q): continue      # Their karts go when a race is cleared, and take these along
+			if quiet: q.stop()
+			else: q.play()
 
 func begin() -> void:
-	_hushed = true; hush(false)
-	for o: Array in _others.values(): for q: AudioStreamPlayer3D in o: q.queue_free()
-	_others = {}; _flat = {}
+	for o: Array in _others.values(): for q: Variant in o: if is_instance_valid(q): q.queue_free()
+	_others = {}; _flat = {}; _hushed = true; hush(false)
 	for r in race.racers:
 		if r == race.me: continue
 		var set: Array[AudioStreamPlayer3D] = []

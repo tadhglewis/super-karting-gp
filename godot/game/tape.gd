@@ -98,7 +98,7 @@ func _write(b: PackedByteArray, o: int, r: Racer) -> void:
 		under |= (s.ground[i] & 15) << (i * 4); if s.puncture[i] > 0.5: burst |= 1 << i
 	b.encode_s8(o + 44, clampi(roundi(s.g_force.x * 30.0), -127, 127)); b.encode_s8(o + 45, clampi(roundi(s.g_force.y * 30.0), -127, 127)); b.encode_s8(o + 46, clampi(roundi(s.g_force.z * 30.0), -127, 127)); b.encode_u8(o + 47, _b(s.shake * 120.0)); b.encode_u8(o + 48, _b(s.kerb * 200.0))
 	b.encode_u8(o + 49, _b(s.bumper * 255.0)); b.encode_u8(o + 50, _b(s.steering * 255.0)); b.encode_u8(o + 51, _b(s.bent_axle * 255.0)); b.encode_u8(o + 52, _b(s.engine * 255.0))
-	b.encode_u8(o + 53, burst | (16 if s.steering_side > 0.0 else 0) | (32 if s.held else 0) | (64 if r.view.visible else 0)); b.encode_s16(o + 66, _w(s.kick)); b.encode_u8(o + 68, clampi(r.place, 0, 255))
+	b.encode_u8(o + 53, burst | (16 if s.steering_side > 0.0 else 0) | (32 if s.held else 0) | (64 if r.view.visible else 0) | (128 if s.wets else 0)); b.encode_s16(o + 66, _w(s.kick)); b.encode_u8(o + 68, clampi(r.place, 0, 255))
 	b.encode_u8(o + 69, r.pit | (8 if "tyres" in r.jobs else 0) | (16 if not r.jobs.is_empty() else 0) | (32 if r.pit_out else 0) | (64 if r.finished else 0) | (128 if r.out else 0))
 	b.encode_float(o + 70, r.done); b.encode_u16(o + 74, clampi(int(r.clock * 100.0), 0, 65535)); b.encode_u16(o + 76, clampi(int(r.service * 100.0), 0, 65535)); b.encode_u16(o + 78, under); b.encode_u8(o + 80, clampi(r.lap, 0, 255)); b.encode_u8(o + 81, clampi(r.penalty, 0, 255))
 
@@ -125,7 +125,7 @@ func put(k: Dictionary, t: float) -> bool:
 		s.slip[i] = lerpf(b.decode_u8(o + 32 + i), c.decode_u8(n + 32 + i), u) / 60.0; s.load[i] = lerpf(b.decode_u8(o + 36 + i), c.decode_u8(n + 36 + i), u) * 8.0; s.squash[i] = lerpf(b.decode_u8(o + 40 + i), c.decode_u8(n + 40 + i), u) / 8000.0
 		s.wear[i] = b.decode_u8(o + 54 + i) / 255.0; s.temp[i] = b.decode_u8(o + 58 + i); s.strain[i] = b.decode_u8(o + 62 + i) / 150.0; s.ground[i] = (under >> (i * 4)) & 15; s.puncture[i] = 1.0 if bits & (1 << i) else 0.0
 	s.g_force = Vector3(b.decode_s8(o + 44), b.decode_s8(o + 45), b.decode_s8(o + 46)).lerp(Vector3(c.decode_s8(n + 44), c.decode_s8(n + 45), c.decode_s8(n + 46)), u) / 30.0; s.shake = b.decode_u8(o + 47) / 120.0; s.kerb = lerpf(b.decode_u8(o + 48), c.decode_u8(n + 48), u) / 200.0
-	s.bumper = b.decode_u8(o + 49) / 255.0; s.steering = b.decode_u8(o + 50) / 255.0; s.bent_axle = b.decode_u8(o + 51) / 255.0; s.engine = b.decode_u8(o + 52) / 255.0; s.steering_side = 1.0 if bits & 16 else -1.0; s.held = bits & 32 != 0; s.kick = lerpf(b.decode_s16(o + 66), c.decode_s16(n + 66), u)
+	s.bumper = b.decode_u8(o + 49) / 255.0; s.steering = b.decode_u8(o + 50) / 255.0; s.bent_axle = b.decode_u8(o + 51) / 255.0; s.engine = b.decode_u8(o + 52) / 255.0; s.steering_side = 1.0 if bits & 16 else -1.0; s.held = bits & 32 != 0; s.wets = bits & 128 != 0; s.kick = lerpf(b.decode_s16(o + 66), c.decode_s16(n + 66), u)
 	var how := b.decode_u8(o + 69); r.place = b.decode_u8(o + 68); r.pit = how & 7; r.jobs = []; if how & 8: r.jobs.append("tyres")
 	if how & 16 and not how & 8: r.jobs.append("fuel")
 	r.pit_out = how & 32 != 0; r.finished = how & 64 != 0; r.out = how & 128 != 0; r.done = lerpf(b.decode_float(o + 70), c.decode_float(n + 70), u); r.clock = lerpf(b.decode_u16(o + 74), c.decode_u16(n + 74), u) / 100.0; r.service = b.decode_u16(o + 76) / 100.0; r.lap = b.decode_u8(o + 80); r.penalty = b.decode_u8(o + 81)

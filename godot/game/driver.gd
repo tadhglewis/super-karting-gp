@@ -12,6 +12,7 @@ var hold := false          ## Keep to a lane and a speed: rolling start, slow pr
 var hold_lat := 0.0
 var hold_speed := 0.0
 var top := 99.0
+var care := 1.0            ## How much of the grip in the rain it trusts
 var _wobble := randf() * 100.0
 var _i := 0.0
 
@@ -19,6 +20,11 @@ func _init(s: KartSim, k := 0.96) -> void: sim = s; track = s.track; skill = k
 
 func drive(delta: float) -> void:
 	var v := sim.speed(); var here := track.locate(sim.pos, sim.at); _wobble += delta
+	var g := 1.0; var sky := sim.weather
+	if sky != null and (sim.wets or not sky.dry()):      # What the tyres hold in this weather
+		g = sky.here(true, sim.wets) * care
+		if sim.wets: g *= KartSim.heat_grip(maxf(maxf(sim.temp[0], sim.temp[1]) + 30.0, 90.0))      # They boil on a dry road
+		else: g *= 1.0 - 0.10 * sky.line
 	offset = move_toward(offset, want_offset, delta * 2.2)
 	var far := 2.1 + v * 0.24; var s := here.x + far
 	var lat := hold_lat if hold else clampf(track.at(track.line, s) + offset, -track.at(track.half_r, s) + 0.75, track.at(track.half_l, s) - 0.75)
@@ -28,7 +34,7 @@ func drive(delta: float) -> void:
 		want = 99.0
 		for d: float in [1.0, 4.0]:
 			var side := absf(offset) * 0.012
-			want = minf(want, track.at(track.speed, here.x + d + v * 0.05) * (skill - side + 0.008 * sin(_wobble * 0.7)))
+			want = minf(want, (track.at(track.speed, here.x + d + v * 0.05) if g >= 0.999 else sky.speed(here.x + d + v * 0.05, g)) * (skill - side + 0.008 * sin(_wobble * 0.7)))
 		want = minf(want, top)
 	speed_to(want, delta)
 
