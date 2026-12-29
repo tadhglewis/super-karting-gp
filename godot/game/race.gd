@@ -407,8 +407,8 @@ func _pits(r: Racer, delta: float) -> void:
 				if to_go < pits.leaves + 25.0 and to_go > -30.0:
 					var i := pits.near(s.pos) if to_go < pits.leaves else 0
 					if to_go > pits.leaves + 5.0:      # Along the track until the lane begins: straight for its first point would cut across the grass
-						var s0 := r.s + to_go - pits.leaves; r.ai.want_offset = track.locate(pits.path[0], track.nearest(pits.path[0].x, pits.path[0].z)).y - track.at(track.line, s0); r.ai.speed_to(minf(sqrt(17.0 * 17.0 + 2.0 * 5.5 * to_go), LIMP if r.ai.top <= LIMP else 99.0), delta)
-					elif i < pits.leaves + 45: s_drive(r, i, sqrt(17.0 * 17.0 + 2.0 * 5.5 * maxf(to_go, 0.0)), delta)
+						var s0 := r.s + to_go - pits.leaves; r.ai.want_offset = track.locate(pits.path[0], track.nearest(pits.path[0].x, pits.path[0].z)).y - track.at(track.line, s0); r.ai.speed_to(minf(sqrt(17.0 * 17.0 + 2.0 * 5.5 * to_go), minf(LIMP if r.ai.top <= LIMP else 99.0, _queue_in(r, to_go))), delta)
+					elif i < pits.leaves + 45: s_drive(r, i, minf(sqrt(17.0 * 17.0 + 2.0 * 5.5 * maxf(to_go, 0.0)), _queue_in(r, to_go)), delta)
 			var out_by := r.lat - track.half_l[s.at] if r.lat > 0.0 else -r.lat - track.half_r[s.at]
 			if out_by < 0.2: r.in_pits = 0.0      # On the track, so not in the pits
 			elif _frame % 4 == 0 or r.wants_pit:
@@ -419,10 +419,12 @@ func _pits(r: Racer, delta: float) -> void:
 		Racer.LANE, Racer.PARKING, Racer.LEAVING:
 			var way := pits.out if r.pit_out else pits.path; var ends := pits.out_joins if r.pit_out else pits.joins; r.pit_i = pits.near(s.pos, r.pit_i if r.pit != Racer.LEAVING else -1, way); var left := r.way.size() * PitLane.STEP - r.way_at
 			var v := r.way_max[mini(int(r.way_at / PitLane.STEP), r.way_max.size() - 1)]
-			if r.pit != Racer.PARKING: v = minf(v, _queue(r))
+			var hard := 6.5
+			if r.pit != Racer.PARKING:
+				var q := _queue(r); if q < v: v = q; hard = 13.0      # Someone stops right ahead: on the brake with all it has
 			if r.pit == Racer.LANE and not r.pit_out: v = minf(v, _wait_for_box(r, delta))
 			if r.pit == Racer.LANE and r.pit_out and _busy(r, ends): v = minf(v, sqrt(2.0 * 3.0 * maxf(ends - 7.0 - r.pit_i, 0.0)) if r.pit_i < ends - 5 else 5.0)
-			var was := r.way_v; r.way_v = move_toward(r.way_v, v, (6.5 if v < r.way_v else 3.6) * delta); var push := (r.way_v - was) / delta
+			var was := r.way_v; r.way_v = move_toward(r.way_v, v, (hard if v < r.way_v else 3.6) * delta); var push := (r.way_v - was) / delta
 			# The driver's own feet: gas to pick up speed and a little to hold it, off it and on the brake to slow down. Whatever you press yourself, they do not listen
 			var gas := clampf(0.26 * minf(r.way_v / 4.0, 1.0) + push * 0.20, 0.0, 0.9) if push > -0.6 else 0.0; var stop := clampf(-push * 0.15 - 0.08, 0.0, 0.85)
 			r.feet = Vector2(move_toward(r.feet.x, gas, delta * 4.5), move_toward(r.feet.y, stop, delta * 4.5)); s.throttle = r.feet.x; s.brake = r.feet.y; s.limit = 0.0; _roll(r, delta); _rev(r, delta); s.shake = lerpf(s.shake, 0.06 * minf(r.way_v / 10.0, 1.0), 0.1); s.kerb = 0.0
@@ -447,7 +449,7 @@ func _pits(r: Racer, delta: float) -> void:
 
 ## Into the lane: from here the kart steers itself.
 func _enter(r: Racer, near: int, box: int, delta: float) -> void:
-	r.foul = true; r.feet = Vector2(r.sim.throttle, r.sim.brake); r.pit = Racer.LANE; r.pit_i = near; r.pit_out = false; r.served = false; r.in_pits = 0.0; r.box = box; _way_to_box(r); _roll(r, delta); _came_in(r)
+	r.foul = true; r.feet = Vector2(r.sim.throttle, r.sim.brake); r.pit = Racer.LANE; r.pit_from = _frame; r.pit_i = near; r.pit_out = false; r.served = false; r.in_pits = 0.0; r.box = box; _way_to_box(r); _roll(r, delta); _came_in(r)
 
 ## Its own box when that is free. With more karts than boxes: the first free one on the way, or else the one with the fewest karts on their way to it. The boxes of players come last.
 func _pick_box(r: Racer, near: int) -> int:
@@ -565,8 +567,18 @@ func _queue(r: Racer) -> float:
 		var d := o.sim.pos - r.sim.pos; var on := d.dot(f)
 		if o.pit == Racer.LANE and r.pit == Racer.LANE and o.pit_out == r.pit_out: on = o.pit_i - r.pit_i      # The lane bends
 		elif absf(d.dot(r.sim.basis.x)) > 1.6: continue
+		if absf(on) <= 0.3 and o.pit == r.pit and o.pit_from < r.pit_from: v = 0.0      # Two in one place: who came first goes first
 		if on > 0.3 and on < 45.0: v = minf(v, sqrt(pow(o.sim.speed(), 2.0) + 2.0 * 4.5 * maxf(on - 4.0, 0.0)) * clampf((on - 1.9) / 1.6, 0.0, 1.0))
 	return v
+
+## The same before the way in: no faster than there is room to stop behind the last one who went in.
+func _queue_in(r: Racer, to_go: float) -> float:
+	var v := 99.0
+	for o in racers:
+		if o == r or o.pit_out or (o.pit != Racer.LANE and o.pit != Racer.PARKING): continue
+		var on := o.pit_i - pits.leaves + to_go
+		if on > 0.0 and on < 60.0: v = minf(v, sqrt(pow(o.sim.speed(), 2.0) + 2.0 * 4.5 * maxf(on - 5.0, 0.0)))
+	return maxf(v, 3.0)
 
 ## Someone is coming along the second lane, so stay in the box a moment.
 func _in_the_way(r: Racer) -> bool:
