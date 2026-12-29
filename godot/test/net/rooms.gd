@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|alone|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -33,6 +33,10 @@ func public() -> void:
 	t = run(230.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER)); check(ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER), "over for everyone after %.0f s more" % t)
 	var ends := ps.map(func(p: TestPlayer) -> Array: return p.race.order.map(func(r: Racer) -> int: return r.slot)); check(ends.all(func(e: Array) -> bool: return e == ends[0]), "everyone sees the same result %s" % [ends[0]])
 	var first := a.net.run; t = run(25.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return p.net.run > first and racing(p))); check(t < 24.0, "and the next race is on after %.0f s" % t)
+
+func alone() -> void:      # Only me in a public race, and the page is loaded again
+	var a := player("Ada"); a.net.open(true); run(15.0, func() -> bool: return racing(a)); run(20.0); var was := a.race.racers.map(func(r: Racer) -> float: return r.done); a.link.close(); ps.erase(a); run(1.5)
+	var b := TestPlayer.new(root, room, "Ada", 0.05); ps.append(b); b.net.open(false); run(4.0); check(racing(b) and b.net.host(), "back in the race"); var on := range(was.size()).map(func(i: int) -> int: return int(b.race.racers[i].done - was[i])); check(on.all(func(d: int) -> bool: return d > 20 and d < 200), "and every kart is where it should be: %s m further" % [on])
 
 func drop() -> void:
 	var a := player("Ada"); var b := player("Ben"); a.net.open(true); run(1.0); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); run(12.0)

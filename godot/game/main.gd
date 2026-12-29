@@ -296,7 +296,8 @@ func _code() -> void:
 # --- a race
 
 func _solo() -> void:
-	_by_myself = true; race.clear(); race.judge = true; race.practice = opt.kind == 2; race.long = opt.kind == 1; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage
+	_by_myself = true; if not "quick" in _debug_word: Engine.max_physics_steps_per_frame = 4
+	race.clear(); race.judge = true; race.practice = opt.kind == 2; race.long = opt.kind == 1; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage
 	var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
 	for i in n + 1:
 		if i == mine: race.add(Racer.ME, opt.name if opt.name else "You", opt.number, opt.livery, opt.style)
@@ -304,7 +305,7 @@ func _solo() -> void:
 	_begin(false)
 
 func _net_race(grid: Array, late: bool) -> void:
-	_by_myself = false; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.level = int(net.cfg.level); race.damage = net.cfg.damage
+	_by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.level = int(net.cfg.level); race.damage = net.cfg.damage
 	for g: Dictionary in grid: race.add(Racer.ME if g.id == DevsListened.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id))
 	_begin(late)
 

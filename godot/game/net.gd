@@ -21,6 +21,7 @@ const SILENT := 3000.0               ## A computer takes over a kart after this 
 const BREAK := 14000.0               ## Between two public races
 const IDLE := 12.0                   ## Seconds without touching anything until the kart drives itself
 const LEAVE := 60.0                  ## And until someone in a public race gives up the seat
+const STEPS := 12                    ## In one frame. Nobody waits for a slow device here, so it has to keep up from 5 frames a second on
 const HIT := 0.35                    ## m/s. Smaller touches aren't worth a message
 var dl: Node                         ## The connection: the DevsListened add-on, or a stand-in in tests
 var race: Race
@@ -304,6 +305,10 @@ func begin(late: bool) -> void:
 	race.touched = _touched
 	if not late: return
 	race.phase = Race.GREEN; race.time = maxf((now() - _lights) / 1000.0, 0.0); race.world.start_lights(0); _rolled = true
+	var ai: Variant = dl.me.get("ai")      # I drove the computer karts before my page was loaded again
+	if host() and ai is Dictionary and int(dl.me.get("r", 0)) == run:
+		for r in race.racers:
+			if r.who == Racer.COMPUTER and ai.get(str(r.slot)) is Array and ai[str(r.slot)].size() == FarKart.SIZE: var f := FarKart.new(r, race.track, ai[str(r.slot)], now()); f.sit(); r.pit = Racer.TRACK; r.sim.held = false; race.give_to_computer(r); _forward(clampf(f.age(now()), 0.0, 3.0), [r])
 	var car := late_car
 	if car.is_empty() and dl.me.get("k") is Array and int(dl.me.get("r", 0)) == run: car = {k = dl.me.k, w = dl.me.get("w", [])}      # The page was loaded again: the room still knows where I was
 	if car.is_empty(): race.join_late(race.me); return
@@ -314,12 +319,14 @@ func _wake(car: Dictionary) -> void:
 	var r := race.me; var k: Array = car.get("k", [])
 	if k.size() != FarKart.SIZE: return
 	var f := FarKart.new(r, race.track, k, now()); f.sit(); _put_wear(r.sim, car.get("w", [])); r.finished = false; r.out = false; r.lap_from = race.time; r.pit = Racer.TRACK
-	drive_itself(true); _forward(clampf(f.age(now()), 0.0, 3.0)); news.emit("P%d IS YOURS" % r.place, "Press the gas to take the wheel")
+	drive_itself(true); _forward(clampf(f.age(now()), 0.0, 3.0), [r]); news.emit("P%d IS YOURS" % r.place, "Press the gas to take the wheel")
 
-## Lets a computer catch up on time that I missed.
-func _forward(secs: float) -> void:
-	var r := race.me; var ai := r.ai if r.ai else AiDriver.new(r.sim, 0.86)
-	for i in int(secs * 60.0): ai.drive(1.0 / 60.0); r.sim.advance(1.0 / 60.0, 2); race._where(r)
+## Lets a computer catch up on time that this device missed, for my kart and the computer karts that it drives.
+func _forward(secs: float, karts: Array = race.racers) -> void:
+	for r: Racer in karts:
+		if r.who == Racer.REMOTE or r.finished or r.pit != Racer.TRACK or r.sim.held or (r.ai == null and r.sim.speed() < 4.0): continue
+		var ai := r.ai if r.ai else AiDriver.new(r.sim, 0.86)
+		for i in int(secs * 60.0): ai.drive(1.0 / 60.0); r.sim.advance(1.0 / 60.0, 2); race._where(r)
 
 # --- each step of the race
 
@@ -329,7 +336,7 @@ func tick(delta: float) -> void:
 	var t := now(); var gap := t - _last; _last = t
 	if gap > 400.0 and race.phase == Race.GREEN and not race.me.finished:     # The page stood still, such as on a locked phone
 		if gap > SILENT: _asleep = true
-		else: _forward(gap / 1000.0)
+		else: _forward(maxf(gap / 1000.0 - STEPS / 60.0, 0.0))      # The next frame makes up for the rest itself
 	if not _rolled and t >= _go: _rolled = true; if race.phase == Race.WAITING: race.go()
 	if race.phase == Race.LIGHTS and t >= _lights: race.lights_out()
 	if race.phase == Race.GREEN: var off := (t - _lights) / 1000.0 - race.time; race.time += off if absf(off) > 0.5 else off * 0.05
