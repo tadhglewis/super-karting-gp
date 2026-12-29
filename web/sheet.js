@@ -48,7 +48,8 @@ window.Sheet = (() => {
   }
   /** A lap to beat, as a link that holds the whole lap. It goes behind the #, so no server ever sees it. */
   function challenge(code, words) {
-    const url = location.origin + location.pathname + '#lap=' + code; const box = panel('Send your lap', words + ' Your friend races your ghost.')
+    // The site opens the game in a frame, so a link to the game's own address would lose the lap on its way there. The site's play page hands it on.
+    const url = (isHidden ? location.origin + location.pathname : 'https://devslistened.tadhglewis.com/games/' + location.hostname.split('.')[0] + '/play') + '#lap=' + code; const box = panel('Send your lap', words + ' Your friend races your ghost.')
     const input = el('input', null, { value: url, readOnly: true, id: 'sheet-link', onclick: () => input.select() }); input.setAttribute('aria-label', 'Link to your lap')
     const button = el('button', 'Copy link', { type: 'button', className: 'main' }); const says = el('p', '', { id: 'sheet-says' }); says.setAttribute('role', 'status')
     button.onclick = async () => { const ok = await copy(input); button.textContent = ok ? 'Link copied ✓' : 'Copy link'; says.textContent = ok ? 'Paste it in a message to your friend.' : 'This browser won\'t let the game copy. Select the link above and copy it yourself.' }
