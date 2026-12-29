@@ -390,7 +390,7 @@ func _meet(room: String) -> void:
 
 func _alone() -> bool:
 	if DevsListened.available() or not OS.has_feature("web"): return false
-	_notice = "This preview can't reach other players. Racing with friends works at kerb-weight.tadhglewis.com."; home(); return true
+	_notice = "This preview can't reach other players. Racing with friends works at super-karting-gp.tadhglewis.com."; home(); return true
 
 func _name_then(go_on: Callable) -> void:
 	if _alone(): return

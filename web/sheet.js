@@ -42,7 +42,7 @@ window.Sheet = (() => {
     const show = (ok, pressed) => { if (ok) { button.textContent = 'Link copied ✓'; says.textContent = 'Paste it in a message to your friends.' } else if (pressed) says.textContent = 'This browser won\'t let the game copy. Select the link above and copy it yourself.' }
     button.onclick = async () => { button.textContent = 'Copy link'; show(await copy(input), true) }
     box.append(input, says, button)
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) box.append(el('button', 'Share…', { type: 'button', onclick: () => navigator.share({ title: 'Kerb Weight', text: 'Race me', url }).catch(() => {}) }))
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) box.append(el('button', 'Share…', { type: 'button', onclick: () => navigator.share({ title: 'Super Karting GP', text: 'Race me', url }).catch(() => {}) }))
     box.append(el('button', 'Back', { type: 'button', onclick: () => close('') })); const p = el('p', 'Or they pick JOIN WITH A CODE and type '); p.append(el('b', code)); p.className = 'code'; box.append(p); button.focus()
     copy(input).then((ok) => { show(ok, false); button.focus() })
   }
@@ -52,7 +52,7 @@ window.Sheet = (() => {
     const input = el('input', null, { value: url, readOnly: true, id: 'sheet-link', onclick: () => input.select() }); input.setAttribute('aria-label', 'Link to your lap')
     const button = el('button', 'Copy link', { type: 'button', className: 'main' }); const says = el('p', '', { id: 'sheet-says' }); says.setAttribute('role', 'status')
     button.onclick = async () => { const ok = await copy(input); button.textContent = ok ? 'Link copied ✓' : 'Copy link'; says.textContent = ok ? 'Paste it in a message to your friend.' : 'This browser won\'t let the game copy. Select the link above and copy it yourself.' }
-    box.append(input, says, button); if (navigator.share && matchMedia('(pointer: coarse)').matches) box.append(el('button', 'Share…', { type: 'button', onclick: () => navigator.share({ title: 'Kerb Weight', text: words, url }).catch(() => {}) }))
+    box.append(input, says, button); if (navigator.share && matchMedia('(pointer: coarse)').matches) box.append(el('button', 'Share…', { type: 'button', onclick: () => navigator.share({ title: 'Super Karting GP', text: words, url }).catch(() => {}) }))
     box.append(el('button', 'Back', { type: 'button', onclick: () => close('') }), el('p', 'They can also pick TIME TRIAL, then RACE A FRIEND\'S LAP, and paste it there.', { className: 'code' })); button.focus()
   }
   return { ask, share, challenge, close: () => close(''), listen: (f) => { tell = f }, invited: () => new URLSearchParams(location.search).get('dl-room')?.toUpperCase() ?? '' }
