@@ -32,6 +32,12 @@ var _soft := 0.0
 
 func _ready() -> void:
 	layer = 5; _view = Control.new(); _view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _view.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_view); _view.draw.connect(_paint); _view.visible = false
+	for a: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B], ["ui_left", JOY_BUTTON_DPAD_LEFT], ["ui_right", JOY_BUTTON_DPAD_RIGHT], ["ui_up", JOY_BUTTON_DPAD_UP], ["ui_down", JOY_BUTTON_DPAD_DOWN]]:
+		var e := InputEventJoypadButton.new(); e.device = -1; e.button_index = a[1]
+		if not InputMap.action_has_event(a[0], e): InputMap.action_add_event(a[0], e)
+	for a: Array in [["ui_left", JOY_AXIS_LEFT_X, -1.0], ["ui_right", JOY_AXIS_LEFT_X, 1.0], ["ui_up", JOY_AXIS_LEFT_Y, -1.0], ["ui_down", JOY_AXIS_LEFT_Y, 1.0]]:
+		var e := InputEventJoypadMotion.new(); e.device = -1; e.axis = a[1]; e.axis_value = a[2]
+		if not InputMap.action_has_event(a[0], e): InputMap.action_add_event(a[0], e)
 	Input.joy_connection_changed.connect(func(id: int, on: bool) -> void:
 		if on and device != TOUCH: _use(PAD); pad = id
 		elif not on and id == pad: pad = -1; if device == PAD: _use(KEYS); if driving: pressed.emit("pause"))
@@ -117,18 +123,19 @@ func read(delta: float, s: KartSim) -> void:
 	var v := s.speed(); var need := atan(1.04 * 23.0 / maxf(v * v, 12.0)) * (1.0 + v * v * 0.0011) + 0.075; var most := clampf(need / 0.40, 0.12, 1.0)
 	if help == 0: most = lerpf(1.0, most, 0.5)
 	want = clampf(want * sense, -1.0, 1.0) * most
-	if help > 0 and v > 5.0:     # Catches the back when it steps out
-		var slide := atan2(s.vel.dot(s.basis.x), maxf(s.vel.dot(-s.basis.z), 2.0)); var edge := 0.10 if help == 1 else 0.05
-		if absf(slide) > edge: want -= (slide - signf(slide) * edge) * (1.1 if help == 1 else 1.7)
-		want -= (s.spin.y - want * 0.40 / 1.04 * v / (1.0 + v * v * 0.0011)) * 0.02 * help
+	s.calm = [0.0, 0.6, 1.0][help]
+	if help > 0 and v > 5.0:     # Turns into a slide by itself, as a practised hand would
+		var slide := atan2(s.vel.dot(s.basis.x), maxf(s.vel.dot(-s.basis.z), 2.0)); var edge := 0.13 if help == 1 else 0.08
+		if absf(slide) > edge: want -= (slide - signf(slide) * edge) * (0.8 if help == 1 else 1.2)
 	want = clampf(want, -1.0, 1.0)
 	var rate := (3.4 if absf(want) > absf(steer) and want * steer >= 0.0 else 5.5) if digital else 14.0
 	rate *= lerpf(1.0, 0.62, clampf(v / 30.0, 0.0, 1.0)) if digital else 1.0
-	steer = move_toward(steer, want, rate * delta)
+	_soft = lerpf(_soft, want, 1.0 - exp(-delta * (40.0 if digital else 22.0))); steer = move_toward(steer, _soft, rate * delta)
 	gas = move_toward(gas, g, delta * (7.0 if digital or device == TOUCH else 30.0)); brake = move_toward(brake, b, delta * (6.0 if digital or device == TOUCH else 30.0))
 	var out_b := brake
 	if help > 0:    # Eases off before the rear tyres lock or spin
 		var rear := maxf(s.slip[2], s.slip[3])
+		out_b *= lerpf(1.0, 0.30, clampf(maxf(absf(s.g_force.x) / 2.0, absf(steer) / most * 0.9), 0.0, 1.0))
 		if rear > 1.1 and out_b > 0.0: out_b *= clampf(2.0 - rear * 0.9, 0.25 if help == 1 else 0.15, 1.0)
 	s.steer = steer; s.throttle = gas if out_b < 0.05 or help == 0 else 0.0; s.brake = out_b
 	if help > 0 and maxf(s.slip[2], s.slip[3]) > 1.4 and v < 20.0: s.throttle *= 0.6

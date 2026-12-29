@@ -68,7 +68,7 @@ func with_screen() -> void:
 	for i in 10:
 		var c := ColorRect.new(); c.position = Vector2(8 + i * 28.6, 6); c.size = Vector2(26, 14); v.add_child(c); revs.append(c)
 	display = Label.new(); display.add_theme_font_override("font", load("res://fonts/BarlowCondensed-Bold.ttf")); display.add_theme_font_size_override("font_size", 62); display.add_theme_color_override("font_color", Color(0.03, 0.05, 0.05)); display.size = Vector2(300, 84); display.position = Vector2(0, 18); display.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; display.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; v.add_child(display)
-	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_texture = v.get_texture(); m.cull_mode = BaseMaterial3D.CULL_DISABLED; kart.get_node("steering/screen").material_override = m
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_texture = v.get_texture(); m.uv1_scale = Vector3(1, -1, 1); m.uv1_offset = Vector3(0, 1, 0); m.cull_mode = BaseMaterial3D.CULL_DISABLED; kart.get_node("steering/screen").material_override = m
 
 func set_revs(rpm: float) -> void:
 	for i in revs.size():

@@ -73,6 +73,7 @@ var engine := 0.0
 var puncture := PackedFloat32Array([0, 0, 0, 0])
 var wear_rate := 1.0
 var grip := 1.0           ## Of the whole track: it rubbers in
+var calm := 0.0           ## The steering help: an unseen hand that keeps the kart from turning faster than the wheel asks. 0 is the bare kart
 var _slip_x := 0.0
 var _slip_y := PackedFloat32Array([0, 0, 0, 0])
 var _press := PackedFloat32Array([400, 400, 500, 500])   ## The load the rubber has settled into
@@ -115,7 +116,7 @@ func advance(delta: float, steps: int) -> void:
 	at = track.nearest(pos.x, pos.z, at)
 	var here := track.locate(pos, at); var road := here.y
 	var on_road: bool = absf(road) < 7.5 
-	var bumps := 0.0011 if on_road else 0.008
+	var bumps := 0.0006 if on_road else 0.008
 	# Grip that changes slowly: worked out once
 	var mu := PackedFloat32Array([0, 0, 0, 0]); var pull := 0.0; kerb = 0.0
 	var right := basis.x; var ahead := -basis.z; var hf := width_f * 0.5; var hr := width_r * 0.5
@@ -133,7 +134,7 @@ func advance(delta: float, steps: int) -> void:
 			Track.WATER: s = 0.2; pull += 260.0
 			_: s = 0.42; pull += 62.0
 		if puncture[i] > 0.5: s *= 0.6; pull += 45.0
-		mu[i] = (2.04 if i < 2 else 2.20) * s * heat_grip(temp[i]) * wear_grip(wear[i]) * _pressure_grip(i)
+		mu[i] = (1.98 if i < 2 else 2.30) * s * heat_grip(temp[i]) * wear_grip(wear[i]) * _pressure_grip(i)
 	var up := track.normal(pos.x, pos.z) if on_road else Vector3.UP
 	var lock := 0.40 + 0.02 * (caster - 14.0) * 0.0
 	var aim := steer * lock + steering * steering_side * 0.05
@@ -148,6 +149,9 @@ func advance(delta: float, steps: int) -> void:
 	var sf := KF * (0.72 + 0.28 * hot_pressure(0) / 0.92); var sr := KR * (0.72 + 0.28 * hot_pressure(2) / 0.92)
 	var heat := PackedFloat32Array([0, 0, 0, 0]); var rough := 0.0; var kick_sum := 0.0; var axle_torque := 0.0
 	var iv := Vector3(1.0 / 15.0, 1.0 / 19.0, 1.0 / 9.5)   # 1 / inertia: pitch, yaw, roll
+	# How easily each corner of the kart moves up when pushed
+	var give := PackedFloat32Array([0, 0, 0, 0])
+	for i in 4: var h2 := hf if i < 2 else hr; var l2 := A if i < 2 else B; give[i] = inv_m + h2 * h2 * iv.z + l2 * l2 * iv.x
 	for _s in steps:
 		angle += clampf(aim - angle, -7.0 * dt, 7.0 * dt)
 		right = basis.x; ahead = -basis.z; var top := basis.y
@@ -181,7 +185,8 @@ func advance(delta: float, steps: int) -> void:
 			var deep := h + radius - hub.y; squash[i] = maxf(deep, 0.0)
 			if deep <= 0.0: load[i] = 0.0; _press[i] *= 0.9; _slip_y[i] *= 0.9; slip[i] = 0.0; continue
 			var v := vel + spin.cross(arm - top * radius)
-			var fz := minf((sf if front else sr) * deep, 9000.0) - (1500.0 if front else 2300.0) * v.y
+			# Worked out for the end of the step, not the start: the kart is so light and the tyres so stiff that it would hop by itself otherwise
+			var k := sf if front else sr; var c := 1500.0 if front else 2000.0; var fz := (minf(k * deep, 9000.0) - (c + k * dt) * v.y) / (1.0 + (c + k * dt) * dt * give[i])
 			if fz <= 0.0: load[i] = 0.0; continue
 			load[i] = fz; rough += absf(v.y)
 			# Along and across the tyre, on the ground
@@ -231,6 +236,8 @@ func advance(delta: float, steps: int) -> void:
 		# Turn in the kart's own axes, where the inertia is
 		var local := Vector3(turn.dot(right), turn.dot(top), turn.dot(-ahead)) * iv
 		spin += (right * local.x + top * local.y - ahead * local.z) * dt; spin *= 1.0 - 0.25 * dt
+		if calm > 0.0 and v2 > 3.0 and up.y > 0.5:
+			var ask := clampf(tan(angle) / (A + B) * v2 / (1.0 + v2 * v2 * 0.0016), -23.0 / v2, 23.0 / v2); spin.y += clampf((ask - spin.y) * 16.0, -34.0, 34.0) * calm * dt
 		if held: vel.x = 0.0; vel.z = 0.0; spin.y = 0.0; axle = minf(axle, 0.0) if false else 0.0
 		pos += vel * dt
 		var w := spin.length()

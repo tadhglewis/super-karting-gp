@@ -62,7 +62,10 @@ func show_page(name: String, title: String, sub := "") -> void:
 	for c in _col.get_children(): _col.remove_child(c); c.queue_free()
 
 func focus() -> void:
-	if _focus: _focus.grab_focus.call_deferred()
+	if _focus: grab.call_deferred(_focus)
+
+func grab(c: Variant) -> void:
+	if is_instance_valid(c) and c.is_inside_tree() and c.is_visible_in_tree(): c.grab_focus()
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible: return

@@ -104,7 +104,7 @@ func _messages(z: Vector2, me: Racer, touch: bool) -> void:
 		if note_sub: _put(_text, Vector2(z.x * 0.5, y + 69), note_sub, 23, WHITE, 1)
 	if big_for > 0.0: var a := clampf(big_for * 3.0, 0, 1); draw_string_outline(_head, Vector2(z.x * 0.5 - _head.get_string_size(big, 0, -1, 130).x * 0.5, z.y * 0.40), big, 0, -1, 130, 18, Color(INK, a * 0.8)); _put(_head, Vector2(z.x * 0.5, z.y * 0.40), big, 130, Color(YELLOW, a), 1)
 	if said_for > 0.0:
-		var w := _text.get_string_size(said, 0, -1, 24).x + 58; var by := z.y - 118.0 if (not inside or touch) else z.y * 0.70; _box(Rect2(z.x * 0.5 - w * 0.5, by, w, 38), Color(DARK, 0.75), 19); draw_circle(Vector2(z.x * 0.5 - w * 0.5 + 21, by + 19), 6, RED); _put(_text, Vector2(z.x * 0.5 - w * 0.5 + 36, by + 27), said, 24, WHITE)
+		var w := _text.get_string_size(said, 0, -1, 24).x + 58; var by := z.y - 118.0 if (not inside or touch) else z.y - 52.0; _box(Rect2(z.x * 0.5 - w * 0.5, by, w, 38), Color(DARK, 0.75), 19); draw_circle(Vector2(z.x * 0.5 - w * 0.5 + 21, by + 19), 6, RED); _put(_text, Vector2(z.x * 0.5 - w * 0.5 + 36, by + 27), said, 24, WHITE)
 	if watch: _put(_bold, Vector2(z.x * 0.5, z.y - 40), watch, 26, WHITE, 1)
 
 func _flag(r: Rect2, f: int) -> void:

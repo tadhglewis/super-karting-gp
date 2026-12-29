@@ -35,10 +35,15 @@ var _sheet_done: Callable
 var _end_cam := 0.0
 var _notice := ""
 var _fps := 60.0
+var _tests := false
 
 func _ready() -> void:
 	_read(); _loading(); await get_tree().process_frame; await get_tree().process_frame
 	light = _is_slow() if opt.looks < 0 else opt.looks == 0
+	if OS.has_feature("web"):
+		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??''"))
+		if q: _tests = true; light = q in ["plain", "blind"] or (light and q != "full")
+		if q == "blind": get_viewport().disable_3d = true
 	track = Track.new(); _progress(0.15); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.15 + 0.7 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
@@ -63,7 +68,9 @@ func _progress(f: float) -> void: _bar.size.x = get_viewport().get_visible_rect(
 
 ## Without a real graphics card, or on an old phone, the plain look from the start.
 func _is_slow() -> bool:
-	var g := RenderingServer.get_video_adapter_name().to_lower(); return "swiftshader" in g or "llvmpipe" in g or "software" in g or "basic render" in g
+	var g := RenderingServer.get_video_adapter_name().to_lower()
+	if OS.has_feature("web"): g += str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl'),e=g.getExtension('WEBGL_debug_renderer_info');return String(g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER))}catch{return ''}})()")).to_lower()
+	return "swiftshader" in g or "llvmpipe" in g or "software" in g or "basic render" in g
 
 func _read() -> void:
 	if FileAccess.file_exists(SAVE):
@@ -90,7 +97,7 @@ func _window() -> void:
 func _wire() -> void:
 	controls.pressed.connect(_pressed); race.said.connect(_heard); race.hit.connect(_hit); race.lap_done.connect(_lap); race.ended.connect(func() -> void: if net.on: net.over())
 	sound.speaking.connect(func(t: String, secs: float) -> void: hud.said = t; hud.said_for = secs); menu.picked.connect(_picked)
-	net.changed.connect(func() -> void: if state == "menu" and menu.page == "room": _room_page(false)); net.problem.connect(_problem); net.race_on.connect(_net_race); net.race_over.connect(func() -> void: pass)
+	net.changed.connect(func() -> void: if state == "menu" and net.on and menu.page in ["room", "wait"]: _room_page(false)); net.problem.connect(_problem); net.race_on.connect(_net_race); net.race_over.connect(func() -> void: pass)
 	if OS.has_feature("web"): _sheet_tell = JavaScriptBridge.create_callback(func(a: Array) -> void: _sheet(str(a[0]))); JavaScriptBridge.eval("window.Sheet&&(window.kartSheet=0)"); var s := JavaScriptBridge.get_interface("Sheet"); if s: s.listen(_sheet_tell)
 
 # --- the showroom behind the menus
@@ -169,7 +176,7 @@ func _room_page(first := true) -> void:
 	else: menu.words("%s, %d laps, computers: %s" % [["Sprint", "Endurance"][kind], int(c.laps), LEVELS[int(c.level)]])
 	for p: Dictionary in net.here(): menu.words(("★ " if p.isHost else "    ") + str(p.name) + ("  (you)" if p.isMe else ""), Hud.WHITE, 25)
 	menu.row("LEAVE", func() -> void: net.leave(); home())
-	if i >= 0 and i < menu._col.get_child_count() and menu._col.get_child(i) is Button: menu._col.get_child(i).grab_focus.call_deferred()
+	if i >= 0 and i < menu._col.get_child_count() and menu._col.get_child(i) is Button: menu.grab.call_deferred(menu._col.get_child(i))
 	else: menu.focus()
 
 func _pause_page() -> void:
@@ -269,6 +276,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	if state == "loading": return
+	if _tests and Engine.get_process_frames() % 10 == 0: _debug()
 	if state == "menu": _show_cam(delta); sound.update(delta, false); return
 	var f := Engine.get_physics_interpolation_fraction(); var moving := not (state == "paused" and not net.on); var me := race.me
 	if moving:
@@ -277,6 +285,13 @@ func _process(delta: float) -> void:
 		_camera(delta); effects.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
 		hud.inside = opt.camera == 0 and me.ai == null; me.view.set_revs(me.sim.rpm); if race._frame % 6 == 0 and me.view.display: me.view.display.text = "%d" % int(me.sim.speed() * 3.6) if race.time - me.lap_from > 4.0 or me.last_lap == 0.0 else "%.2f" % me.last_lap
 	sound.update(delta, opt.camera == 0); _rumble(delta); _watch_speed(delta)
+
+## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.
+func _debug() -> void:
+	var me := race.me; var it := {state = state, page = menu.page, fps = roundf(_fps), light = light, device = controls.device, msaa = get_viewport().msaa_3d, scale = get_viewport().scaling_3d_scale, physics = snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1), process = snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}
+	if net.on: it.net = {code = net.code(), host = net.host(), run = net.run, racing = net.racing, here = net.here().size()}
+	if me: it.merge({kmh = roundf(me.sim.speed() * 3.6), steer = snappedf(me.sim.steer, 0.01), gas = me.sim.throttle, brake = snappedf(me.sim.brake, 0.01), s = roundf(me.s), lat = snappedf(me.lat, 0.1), place = me.place, lap = me.lap, phase = race.phase, time = snappedf(race.time, 0.1), pit = me.pit, penalty = me.penalty, camera = opt.camera, all = race.racers.map(func(r: Racer) -> Array: return [r.name, r.who, roundf(r.done), roundf(r.sim.pos.x * 10) / 10, roundf(r.sim.pos.z * 10) / 10, r.finished, r.place])})
+	JavaScriptBridge.eval("window.kw=" + JSON.stringify(it))
 
 func _camera(delta: float) -> void:
 	var me := race.me; var v := me.view; var s := me.sim; var speed := s.speed(); var cam_kind: int = opt.camera; var shake: float = opt.shake / 5.0
@@ -315,12 +330,12 @@ func _pressed(what: String) -> void:
 	match what:
 		"camera": opt.camera = (opt.camera + 1) % 3; save()
 		"rescue": if race.phase == Race.GREEN and not race.me.finished and (race.me.sim.speed() < 6.0 or race.me.off_for > 0.0): race.rescue(race.me)
-		"pause": state = "paused"; menu.visible = true; if not net.on: sound.hush(true)
+		"pause": state = "paused"; menu.visible = true; hud.visible = false; if not net.on: sound.hush(true)
 		"tap":
 			if race.me.pit == Racer.SERVICE and race.me.nuts < 4 and "tyres" in race.me.jobs: var good := Hud.in_green(race.me.clock); race.nut(good); sound.shot("good" if good else "bad", 0.8); if good: sound.shot("gun", 0.7)
 	if what == "pause": _pause_page()
 
-func _resume() -> void: state = "race"; menu.visible = false; get_viewport().gui_release_focus(); controls._touch.clear(); sound.hush(false)
+func _resume() -> void: state = "race"; hud.visible = true; menu.visible = false; get_viewport().gui_release_focus(); controls._touch.clear(); sound.hush(false)
 
 func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 	var near := clampf(1.0 - where.distance_to(cam.position) / 45.0, 0.0, 1.0)

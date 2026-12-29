@@ -22,6 +22,7 @@ var _since := 0.0
 var _turn := 0
 var _rolled := false
 var _over := 0
+var _away := {}
 var _rooms: Array = []
 var _rooms_told: JavaScriptObject
 signal _rooms_in
@@ -136,7 +137,9 @@ func _seat_latecomers() -> void:
 	var s := DevsListened.shared
 	if not racing or not s.has("grid") or int(s.get("over", 0)) == run or DevsListened.now() < _lights + 2000.0: return
 	for p: Dictionary in here():
-		if _slot(s.grid, p.id) >= 0 or not p.has("look"): continue
+		_away[p.id] = int(_away.get(p.id, 0)) + 1 if p.get("away", false) else 0
+		if _away[p.id] == 5: _gone(p.id); return     # A computer drives on for whoever lost the connection. Back again, they get a seat like any latecomer
+		if _slot(s.grid, p.id) >= 0 or not p.has("look") or p.get("away", false): continue
 		var grid: Array = s.grid.duplicate(true)
 		for i in range(grid.size() - 1, -1, -1):
 			if str(grid[i].id).begins_with("c") and not race.racers[i].finished: grid[i] = _entry(p); DevsListened.share({grid = grid}); return

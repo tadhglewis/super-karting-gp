@@ -29,7 +29,7 @@ var practice := false
 var level := 1           ## 0 easy, 1 club, 2 fast
 var damage := true
 var judge := true        ## This device decides about the computer drivers and the start
-var steps := 4
+var steps := 3          ## Parts of a frame for a kart someone drives here. The computer ones do with 2
 var lights_at := 4.0
 var flags := PackedInt32Array()
 var flag_me := 0
@@ -127,7 +127,7 @@ func step(delta: float) -> void:
 		if r.ai and r.pit == Racer.TRACK: _think(r, delta)
 		_pits(r, delta)
 		_tow(r)
-		if not s.held: s.advance(delta, steps)
+		if not s.held: s.advance(delta, steps if r == me else 2)
 		_where(r); _walls(r)
 		if phase != ROLLING: _rules(r, delta)
 		else: _start_rules(r)
