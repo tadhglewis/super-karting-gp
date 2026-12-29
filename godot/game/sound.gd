@@ -109,7 +109,7 @@ func shot(n: String, loud := 1.0, pitch := 1.0) -> void:
 var _pop_was := 0
 func backfire(hard: float, near: float) -> void:
 	var i := randi_range(1, 3); if i == _pop_was: i = i % 3 + 1
-	_pop_was = i; shot("pop%d" % i if hard < 0.65 else "pop_big", (0.30 + 0.62 * hard) * near * _duck, randf_range(0.88, 1.14) * (1.12 - 0.20 * hard))
+	_pop_was = i; shot("pop%d" % i if hard < 0.65 else "pop_big", (0.18 + 0.74 * hard) * near * _duck, randf_range(0.88, 1.14) * (1.12 - 0.20 * hard))
 
 ## Every line is in voice/script.json, and its clip is voice/<id>.ogg. To change a voice, only replace the clips.
 func _script() -> void:

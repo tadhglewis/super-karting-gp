@@ -8,7 +8,7 @@ func _init() -> void:
 	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(t, w); var all := {}; var trail := {}
 	r.said.connect(func(k: String, m: Dictionary) -> void:
 		all[k] = int(all.get(k, 0)) + 1
-		if k in ["grudge", "payback", "even", "justice", "rival_pits", "spin", "bumped"]: print("  %.1f  %s %s" % [r.time, k, m]))
+		if k in ["grudge", "payback", "even", "calm", "justice", "rival_pits", "spin", "bumped"]: print("  %.1f  %s %s" % [r.time, k, m]))
 	r.hit.connect(func(_p: Vector3, h: float, k: int, me: bool) -> void: if me and h > 2.5: print("      my kart: hit %.1f kind %d at %.1f  me s%.0f v%.1f " % [h, k, r.time, r.me.s, r.me.sim.speed()], r.racers.filter(func(q: Racer) -> bool: return q != r.me and q.sim.pos.distance_to(_p) < 2.0).map(func(q: Racer) -> String: return q.name)); if me and h > 5.0: for i in range(0, 90, 6): print("        ", r.racers.filter(func(q: Racer) -> bool: return q.sim.pos.distance_to(_p) < 2.0).map(func(q: Racer) -> String: return trail[q][i] if trail[q].size() > i else "")))
 	for n in range(int(o[3]) if o.size() > 3 else 0, int(o[2])):
 		seed(100 + n); r.clear(); r.laps = int(o[0]); r.level = int(o[1]); var names := Race.NAMES.duplicate(); names.shuffle()
