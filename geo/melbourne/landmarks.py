@@ -268,12 +268,10 @@ def splinters(p,w,y,top):
 def sheets(p,w,y,top):
     r_=np.random.default_rng(int(abs(p.a[0]*3+w*7))); flat(p,B4(0,y-3,w,top),0,(.235,.262,.255),'zinc'); p.box(-.03,w+.03,top-.05,top+.25,-.3,.08,ZIN2,'iron')
     for i in range(int(w*(top-y)/42)): x,yy=r_.uniform(.8,max(w-2.8,.9)),r_.uniform(y+2.5,top-3); a=r_.uniform(-14,14); g=shapely.affinity.rotate(B4(x,yy,x+r_.uniform(1.4,3.2),yy+(r_.uniform(.25,.4) if r_.random()<.65 else r_.uniform(1.4,2.6))),a+(90 if r_.random()<.25 else 0)).intersection(B4(.2,y,w-.2,top-.3)); (slab(p,g.buffer(.08,join_style=2).difference(g),0,.07,ZIN2,'iron'),glass(p,g,.03,0,r_.random(),(0,0),DK,0)) if g.geom_type=='Polygon' and g.area>.2 else None
-def black(p,w,y,top): flat(p,B4(0,y-3,w,top),0,(.085,.105,.115),'zinc'); glass(p,B4(.15,y+.1,w-.15,top-.35),.04,6,.4,(max(1,int(w/1.5)),2),(.045,.05,.055),.09); p.box(-.03,w+.03,top-.3,top+.1,-.3,.35,(.16,.17,.175),'iron')
 for i in (67,65,191,71,72): solid(i,float(land(*Polygon(B[i]['p']).centroid.coords[0]))+min(B[i]['ridge'],21) if i!=191 else 30.5,splinters,ZINC,1.0)
 for i,h in ((68,30.5),(66,19.),(76,24.),(73,28.)): solid(i,h,sheets,ZINC,1.0)
-solid(69,15.6,black,ZIN2,.8)
 # ---- The Forum: a picture palace from 1929 like a Moorish castle, sandy stone, a lit roof over the pavement, a tower with a copper dome on the corner
-FS=(.47,.385,.265); FT=(.56,.47,.335); q_=Polygon(B[62]['p']).buffer(0); fy=float(land(-282,276)); FE=around(q_,1.); ft=fy+21.; k=home((-306,300)); lid(q_,ft-1.2,(.26,.25,.23),k)
+FS=(.455,.375,.285); FT=(.545,.46,.355); q_=Polygon(B[62]['p']).buffer(0); fy=float(land(-282,276)); FE=around(q_,1.); ft=fy+21.; k=home((-306,300)); lid(q_,ft-1.2,(.26,.25,.23),k)
 def turret(k,c,y,r,h): lathe(k,c,[(r*.3,y-r*2.2),(r,y-r*.4),(r,y+h*.55),(r*1.25,y+h*.58),(r*1.25,y+h*.64),(r*.95,y+h*.66),(r*.8,y+h*.80),(r*.35,y+h*.93),(.03,y+h)],10,FT,'trim')
 for a,b_ in FE:
     p,w=pen(a,b_); m_=(a+b_)/2; street=p.o[1]<-.6 or p.o[0]>.8; yy=min(float(land(*(a+p.o*2))),float(land(*(b_+p.o*2))))
@@ -286,14 +284,14 @@ for a,b_ in FE:
         [slab(p.fine,hole(i*bw+(j+.5)*bw/8,ft-4.1,bw/8*.62,1.4,True,5),0,.16,FT) for j in range(8)]
         p.box(i*bw-.55,i*bw+.55,fy+5.6,ft-1.6,0,.30,FT,'stucco','lr'); turret(k,np.array(p.at(max(i*bw,.6),.35,0))[[0,2]],ft-1.6,.62,4.4)
     turret(k,np.array(p.at(w-.6,.35,0))[[0,2]],ft-1.6,.62,4.4); p.box(0,w,ft-2.4,ft-1.5,0,.40,FT,'trim','lrud'); [p.box(x-.55,x+.55,ft-1.5,ft-.35,-.3,.25,FS,'stucco','lru') for x in np.arange(.9,w-.5,1.9)]; p.box(0,w,ft-1.6,ft-1.0,-.35,.2,FS,'stucco','lru')
-    room=max(min(float(edge_gap(*m_+0*p.o))-1.2,3.4),1.); p.box(.2,w-.2,yy+4.4,yy+5.3,0,room,(.30,.10,.05),'trim','lru'); p.down(.2,w-.2,0,room,yy+4.4,(.16,.10,.06),'trim',.9); p.box(.2,w-.2,yy+4.35,yy+4.5,room,room+.06,(1.,.80,.45),'iron')
+    room=max(min(float(edge_gap(*m_+0*p.o))-1.2,3.4),1.); p.box(.2,w-.2,yy+4.4,yy+5.0,0,room,(.30,.245,.18),'trim','lru'); p.box(.2,w-.2,yy+4.95,yy+5.12,0,room+.1,FT,'trim','lrud'); [p.box(x,x+.3,yy+5.1,yy+5.55,room-.2,room+.05,FT,'trim','lru') for x in np.arange(.5,w-.6,1.3)]; p.down(.2,w-.2,0,room,yy+4.4,(.16,.10,.06),'trim',.9); p.box(.2,w-.2,yy+4.35,yy+4.5,room,room+.06,(1.,.80,.45),'iron')
     for x in np.arange(1.2,w-1,2.1): [p.fine.down(x-.45,x+.45,z,z+.7,yy+4.37,(1.,.82,.5),'iron',1.) for z in np.arange(.4,room-.6,1.3)]
-c=np.array([-281.6,281.6]); d=np.array([.937,.349]); T3=6.2; k=home(c)
+c=np.array([-281.6,281.6]); d=np.array([.937,.349]); T3=8.0; k=home(c)
 for o in (d,-d,np.array([-d[1],d[0]]),np.array([d[1],-d[0]])):
     t=np.array([-o[1],o[0]]); q=Pen(k,c+o*T3/2-t*T3/2,t,o); flat(q,B4(0,ft-3,T3,fy+30),0,FS,'stucco'); [q.box(x-.5,x+.5,ft-3,fy+30.4,0,.25,FT,'stucco','lr') for x in (.5,T3-.5)]; q.box(-.1,T3+.1,fy+25.2,fy+25.7,0,.7,FT,'trim','lrud'); [q.box(x-.14,x+.14,fy+24.4,fy+25.2,0,.55,FT,'trim','lrd') for x in np.arange(.5,T3,1.0)]
     H=[hole(T3/2+j*1.5,fy+26.,1.0,2.0,True,8) for j in (-1,0,1)]; slab(q,B4(1,fy+25.7,T3-1,fy+29.4).difference(shapely.union_all(H)),0,.2,FT); [flat(q,h,.04,DK,'door') for h in H]; q.box(-.2,T3+.2,fy+29.8,fy+30.5,0,.5,FT,'trim','lrud'); lights_(q,T3/2,ft+.2,1.4,1.6,back=None)
-    v=c+(o+t)*T3/2*.96; turret(k,v,fy+30.3,.62,4.2)
-lathe(k,c,[(2.7,fy+30.4),(2.7,fy+31.6),(2.95,fy+31.7),(2.95,fy+32.0),(2.55,fy+32.1)],8,FT,'trim',.4,False); lathe(k,c,[(2.55*np.cos(a),fy+32.1+3.6*np.sin(a)) for a in np.linspace(0,1.5,8)],20,(.13,.29,.27),'copper'); spike(c,fy+35.6,2.4,.25)
+    v=c+(o+t)*T3/2*.94; turret(k,v,fy+30.3,.75,5.0); slab(q,hole(T3/2,fy+30.4,3.4,1.9,True,12),-1.2,.12,FT); clock(q,T3/2,fy+32.3,1.15,.12,FT,(.72,.70,.62)); [q.box(x-.13,x+.13,fy+13,fy+24.4,0,.22,FT,'trim','lr') for x in (1.3,T3-1.3)]; [slab(q.fine,hole(x,fy+22.2,.5,1.2,True,5),0,.14,FT) for x in np.arange(1.9,T3-1.6,.8)]; lights_(q,T3/2,fy+16.5,1.6,2.6,back=None)
+lathe(k,c,[(3.5,fy+30.4),(3.5,fy+33.9),(3.75,fy+34.0),(3.75,fy+34.4),(3.35,fy+34.5)],8,FT,'trim',.4,False); lathe(k,c,[(3.45*np.cos(a)+.12*np.sin(2*a),fy+34.5+4.2*np.sin(a)) for a in np.linspace(0,1.52,10)],24,(.13,.27,.235),'copper'); [put(k,[[c[0]+3.6*np.cos(t-.03),fy+34.5,c[1]+3.6*np.sin(t-.03)],[c[0]+3.6*np.cos(t+.03),fy+34.5,c[1]+3.6*np.sin(t+.03)],[c[0]+2.6*np.cos(t),fy+37.4,c[1]+2.6*np.sin(t)]],(.40,.36,.25),'trim',[(0,0)]*3,(np.cos(t),.4,np.sin(t))) for t in np.arange(12)*np.pi/6]; spike(c,fy+38.5,3.2,.3)
 # ---- Hamer Hall: a round house of sandy concrete, its walls in bands with dark slots between them
 Hc=np.array([-430.,-105.]); hr=31.; hy=float(land(-400,-85)); CON_=(.35,.32,.27); SLOT=(.035,.033,.030); k=home(Hc)
 for r0,y0_,y1_,c_ in ((hr-3,-8,3.4,SLOT),(hr+4.2,3.4,4.9,CON_),(hr,4.9,8.6,CON_),(hr-2.6,8.6,10.4,SLOT),(hr,10.4,13.2,CON_),(hr-2.6,13.2,14.6,SLOT),(hr+.5,14.6,17.4,CON_)):
@@ -355,4 +353,36 @@ def poles(m0,m1,step,flags=()):
 walk_=lambda c:float(land(*c))
 poles(118,392,27.)
 poles(440,900,33.,((.62,.05,.22),(.05,.10,.35),(.70,.42,.05),(.06,.30,.30)))
+# ---- The skyline: the towers that everybody sees from the bridge, with their real tops
+def block(c,ax,w,l,y0,y1,front,col,seed=.3,cut=0.,roof_=(.20,.21,.22)):
+    """A tower or a part of one: its middle, the way its first side runs, how long both sides are, from which height up to which. cut: corners cut off."""
+    d=np.array(ax,float); d/=np.hypot(*d); o=np.array([-d[1],d[0]]); a,b=w/2,l/2; P=[(-a,-b),(a,-b),(a,b),(-a,b)] if not cut else [(-a+cut,-b),(a-cut,-b),(a,-b+cut),(a,b-cut),(a-cut,b),(-a+cut,b),(-a,b-cut),(-a,-b+cut)]; P=[np.array(c,float)+d*x+o*y for x,y in P]
+    for p,q in zip(P,P[1:]+P[:1]): wall_face(kit('tower',c),p,q,y0,y1-y0,hexed(col),seed,high_code(dict(front=front)))
+    roof_on(Polygon(P),y1,y1+.3,kit('roof',c),roof_,True)
+def mast(c,y0,y1,w,rods=()):
+    """A lattice of four posts with rungs, and thin rods on top of it."""
+    s=kit('steel',c); g=(.42,.43,.44)
+    for x,y in ((-1,-1),(1,-1),(1,1),(-1,1)): s.box([c[0]+x*w/2,y0,c[1]+y*w/2],(1,0),.5,y1-y0,.5,g)
+    for h in np.arange(y0+3,y1,5.5): s.box([c[0],h,c[1]],(1,0),w+.5,.7,w+.5,g,True)
+    for dx,top in rods: s.box([c[0]+dx,y1,c[1]],(1,0),.7,top-y1,.7,(.75,.75,.74))
+G1=(.936,.351); U1=(-.351,.936); off=lambda c,x,y:(c[0]+G1[0]*x+U1[0]*y,c[1]+G1[1]*x+U1[1]*y); gl_=lambda *c:float(land(*c))-1
+c1=(-197,473); y1=gl_(*c1); block(c1,G1,42,42,y1,193,'bands','#74838f',.2,3.); [block(off(c1,x,y),G1,w,l,y1,h,'glass','#3a6a9a',.6) for x,y,w,l,h in ((-9,-21,11,2.6,180),(12,-21,9,2.6,189),(21,-9,2.6,11,180),(21,10,2.6,10,189),(-21,0,2.6,14,180),(0,21,14,2.6,180))]; block(c1,G1,27,27,193,200,'bands','#a5a9ab',.2); block(c1,G1,14,14,200,204,'bands','#8b9299',.2); mast(c1,204,236,6.,((-2.2,264),(2.2,259)))
+for c2,h2,t2 in (((-72,545),186,0),((-4,572),182,38)):      # Two brown towers with one square between them
+    a2=np.radians(20.5+t2); g2=(np.cos(a2),np.sin(a2)); block(c2,g2,38,38,gl_(*c2),h2-7,'windows','#7d6c5c',.33,5.); block(c2,g2,37.4,37.4,h2-7,h2,'plain','#675848',.33,5.); block(c2,g2,16,16,h2,h2+4,'bands','#4a443d',.2)
+c3=(-9,418); y3=float(land(-9,400))+20; block(off(c3,0,0),G1,16,36,y3,163,'glass','#4c86ba',.55); block(off(c3,-14.5,1),G1,13,33,y3,150,'glass','#3f76aa',.6); block(off(c3,14,-1),G1,12,31,y3,137,'glass','#3a6d9f',.65); block(off(c3,0,0),G1,15,34,163,166,'bands','#2f3d49',.2)
+c4=(-300,590); y4=gl_(-300,555); block(c4,G1,42,42,y4,150,'glass','#4b7088',.6,5.); [block(off(c4,x,y),G1,12,12,y4,162,'windows','#a39f98',.3) for x in (-15,15) for y in (-15,15)]; block(c4,G1,32,32,150,186,'glass','#4b7088',.6,4.); block(c4,G1,22,22,186,205,'windows','#a39f98',.3,3.); block(c4,G1,11,11,205,218,'glass','#4b7088',.6); mast(c4,218,228,3.,((0,266),))
+c5=(-732,-265); y5=1.; g5=(np.cos(3.1),np.sin(3.1)); block(c5,g5,52,36,y5,232,'glass','#3f719c',.6,6.); block(c5,g5,44,31,232,262,'glass','#3f719c',.6,5.); block(c5,g5,44.6,31.6,262,288,'glass','#c09438',.4,5.,(.5,.38,.15)); block(c5,g5,20,33,288,297,'glass','#c09438',.4)
+# ---- Flinders Street and Swanston Street outside the barriers: tram tracks in pale concrete, yellow lines, kerbs
+def strip(at_,s0,s1,d0,d1,col,up=.05,kind='stucco',step=4.,gap=0.):
+    n=max(1,int((s1-s0)/step)); k=kit('home',at_((s0+s1)/2,0))
+    for i in range(n):
+        a,b=s0+(s1-s0)*i/n,s0+(s1-s0)*(i+1-gap)/n; P=[at_(a,d0),at_(b,d0),at_(b,d1),at_(a,d1)]; Q=[(p[0],float(land(*p))+up,p[1]) for p in P]; uv=[(a,d0),(b,d0),(b,d1),(a,d1)]; put(k,Q[:3],col,kind,uv[:3],(0,1,0)); put(k,[Q[0],Q[2],Q[3]],col,kind,[uv[0],uv[2],uv[3]],(0,1,0))
+u6=np.array([-.355,.935]); u6/=np.hypot(*u6); v6=np.array([-u6[1],u6[0]]); at6=lambda s,d_:np.array([-479.,212.])+u6*s+v6*d_
+for at_,s0,s1 in ((at,-74.,-9.),(at6,2.,100.)):
+    for q in (-3.1,-1.03,1.03): strip(at_,s0,s1,q,q+2.07,(.30,.29,.27))
+    for q in (-1.55,1.55):
+        for g in (-.72,.72): strip(at_,s0,s1,q+g-.05,q+g+.05,(.05,.05,.055),.075,'iron')
+    for q in (-3.45,3.33): strip(at_,s0,s1,q,q+.12,(.62,.40,.06),.075,'awning')
+    for q in (-7.2,7.1): strip(at_,s0,s1,q,q+.12,(.62,.62,.60),.075,'awning',6.,.6)
+    for q in (-11.,10.7): strip(at_,s0,s1,q,q+.3,(.40,.39,.37),.16)
 HIDE+=[dict(p=Polygon(CLEAR_[i]).buffer(0),h=h) for i,h in ((2,11.),(12,14.),(-1,13.)) for CLEAR_ in [W['clear']]]

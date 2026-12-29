@@ -18,44 +18,36 @@
 -71.7,
 547.6
 ],
-"front": "glass",
-"colour": "#3f5a78",
-"seed": 0.3
+"front": "own"
 },
 {
 "at": [
 -196.5,
 475.2
 ],
-"front": "glass",
-"colour": "#4a6474",
-"seed": 0.5
+"front": "own"
 },
 {
 "at": [
 -193.9,
 470.0
 ],
-"front": "piers",
-"colour": "#9a9b97",
-"seed": 0.41
+"front": "own"
 },
 {
 "at": [
 -8.7,
 418.2
 ],
-"front": "glass",
-"colour": "#33506c",
-"seed": 0.22
+"front": "own"
 },
 {
 "at": [
 -265.4,
 433.5
 ],
-"front": "bands",
-"colour": "#8f7650",
+"front": "piers",
+"colour": "#b59c72",
 "seed": 0.6
 },
 {
@@ -309,5 +301,21 @@
 "front": "bands",
 "colour": "#59636a",
 "seed": 0.5
+},
+{
+"at": [
+-8.0,
+554.0
+],
+"front": "own"
+},
+{
+"at": [
+-556,
+183
+],
+"front": "piers",
+"colour": "#c9bea4",
+"trim": "#c9c0ac"
 }
 ]

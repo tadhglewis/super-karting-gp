@@ -42,7 +42,7 @@ void fragment() {
 	}
 	float paved = smoothstep(0.35, 0.65, m.r + (mid.b - 0.5) * 0.25);
 	if (paved > 0.001) {
-		vec3 t = mix(vec3(0.075), vec3(0.265, 0.26, 0.25), a.b) * (0.75 + 0.45 * mid.r) * (0.65 + m.b * 0.8); t = mix(t, vec3(0.045), smoothstep(0.62, 0.72, small.g * 0.4 + mid.g * 0.6) * 0.5);
+		vec3 t = mix(vec3(0.075), vec3(0.265, 0.26, 0.25), a.b) * (0.75 + 0.45 * mid.r) * (0.65 + m.b * 0.8) * mix(0.52, 1.0, smoothstep(0.02, 0.24, m.b)); t = mix(t, vec3(0.045), smoothstep(0.62, 0.72, small.g * 0.4 + mid.g * 0.6) * 0.5);
 		c = mix(c, t, paved); r = mix(r, 0.86, paved); n = mix(n, vec3(a.rg, 1.0), paved);
 	}
 	float gl = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(mix(vec3(gl) * vec3(1.06, 1.0, 0.80), c, 0.86) * vec3(0.72, 0.755, 0.64), c, max(paved, strip * 0.7));
