@@ -18,6 +18,7 @@ var level := 2
 var auto := true
 var ease := 1.0            ## Automatic only: takes the resolution down a little when frames come late, and back up when they don't
 var fps := 60.0
+var tired := 0              ## How often this level was too much for the device in a race, with the fewest pixels already
 var _times := PackedFloat32Array()
 var _good := 0
 var view := SubViewport.new()
@@ -33,12 +34,12 @@ func _ready() -> void: get_tree().root.disable_3d = true
 static func on_screen(cam: Camera3D, p: Vector3) -> Vector2: return cam.unproject_position(p) / Vector2(cam.get_viewport().size) * cam.get_tree().root.get_visible_rect().size
 
 func use(l: int, by_itself: bool) -> void:
-	level = clampi(l, 0, 3); auto = by_itself; ease = 1.0; var q: Dictionary = LEVELS[level]; var vp := view; var sun := world.sun
+	level = clampi(l, 0, 3); auto = by_itself; ease = 1.0; tired = 0; var q: Dictionary = LEVELS[level]; var vp := view; var sun := world.sun
 	_show.material.set_shader_parameter("smooth_edges", 1.0 if q.msaa == Viewport.MSAA_DISABLED else 0.0); vp.msaa_3d = q.msaa; RenderingServer.directional_shadow_atlas_set_size(q.map, q.map <= 2048); sun.shadow_enabled = not world.light
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q.split]; sun.directional_shadow_max_distance = q.far
 	if q.split == 1: sun.directional_shadow_split_1 = 0.16
 	else: sun.directional_shadow_split_1 = 0.045 * 80.0 / q.far
-	for t in world._tufts: t.visible = q.grass > 0.0; t.visibility_range_end = maxf(q.grass, 1.0)
+	world.detail(level, q.grass); Effects.much = [0.5, 0.7, 1.0, 1.0][level]
 	vp.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.6][level]; world.grade.material.set_shader_parameter("cost", q.glow); resize()
 
 ## As many pixels as the level allows. A big, fine screen gets a little less than all of them, and the last step sharpens what is left.
@@ -55,7 +56,7 @@ func watch(delta: float) -> void:
 	if _times.size() < 90: return
 	_times.sort(); var mid := _times[45]; var late := _times[75]; _times.clear(); fps = 1.0 / maxf(mid, 0.0001)
 	if not auto: return
-	if mid > 1.0 / 50.0: ease = maxf(ease * clampf(sqrt(1.0 / 56.0 / mid), 0.82, 0.96), 0.55); _good = 0; resize()
+	if mid > 1.0 / 50.0: tired += int(ease <= 0.56); ease = maxf(ease * clampf(sqrt(1.0 / 56.0 / mid), 0.82, 0.96), 0.55); _good = 0; resize()
 	elif late < 1.0 / 56.0 and ease < 1.0:
 		_good += 1
 		if _good >= 8: _good = 0; ease = minf(ease * 1.05, 1.0); resize()
@@ -86,7 +87,8 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 	effects.clear_marks(); effects.dots.visible = false; world.start_lights(0); race.clear()
 
 ## Which level this machine can hold: draws the grid a few times and counts. The clock of a browser stops at 60 a second, so only slow ones show.
+## A phone starts at Medium, and gets Low when it can't keep up.
 func pick(step: Callable) -> int:
 	var n := 0; var t := PackedFloat32Array(); var last := Time.get_ticks_usec()
 	while n < 26: await step.call(1.0); var now := Time.get_ticks_usec(); t.append((now - last) / 1e6); last = now; n += 1
-	t.sort(); var mid := t[13]; return 2 if mid < 0.021 else (1 if mid < 0.034 else 0)
+	t.sort(); var mid := t[13]; return level if mid < 0.021 else (1 if mid < 0.034 and level > 1 else 0)
