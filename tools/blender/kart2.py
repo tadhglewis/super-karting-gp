@@ -5,7 +5,7 @@ from mathutils import Vector,Matrix
 import os
 bpy.ops.wm.open_mainfile(filepath=sys.argv[1]); sc=bpy.context.scene; pi=math.pi; YF,YR=.593,-.447
 ss0=None
-COL={'paint':(.8,.05,.04),'trim':(.02,.02,.022),'frame':(.55,.56,.58),'steel':(.62,.63,.65),'dark':(.05,.05,.055),'rubber':(.02,.02,.02),'rim':(.36,.36,.365),'seat':(.33,.34,.36),'red':(.6,.04,.03),'tank':(.75,.74,.68),'plate':(.9,.75,.05),'grip':(.03,.03,.03),'screen':(.02,.05,.03),'helmet':(.9,.9,.9),'visor':(.02,.02,.03),'chain':(.25,.2,.12),'alu':(.75,.76,.78),'radiator':(.12,.12,.13),'suit':(.05,.08,.3),'glove':(.05,.05,.05),'boot':(.04,.04,.045),'number':(.9,.9,.9),'cast':(.42,.42,.43),'pipe':(.30,.26,.22),'hose':(.55,.42,.12),'suede2':(.05,.05,.05),'thread':(.80,.79,.75),'plate7':(.62,.63,.64),'dash':(.022,.023,.025),'glass8':(.01,.012,.012),'btn':(.09,.09,.095),'number_w':(.85,.85,.85),'belt':(.45,.62,.05),'lead':(.24,.245,.26),'orange':(.85,.22,.02),'rag':(.026,.025,.024),'cord':(.34,.30,.22),'glassy':(.75,.42,.10)}
+COL={'paint':(.8,.05,.04),'trim':(.02,.02,.022),'frame':(.55,.56,.58),'steel':(.62,.63,.65),'dark':(.05,.05,.055),'rubber':(.02,.02,.02),'rim':(.36,.36,.365),'seat':(.33,.34,.36),'red':(.6,.04,.03),'tank':(.75,.74,.68),'plate':(.9,.75,.05),'grip':(.03,.03,.03),'screen':(.02,.05,.03),'helmet':(.9,.9,.9),'visor':(.02,.02,.03),'chain':(.25,.2,.12),'alu':(.75,.76,.78),'radiator':(.12,.12,.13),'suit':(.05,.08,.3),'glove':(.05,.05,.05),'boot':(.04,.04,.045),'number':(.9,.9,.9),'cast':(.42,.42,.43),'pipe':(.30,.26,.22),'hose':(.55,.42,.12),'suede2':(.05,.05,.05),'thread':(.80,.79,.75),'plate7':(.62,.63,.64),'dash':(.022,.023,.025),'glass8':(.01,.012,.012),'btn':(.09,.09,.095),'number_w':(.85,.85,.85),'belt':(.45,.62,.05),'lead':(.24,.245,.26),'orange':(.85,.22,.02),'rag':(.026,.025,.024),'cord':(.17,.15,.11),'glassy':(.75,.42,.10)}
 def mat(n):
     m=bpy.data.materials.get(n) or bpy.data.materials.new(n); m.use_nodes=True; b=m.node_tree.nodes.get('Principled BSDF')
     if b: b.inputs['Base Color'].default_value=(*COL.get(n,(.5,.5,.5)),1); b.inputs['Roughness'].default_value=.35; b.inputs['Metallic'].default_value=1. if n in('frame','steel','alu','rim','chain','cast','pipe') else 0.
@@ -223,7 +223,14 @@ def fitted(sec):      # a seat is laid up round its driver: every point lies jus
     for _ in range(6): R=[[max(need[i][k],(R[i][k]*2+R[max(i-1,0)][k]+R[min(i+1,n-1)][k]+R[i][max(k-1,0)]+R[i][min(k+1,m_-1)])/6) for k in range(m_)] for i in range(n)]
     for _ in range(2): R=[[(R[i][k]*2+R[max(i-1,0)][k]+R[min(i+1,n-1)][k]+R[i][max(k-1,0)]+R[i][min(k+1,m_-1)])/6+.001 for k in range(m_)] for i in range(n)]
     print('seat fitted, furthest',max(R[i][k]-(G[i][k]-C[i]).length for i in range(n) for k in range(m_))); return [[C[i]+D[i][k]*R[i][k] for k in range(m_)] for i in range(n)]
-B.append(loft('seat',fitted(sec),'seat',False,False,1,.006))
+SH=fitted(sec); n_,m_=len(SH),len(SH[0]); shape=[[SH[i][k] for k in range(m_)] for i in range(n_)]
+for k in range(m_):      # Round shoulders, not corners
+    t=abs(2*k/(m_-1)-1); drop=(n_-1)*.30*max(0,(t-.45)/.55)**2.4
+    for i in range(n_):
+        f=i/(n_-1)*(n_-1-drop); j=min(int(f),n_-2); shape[i][k]=SH[j][k].lerp(SH[j+1][k],f-j)
+B.append(loft('seat',shape,'seat',False,False,1,.006))
+lip=[shape[i][0] for i in range(n_)]+[shape[-1][k] for k in range(1,m_-1)]+[shape[i][-1] for i in range(n_-1,-1,-1)]
+B.append(tube('lip',lip,.0062,'seat',8))      # The rolled edge
 tk=[]
 for i in range(22):      # the tank: a blown bottle with grooves, narrower at the foot, a carrying hollow at the top
     z=i/21; zz=.062+.188*z; e=min(1,min(z,1-z)/.13); e=math.sqrt(max(0,1-(1-e)**2)); gr=.0035*(math.exp(-((z-.36)/.03)**2)+math.exp(-((z-.66)/.03)**2)); w=(.096+.012*z)*(.80+.20*e)-gr; dd=.100*(.80+.20*e)-gr; tk.append([(w*math.copysign(abs(math.cos(a))**.42,math.cos(a)),.315+dd*math.copysign(abs(math.sin(a))**.42,math.sin(a)),zz) for a in[2*pi*j/40 for j in range(40)]])
@@ -405,19 +412,21 @@ def backribs(o):     # moulded ribs, a flange and the bolts that hold the panel
     return join('nassau',P)
 nas=backribs(nassau())
 def pod(s):
-    S=[];UV=[]; N=30; y0,y1=-.292,.402
+    S=[];UV=[]; y0,y1=-.292,.402; TT=[0,.003,.009,.018,.032,.05]+[.07+.86*i/23 for i in range(24)]+[.95,.968,.982,.991,.997,1]; N=len(TT)
     for i in range(N):
-        y=y0+(y1-y0)*i/(N-1); t=i/(N-1); end=ss(0,.05,t)*ss(1,.90,t); front=ss(.66,1,t); o=.652-.030*t-.075*front**2-.022*(1-ss(0,.07,t)); top=.262-.036*t-.034*front-.022*(1-ss(0,.09,t)); lo=.046+.030*front**2+.02*(1-ss(0,.06,t)); inn=.455+.012*t
+        t=TT[i]; y=y0+(y1-y0)*t; end=ss(0,.05,t)*ss(1,.90,t); front=ss(.66,1,t); o=.652-.030*t-.075*front**2-.022*(1-ss(0,.07,t)); top=.262-.036*t-.034*front-.022*(1-ss(0,.09,t)); lo=.046+.030*front**2+.02*(1-ss(0,.06,t)); inn=.455+.012*t
         zc=top-.030; bel=lo+.040; step=.010*ss(.02,.10,t)*ss(1,.86,t); P=[(inn,top-.045),(inn+.004,top-.006),(o-.040,top+.002),(o-.004-step,zc),(o-step*.4,zc-.055),(o,bel),(o-.030,lo),(inn+.05,lo-.004),(inn+.01,lo+.02)]
+        en=max(0,1-t/.05,1-(1-t)/.05); en=1-math.sqrt(max(0,1-en*en)); ca,cb=sum(a for a,b in P)/len(P),sum(b for a,b in P)/len(P); P=[(ca+(a-ca)*(1-.42*en),cb+(b-cb)*(1-.30*en)) for a,b in P]      # Blown plastic closes in a curve
         q=round_path([(s*a,y,b) for a,b in P],[0,.006,.010,.007,.006,.008,.010,.01,0],3); S.append(q); d=arc(q); a0,a1=d[6],d[17]; X=(y-y0)/(y1-y0)*1000+12; X=X if s>0 else 1024-X
         UV.append([((1024 if s>0 else 0)+X,max(655,min(1105,664+(u-a0)/(a1-a0)*432))) for u in d])
     return panel('pod_'+('l' if s<0 else 'r'),S,UV)
 pods=[pod(-1),pod(1)]
 S=[];UV=[]
-for i in range(49):   # the rear bumper: tall behind the wheels, slim in the middle
-    x=-.69+1.38*i/48; t=abs(x)/.69; tall=ss(.50,.60,t); y=-.668+.030*ss(.85,1,t)**2; e=1-.22*ss(.93,1,t); zc=.158; lo,hi=(.048+.030*tall),(.046+.050*tall)
+XX=[-1,-.997,-.99,-.98,-.965,-.945,-.92]+[-.89+1.78*i/42 for i in range(43)]+[.92,.945,.965,.98,.99,.997,1]
+for i in range(len(XX)):   # the rear bumper: tall behind the wheels, slim in the middle
+    x=.69*XX[i]; t=abs(x)/.69; tall=ss(.50,.60,t); y=-.668+.030*ss(.85,1,t)**2; e=max(0,1-(1-t)/.07); e=1-.45*(1-math.sqrt(max(0,1-e*e))); zc=.158; lo,hi=(.048+.030*tall),(.046+.050*tall)
     P=[(.045,-lo*.6),(.030,-lo),(-.030,-lo),(-.046,-lo*.45),(-.034-.014*tall,-.008),(-.034-.014*tall,.012),(-.048,hi*.45),(-.034,hi),(.02,hi),(.040,hi*.6)]
-    q=round_path([(x,y+a,zc+b*e) for a,b in P],[0,.012,.014,.012,.006,.006,.012,.014,.012,0],3); S.append(q); UV.append([(1600+p.x*300,1500-p.z*300) for p in q])
+    q=round_path([(x,y+a*e,zc+b*e) for a,b in P],[0,.012,.014,.012,.006,.006,.012,.014,.012,0],3); S.append(q); UV.append([(1600+p.x*300,1500-p.z*300) for p in q])
 rear=origin(panel('rear_bumper',S,UV,'trim'),(0,-.70,.155))
 def plate(n,on,c,right,up,w,h,m='number',R=None):   # a sticker, laid on what is under it. R: x,y,w,h on the sticker sheet
     c,right,up=Vector(c),Vector(right).normalized(),Vector(up).normalized(); k=11; v=[c+right*(i/(k-1)-.5)*w+up*(j/(k-1)-.5)*h for j in range(k) for i in range(k)]
