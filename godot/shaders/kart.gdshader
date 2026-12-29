@@ -63,13 +63,5 @@ void fragment() {
 	c = mix(c, vec3(0.115, 0.10, 0.082), grit); rough = min(rough + grit * 0.55, 1.0);
 	if (kind == 1) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(dent.x, 0.0, dent.y, 0.0)).xyz);
 	ALBEDO = c * mix(1.0, ao, 0.45); ROUGHNESS = rough; METALLIC = metal; SPECULAR = spec * mix(0.25, 1.0, ao); AO = ao; AO_LIGHT_AFFECT = 0.15;
-	// The road and grass throw light back up into the shaded places; the sheen mirrors sky, trees and road more sharply than the small sky map can
-	vec3 nw = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz; float up = nw.y * 0.5 + 0.5; EMISSION = ALBEDO * (kind == 1 || kind == 5 ? 2.5 : 1.7) * mix(vec3(0.135, 0.128, 0.115), vec3(0.03, 0.033, 0.038), up) * mix(0.45, 1.0, ao);
-	float gloss = max(coat, smoothstep(0.35, 0.12, rough) * 0.7) * (1.0 - grit);
-	if (gloss > 0.02) {
-		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz; float a = atan(r.x, r.z); float trees = 0.055 + 0.05 * texture(noise, vec2(a * 0.6, 0.3)).r + 0.02 * texture(noise, vec2(a * 3.0, 0.7)).g; float cloud = texture(noise, r.xz / (abs(r.y) + 0.35) * 0.16).r;
-		vec3 seen = mix(mix(vec3(0.17, 0.165, 0.155), vec3(0.09, 0.10, 0.06), smoothstep(-0.25, -0.03, r.y)), mix(vec3(0.035, 0.045, 0.03), mix(vec3(0.62, 0.68, 0.76), vec3(1.0), smoothstep(0.3, 0.7, cloud)), smoothstep(trees, trees + 0.03, r.y)), smoothstep(-0.012, 0.012, r.y));
-		float f = 0.045 + 0.75 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.5); EMISSION += seen * f * gloss * mix(0.4, 1.0, ao) * 0.75;
-	}
-	if (coat > 0.05) { CLEARCOAT = coat * 0.5 * (1.0 - grit); CLEARCOAT_ROUGHNESS = 0.06; }
+	if (coat > 0.05) { CLEARCOAT = coat * (1.0 - grit); CLEARCOAT_ROUGHNESS = 0.05 + 0.25 * grit; }
 }

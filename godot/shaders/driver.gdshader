@@ -11,10 +11,9 @@ void vertex() { mat = COLOR.rg; }
 void fragment() {
 	vec3 p = texture(paint, UV).rgb; vec3 r = texture(relief, UV).rgb; vec3 w = texture(cloth, UV * 46.0).rgb;
 	float ink = clamp(1.0 - p.r - p.g, 0.0, 1.0) * p.b * p.b; vec3 c = (one * p.r + two * p.g) * 0.70 + vec3(0.70, 0.69, 0.67) * ink;
-	c *= min(1.0, 0.44 / max(dot(c, vec3(0.3, 0.6, 0.1)), 0.001)); // white cloth in the sun keeps its folds
 	c = max(c, vec3(0.012)) * mix(1.0, 0.74 + 0.5 * w.b, mat.g);
-	float ao = r.b; ALBEDO = c * mix(0.35, 1.0, ao); AO = ao; AO_LIGHT_AFFECT = 0.25;
-	vec2 n = (r.rg * 2.0 - 1.0) * 1.5 + (w.rg * 2.0 - 1.0) * 0.22 * mat.g; NORMAL_MAP = vec3(n * 0.5 + 0.5, 1.0); NORMAL_MAP_DEPTH = 1.0;
+	float ao = r.b; ALBEDO = c * mix(0.6, 1.0, ao); AO = ao; AO_LIGHT_AFFECT = 0.25;
+	vec2 n = (r.rg * 2.0 - 1.0) * 1.1 + (w.rg * 2.0 - 1.0) * 0.22 * mat.g; NORMAL_MAP = vec3(n * 0.5 + 0.5, 1.0); NORMAL_MAP_DEPTH = 1.0;
 	// Nomex is a little brighter where it turns away
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0); ALBEDO += c * f * 0.5 * mat.g + vec3(0.015) * f * mat.g;
 	ROUGHNESS = mat.r; SPECULAR = mix(0.45, 0.22, mat.g);

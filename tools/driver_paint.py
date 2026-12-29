@@ -27,7 +27,7 @@ sidep=tor&(ax>.115+.05*np.abs(z-.12)); lay(sidep*1.,0,0,.045)
 lay(tor*sm(.405,.407,z+.10*ax-.0)*1.,0,1,0); lay(tor*band(z+.10*ax,.398,.008),0,0,.9)
 lay(up*1.,0,1,0); sw=np.sin(a1*1.0+s1*9); lay(up*sm(.0,.01,s1-.115-.02*np.cos(a1))*1.,1,0,0); lay(up*band(s1-.02*np.cos(a1),.110,.009),0,0,.9)
 lay(fore*1.,1,0,0); lay(fore*sm(.0,.004,s2-.135+.03*np.cos(a2)),0,0,.82); lay(fore*band(s2+.03*np.cos(a2),.128,.007),0,0,.05)
-inner=(np.cos(a1)*up+np.cos(a2)*fore)<-.55; lay((arm&inner)*1.,0,0,.05)
+ek=sm(-.06,.06,s2); inv=np.where(arm,cv2.GaussianBlur((np.cos(a1)*(1-ek)+np.cos(a2)*ek).astype(np.float32),(0,0),1.5),1.); inner=inv<-.62; lay((arm&inner)*1.,0,0,.05)
 lay(leg*1.,1,0,0); ca=np.where(z>-.369,np.cos(a3),np.cos(a4)); lay(leg*sm(.62,.64,ca),0,0,.82); lay(leg*sm(.80,.815,ca),0,1,0); lay(leg*sm(-.35,-.38,ca),0,0,.045); lay(leg*sm(-.475,-.479,z+.03*ca),0,0,.05)
 lay((tor&(z<.075)&(z>.045))*1.,0,0,.05)
 # sewing: a groove with a row of stitches at each side
@@ -37,7 +37,7 @@ def seam(v,along,mask,w=.0012):
     for o in(-.0042,.0042): st=mask*np.exp(-((v-o)/.0007)**2)*(np.sin(along*2*math.pi/.0042)>-.2); H+=st*.35; H-=mask*.25*np.exp(-((v-o)/.0016)**2); B=np.maximum(B,st*.28)
 quilt=arm&~inner; 
 seam(z-.050,x,tor); seam(z-.078,x,tor); seam((ax-.115-.05*np.abs(z-.12)),z,tor&front); seam(z+.10*ax-.398,x,tor); seam(ax-.152,z,(S&(z>.42)&(z<.56))*1.)
-seam(s1-.02*np.cos(a1)-.110,a1*.05,up); seam(s2+.03*np.cos(a2)-.131,a2*.04,fore); seam((ca-.63)*.07,z,leg); seam(z+.03*ca+.477,ca*.08,leg); seam((np.cos(np.where(fore,a2,a1))+.55)*.045,np.where(fore,s2,s1),arm)
+seam(s1-.02*np.cos(a1)-.110,a1*.05,up); seam(s2+.03*np.cos(a2)-.131,a2*.04,fore); seam((ca-.63)*.07,z,leg); seam(z+.03*ca+.477,ca*.08,leg); seam((inv+.62)*.045,np.where(fore,s2,s1),arm)
 # ribbed stretch panels: small of the back, knees, elbows, under the arms
 def rib(m,v,p=.0052,h=.55): global H; H+=m*h*np.sin(v*2*math.pi/p)
 kn=leg&(np.abs(z+.36)<.045)&(ca>-2)&(y>.02); lay(kn*1.,0,0,.06); rib(kn,z); rib(tor&~front&(z>.09)&(z<.20),z); lay((tor&~front&(z>.09)&(z<.20))*1.,0,0,.05); rib(arm&inner,np.where(fore,s2,s1)); seam(np.abs(z+.36)-.045,x,leg&(y>.02))
@@ -72,9 +72,11 @@ lay(S*(z>.575)*(ax<.12),0,0,.04)      # balaclava
 for s_,sg in(('L',-1),('R',1)):      # what shows past the gauntlet belongs to the glove
     I_=json.load(open('/root/kart/art/driver.json')); w_=np.array(I_['hand'+s_]); d_=w_-np.array(I_['elbow'+s_]); d_/=np.linalg.norm(d_); q=S&(pos[...,0]*sg>0)&(((pos-w_)@d_)>-.012)&(np.linalg.norm(pos-w_,axis=-1)<.16); lay(q*1.,0,0,.045)
 # gloves: dark, a coloured back, printed grip, seams along the fingers
-g=reg==1; px,py,pz=[pos[...,i] for i in range(3)]; lay(g*1.,0,0,.045); s5,a5,_=axis(wr,(.461,.248,.189)); back=np.cos(a5-1.0); 
-lay(g*sm(.25,.35,back)*sm(.085,.080,s5),1,0,0); lay(g*sm(.25,.35,back)*band(s5-.012*np.cos(a5*2),.048,.012),0,0,.88); lay(g*sm(.25,.35,back)*band(s5-.012*np.cos(a5*2),.064,.007),0,1,0)
-seam((back-.30)*.03,s5,g*(s5<.095)); H+=g*(back<.1)*.45*((np.sin(x*2*math.pi/.0052)*np.sin((y+z)*2*math.pi/.0052))>.1); fi=g&(s5>.09); H-=fi*.8*np.exp(-(((s5/.021)%1-.5)*.021/.0012)**2); H+=g*(nz(600,.25))
+g=reg==1; px,py,pz=[pos[...,i] for i in range(3)]; lay(g*1.,0,0,.045); s5,a5,_=axis(wr,(.461,.248,.189)); back=np.cos(a5-1.0); print('glove',np.percentile(a5[g],[5,50,95]),np.percentile(s5[g],[5,50,95])); 
+# The back of the hand is the side away from the wheel, seen in the pose it is modelled in
+ax_=np.array([0,.60,-.72]); ax_/=np.linalg.norm(ax_); rel=pos-np.array([0,.120,.515]); al=rel@ax_; rad=np.linalg.norm(rel-al[...,None]*ax_,axis=-1)-.165; ur=np.array([0,.72,.60])/np.linalg.norm([.72,.60]); up_=rel@ur
+bk=g*sm(.018,.022,rad)*sm(-.090,-.086,al)*sm(.034,.030,al); lay(bk,1,0,0); lay(bk*band(al+.55*up_,.004,.011),0,0,.90); lay(bk*band(al+.55*up_,.018,.006),0,1,0); lay(g*sm(.018,.022,rad)*band(al,.030,.012),0,0,.10)
+seam((rad-.020),al,g*sm(-.090,-.086,al)*sm(.034,.030,al)); seam(al-.031,up_,g*(rad>.018)); H+=g*(rad<.014)*.45*((np.sin(al*2*math.pi/.0052)*np.sin(up_*2*math.pi/.0052))>.1); H+=g*(nz(600,.25))
 c=reg==4; lay(c*1.,0,0,.05); 
 for s,sg in(('L',-1),('R',1)):
     I=json.load(open('/root/kart/art/driver.json')); w=np.array(I['hand'+s]); e=np.array(I['elbow'+s]); d=(w-e)/np.linalg.norm(w-e); v=(pos-w)@d; m=c&(px*sg>0); lay(m*band(v,-.018,.017),0,1,0); lay(m*band(v,-.052,.024),1,0,0); seam(v+.068,py,m); seam(v+.040,py,m); seam(v+.030,py,m); r=pos-w-v[...,None]*d; u=np.cross(d,[sg,0,0]); u/=np.linalg.norm(u); aa=np.arctan2(r@np.cross(d,u),r@u); stamp('GRIPP',aa*.04*sg,-(v+.052)*1.,m*(np.abs(aa)<1.2),.048,(0,0,.93))
@@ -94,10 +96,10 @@ def spread(a,ok,n=8):
     return a
 Image.fromarray(spread(im,ok).astype(np.uint8)).save(O+'/driver_paint.png')
 # relief: the folds from the simulation, the sewing from the heights above. How many metres one pixel is comes from the triangles
-nm=np.asarray(Image.open(D+'/b_nrm.png').convert('RGB')).astype(np.float32)/127.5-1; bad=(nm[...,2]<.25)|(reg<0); nm[bad]=(0,0,1); ao=np.asarray(Image.open(D+'/b_ao.png').convert('L').resize((N,N),Image.BICUBIC)).astype(np.float32)/255
+nm=np.asarray(Image.open(D+'/b_nrm.png').convert('RGB')).astype(np.float32)/127.5-1; bad=(nm[...,2]<.25)|(reg<0); nm[bad]=(0,0,1); ao=cv2.bilateralFilter(np.asarray(Image.open(D+'/b_ao.png').convert('L').resize((N,N),Image.BICUBIC)).astype(np.float32)/255,9,.25,3)
 gx=np.stack([cv2.Sobel(pos[...,i],cv2.CV_32F,1,0,ksize=1,scale=.5) for i in range(3)],-1); m=np.linalg.norm(gx,axis=-1); m=np.clip(cv2.medianBlur(m.astype(np.float32),5),.0002,.004)
 H=np.where(ok>0,H,0).astype(np.float32); H=cv2.GaussianBlur(H,(0,0),.6); dx=cv2.Sobel(H,cv2.CV_32F,1,0,ksize=1,scale=.5)/1000/m; dy=cv2.Sobel(H,cv2.CV_32F,0,1,ksize=1,scale=.5)/1000/m; er=cv2.erode(ok,np.ones((5,5),np.uint8)); dx=np.clip(dx,-1.2,1.2)*er; dy=np.clip(dy,-1.2,1.2)*er
-fx=nm[...,0]/nm[...,2]; fy=nm[...,1]/nm[...,2]; nx=fx*1.7-dx; ny=fy*1.7+dy; l=np.sqrt(nx*nx+ny*ny+1); shade=np.clip(ao*(1-.35*np.clip(-cv2.GaussianBlur(H,(0,0),1.2),0,1)),0,1)
+fx=nm[...,0]/nm[...,2]; fy=nm[...,1]/nm[...,2]; nx=fx*1.15-dx; ny=fy*1.15+dy; q_=np.sqrt(nx*nx+ny*ny)+1e-6; q_=np.minimum(1,.85*np.tanh(q_/.85)/q_); nx=nx*q_; ny=ny*q_; l=np.sqrt(nx*nx+ny*ny+1); shade=np.clip(np.where(S,.45+.55*ao,ao)*(1-.35*np.clip(-cv2.GaussianBlur(H,(0,0),1.2),0,1)),0,1)
 Image.fromarray(spread(np.stack([(nx/l*.5+.5)*255,(ny/l*.5+.5)*255,shade*255],-1),ok).astype(np.uint8)).save(O+'/driver_relief.png'); print('suit painted')
 # ---- helmets
 W_,h_=1024,512; U,V=np.meshgrid((np.arange(W_)+.5)/W_,1-(np.arange(h_)+.5)/h_); th=(U-.5)*2*math.pi; hz=V*.282-.150; at=np.abs(th); out=[]
