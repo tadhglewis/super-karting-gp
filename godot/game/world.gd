@@ -270,7 +270,7 @@ func pit_signs(pits: PitLane) -> void:
 	var board := QuadMesh.new(); board.size = Vector2(1.9, 0.95); var m := StandardMaterial3D.new(); m.albedo_texture = tex("pit_sign"); m.roughness = 0.6; m.emission_enabled = true; m.emission_texture = tex("pit_sign"); m.albedo_color = Color(0.55, 0.55, 0.55); m.emission_energy_multiplier = 0.10
 	var back := BoxMesh.new(); back.size = Vector3(1.98, 1.03, 0.05); var dark := StandardMaterial3D.new(); dark.albedo_color = Color(0.10, 0.10, 0.11); dark.roughness = 0.7; var post := BoxMesh.new(); post.size = Vector3(0.07, 1.7, 0.07)
 	var road := PlaneMesh.new(); road.size = Vector2(1.9, 5.2); var rm := StandardMaterial3D.new(); rm.albedo_texture = tex("pit_road"); rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.roughness = 0.9; rm.render_priority = -3
-	for back_m: float in [95.0, 45.0, 4.0]:
+	for back_m: float in [110.0, 60.0, 26.0]:
 		var s := pits.from - back_m; var i := track.nearest(track.place(s, 0.0).x, track.place(s, 0.0).z); var way := Basis(Vector3.UP, track.heading(s)); var lat := track.half_l[i] + 1.9; var p := track.place(s, lat); p.y = track.land(p.x, p.z)
 		for q: Array in [[board, m, Vector3(0, 1.75, 0.035)], [back, dark, Vector3(0, 1.75, 0)], [post, dark, Vector3(-0.7, 0.8, -0.02)], [post, dark, Vector3(0.7, 0.8, -0.02)]]:
 			var n := MeshInstance3D.new(); n.mesh = q[0]; n.material_override = q[1]; n.transform = Transform3D(way, p) * Transform3D(Basis(), q[2]); add_child(n)

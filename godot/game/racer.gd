@@ -43,6 +43,11 @@ var told_stop := -1
 # Pits
 var pit := TRACK
 var pit_i := 0
+var pit_out := false      ## On the second lane, the way out
+var served := false
+var way: PackedVector2Array      ## The line into or out of the box, and how far and how fast along it
+var way_at := 0.0
+var way_v := 0.0
 var wants_pit := false
 var stops := 0
 var clock := 0.0
@@ -67,5 +72,3 @@ var grudge: Racer        ## Who ran into it. It wants that place back
 var grudge_for := 0.0
 var passes := 0          ## Karts I went past
 var slip_time := 0.0
-
-func stops_here(pits: PitLane, box: int) -> bool: return pit_i >= pits.box_at[box] - 8 and pit_i < pits.box_at[box]

@@ -19,6 +19,8 @@ A single-cylinder two-stroke fires once a turn, so the note is the revs divided 
 - General: [Kart racing](https://en.wikipedia.org/wiki/Kart_racing)
 
 ## Changed for fun
+- The way into and out of the pits is 5.6 m wide. In the laser scan it is about 3 m. The boxes and the second lane behind them are ours (`tools/pits.py`).
+- In the pit lane the kart steers itself, along a line that its rear axle follows, so it never slides (`test/pits.gd` measures this).
 - Tyres and fuel run down in minutes, so that a short race has a pit stop. In real sprint racing there is none.
 - Steering help (Settings) catches slides. "None" is the bare kart.
 - With steering help the kart keeps the pace before the lights by itself.

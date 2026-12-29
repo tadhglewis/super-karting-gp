@@ -52,6 +52,19 @@ func _go() -> void:
 		await shot("q0"); me.sim.puncture[2] = 1.0; me.wants_pit = false; me.ai.top = 14.0; var L: float = main.track.length; var i := 1
 		for back: float in [150.0, 60.0, 14.0]:
 			var at: float = main.race.pits.from - back; me.sim.reset(main.track.place(at, main.track.at(main.track.line, at)), main.track.heading(at)); me.sim.vel = me.sim.forward() * 11.0; me.sim.puncture[2] = 1.0; me.s = fposmod(at, L); await wait(0.5); await shot("q%d" % i); i += 1
+	if "stop" in a[1]:     # A whole pit stop behind some others: seat and outside, no hand on the wheel once in the lane
+		main.opt.races = 9; main.opt.cars = 7; main.opt.long = true; main.opt.camera = 1; main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); while main.race.time < 1.0: await process_frame
+		var n := 0; main.race.laps = 6; main.race.long = true
+		for r: Racer in main.race.racers:
+			var at: float = main.race.pits.from - 45.0 - n * 9.0 - (30.0 if r == me else 0.0); if r != me: n += 1
+			r.sim.reset(main.track.place(at, main.track.at(main.track.line, at)), main.track.heading(at)); r.sim.vel = r.sim.forward() * 17.0; r.sim.axle = 17.0 / KartSim.RADIUS_R; r.s = fposmod(at, main.track.length); r.wants_pit = n < 5 or r == me; r.told_stop = 9
+		var was := -1; var i := 0; var since := 0.0; var plan := {1: [0.1, 1.6, 4.0, 6.0], 2: [0.5, 1.3, 2.2], 3: [1.0], 4: [0.6, 1.2, 1.8, 2.3], 11: [0.6, 3.0, 6.0, 9.0], 0: [0.4, 1.5]}
+		while i < 40:
+			await process_frame; var now: int = me.pit + (10 if me.pit == 1 and me.pit_out else 0); if now != was: since = 0.0; was = now; if now == 1: me.ai = null
+			var b := since; since += 1.0 / 60
+			for q: float in plan.get(now, []) if me.pit_out or now != 0 or i > 6 else []:
+				if b < q and since >= q: for c in 2: main.opt.camera = c; await shot("s%02d%s" % [i, "ab"[c]]); if c == 1: i += 1; print(i, " state ", now, " at ", q, " speed ", me.sim.speed())
+			if now == 0 and i > 8 and since > 1.6: break
 	if "colours" in a[1]:  # All karts on the grid from the front, and cones that fly
 		main.opt.races = 9; main.opt.cars = 11; main.opt.camera = 1; main._solo(); await wait(1.0); var f: Vector3 = -main.race.racers[0].view.global_basis.z; main.set_process(false); var c := Camera3D.new(); c.fov = 38; main.picture.view.add_child(c); c.make_current()
 		var p0: Vector3 = main.race.racers[0].view.global_position; c.look_at_from_position(p0 + f * 7.0 + Vector3(0, 3.4, 0) + f.cross(Vector3.UP) * 3.0, p0 - f * 9.0 + f.cross(Vector3.UP) * -1.0); main.hud.hide(); await shot("c1"); c.queue_free(); main.hud.show(); main.set_process(true)

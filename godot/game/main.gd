@@ -467,6 +467,8 @@ func _heard(what: String, more: Dictionary) -> void:
 		"limits": hud.tell("TRACK LIMITS", "Warning %d of 3" % n, 1); sound.say("limits_%d" % n)
 		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1); sound.say("limits_last")
 		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + str(more.why), true)
+		"pit_in": hud.tell("PIT LANE", "Hands off, it steers itself from here", 0, 3.0); sound.say("pit_in")
+		"pit_out": hud.tell("ALL YOURS", "You steer again", 0, 2.0)
 		"no_stop": hud.tell("+%d SECONDS" % n, "You never made your pit stop", 1, 5.0); sound.say("no_stop", true)
 		"orange": hud.tell("YOUR KART IS BROKEN", "Follow the blue signs to the pits", 1, 6.0); sound.say("orange", true)
 		"tyre_warn": hud.tell("%s TYRE IS GOING" % ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][more.tyre], "Go easy on it, or get a new one in the pits", 1, 4.0); if _cool("tyre_warn", 12.0): sound.say("tyre_warn")

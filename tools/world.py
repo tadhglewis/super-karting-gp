@@ -48,15 +48,32 @@ def grid_ix(w,h,keep=None):
     a=np.arange(w*h).reshape(h,w); q=np.stack([a[:-1,:-1],a[1:,:-1],a[1:,1:],a[:-1,1:]],-1)   # south-west, north-west, north-east, south-east
     if keep is not None: q=q[keep]
     q=q.reshape(-1,4); return np.concatenate([q[:,[0,1,2]],q[:,[0,2,3]]])
+# --- the pits (tools/pits.py)
+PJ=json.load(open(D+'/data/pits.json')); pit=np.array(PJ['path']); pit2=np.array(PJ['out']); boxes=PJ['boxes']; HW=PJ['half']
+dp=np.gradient(pit,axis=0); dp/=np.linalg.norm(dp,axis=1)[:,None]; op=np.stack([-dp[:,1],dp[:,0]],1)
+_at=lambda b: min(range(len(pit)),key=lambda i: float(np.hypot(*(pit[i]+op[i]*PJ['over']/2-b[:2])))); yard0,yard1=_at(boxes[0]),_at(boxes[-1])
+pitall=np.vstack([pit,pit2]+[pit[yard0-3:yard1+17]+op[yard0-3:yard1+17]*k for k in (2.,4.,6.)])
+from scipy.spatial import cKDTree
+pit_tree=cKDTree(pitall); near_pit=lambda p: float(pit_tree.query(np.asarray(p,float))[0]); off_pit=lambda x,n: pit_tree.query(np.stack([np.ravel(x),np.ravel(n)],1))[0].reshape(np.shape(x))
+TENTS=[(22.3,47.2),(26.8,55.2),(31.3,63.7),(35.8,71.2),(40.3,78.9)]
 # --- the land
 xs=np.arange(-215,76); ns=np.arange(-80,206)
-X,Y=np.meshgrid(xs,ns); g=edge_gap(X,Y); drop=0.07*(1-np.clip((g-.3)/1.1,0,1)); drop=np.where(g<-1.2,0.25,drop); Z=land(X,Y)-drop
+X,Y=np.meshgrid(xs,ns); g=edge_gap(X,Y); drop=0.07*(1-np.clip((g-.3)/1.1,0,1)); drop=np.where(g<-1.2,0.25,drop); Z=land(X,Y)-drop-np.where(off_pit(X,Y)<2.1,.16,0)
 rim=np.minimum.reduce([X+215,75-X,Y+80,205-Y]); Z=np.where(rim==0,Z-.5,Z); NN=normals(X.astype(float),Y.astype(float))
 for a in range(0,290,58):
     for b in range(0,285,57):
         s=np.s_[b:b+58,a:a+59]; x,y,z=X[s],Y[s],Z[s]; h,w=x.shape; inside=g[s]
         c=np.stack([inside[:-1,:-1],inside[1:,:-1],inside[1:,1:],inside[:-1,1:]],-1).max(-1)>-1.6
         mesh('ground',np.stack([x,z,y],-1),NN[s],np.stack([x,y],-1).reshape(-1,2),grid_ix(w,h,c),uv2=np.stack([np.clip(inside,-2,30),0*inside],-1).reshape(-1,2))
+# The pit lane on every point of the scan, so that what you see is what the wheels feel, and no ground comes through
+xs_=np.arange(-214.75,74.75,.5); ns_=np.arange(-79.75,204.75,.5); qx,qn=np.meshgrid(xs_,ns_); od=off_pit(qx,qn); j0,j1=np.nonzero((od<4).any(1))[0][[0,-1]]; i0_,i1_=np.nonzero((od<4).any(0))[0][[0,-1]]
+for a in range(i0_,i1_,60):
+    for b in range(j0,j1,60):
+        s_=np.s_[b:b+61,a:a+61]; x,y,o_=qx[s_],qn[s_],od[s_]
+        if min(x.shape)<2 or (o_>=3.4).all(): continue
+        g_=edge_gap(x,y); dr=0.07*(1-np.clip((g_-.3)/1.1,0,1)); dr=np.where(g_<-1.2,.25,dr); z=land(x,y)-dr-.07*np.clip((o_-2.95)/.5,0,1)
+        c4=lambda q:np.stack([q[:-1,:-1],q[1:,:-1],q[1:,1:],q[:-1,1:]],-1); keep=(c4(o_).max(-1)<3.7)&(c4(g_).max(-1)>-1.6)
+        if keep.any(): mesh('ground',np.stack([x,z,y],-1),normals(x,y),np.stack([x,y],-1).reshape(-1,2),grid_ix(x.shape[1],x.shape[0],keep),uv2=np.stack([np.clip(g_,-2,30)+np.clip(3.4-o_,0,1)*3,0*g_],-1).reshape(-1,2))
 xf=np.arange(-400,401,8.); Xf,Yf=np.meshgrid(xf,xf); Zf=land(Xf,Yf); inner=(Xf>-215)&(Xf<75)&(Yf>-80)&(Yf<205); Zf=np.where(inner,Zf-1.2,Zf)
 q=np.stack([inner[:-1,:-1],inner[1:,:-1],inner[1:,1:],inner[:-1,1:]],-1).all(-1)
 mesh('far',np.stack([Xf,Zf,Yf],-1),normals(Xf,Yf),np.stack([Xf,Yf],-1).reshape(-1,2),grid_ix(101,101,~q))
@@ -131,7 +148,7 @@ def smooth(P):
     P=np.array(P,float)
     if len(P)<4: return P
     tck,_=splprep(P.T,s=0,k=3); return np.stack(splev(np.linspace(0,1,len(P)*6),tck),1)
-B={1:[(-97,188),(-90,189),(-82,188),(-76,183),(-66,170),(-55,155),(-41,145)],2:[(-127,160),(-117,167),(-110,175),(-100,181),(-92,183),(-83,180),(-72,168),(-65,158),(-61,145),(-60,131),(-64,122)],3:[(-83,101),(-70,110),(-55,122),(-40,137),(-33,142),(-25,142),(-10,136),(12,129)],4:[(8,136),(15,136),(27,132),(34,127),(38,120),(35,114)],5:[(-55,96),(-45,106),(-32,114),(-20,113),(3,107)],6:[(-116,112),(-125,103),(-138,91),(-147,78),(-152,65),(-159,52)],7:[(-124,59),(-126,53),(-123,43)],8:[(-97,18),(-90,17),(-82,18),(-76,23),(-69,31)],9:[(-161,10),(-150,5),(-140,1),(-125,-3)],10:[(-41,34),(-52,13),(-65,-9)],11:[(-4,92),(-7,84),(-19,70)],12:[(16,87),(27,105)],14:[(-26,0),(-45,-30),(-58,-53)],15:[(-122,-27),(-117,-31),(-115,-37)],16:[(-114,-53),(-105,-61),(-95,-66),(-85,-67),(-73,-64)],17:[(-116,-55),(-108,-63),(-100,-70),(-88,-76),(-78,-76)],18:[(-198,60),(-206,40),(-210,21)]}
+B={1:[(-97,188),(-90,189),(-82,188),(-76,183),(-66,170),(-55,155),(-41,145)],2:[(-127,160),(-117,167),(-110,175),(-100,181),(-92,183),(-83,180),(-72,168),(-65,158),(-61,145),(-60,131),(-64,122)],3:[(-83,101),(-71,111.5),(-57,124.5),(-43,139),(-34,143.5),(-25,143),(-10,137),(12,131.5)],4:[(8,136),(15,136),(27,132),(34,127),(38,120),(35,114)],5:[(-55,96),(-45,106),(-32,114),(-20,113),(3,107)],6:[(-116,112),(-125,103),(-138,91),(-147,78),(-152,65),(-159,52)],7:[(-124,59),(-126,53),(-123,43)],8:[(-97,18),(-90,17),(-82,18),(-76,23),(-69,31)],9:[(-161,10),(-150,5),(-140,1),(-125,-3)],10:[(-41,34),(-52,13),(-65,-9)],11:[(-4,92),(-7,84),(-19,70)],12:[(16,87),(27,105)],14:[(-28.2,-3.6),(-45,-30),(-58,-53)],15:[(-122,-27),(-117,-31),(-115,-37)],16:[(-114,-53),(-105,-61),(-95,-66),(-85,-67),(-73,-64)],17:[(-116,-55),(-108,-63),(-100,-70),(-88,-76),(-78,-76)],18:[(-198,60),(-206,40),(-210,21)]}
 TYRES={5,6,7,9,16,18,3,8,15}
 boards=[]
 for k,P in B.items():
@@ -164,7 +181,7 @@ def board(a,b,k,lift=.95,high=1.0,back=.75):
 for i,(a,b) in enumerate(boards): board(a,b,i*3+i//8)
 # --- pit wall, and the wall by the paddock
 cw=Kit('concrete')
-for P in ([(35,105),(28,98),(8,60),(-20,14)],):
+for P in ([(28.5,98.5),(24,92),(8,60),(-20,14)],):
     q=along(smooth(P),2.0)
     for i in range(len(q)-1):
         m=(q[i]+q[i+1])/2
@@ -245,7 +262,7 @@ for q in json.load(open(D+'/../geo/around.json')):
     house(P,max(q['h'],3.4 if not big_ else 5.6),(7,4.2,4.0) if big_ else None,*c_,glazed=not big_)
 # Awnings in the paddock
 cl=Kit('cloth')
-for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,19.2),(31.3,63.7),(35.8,71.2)]):
+for i,(x0,n0) in enumerate(TENTS):
     c=np.array([x0,n0],float)
     if edge_gap(*c)<5: continue
     ax=np.array([.5,.866]); o=np.array([-ax[1],ax[0]]); h=land(*c); W=1.75; col=[(.75,.06,.05),(.08,.16,.40),(.85,.85,.83),(.06,.06,.07),(.90,.62,.06)][i%5]; q=[c-ax*W-o*W,c+ax*W-o*W,c+ax*W+o*W,c-ax*W+o*W]; top=np.array([c[0],h+3.3,c[1]])
@@ -296,8 +313,6 @@ def a_cone(x,n):
         r=lambda y:.105*(1-y/.46)+.022
         for i in range(8): 
             g=lambda i,y:[x+r(y)*np.cos(t[i]),h+y,n+r(y)*np.sin(t[i])]; cone.quad([g(i,lo),g(i+1,lo),g(i+1,hi),g(i,hi)],col=col)
-PIT=np.array([(-36,131),(-20,131),(0,127),(18,122),(30,115),(36,108),(36,98),(29,84),(18,64),(10,48),(1,28),(-6,15),(-14,10),(-24,8),(-32,-2),(-45,-22),(-58,-42),(-68,-53),(-80,-59),(-92,-57)],float)      # Where the pit lane runs
-near_pit=lambda p:min(np.linalg.norm(p-(a+(b-a)*np.clip(((p-a)@(b-a))/((b-a)@(b-a)),0,1))) for a,b in zip(PIT[:-1],PIT[1:]))
 posts=0
 for sm in range(60,int(LEN)-40,130):
     done_=False
@@ -331,22 +346,24 @@ print('posts',posts)
 for k in (van,vg,rub,cone): k.done()
 # --- paint in the pit lane
 pn=Kit('paint'); 0
-pit=along(smooth(PIT),1.0)
 def strip(a,b,w,col=(1,1,1)):
-    a=np.array(a,float); b=np.array(b,float); k=max(int(np.linalg.norm(b-a)),1); d=(b-a)/np.linalg.norm(b-a); o=np.array([-d[1],d[0]])*w/2
+    a=np.array(a,float); b=np.array(b,float); k=max(int(round(np.linalg.norm(b-a)*2)),1); d=(b-a)/np.linalg.norm(b-a); o=np.array([-d[1],d[0]])*w/2
     for i in range(k):
-        p,q=a+(b-a)*i/k,a+(b-a)*(i+1)/k; f=lambda t:[t[0],float(land(*t))+.016,t[1]]; pn.quad([f(p-o),f(q-o),f(q+o),f(p+o)],col=col)
-dp=np.gradient(pit,axis=0); dp/=np.linalg.norm(dp,axis=1)[:,None]; op=np.stack([-dp[:,1],dp[:,0]],1); gp=edge_gap(pit[:,0],pit[:,1])
-for i in range(len(pit)-1):
-    for sd in (-1,1):
-        a,b=pit[i]+op[i]*sd*1.9,pit[i+1]+op[i+1]*sd*1.9
-        if min(edge_gap(*a),edge_gap(*b))>.3: strip(a,b,.09)
-# Boxes on the left of the lane as karts drive it, by the garages
-boxes=[]; ps=np.arange(len(pit)); start=int(np.argmin(np.hypot(pit[:,0]-29,pit[:,1]-84)))
-for k in range(8):
-    i=start+3+k*3; p=pit[i]; o=op[i]; c=p+o*3.0; dd=dp[i]; boxes.append([float(c[0]),float(c[1]),float(np.arctan2(dd[1],dd[0]))])
-    a,b=c-dd*1.35-o*.95,c+dd*1.35-o*.95; e,f_=c+dd*1.35+o*.95,c-dd*1.35+o*.95; col=(1,.72,.05)
-    for q0,q1 in ((b,e),(f_,a),(e,f_)): strip(q0,q1,.08,col)
+        p,q=a+(b-a)*i/k,a+(b-a)*(i+1)/k; f=lambda t:[t[0],float(land(*t))+.014,t[1]]; pn.quad([f(p-o),f(q-o),f(q+o),f(p+o)],col=col)
+def edge_line(P,sd,skip=lambda i:False):
+    q=np.gradient(P,axis=0); q/=np.linalg.norm(q,axis=1)[:,None]; q=P+np.stack([-q[:,1],q[:,0]],1)*sd*(HW-.12); g=edge_gap(q[:,0],q[:,1])
+    for i in range(len(P)-1):
+        if min(g[i],g[i+1])>.35 and not skip(i): strip(q[i],q[i+1],.10)
+split=yard1+42-(yard0-3)     # Where the second lane has come back to the first
+edge_line(pit,-1); edge_line(pit,1,lambda i: yard0-3<=i<yard1+35); edge_line(pit2[:split],1)
+YEL=(1,.72,.05)
+for k,(x,y,t) in enumerate(boxes):
+    e=np.array([np.cos(t),np.sin(t)]); o=np.array([-e[1],e[0]]); c=np.array([x,y]); 
+    for sd in ((-1,1) if k==0 else (-1,)) : strip(c+o*sd*-PJ['wide']/2-e*1.7,c+o*sd*-PJ['wide']/2+e*1.7,.09,YEL)
+    strip(c+e*1.05-o*.55,c+e*1.05+o*.55,.09,YEL)      # Stop with the nose here
+for i in (int(np.argmax(edge_gap(pit[:,0],pit[:,1])>HW))+3,)+tuple(int(np.argmax(edge_gap(pit[:,0],pit[:,1])>HW))+k for k in (13,23)):      # Arrows into the lane
+    p,h_,o=pit[i],dp[i],op[i]; strip(p-h_*1.3,p+h_*1.0,.16)
+    for sd in (-1,1): strip(p+h_*1.35,p+h_*.45+o*sd*.55,.16)
 pn.done(False)
 # --- start lights over the line, panels that show the flags, and lamps
 def spot(sm,side,out):
@@ -385,12 +402,12 @@ for sm in range(35,int(LEN)-10,100):
         for side in (1,-1):
             for o in (2.0,2.8,4):
                 p,h,_=spot(sm+ds,side,o); e=float(edge_gap(*p)); 
-                if e>1.6 and (best is None): best=(p,h,sm+ds,side)
+                if e>1.6 and near_pit(p)>3.6 and (best is None): best=(p,h,sm+ds,side)
     if best is None: continue
     p,h,sm2,side=best; g=float(land(*p)); st.box([p[0],g-.1,p[1]],h,.08,1.75,.08,(.3,.3,.32)); st.box([p[0]+h[0]*.05,g+1.55,p[1]+h[1]*.05],h,.10,.95,1.05,(.05,.05,.06),True); st.box([p[0]+h[0]*.108,g+1.60,p[1]+h[1]*.108],h,.016,.85,.95,(.60,.61,.62),True)
     for u_ in(1.74,2.26): st.box([p[0]+h[0]*.125,g+u_,p[1]+h[1]*.125],h,.03,.05,.95,(.34,.35,.37),True)      # Bare metal behind, with two rails
     panels.append([float(p[0]-h[0]*.01),g+2.02,float(p[1]-h[1]*.01),float(h[0]),float(h[1]),float(sm2%LEN)])
-poles=[(-98,149),(-138,96),(-88,65),(-166,37),(-42,33),(-1,98),(-76,-24),(13,81),(13,64),(-121,6),(-55,129)]
+poles=[(-98,149),(-138,96),(-88,65),(-166,37),(-42,33),(-1,98),(-76,-24),(13,81),(9.5,66),(-121,6),(-55,129)]
 for p in poles:
     if edge_gap(*p)<2.6: continue
     g=float(land(*p)); st.box([p[0],g-.1,p[1]],(1,0),.22,11.,.22,(.55,.56,.57)); st.box([p[0],g+10.8,p[1]],(1,0),2.4,.10,.10,(.5,.5,.52),True)
@@ -459,7 +476,7 @@ P_=np.random.default_rng(77); things={}; feet=[]
 def prop(k,x,n,ang=0,col=(1,1,1),up=0.,sc=1.,room=3.):
     """ang turns it against the clock seen from above; its front looks south at 0."""
     if edge_gap(np.array([x]),np.array([n]))[0]<room: return
-    if np.hypot(pit[:,0]-x,pit[:,1]-n).min()<3.6: return      # Never in the pit lane
+    if near_pit((x,n))<3.9: return      # Never in the pit lane
     h=float(land(x,n)) if not isinstance(up,tuple) else up[0]
     things.setdefault(k,[]).append(xf(x,n,h+(up if not isinstance(up,tuple) else 0)-.01,ang,sc,(*col,0)))
     if up==0.: feet.append([round(float(v),2) for v in (x,n,SZ[k][0]*sc,SZ[k][1]*sc,SZ[k][2]*sc,ang)])
@@ -468,7 +485,7 @@ def tyre_pile(x,n,k,lying=True):
 def lay(x,n,y):      # A tyre on its side: turned about the east axis
     a=P_.random()*6.283; c,t=np.cos(a),np.sin(a); g=float(land(x,n)); things.setdefault(OLDT,[]).append([c,-t,0,x,0,0,1,g+y+.08,-t,-c,0,-n,.62,.62,.64,0]); 
     if y<.05: feet.append([round(float(x),2),round(float(n),2),.6,.6,.35,0])
-for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,19.2),(31.3,63.7),(35.8,71.2)]):
+for i,(x0,n0) in enumerate(TENTS):
     c=np.array([x0,n0]); ax=np.array([.5,.866]); o=np.array([-ax[1],ax[0]]); A=np.arctan2(ax[1],ax[0]); w=lambda u,v:c+ax*u+o*v
     t=lambda k,u,v,da=0,**q: prop(k,*w(u,v),A+da,**q)
     t(CHEST,-1.25,-1.35,np.pi/2*0+P_.normal(0,.05)); t(CART,.55+P_.normal(0,.1),-1.45,P_.normal(0,.08)); t(TOOLS,-.3,-.95,P_.random()*6)
@@ -482,7 +499,7 @@ for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,
 # along the shed by the pits and the garages: barrels, boxes, bins, cool boxes on the walls
 be=Kit(st.mat)
 def bench(p,d,o,w=1.75):      # Oak slats on two metal frames, its back to the wall
-    if edge_gap(np.array([p[0]]),np.array([p[1]]))[0]<3 or np.hypot(pit[:,0]-p[0],pit[:,1]-p[1]).min()<3.6: return
+    if edge_gap(np.array([p[0]]),np.array([p[1]]))[0]<3 or near_pit(p)<3.9: return
     q=lambda u,v:p+d*u+o*v; g=max(float(land(*q(u,0))) for u in(-.6,0,.6)); wood=lambda i:tuple(np.array([(.34,.19,.09),(.38,.22,.11),(.30,.165,.08)][i%3])*P_.uniform(.88,1.12))
     for u in(-w/2+.18,w/2-.18):
         for v,h_ in((.21,.42),(-.20,.86)): a=q(u,v); be.box([a[0],g-.08,a[1]],d,.05,h_+.08,.05,(.06,.065,.07),True)
@@ -512,7 +529,7 @@ def behind(p,q,most=5.5):     # Nobody stands out on the grass: a barrier is rig
     a,b=W4[:,:2],W4[:,2:]; r=q-p; e=b-a; k=r[0]*e[:,1]-r[1]*e[:,0]+1e-9; w=a-p; t=(w[:,0]*e[:,1]-w[:,1]*e[:,0])/k; u=(w[:,0]*r[1]-w[:,1]*r[0])/k
     return bool(((t>0)&(t<1)&(u>0)&(u<1)&(t*np.hypot(*r)<most)).any())
 def safe(p):     # and that goes for every piece of track nearby, not only the nearest
-    d=np.hypot(*(C-p).T); return all(behind(p,C[j],1e3) for j in np.nonzero(d<17)[0][::3])
+    d=np.hypot(*(C-p).T); return near_pit(p)>4. and all(behind(p,C[j],1e3) for j in np.nonzero(d<17)[0][::3])
 def person(p,k,ht=1.): folk.setdefault((int(p[0]//90),int(p[1]//90)),[]).append(xf(p[0],p[1],float(land(*p))-.02,0,ht,(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random())))
 for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[(LEN*f,s_,F.integers(5,14)) for f in np.linspace(.12,.88,11) for s_ in(1,-1)]:
     i=int(sm%LEN/LEN*N)%N
@@ -522,11 +539,11 @@ for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[
             if free(p,5.5,22) and behind(p,C[j]) and safe(p) and np.hypot(tr[:,0]-p[0],tr[:,1]-p[1]).min()>2.0 and all(np.hypot(*(p-q))>.85 for q,_ in stood):
                 close_={k for q,k in stood if np.hypot(*(p-q))<9}; pick=[k for k in(0,1,2,3,4,6,7,8,10,11,12,13,14,15) if k not in close_] or [int(F.integers(0,4))]; k=int(F.choice(pick)); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); break
 crew=0
-for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,19.2),(31.3,63.7),(35.8,71.2)]):      # Mechanics and families by the tents
+for i,(x0,n0) in enumerate(TENTS):      # Mechanics and families by the tents
     for t_ in range(F.integers(3,6)):
         for _ in range(9):
             p=np.array([x0,n0])+F.normal(0,1,2)*(1.5,1.9)
-            if edge_gap(*p)>6 and all(np.hypot(*(p-q_))>.9 for q_,_ in stood): k=int(F.choice([5,9,0,1,2,6,10,12])); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); crew+=1; break
+            if edge_gap(*p)>6 and near_pit(p)>3.7 and all(np.hypot(*(p-q_))>.9 for q_,_ in stood): k=int(F.choice([5,9,0,1,2,6,10,12])); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); crew+=1; break
 print('paddock people',crew)
 for p,inw,H_ in huts: q=p-inw*.15+H_*F.uniform(-.25,.25); person(q,int(F.choice([5,9])),1.0)
 for sm in np.arange(12,LEN,27.):
@@ -569,7 +586,7 @@ for k_,v in close.items():
 for v in cells.values():      # Bushes give way, but they do hold you up
     for m_ in v:
         if m_[12] in(9,10) and edge_gap(np.array([m_[3]]),np.array([-m_[11]]))[0]<26: solid(m_[3],-m_[11],(1,0),.7,.7,3)
-lane_=[(round(float(a),1),round(float(b),1),q[4]) for q in walls for a,b in [((q[0]+q[2])/2,(q[1]+q[3])/2)] if np.hypot(pit[:,0]-a,pit[:,1]-b).min()<1.15+q[5] or edge_gap(np.array([a]),np.array([b]))[0]<.5]; print('IN THE WAY',lane_)
+lane_=[(round(float(a),1),round(float(b),1),q[4]) for q in walls for a,b in [((q[0]+q[2])/2,(q[1]+q[3])/2)] if near_pit((a,b))<2.6+q[5] or edge_gap(np.array([a]),np.array([b]))[0]<.5]; print('IN THE WAY',lane_)
 inst('cone',[xf(x,n,float(land(x,n)),P_.random()*6,1.,(1,1,1,0)) for x,n in cones]); print('solid things',len(walls)-n0_,'cones',len(cones)); print('people',sum(map(len,folk.values())),'flags',len(flags_))
 # --- grass that stands up beside the track
 cells={}; cnt=0
