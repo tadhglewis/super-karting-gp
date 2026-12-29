@@ -24,8 +24,12 @@ void vertex() { p = VERTEX; mat = CUSTOM0; tint = COLOR.rgb; rubber = abs(COLOR.
 		float over = max(d - (radius - squash) + 0.0004, 0.0); VERTEX.yz -= down * over;
 		float near = smoothstep(radius * 0.45, radius * 0.95, d); VERTEX.x += sign(p.x) * squash * 0.9 * near * (1.0 - smoothstep(0.85, 1.0, wall)) * smoothstep(0.0, 0.3, wall) + push * wall * foot * foot;
 	}
-	if (burst > 0.5) {     // The rags are a model of their own. What reaches the ground is pressed flat and dragged along
-		float r = length(p.yz); float d = dot(p.yz, down); float over = max(d - (radius - 0.028 - squash) + 0.002, 0.0) * smoothstep(0.070, 0.078, r); VERTEX.yz -= down * over; VERTEX.x += sign(p.x) * over * 0.4;
+	if (rubber > 0.5 && burst > 0.5) {     // No air: it lies on the rim in folds, off its seat here and there, and spreads where the kart stands on it
+		float r = length(p.yz); float a = atan(p.y, p.z); float rim = radius * 0.60; float out_ = clamp((r - rim) / (radius - rim), 0.0, 1.0); vec2 way = p.yz / max(r, 0.001);
+		float sag = 0.30 + 0.13 * sin(a * 2.0 + 0.7) + 0.09 * sin(a * 5.0 + 2.0) + 0.05 * sin(a * 11.0); VERTEX.yz -= way * out_ * (radius - rim) * sag;
+		VERTEX.x += out_ * (0.013 * sin(a + 0.4) + 0.008 * sin(a * 3.0 + 1.0)) + sign(p.x) * sin(out_ * 3.14159) * 0.010 + 0.004 * out_ * sin(a * 9.0 + sign(p.x));
+		float d = dot(VERTEX.yz, down); float over = max(d - (radius - 0.028 - squash) + 0.002, 0.0); VERTEX.yz -= down * over; VERTEX.x += sign(p.x) * over * 0.8 * out_;
+		NORMAL = normalize(NORMAL + vec3(0.0, vec2(-way.y, way.x)) * out_ * (0.30 * cos(a * 5.0 + 2.0) + 0.30 * cos(a * 11.0) + 0.18 * cos(a * 2.0 + 0.7)));
 	}
 }
 vec4 look(sampler2D t, vec2 u, vec2 dx, vec2 dy, vec2 size) { return textureGrad(t, u * size, dx * size, dy * size); }
@@ -65,6 +69,9 @@ void fragment() {
 		c = mix(wall, c, tread); rough = mix(wall_rough, rough, tread);
 		// Grass and dust stick to warm rubber
 		float muck = clamp(dirt * 1.35 * smoothstep(0.75 - 0.75 * dirt, 1.0, mid.b * 0.6 + fine.r * 0.35 + 0.35 * tread), 0.0, 0.92); c = mix(c, mix(vec3(0.150, 0.118, 0.074), vec3(0.075, 0.092, 0.030), step(0.62, fine.b)), muck); rough = mix(rough, 0.96, muck);
+		if (burst > 0.5) {      // Torn open along the shoulder, with frayed cord along the tear, and ground grey where it drags
+			float g0 = abs(fract(a - 0.13 + 0.5) - 0.5) * TAU; float jag = (mid.r - 0.5) * 0.9 + (fine.g - 0.5) * 0.35; float gash = smoothstep(0.10, 0.0, g0 - 0.55 - jag * 0.5) * smoothstep(0.25, 0.12, abs(p.x / half_width - 0.45 + (mid.b - 0.5) * 0.7) - 0.10) * step(radius * 0.8, r);
+			float fray = smoothstep(0.02, 0.35, gash) * smoothstep(0.95, 0.55, gash); c = mix(c, vec3(0.055, 0.052, 0.049) * (0.6 + 0.8 * fine.b), 0.55 * tread); c = mix(c, vec3(0.20, 0.18, 0.145) * (0.5 + fine.r), fray * 0.8); c = mix(c, vec3(0.002), smoothstep(0.7, 0.95, gash)); rough = mix(rough, 0.9, max(gash, 0.6)); h -= gash * 1.5; }
 		float close = smoothstep(5.0, 0.8, far) * (1.0 - fast); vec3 ax = normalize(axis); vec3 round_dir = normalize(cross(ax, NORMAL));
 		vec3 view_x = dFdx(VERTEX); vec3 view_y = dFdy(VERTEX); vec3 r1 = cross(view_y, NORMAL); vec3 r2 = cross(NORMAL, view_x); float det = dot(view_x, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * 0.0011;
 		n = normalize(abs(det) * NORMAL - g * close); if (abs(det) < 1e-12) n = NORMAL;

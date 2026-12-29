@@ -9,7 +9,19 @@ uniform vec3 two : source_color = vec3(0.80, 0.80, 0.79);
 uniform sampler2D word : filter_linear_mipmap_anisotropic, repeat_disable;     // The name on the back
 varying vec2 mat; varying vec3 own; varying float rear;
 uniform vec2 feet = vec2(0.0);      // how far each foot has turned about its heel, radians: brake, gas
+uniform float open = 0.0;           // How far the right hand is open, and where its fist is: x along what it holds, y to the wrist, z to the knuckles
+uniform mat4 fist = mat4(1.0);
+void uncurl(inout vec3 at, inout vec3 way) {      // The fingers go round what the hand holds. Here they roll off it, from the knuckles on
+	vec3 p = (inverse(fist) * vec4(at, 1.0)).xyz; float r = length(p.yz);
+	if (abs(p.x - 0.03) > 0.055 || r > 0.068) return;
+	float u = 0.17 - atan(p.y, p.z); if (u < 0.0) u += TAU;
+	if (u > 3.75 || (u > 2.7 && p.x > 0.052)) return;      // The palm, and the thumb
+	const float mid = 0.026; float k = 1.0 - 0.72 * open; float big = mid / k; vec3 n = transpose(mat3(fist)) * way; float a = 0.17 - u * k; float turn = u * (1.0 - k);
+	vec2 q = vec2(sin(0.17), cos(0.17)) * (mid - big) + vec2(sin(a), cos(a)) * (big + r - mid); float c = cos(turn); float s = sin(turn);
+	at = (fist * vec4(p.x, q, 1.0)).xyz; way = mat3(fist) * vec3(n.x, n.y * c + n.z * s, n.z * c - n.y * s);
+}
 void vertex() { mat = COLOR.rg; own = VERTEX; rear = NORMAL.z;
+	if (open > 0.0) uncurl(VERTEX, NORMAL);
 	float w = smoothstep(-0.02, 0.04, (VERTEX.y - 0.103) * 0.761 - (VERTEX.z + 0.480) * 0.654) * smoothstep(-0.38, -0.42, VERTEX.z) * smoothstep(0.42, 0.38, VERTEX.y);
 	if (w > 0.0) { float a = (VERTEX.x < 0.0 ? feet.x : feet.y) * w; vec2 h = vec2(0.045, -0.555); vec2 d = VERTEX.yz - h; VERTEX.yz = h + vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a)); }
 }

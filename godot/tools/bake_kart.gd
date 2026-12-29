@@ -3,10 +3,10 @@ extends SceneTree
 const KINDS := {paint = 1, grip = 3, suede2 = 4, number = 5, rubber = 6, plate7 = 7, glass8 = 8, seat = 9, chain = 10, pipe = 11, cast = 12, alu = 13, frame = 14, trim = 2, tank = 15}
 const ROUGH := {frame = 0.24, alu = 0.30, steel = 0.20, red = 0.42, trim = 0.52, rag = 0.86, cord = 0.95, seat = 0.30, tank = 0.42, dark = 0.6, radiator = 0.5, chain = 0.45, boot = 0.62, grip = 0.88, rim = 0.38, rubber = 0.8, cast = 0.5, pipe = 0.36, hose = 0.3, steel_ = 0.2, thread = 0.8, dash = 0.42, glass8 = 0.05, btn = 0.7, plate7 = 0.33}
 const PARTS := {body = ["chassis", "pod_l", "pod_r", "rear_bumper", "number_rear"], boots = ["brace", "boots"], axle = ["axle"], fairing = ["fairing"], nassau = ["nassau"], steering = ["steering/steering"], stub_l = ["stub_l"], stub_r = ["stub_r"],
-	wheel_front = ["wheel_front"], wheel_rear = ["wheel_rear"], burst_front = ["burst_front"], burst_rear = ["burst_rear"], pedal_l = ["pedal_l"], pedal_r = ["pedal_r"], pitman = ["pitman"], tie_l = ["tie_l"], tie_r = ["tie_r"], chain = ["chain"], piece_pod_l = ["pod_l"], piece_pod_r = ["pod_r"], piece_tail = ["rear_bumper", "number_rear"], helmet = ["helmet"], screen = ["screen"], driver = ["rig/Skeleton3D/driver"]}
+	wheel_front = ["wheel_front"], wheel_rear = ["wheel_rear"], pedal_l = ["pedal_l"], pedal_r = ["pedal_r"], pitman = ["pitman"], tie_l = ["tie_l"], tie_r = ["tie_r"], chain = ["chain"], piece_pod_l = ["pod_l"], piece_pod_r = ["pod_r"], piece_tail = ["rear_bumper", "number_rear"], helmet = ["helmet"], screen = ["screen"], driver = ["rig/Skeleton3D/driver"]}
 ## Bodywork that can come loose. The shader moves each of these by its number, on the kart and on the light one of tools/bake_far.gd alike. `piece_` is the same part by itself, for when it has come off
 const LOOSE := {pod_l = 1, pod_r = 2, rear_bumper = 3, number_rear = 3, fairing = 4, nassau = 5}
-const OWN := ["axle", "fairing", "steering", "stub_l", "stub_r", "wheel_front", "wheel_rear", "burst_front", "burst_rear", "helmet", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r"]   ## Keep their own middle to turn about
+const OWN := ["axle", "fairing", "steering", "stub_l", "stub_r", "wheel_front", "wheel_rear", "helmet", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r"]   ## Keep their own middle to turn about
 ## CUSTOM1 as half floats, which is what the mesh stores.
 func _half(f: PackedFloat32Array) -> PackedByteArray:
 	var b := PackedByteArray(); b.resize(f.size() * 2)
