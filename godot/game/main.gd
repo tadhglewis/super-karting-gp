@@ -2,13 +2,15 @@ extends Node3D
 ## Holds it all together: loading, menus, the camera, and the steps of a race.
 
 const SAVE := "user://kart.json"
-var opt := {track = "mooresville", name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 1, damage = true, sky = 0, hour = 0, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, most = 3, helmet = 0, plate = 0, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, gears = 0, own_gears = false, version = 2}
+var opt := {track = "mooresville", name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 1, damage = true, sky = 0, hour = 0, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, most = 3, helmet = 0, plate = 0, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, quali = 0, gears = 0, own_gears = false, version = 2}
 var _gear := 1               ## The one I heard last
 var ghost := Ghost.new()
 var season := Season.new()
 var seasons := SeasonPages.new(self)      ## The pages of the campaign and the championships
 var rival: Ghost.Lap         ## The lap a friend sent
 var _trial := false          ## Alone against the clock
+var quali := Qualifying.new(self)
+var _grid: Array = []        ## The order that the qualifying gave, for racing again
 var _sent := ""
 var _beaten := false
 var track: Track
@@ -77,7 +79,7 @@ func _ready() -> void:
 	track = Track.new(first); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
-	race = Race.new(); add_child(race); race.setup(track, world); boxes = PitBoxes.new(); add_child(boxes); boxes.setup(race); boxes.gun.connect(func(r: Racer) -> void: if r == race.me: sound.shot("gun", 0.55)); effects = Effects.new(); add_child(effects); effects.setup(track, light); world.sunny.append(effects.haze); effects.dots.visible = false; backfire = Backfire.new(); add_child(backfire); backfire.setup(effects); backfire.pop.connect(_popped)
+	race = Race.new(); add_child(race); race.setup(track, world); boxes = PitBoxes.new(); add_child(boxes); boxes.setup(race); boxes.gun.connect(func(r: Racer) -> void: if r == race.me: sound.shot("gun", 0.55)); effects = Effects.new(); effects.wreck.off.connect(_lost); add_child(effects); effects.setup(track, light); world.sunny.append(effects.haze); effects.dots.visible = false; backfire = Backfire.new(); add_child(backfire); backfire.setup(effects); backfire.pop.connect(_popped)
 	cam = Camera3D.new(); cam.near = 0.06; cam.far = 1000.0; picture = Picture.new(); picture.world = world; add_child(picture); world.eye = picture.view; picture.view.disable_3d = "blind" in _debug_word; picture.view.add_child(cam); cam.current = true
 	ghost.setup(track); add_child(ghost); sound = Sound.new(); sound.race = race; add_child(sound); controls = Controls.new(); add_child(controls)
 	_ui = CanvasLayer.new(); _ui.layer = 4; add_child(_ui); hud = Hud.new(); hud.race = race; hud.controls = controls; hud.ghost = ghost; hud.visible = false; _ui.add_child(hud)
@@ -246,6 +248,7 @@ func _race_page() -> void:
 	menu.row("START", _solo, true); track_row(func() -> void: pass)
 	menu.option("Kind", KINDS, opt.kind, func(i: int) -> void: opt.kind = i; save(); menu._sub.text = ["No stop. Straight to it.", "Tyres and fuel run down fast. You must stop once."][i])
 	menu.option("Laps", LAPS, LAPS.find(opt.laps), func(i: int) -> void: opt.laps = LAPS[i]; save()); menu.option("Other karts", range(1, 20), opt.cars - 1, func(i: int) -> void: opt.cars = i + 1; save()); menu.option("They are", LEVELS, opt.level, func(i: int) -> void: opt.level = i; save())
+	menu.option("Qualifying", ["Off", "One part", "Three parts"], opt.quali, func(i: int) -> void: opt.quali = i; save())
 	menu.option("Damage", ["Off", "On"], int(opt.damage), func(i: int) -> void: opt.damage = i == 1; save())
 	menu.option("Weather", Weather.KINDS, opt.sky, func(i: int) -> void: opt.sky = i; save()); menu.option("Time of day", Weather.HOURS, opt.hour, func(i: int) -> void: opt.hour = i; save()); menu.row("BACK", home); menu.focus()
 
@@ -372,14 +375,16 @@ func _pause_page() -> void:
 	menu.row("SETTINGS", _settings_page); menu.row("LEAVE THE RACE", _out); menu.focus()
 
 func _result_page() -> void:
-	state = "result"; controls.driving = false; hud.visible = false; var me := race.me; season.score(race)
+	state = "result"; controls.driving = false; hud.visible = false; var me := race.me
+	if race.session: quali.page(); return
+	season.score(race)
 	menu.show_page("result", "YOU WON!" if me.place == 1 else ("P%d" % me.place), _story())
 	menu.table(race); menu.space(4)
 	if net.on and race.phase != Race.OVER: menu.words("The others are still racing.", Hud.YELLOW, 24)
 	elif season.racing(): seasons.after()
 	elif net.on: _next = menu.words("", Hud.YELLOW, 24); _next.visible = net.open_to_all; menu.row("BACK TO THE ROOM", _to_room, true)
 	else:
-		menu.row("RACE AGAIN" if me.place == 1 else "GET THEM BACK", _solo, true)
+		menu.row("RACE AGAIN" if me.place == 1 else "GET THEM BACK", _again, true)
 		if me.place == 1 and opt.level < LEVELS.size() - 1: menu.row("FASTER RIVALS", func() -> void: opt.level += 1; save(); _solo())
 	if replay.ready_to_watch(): menu.row("WATCH THE REPLAY", func() -> void: replay.open("result"))
 	menu.row("MENU", _out); menu.focus()
@@ -442,19 +447,29 @@ func _code() -> void:
 func _solo() -> void: _trial = false; await _start_alone()
 ## A race of a season that has been counted cannot be driven again.
 func _again() -> void:
-	if not season.racing(): _start_alone()
+	if race.session: quali.again()
+	elif not season.racing(): _start_alone(_grid)
 	elif not season.scored(): seasons.race()
 
-func _start_alone() -> void:
+## `grid`: who starts, from the front. Empty: draw one up, and qualify for it if that is wanted.
+func _start_alone(grid: Array = []) -> void:
 	var on: String = rival.track.trim_suffix(Ghost.GEARS) if _trial and rival else opt.track
 	if not await use_track(on): no_track(on); return
 	season.leave(); _beaten = false; _by_myself = true; if not "quick" in _debug_word: Engine.max_physics_steps_per_frame = 4
 	race.clear(); await _lighter(); race.judge = true; race.practice = _trial; race.long = opt.kind == 1 and not _trial; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage; race.gears = opt.gears == 1; ghost.gears = race.gears; race.sky = opt.sky; race.hour = opt.hour; race.seed_ = randi() % 100000
-	var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
+	if grid: _grid = grid; put(grid); _begin(false); return
+	_grid = []; var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
 	for i in n + 1:
-		if i == mine: race.add(Racer.ME, opt.name if opt.name else "You", opt.number, opt.livery, opt.style)
-		else: race.add(Racer.COMPUTER, names[i % names.size()], (opt.number + 7 + i * 13) % 100, KartView.OPEN[(maxi(KartView.OPEN.find(opt.livery), 0) + 1 + i) % KartView.OPEN.size()], i % 5)
-	_begin(false)
+		if i == mine: grid.append({who = Racer.ME, name = opt.name if opt.name else "You", number = opt.number, livery = opt.livery, style = opt.style})
+		else: grid.append({who = Racer.COMPUTER, name = names[i % names.size()], number = (opt.number + 7 + i * 13) % 100, livery = KartView.OPEN[(maxi(KartView.OPEN.find(opt.livery), 0) + 1 + i) % KartView.OPEN.size()], style = i % 5})
+	if opt.quali > 0 and n > 0: quali.start(grid, [1, 3][opt.quali - 1], func(g: Array) -> void: _start_alone(g)); return
+	put(grid); _begin(false)
+
+## Puts these on the grid: {who, name, number, livery, style}, and talent if they have one of their own.
+func put(grid: Array) -> void:
+	for g: Dictionary in grid:
+		var r := race.add(g.who, g.name, g.number, g.livery, g.style); r.set_meta("entry", g)
+		if g.has("talent"): r.talent = g.talent
 
 func _net_race(grid: Array, late: bool) -> void:
 	season.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.damage = net.cfg.damage; race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
@@ -470,6 +485,7 @@ func _begin(late: bool) -> void:
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)
 	if late: pass
 	elif race.practice: hud.tell("TIME TRIAL", ("%s's lap: %s" % [_their_name().capitalize() if not rival.name else rival.name, Hud.clock(rival.time)] if ghost.lap and ghost.lap == rival else ("Your best lap: %s" % Hud.clock(ghost.lap.time) if ghost.lap else "The clock starts at the line")), 0, 4.0)
+	elif race.session: hud.tell("QUALIFYING" if race.parts == 1 else "QUALIFYING, PART %d OF %d" % [race.session, race.parts], "Your best lap decides where you start" if race.session == race.parts else "The slowest %d go no further" % (race.racers.size() - race.stay), 0, 5.0)
 	else: sound.say("lights", true); hud.tell("%s, %d LAP%s" % [["SPRINT", "ENDURANCE"][int(race.long)], race.laps, "S" if race.laps > 1 else ""], "Go when the red lights go out" if not race.me.sim.wets else "You start on rain tyres. Go when the red lights go out", 0, 5.5)
 	if opt.camera == 0: race.me.view.bare_head = true
 
@@ -488,8 +504,8 @@ func _physics_process(delta: float) -> void:
 	elif me.ai == null and state == "paused": me.sim.throttle = 0.0; me.sim.brake = 0.4; me.sim.steer = 0.0
 	race.step(delta); replay.take(delta); if race.me: ghost.note(race.me, race.time)
 	if _learn < 6 and not me.finished and state == "race" and Engine.get_physics_frames() % 12 == 0 and hud.note_for < 0.4: _teach()
-	if me.finished and not _done_once and me.sim.speed() > 0.0 and state == "race": _done_once = true; opt.races += 1; opt.wins += int(me.place == 1 and not race.practice); opt.last = me.place; save(); season.score(race)
-	if race.phase == Race.GREEN and not me.finished and not race.practice:
+	if me.finished and not race.session and not _done_once and me.sim.speed() > 0.0 and state == "race": _done_once = true; opt.races += 1; opt.wins += int(me.place == 1 and not race.practice); opt.last = me.place; save(); season.score(race)
+	if race.phase == Race.GREEN and not me.finished and not race.timed():
 		if me.pit != Racer.TRACK: _place = me.place; _wait_place = 2.0; _worst = maxi(_worst, me.place)      # Places mean little while you stand in the pits
 		elif me.place != _place:
 			_wait_place -= delta
@@ -630,6 +646,12 @@ func _popped(r: Racer, hard: float) -> void:
 	if near > 0.10: sound.backfire(hard, near)
 	if r == race.me and hard > 0.6: _jolt = maxf(_jolt, 0.10 * hard); controls.shake(0.35 * hard, 0.25 * hard, 0.07)
 
+## A piece of somebody's bodywork has come off.
+func _lost(where: Vector3, part: int, r: Racer) -> void:
+	var near := clampf(1.0 - where.distance_to(cam.position) / 45.0, 0.0, 1.0); if near > 0.0: sound.shot("hit_hard", 0.55 * near, 1.25)
+	if r != race.me or state != "race": return
+	_jolt = maxf(_jolt, 0.35); _jolt_t = 0.0; controls.shake(0.5, 0.4, 0.15); hud.tell(["LEFT SIDE POD GONE", "RIGHT SIDE POD GONE", "REAR BUMPER GONE", "FRONT BUMPER GONE"][part], "It turns in worse now. The pits have a new one" if part == 3 else "The pits have a new one", 1, 3.5)
+
 func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 	if hard > 4.5: world.react(where, 2)
 	var near := clampf(1.0 - where.distance_to(cam.position) / 45.0, 0.0, 1.0)
@@ -650,19 +672,20 @@ func _cool(k: String, secs: float) -> bool:
 func _lap(r: Racer) -> void:
 	if r != race.me: return
 	var l := ghost.finished(r); var mine := ghost.best(); var clean: bool = r.off_for == 0.0 and not r.last_foul and race.weather.dry()
-	if not clean and race.practice: hud.tell(Hud.clock(r.last_lap), "This one doesn't count", 1, 3.4); return
+	if not clean and race.timed(): hud.tell(Hud.clock(r.last_lap), "This one doesn't count", 1, 3.4); return
 	var better: bool = clean and l and (mine == null or l.time < mine.time)
 	if better:
 		ghost.keep(l); opt.best = l.time; save()
 		if race.practice and opt.ghost > 0 and rival == null: ghost.show_lap(l)      # From now on you race this one
 	if race.practice and rival and ghost.lap == rival and l and clean and l.time < rival.time and not _beaten: _beaten = true; hud.tell("YOU BEAT %s" % _their_name().to_upper(), "%s, %.3f quicker. Pause to send yours back" % [Hud.clock(l.time), rival.time - l.time], 2, 6.0); sound.say("best"); return
-	hud.tell(Hud.clock(r.last_lap), "Your best lap ever" if better else ("Best lap of this race" if r.last_lap == r.best_lap else "%+.3f on your best" % (r.last_lap - r.best_lap)), 2 if r.last_lap == r.best_lap else 0, 3.4)
+	hud.tell(Hud.clock(r.last_lap), "Your best lap ever" if better else (("Best lap of all so far" if race.session else "Best lap of this race") if r.last_lap == r.best_lap else "%+.3f on your best" % (r.last_lap - r.best_lap)), 2 if r.last_lap == r.best_lap else 0, 3.4)
 	if race.practice and r.last_lap == r.best_lap and r.lap > 2: sound.say("best")
 
 func _heard(what: String, more: Dictionary) -> void:
 	var n := int(more.get("n", 0))
 	match what:
 		"go": hud.big = "GO!"; hud.big_for = 1.1; sound.say("go", true); sound.shot("beep", 0.7, 1.3); hud.note_for = 0.0
+		"timed_out": hud.big = "P%d" % int(more.place); hud.big_for = 3.0; hud.tell("TIME IS UP", "Your best lap: %s" % Hud.clock(race.me.best_lap) if race.me.best_lap > 0.0 else "No lap that counts", 0, 3.5)
 		"to_go": sound.say("to_go_%d" % n)
 		"last_lap": sound.say("last_lap", true); hud.big = "LAST LAP"; hud.big_for = 1.8
 		"finish":

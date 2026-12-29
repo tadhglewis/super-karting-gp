@@ -119,6 +119,7 @@ func _trouble(s: KartSim) -> bool:
 func _top(m: float, me: Racer, up := false) -> void:
 	var x := m; var h := 50.0; var parts := []; var t := maxf(race.time - me.lap_from, 0.0) if race.phase == Race.GREEN and me.lap > 0 else 0.0
 	parts.append(["LAP", str(maxi(me.lap, 1)) if race.practice else "%d/%d" % [clampi(me.lap, 1, race.laps), race.laps], 58.0]); if not up or race.practice: parts.append(["TIME", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
+	if race.session: var left := race.until - race.time; parts = [["PART", "%d/%d" % [race.session, race.parts], 48.0], ["ENDS IN" if left > 0.0 else "LAST LAP", "%d:%02d" % [maxf(left, 0.0) / 60, int(maxf(left, 0.0)) % 60], 78.0]]; if not up: parts.append(["TIME", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
 	if up and race.practice: parts.remove_at(0)      # Upright there is only room for one thing beside your place
 	if me.best_lap > 0.0 and controls.device != Controls.TOUCH: parts.append(["BEST", clock(me.best_lap), 98.0])
 	if race.practice and ghost and ghost.showing and me.lap > 0: parts.append(["GHOST", "%+.2f" % clampf(ghost.gap, -99.0, 99.0), 78.0])
@@ -130,7 +131,7 @@ func _top(m: float, me: Racer, up := false) -> void:
 		if me.place != _was: _pulse = 1.0 if _was > 0 else 0.0; _up = me.place < _was; _was = me.place
 		var c := WHITE.lerp(GREEN if _up else RED, _pulse); var w2 := _put(_head, Vector2(x + 13, m + 43), str(me.place), 50, c); _put(_bold, Vector2(x + 18 + w2, m + 43), "/%d" % race.racers.size(), 21, SOFT); x += first; draw_rect(Rect2(x - 6, m + 11, 1, h - 22), Color(1, 1, 1, 0.16))
 	for q: Array in parts:
-		_put(_text, Vector2(x + 7, m + 19), q[0], 13, SOFT); _count(_bold, Vector2(x + 7, m + 41), q[1], 24, Color(1.0, 0.42, 0.34) if q[0] == "PENALTY" or (q[0] == "GHOST" and ghost.gap > 0.0) or (q[0] == "TIME" and race.practice and me.foul) else (Color(0.38, 0.90, 0.48) if q[0] == "GHOST" else WHITE)); x += q[2]
+		_put(_text, Vector2(x + 7, m + 19), q[0], 13, SOFT); _count(_bold, Vector2(x + 7, m + 41), q[1], 24, Color(1.0, 0.42, 0.34) if q[0] == "PENALTY" or (q[0] == "GHOST" and ghost.gap > 0.0) or (q[0] == "TIME" and race.timed() and me.foul) else (Color(0.38, 0.90, 0.48) if q[0] == "GHOST" else WHITE)); x += q[2]
 
 func _names(x: float, y: float, touch: bool) -> void:
 	var list := race.order; var at := list.find(race.me); var show := mini(list.size(), 3 if touch else 5); var from := clampi(at - show / 2, 0, maxi(list.size() - show, 0)); var row := 24.0
@@ -140,7 +141,9 @@ func _names(x: float, y: float, touch: bool) -> void:
 		if mine: _pen.draw_rect(Rect2(x, ry, 206, row), Color(1, 1, 1, 0.13)); _pen.draw_rect(Rect2(x, ry, 3, row), YELLOW)
 		var c := WHITE if mine else Color(WHITE, 0.82); _put(_bold, Vector2(x + 21, ry + 18), str(i + 1), 17, c if mine else SOFT, 1); _pen.draw_rect(Rect2(x + 34, ry + 6, 3, 12), _seen(KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0])); _put(_bold if mine else _text, Vector2(x + 44, ry + 18), r.name.left(17), 17, c)
 		var g := ""
-		if r.pit != Racer.TRACK: g = "PIT"
+		if race.session < race.parts and race.session and i >= race.stay: _pen.draw_rect(Rect2(x, ry, 206, row), Color(RED, 0.20))      # Who would drop out now
+		if race.session: g = "" if r.best_lap == 0.0 else (clock(r.best_lap) if i == 0 else "+%.2f" % (r.best_lap - list[0].best_lap))
+		elif r.pit != Racer.TRACK: g = "PIT"
 		elif r.finished: g = "OUT" if r.out else "FIN"
 		elif not mine and race.phase == Race.GREEN:      # How far from you: what you have to catch, or who is catching you
 			var d := r.done - race.me.done; g = "%+d L" % int(-d / race.track.length) if absf(d) > race.track.length else "%+.1f" % (-d / maxf(race.me.sim.speed() * 0.5 + 9.0, 9.0))
@@ -252,8 +255,8 @@ func _kart(c: Vector2, me: Racer, up := false) -> void:
 		for a: Array in p: q.append(c + Vector2(a[0], a[1]))
 		_pen.draw_colored_polygon(q, Color(col, col.a * (0.55 if col == ink else 0.9))); q.append(q[0]); _pen.draw_polyline(q, Color(col, minf(col.a * 1.9, 1.0)), 1.2, true)
 	part.call([[-13, -49], [13, -49], [22, -44], [20, -37], [7, -39], [5, -24], [-5, -24], [-7, -39], [-20, -37], [-22, -44]], hurt.call(s.bumper))      # Nose
-	for d: float in [-1.0, 1.0]: part.call([[d * 12, -15], [d * 24, -13], [d * 25, 10], [d * 13, 13]], ink)      # Pods
-	_pen.draw_line(c + Vector2(-21, -29), c + Vector2(21, -29), hurt.call(s.steering), 2.0, true); _pen.draw_line(c + Vector2(-23, 29), c + Vector2(23, 29), hurt.call(s.bent_axle), 2.6, true); part.call([[-23, 42], [23, 42], [21, 47], [-21, 47]], ink)
+	for d: float in [-1.0, 1.0]: part.call([[d * 12, -15], [d * 24, -13], [d * 25, 10], [d * 13, 13]], hurt.call(s.pod_l if d < 0.0 else s.pod_r))      # Pods
+	_pen.draw_line(c + Vector2(-21, -29), c + Vector2(21, -29), hurt.call(s.steering), 2.0, true); _pen.draw_line(c + Vector2(-23, 29), c + Vector2(23, 29), hurt.call(s.bent_axle), 2.6, true); part.call([[-23, 42], [23, 42], [21, 47], [-21, 47]], hurt.call(s.tail))
 	part.call([[-8, -6], [8, -6], [10, 14], [7, 19], [-7, 19], [-10, 14]], ink); _pen.draw_arc(c + Vector2(0, -11), 6.5, 0, TAU, 24, Color(WHITE, 0.55), 1.6, true); part.call([[11, 15], [20, 15], [20, 25], [11, 25]], hurt.call(s.engine))
 	for i in 4:
 		var w := 9.0 if i < 2 else 12.0; var h := 19.0; var x := (-1.0 if i % 2 == 0 else 1.0) * (29.0 if i < 2 else 31.0); var p := c + Vector2(x - w * 0.5, (-29.0 if i < 2 else 29.0) - h * 0.5); var worn := clampf(s.wear[i], 0, 1); var hot := clampf((s.temp[i] - 96.0) / 22.0, 0, 1); var flat: bool = s.puncture[i] > 0.5; var bad := maxf(maxf(hot, clampf((worn - 0.45) * 1.9, 0, 1)), 1.0 if flat or s.strain[i] > KartSim.WARN else 0.0)
@@ -262,7 +265,7 @@ func _kart(c: Vector2, me: Racer, up := false) -> void:
 		_box(Rect2(p, Vector2(w, h)), Color(0.02, 0.02, 0.02, 0.55), 3); var left := 0.12 if flat else 1.0 - worn; _box(Rect2(p + Vector2(0, h * (1.0 - left)), Vector2(w, h * left)), col, 3)
 		if s.wets: for j in 3: _pen.draw_line(p + Vector2(1, 6 + j * 5), p + Vector2(w - 1, 3 + j * 5), Color(0, 0, 0, 0.75), 1.3)      # Grooves
 		if bad > worst + 0.05 and bad > 0.25: worst = bad; words = ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][i] + (" FLAT" if flat else (" GOING" if s.strain[i] > KartSim.WARN else (" HOT" if hot >= (worn - 0.45) * 1.9 else " WORN")))
-	for q: Array in [[s.bumper, "NOSE LOOSE"], [s.steering, "STEERING BENT"], [s.bent_axle, "AXLE BENT"], [s.engine, "ENGINE HURT"]]: if q[0] > 0.25 and q[0] > worst: worst = q[0]; words = q[1]
+	for q: Array in [[s.bumper, "NOSE GONE" if s.bumper >= KartSim.OFF else ("NOSE LOOSE" if s.bumper > KartSim.LOOSE else "NOSE BENT")], [s.steering, "STEERING BENT"], [s.bent_axle, "AXLE BENT"], [s.engine, "ENGINE HURT"], [s.tail * 0.6, "REAR BUMPER GONE" if s.tail >= KartSim.OFF else "REAR BUMPER LOOSE"], [maxf(s.pod_l, s.pod_r) * 0.6, "SIDE POD GONE" if maxf(s.pod_l, s.pod_r) >= KartSim.OFF else "SIDE POD LOOSE"]]: if q[0] > 0.25 and q[0] > worst: worst = q[0]; words = q[1]
 	if words and not (up and note_for > 0.0): var w := _text.get_string_size(words, 0, -1, 15).x + 16; var at := c + Vector2(-52 - w if not up else -46.0, 6 if not up else 76); _box(Rect2(at + Vector2(0, -16), Vector2(w, 23)), GLASS); _put(_text, at + Vector2(8, 1), words, 15, WHITE)
 	if race.long: var f := s.fuel / KartSim.CAPACITY; var low := s.fuel < 0.8; _pen.draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68, 3)), Color(1, 1, 1, 0.22)); _pen.draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68 * f, 3)), RED if low else Color(WHITE, 0.8)); _put(_text, c + Vector2(0, 73), "%.1f L" % s.fuel, 14, WHITE if low else SOFT, 1)
 

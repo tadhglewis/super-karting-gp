@@ -5,7 +5,7 @@ extends RefCounted
 const KINDS := ["Sprints", "Endurance", "Some of both"]
 const HOW_MANY := [3, 5, 8, 10]
 const LAPS := [3, 5, 8, 12]
-const BENT := {bumper = "front bumper", steering = "steering", bent_axle = "rear axle", frame = "frame", engine = "engine"}
+const BENT := {bumper = "front bumper", pod_l = "left side pod", pod_r = "right side pod", tail = "rear bumper", steering = "steering", bent_axle = "rear axle", frame = "frame", engine = "engine"}
 var main: Node
 var menu: Menu:
 	get: return main.menu

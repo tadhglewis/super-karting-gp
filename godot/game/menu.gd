@@ -126,8 +126,12 @@ func table(race: Race) -> void:
 	var thin := _low or _up; var pair := _many or (_low and race.order.size() > 6); var tight := 7 if thin and race.order.size() > 12 else 0; var half := ceili(race.order.size() * 0.5); var list := range(race.order.size())
 	if pair: list.sort_custom(func(a: int, b: int) -> bool: return a % half * 2 + a / half < b % half * 2 + b / half)      # Down the left side first, then the right
 	for i: int in list:
-		var r := race.order[i]; var t := "did not finish" if r.out else (Hud.clock(r.time + r.penalty) if i == 0 else "+%.2f" % (r.time + r.penalty - race.order[0].time - race.order[0].penalty)); if r.penalty > 0 and not r.out: t += "  (+%ds)" % r.penalty
+		var r := race.order[i]; var t := lap_of(race, i) if race.session else "did not finish" if r.out else (Hud.clock(r.time + r.penalty) if i == 0 else "+%.2f" % (r.time + r.penalty - race.order[0].time - race.order[0].penalty)); if r.penalty > 0 and not r.out: t += "  (+%ds)" % r.penalty
 		entry(i + 1, r.name, t, r == race.me, not pair, tight)
+
+## In qualifying: the best lap, or how much slower than the first.
+func lap_of(race: Race, i: int) -> String:
+	var b := race.order[i].best_lap; var t := "no time" if b == 0.0 else (Hud.clock(b) if i == 0 else "+%.3f" % (b - race.order[0].best_lap)); return t if race.session == race.parts or i < race.stay else t + "  OUT"
 
 ## One line of a table.
 func entry(place: int, name: String, t: String, mine: bool, wide := true, tight := 0) -> void:
