@@ -12,7 +12,8 @@ var steer := 0.0                 ## 1 is left, as in the simulation
 var gas := 0.0
 var brake := 0.0
 var back := false                ## Looking behind
-var driving := false             ## The touch controls only show while you drive
+var driving := false:            ## The touch controls only show while you drive
+	set(on): driving = on; if not on: _touch.clear()
 # Settings
 var help := 1                    ## 0 none, 1 some, 2 a lot
 var sense := 1.0                 ## Steering strength
@@ -54,7 +55,11 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(func(id: int, on: bool) -> void:
 		if on and device != TOUCH: _use(PAD); pad = id
 		elif not on and id == pad: pad = -1; if device == PAD: _use(KEYS); if driving: pressed.emit("pause"))
-	if DisplayServer.is_touchscreen_available() and (OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile")): device = TOUCH
+	if DisplayServer.is_touchscreen_available() and (OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile") or OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches")) in ["true", "1"]): device = TOUCH      # An iPad says that it is a Mac
+
+func _process(_delta: float) -> void:
+	_view.visible = driving and device == TOUCH
+	if _view.visible: _view.queue_redraw()
 
 func _use(d: int) -> void:
 	if d == device: return
@@ -132,7 +137,7 @@ func read(delta: float, s: KartSim) -> void:
 				"brake": b = 0.9
 				"left": want += 1.0; digital = true
 				"right": want -= 1.0; digital = true
-				"wheel": want = -clampf((f[2].x - f[1].x) / (_view.size.y * 0.20), -1.0, 1.0); want = signf(want) * pow(absf(want), 1.25)
+				"wheel": want = -clampf((f[2].x - f[1].x) / _span(), -1.0, 1.0); want = signf(want) * pow(absf(want), 1.25)
 		if touch_steer == TILT: want = -signf(_tilt) * pow(clampf((absf(_tilt) - 1.5) / 24.0, 0.0, 1.0), 1.2)
 		if auto_gas and b == 0.0: g = 1.0
 	else:
@@ -141,8 +146,6 @@ func read(delta: float, s: KartSim) -> void:
 		if _key([KEY_UP, KEY_W]): g = 1.0
 		if _key([KEY_DOWN, KEY_S]): b = 0.9
 		back = _key([KEY_B, KEY_SHIFT]); digital = true
-	_view.visible = driving and device == TOUCH
-	if _view.visible: _view.queue_redraw()
 	var v := s.speed(); var asked := clampf(want * sense, -1.0, 1.0); s.calm = [0.7, 0.85, 1.0][help]; var rear := s.slip[2] if s.load[2] > s.load[3] else s.slip[3]; _loose = lerpf(_loose, rear, 1.0 - exp(-delta * 12.0)); _side = lerpf(_side, absf(s._slip_y[2] if s.load[2] > s.load[3] else s._slip_y[3]) / 0.115, 1.0 - exp(-delta * 14.0))
 	# Keys go from nothing to all the way in a third of a second, starting gently, and let go faster than that, so a tap is a small correction at any speed
 	if digital: _ramp = move_toward(_ramp, asked, delta * (3.4 if asked * _asked >= 0.0 and absf(asked) > absf(_asked) else 6.5)); _asked = lerpf(_asked, _ramp, 1.0 - exp(-delta * 26.0))
@@ -219,28 +222,31 @@ func _pedal(r: Rect2, much: float, tone: Color, u: float, wide: bool) -> void:
 		for k in rows:
 			var at := Vector2(r.get_center().x + (i - (cols - 1) * 0.5) * r.size.x * (0.27 if wide else 0.34), r.position.y + dip + r.size.y * (0.20 + 0.60 * k / maxf(rows - 1, 1))); _view.draw_circle(at, 1.55 * u, Color(0, 0, 0, 0.35), true, -1.0, true); _view.draw_circle(at, 1.2 * u, Color(1, 1, 1, 0.72), true, -1.0, true)
 
-## Where everything is on this screen. Gives the size of one unit.
+## Where everything is on this screen. Gives the size of one unit. A thumb is as big on a tablet as on a phone, so sizes go by points, not by the screen.
 func _paint_shapes(z: Vector2) -> float:
-	var u := minf(z.y, z.x * 0.62) / 100.0; var safe := 3.0 * u; _shape = {}
-	var gw := 22.0 * u; var gh := 36.0 * u; var bw := 24.0 * u; var bh := 30.0 * u; var right := not swap
-	if auto_gas: _shape.brake = Rect2(z.x - safe - 28 * u if right else safe, z.y - 34 * u - safe, 28 * u, 34 * u)
-	else:
-		_shape.gas = Rect2(z.x - gw - safe if right else safe, z.y - gh - safe, gw, gh); _shape.brake = Rect2(z.x - gw - bw - safe - 3 * u if right else safe + gw + 3 * u, z.y - bh - safe, bw, bh)
-	if touch_steer == BUTTONS:
-		var x := safe if right else z.x - safe - 43 * u; _shape.left = Rect2(x, z.y - 27 * u - safe, 20 * u, 27 * u); _shape.right = Rect2(x + 23 * u, z.y - 27 * u - safe, 20 * u, 27 * u)
-	_shape.pause = Rect2(z.x * 0.5 - 6 * u, safe * 0.6, 12 * u, 9 * u); _shape.camera = Rect2(z.x * 0.5 + 8 * u, safe * 0.6, 12 * u, 9 * u); _shape.rescue = Rect2(z.x * 0.5 - 20 * u, safe * 0.6, 12 * u, 9 * u)
+	var p := Hud.pt; var u := clampf(minf(z.y, z.x * 0.62) / p / 100.0, 3.2, 4.6) * p; _shape = {}
+	var l := Hud.safe.x + 3.0 * u; var r := z.x - Hud.safe.z - 3.0 * u; var low := z.y - Hud.safe.w - 3.0 * u; var gw := 18.0 * u; var gh := 30.0 * u; var bw := 21.0 * u; var bh := 25.0 * u; var right := not swap
+	if auto_gas: _shape.brake = Rect2(r - 24 * u if right else l, low - 28 * u, 24 * u, 28 * u)
+	else: _shape.gas = Rect2(r - gw if right else l, low - gh, gw, gh); _shape.brake = Rect2(r - gw - bw - 3 * u if right else l + gw + 3 * u, low - bh, bw, bh)
+	if touch_steer == BUTTONS: var x := l if right else r - 39 * u; _shape.left = Rect2(x, low - 23 * u, 18 * u, 23 * u); _shape.right = Rect2(x + 21 * u, low - 23 * u, 18 * u, 23 * u)
+	# The three small ones: beside the map, or under it when the phone is upright. Devs Listened has its own button in the middle of the top, so nothing of ours goes there
+	var m := Hud.map_size(); var names := ["rescue", "camera", "pause"]
+	for i in 3: _shape[names[i]] = Rect2(z.x - Hud.safe.z - (14 + 38) * p, Hud.safe.y + (14 + m.y + 18 + i * 41) * p, 38 * p, 34 * p) if z.y > z.x else Rect2(z.x - Hud.safe.z - (14 + m.x + 18 + (3 - i) * 45 - 7) * p, Hud.safe.y + 11 * p, 38 * p, 34 * p)
 	return u
 
+## How far a thumb slides to turn the wheel all the way.
+func _span() -> float: return clampf(minf(_view.size.x, _view.size.y) / Hud.pt * 0.20, 68.0, 92.0) * Hud.pt
+
 func _paint() -> void:
-	var z := _view.size; var u := _paint_shapes(z); var safe := 3.0 * u; var right := not swap
-	var on := {}
+	var z := _view.size; var u := _paint_shapes(z); var right := not swap
+	var on := {}; var whole := u
 	for f: Array in _touch.values(): on[f[0]] = f
 	for k: String in _shape:
-		var r: Rect2 = _shape[k]
+		var r: Rect2 = _shape[k]; u = whole
 		if k in ["gas", "brake"]: _pedal(r, (gas if k == "gas" else brake / 0.9) if on.has(k) else 0.0, Color(0.20, 0.72, 0.28) if k == "gas" else Color(0.88, 0.14, 0.09), u, k == "brake"); continue
 		var small := k in ["pause", "camera", "rescue"]; var sb := StyleBoxFlat.new(); sb.set_corner_radius_all(int((2.0 if small else 3.5) * u)); sb.bg_color = Color(0.03, 0.035, 0.04, 0.52); sb.border_color = Color(1, 1, 1, 0.0 if small else 0.7); sb.set_border_width_all(maxi(int(0.35 * u), 1))
 		if on.has(k): sb.bg_color = Color(0.95, 0.72, 0.05, 0.75) if k != "brake" else Color(0.85, 0.10, 0.06, 0.75)
-		_view.draw_style_box(sb, r); var c := r.get_center(); var w := Color(1, 1, 1, 0.92)
+		_view.draw_style_box(sb, r); var c := r.get_center(); var w := Color(1, 1, 1, 0.92); if small: u = 3.7 * Hud.pt
 		match k:
 			"left", "right": var d := -1.0 if k == "left" else 1.0; _view.draw_colored_polygon(PackedVector2Array([c + Vector2(d * 5 * u, 0), c + Vector2(-d * 3 * u, -6 * u), c + Vector2(-d * 3 * u, 6 * u)]), w)
 			"pause": for d: float in [-1.4, 1.4]: _view.draw_rect(Rect2(c + Vector2(d * u - 0.6 * u, -2.2 * u), Vector2(1.2 * u, 4.4 * u)), w)
@@ -249,8 +255,8 @@ func _paint() -> void:
 				_view.draw_polyline(lid, w, 0.45 * u, true); _view.draw_circle(c, 1.05 * u, w, true, -1.0, true)
 			"rescue":     # An arrow that goes round
 				_view.draw_arc(c, 2.3 * u, -1.0, 3.9, 24, w, 0.6 * u, true); var e := c + Vector2.from_angle(-1.0) * 2.3 * u; _view.draw_colored_polygon(PackedVector2Array([e + Vector2(-2.0, -0.9) * u, e + Vector2(0.7, -1.5) * u, e + Vector2(0.3, 1.3) * u]), w)
-	if touch_steer == SLIDE:
-		var f: Variant = on.get("wheel"); var span := z.y * 0.20; var at: Vector2 = f[1] if f else Vector2((z.x * 0.22) if right else (z.x * 0.78), z.y - 24 * u)
-		_view.draw_line(at - Vector2(span, 0), at + Vector2(span, 0), Color(1, 1, 1, 0.35), 0.8 * u, true)
-		for d: float in [-1.0, 1.0]: _view.draw_polyline(PackedVector2Array([at + Vector2(d * (span - 3 * u), -3 * u), at + Vector2(d * span, 0), at + Vector2(d * (span - 3 * u), 3 * u)]), Color(1, 1, 1, 0.5), 0.8 * u, true)
-		var x := clampf((f[2].x - f[1].x) if f else 0.0, -span, span); _view.draw_circle(at + Vector2(x, 0), 6.5 * u, Color(0.95, 0.72, 0.05, 0.85) if f else Color(1, 1, 1, 0.35))
+	if touch_steer == SLIDE:      # Quiet until a thumb is on it
+		u = whole; var f: Variant = on.get("wheel"); var full := _span(); var span := full if f else full * 0.62; var side := Hud.safe.x + 4 * u + full if right else z.x - Hud.safe.z - 4 * u - full; var at: Vector2 = f[1] if f else Vector2(side, z.y - Hud.safe.w - 17 * u); var ink := Color(1, 1, 1, 0.42 if f else 0.30)
+		_view.draw_line(at - Vector2(span, 0), at + Vector2(span, 0), ink, 0.6 * u, true)
+		for d: float in [-1.0, 1.0]: _view.draw_polyline(PackedVector2Array([at + Vector2(d * (span - 2.4 * u), -2.4 * u), at + Vector2(d * span, 0), at + Vector2(d * (span - 2.4 * u), 2.4 * u)]), ink, 0.7 * u, true)
+		var x := clampf((f[2].x - f[1].x) if f else 0.0, -span, span); _view.draw_circle(at + Vector2(x, 0), (6.0 if f else 4.4) * u, Color(0.95, 0.72, 0.05, 0.85) if f else Color(1, 1, 1, 0.32), true, -1.0, true)

@@ -74,17 +74,24 @@ func _ready() -> void:
 		if best < picture.level: picture.level = best; _quality(); await _prepare(0.75)
 	_showroom(); await get_tree().process_frame; _progress(1.0)
 	for i in 3: await get_tree().process_frame
-	_load.get_parent().queue_free(); home(); sound.hush(true)
+	_load.get_parent().queue_free(); home(); if OS.has_feature("web"): _page_ready()
+	sound.hush(true)
 	var room := str(JavaScriptBridge.eval("window.Sheet?window.Sheet.invited():''")) if OS.has_feature("web") else ""
 	if _show_race: _solo(); race._make_ai(race.me)
 	elif DevsListened.available(): _meet(room if room != "null" else "")
 
+## Takes the page's loading screen away, once the menu has been drawn under it.
+func _page_ready() -> void: await get_tree().process_frame; await get_tree().process_frame; JavaScriptBridge.eval("window.kwReady&&kwReady()")
+
 func _loading() -> void:
 	var c := CanvasLayer.new(); c.layer = 20; add_child(c); _load = ColorRect.new(); _load.color = Hud.YELLOW; _load.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); c.add_child(_load)
-	var l := Label.new(); l.text = "KERB WEIGHT"; l.add_theme_font_override("font", load("res://fonts/BarlowCondensed-ExtraBoldItalic.ttf")); l.add_theme_font_size_override("font_size", 130); l.add_theme_color_override("font_color", Hud.INK); l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; _load.add_child(l)
+	var l := Label.new(); l.text = "KERB WEIGHT"; l.add_theme_font_override("font", load("res://fonts/BarlowCondensed-ExtraBoldItalic.ttf")); l.add_theme_font_size_override("font_size", int(minf(get_viewport().get_visible_rect().size.x * 0.13, get_viewport().get_visible_rect().size.y * 0.18))); l.add_theme_color_override("font_color", Hud.INK); l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; _load.add_child(l)
 	var b := ColorRect.new(); b.color = Color(0, 0, 0, 0.18); b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); b.offset_top = -18; _load.add_child(b); _bar = ColorRect.new(); _bar.color = Hud.INK; _bar.size = Vector2(0, 18); b.add_child(_bar)
 
-func _progress(f: float) -> void: _bar.size.x = get_viewport().get_visible_rect().size.x * f
+## On the web the page shows this same picture on top, from the download on, and this only moves its bar.
+func _progress(f: float) -> void:
+	if OS.has_feature("web") and state == "loading": JavaScriptBridge.eval("window.kwLoad&&kwLoad(%.3f)" % (0.6 + 0.4 * f))
+	_bar.size.x = get_viewport().get_visible_rect().size.x * f
 
 ## Without a real graphics card, or on an old phone, the plain look from the start.
 func _is_slow() -> bool:
@@ -120,12 +127,26 @@ func _new_look() -> void:
 func _prepare(from: float) -> void:
 	await picture.warm(cam, race, effects, func(f: float) -> void: _progress(from + (1.0 - from) * f); await get_tree().process_frame)
 
-## On a phone everything is drawn bigger, so that thumbs can hit it.
+## How many pixels the screen has to a point. A test says it itself.
+func _dots() -> float: return maxf(get_window().get_meta("dpr", DisplayServer.screen_get_scale()), 1.0)
+
+## A phone gets bigger letters than a desk, but no bigger than it needs: about 520 units over its short side. Everything else that has to fit a thumb goes by Hud.pt.
 func _window() -> void:
-	var css := get_window().size.y / maxf(DisplayServer.screen_get_scale(), 1.0); get_window().content_scale_factor = clampf(620.0 / maxf(css, 200.0), 1.0, 1.45) if css < 560.0 else 1.0
+	var w := get_window(); var css := Vector2(w.size) / _dots(); var one := minf(css.x / 1280.0, css.y / 720.0); var side := minf(css.x, css.y); var touch := controls and controls.device == Controls.TOUCH
+	w.content_scale_factor = clampf(side / 520.0, 0.66, 0.95) / one if touch else (clampf(620.0 / maxf(css.y, 200.0), 1.0, 1.45) if css.y < 560.0 else 1.0)
+	Hud.pt = 1.0 / (one * w.content_scale_factor); Hud.small = side < 600.0; Hud.safe = Vector4.ZERO
+	if touch: Hud.safe = _edges() * Hud.pt
+	if menu: menu.fit()
+
+## What the notch and the round corners take, in points: left, top, right, bottom.
+func _edges() -> Vector4:
+	if get_window().has_meta("edges"): return get_window().get_meta("edges")
+	if not OS.has_feature("web"): return Vector4.ZERO
+	var it: Variant = JSON.parse_string(str(JavaScriptBridge.eval("(()=>{const d=document.createElement('div');d.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';document.body.append(d);const c=getComputedStyle(d),r=[c.paddingLeft,c.paddingTop,c.paddingRight,c.paddingBottom].map(parseFloat);d.remove();return JSON.stringify(r)})()")))
+	return Vector4(it[0], it[1], it[2], it[3]) if it is Array and it.size() == 4 else Vector4.ZERO
 
 func _wire() -> void:
-	controls.pressed.connect(_pressed); race.said.connect(_heard); race.hit.connect(_hit); race.lamp.connect(func(_on: int) -> void: sound.shot("beep", 0.55, 0.8)); race.lap_done.connect(_lap); race.ended.connect(func() -> void: if net.on: net.over() elif state == "result": _result_page())
+	controls.pressed.connect(_pressed); controls.used.connect(func(_d: int) -> void: _window()); race.said.connect(_heard); race.hit.connect(_hit); race.lamp.connect(func(_on: int) -> void: sound.shot("beep", 0.55, 0.8)); race.lap_done.connect(_lap); race.ended.connect(func() -> void: if net.on: net.over() elif state == "result": _result_page())
 	sound.speaking.connect(func(t: String, secs: float) -> void: hud.said = t; hud.said_for = secs); menu.picked.connect(_picked)
 	net.changed.connect(_net_changed); net.problem.connect(_problem); net.race_on.connect(_net_race); net.news.connect(func(what: String, more: String) -> void: if state in ["race", "paused"]: hud.tell(what, more, 0, 3.0))
 	net.race_over.connect(func() -> void: if state == "result": _result_page() elif state == "paused": _resume())
@@ -138,8 +159,8 @@ func _showroom() -> void:
 	show_kart = KartView.new(); add_child(show_kart); show_kart.setup(opt.livery, opt.style, opt.number); show_kart.update(show_sim, 0.016); world.start_lights(3)
 
 func _show_cam(delta: float) -> void:
-	_orbit += delta * 0.10; var a := 0.9 + 0.55 * sin(_orbit); var p := show_sim.pos; var d := 3.3 if menu.page != "garage" else 2.7
-	cam.fov = 42.0; var at := p + show_sim.basis * Vector3(sin(a) * d, 0.62 + 0.18 * sin(_orbit * 1.7), -cos(a) * d); cam.position = at; cam.look_at(p + Vector3(0, 0.12, 0)); cam.h_offset = -0.62 if get_viewport().get_visible_rect().size.x > 800 else 0.0
+	_orbit += delta * 0.10; var a := 0.9 + 0.55 * sin(_orbit); var p := show_sim.pos; var seen := get_viewport().get_visible_rect().size; var up := seen.y > seen.x; var d := (3.3 if menu.page != "garage" else 2.7) * (1.0 if not up else clampf(1.05 * seen.y / seen.x, 1.2, 2.0))
+	cam.fov = 42.0; var at := p + show_sim.basis * Vector3(sin(a) * d, 0.62 + 0.18 * sin(_orbit * 1.7), -cos(a) * d); cam.position = at; cam.look_at(p + Vector3(0, 0.12, 0)); cam.h_offset = (-0.62 if not menu._low else (-0.92 if menu.page != "garage" else -0.68)) if not up else 0.0; cam.v_offset = 0.95 if up else 0.0
 	show_sim.steer = 0.5 * sin(_orbit * 3.0); show_sim.angle = show_sim.steer * 0.4; show_kart.update(show_sim, delta)
 
 # --- menus
@@ -180,7 +201,7 @@ func _garage_page() -> void:
 
 func _settings_page() -> void:
 	menu.show_page("settings", "SETTINGS"); var done := func() -> void: _apply(); save()
-	menu.option("Graphics", ["Automatic", "Low", "Medium", "High", "Ultra"], opt.quality + 1, func(i: int) -> void: opt.quality = i - 1; save(); _look_soon()); menu.words("Now: " + picture.label(), Color(0.70, 0.70, 0.68), 18)
+	menu.option("Graphics", ["Automatic", "Low", "Medium", "High", "Ultra"], opt.quality + 1, func(i: int) -> void: opt.quality = i - 1; save(); _look_soon()); menu.words("Now: " + picture.label(), Color(0.70, 0.70, 0.68), 18).remove_meta("wide")
 	menu.option("Steering help", ["None", "Some", "A lot"], opt.help, func(i: int) -> void: opt.help = i; done.call()); menu.option("Steering strength", range(1, 11), opt.sense - 1, func(i: int) -> void: opt.sense = i + 1; done.call()); menu.option("Racing line", ["Off", "On"], int(opt.line), func(i: int) -> void: opt.line = i == 1; done.call())
 	menu.option("View", ["Helmet", "Behind", "Nose"], opt.camera, func(i: int) -> void: opt.camera = i; done.call()); menu.option("Shaking", range(0, 11), opt.shake, func(i: int) -> void: opt.shake = i; done.call())
 	menu.option("Sound", range(0, 11), opt.volume, func(i: int) -> void: opt.volume = i; done.call()); menu.option("Race control", ["Off", "On"], int(opt.voice), func(i: int) -> void: opt.voice = i == 1; done.call())
@@ -189,7 +210,8 @@ func _settings_page() -> void:
 
 func _help_page() -> void:
 	menu.show_page("help", "HOW TO DRIVE")
-	menu.words("Keyboard: arrows or WASD. Space tightens wheel nuts, C changes the view, R puts you back on the track, keep the brake on when you stand still to push the kart back, T starts the race again, Shift looks back, Esc pauses.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
+	if controls.device == Controls.TOUCH: menu.words("Slide your left thumb to steer. The pedals are on the right: the tall one is the gas. Settings has buttons, tilting, and gas by itself.\n\nThe round arrow puts you back on the track, the eye changes the view.")
+	else: menu.words("Keyboard: arrows or WASD. Space tightens wheel nuts, C changes the view, R puts you back on the track, keep the brake on when you stand still to push the kart back, T starts the race again, Shift looks back, Esc pauses.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
 	menu.words("A kart has no suspension. The frame itself bends, and when you turn, it lifts the inside rear wheel. Brake in a straight line, turn once, and let it roll. Both rear wheels are on one axle, so a kart that slides is a slow kart.", Hud.YELLOW)
 	menu.words("Pits: follow the blue signs into the lane on the left before the last corner. It slows and parks by itself. New tyres and repairs are only there: getting put back on the track fixes nothing. Hit the green to be quicker.\n\nKeep a wheel inside the white lines. Three warnings, then five seconds. Pushing people off, jumping the start and finishing with a hanging front bumper cost time too."); menu.words("The track is a real one, from the public laser scan of the USGS. Buildings, roads and railway: © OpenStreetMap contributors. Scanned things: Poly Haven.", Color(1, 1, 1, 0.55), 17); menu.row("BACK", home); menu.focus()
 
@@ -311,7 +333,7 @@ func _net_race(grid: Array, late: bool) -> void:
 func _begin(late: bool) -> void:
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.Sheet&&Sheet.close()")
 	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; race.line_up(); effects.clear_marks(); backfire.clear(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
-	var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
+	var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; cam.v_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
 	if not _by_myself: net.begin(late); _basis = s.basis; _place = race.me.place; _began_at = _place if late else _began_at
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)
 	if late: pass
@@ -459,12 +481,12 @@ func _pressed(what: String) -> void:
 	match what:
 		"camera": opt.camera = (opt.camera + 1) % 3; save()
 		"rescue": if race.phase == Race.GREEN and not race.me.finished and (race.me.sim.speed() < 6.0 or race.me.off_for > 0.0): race.rescue(race.me)
-		"pause": state = "paused"; menu.visible = true; hud.visible = false; if not net.on: sound.hush(true)
+		"pause": state = "paused"; menu.visible = true; hud.visible = false; controls.driving = false; if not net.on: sound.hush(true)
 		"tap":
 			if race.me.pit == Racer.SERVICE and race.me.nuts < 4 and "tyres" in race.me.jobs: var good := Hud.in_green(race.me.clock); race.nut(good); sound.shot("good" if good else "bad", 0.8); if good: sound.shot("gun", 0.7)
 	if what == "pause": _pause_page()
 
-func _resume() -> void: state = "race"; hud.visible = true; menu.visible = false; get_viewport().gui_release_focus(); controls._touch.clear(); sound.hush(false); if net.on and net.auto: hud.tell("DRIVING ITSELF", "Press the gas to take the wheel", 0, 4.0)
+func _resume() -> void: state = "race"; hud.visible = true; controls.driving = true; menu.visible = false; get_viewport().gui_release_focus(); controls._touch.clear(); sound.hush(false); if net.on and net.auto: hud.tell("DRIVING ITSELF", "Press the gas to take the wheel", 0, 4.0)
 
 func _popped(r: Racer, hard: float) -> void:
 	var near := 1.0 if r == race.me else clampf(5.0 / maxf(r.sim.pos.distance_to(cam.position), 1.0), 0.0, 0.75)

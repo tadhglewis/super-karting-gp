@@ -9,7 +9,7 @@ const TIP := Vector3(-0.200, 0.025, 0.600)      ## The end of the silencer, in t
 const WAY := Vector3(-0.80, 0.16, 0.56)         ## Where it blows, bent back by the wind
 const REVS := 7000.0      ## Small pops from here on
 const HIGH := 11000.0     ## and flames from here
-const FILL := 1.7        ## Seconds of full gas until it can happen again
+const FILL := 2.4        ## Seconds of full gas until it can happen again
 const MANY := 24
 var _at: MultiMesh
 var _fires: Array[Dictionary] = []
@@ -39,13 +39,18 @@ func bang(r: Racer, hard: float) -> void:
 
 func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 	for r in racers:
-		var s := r.sim; var o: Dictionary = _of.get_or_add(r, {full = 0.0, gas = 0.0, next = [], had = 0.0}); var revs := s.revs(); var gas := s.throttle
-		if r.pit != Racer.TRACK or s.held or s.pos.distance_squared_to(eye) > 4900.0: o.full = 0.0; o.next = []; o.gas = gas; continue
+		var s := r.sim; var o: Dictionary = _of.get_or_add(r, {full = 0.0, gas = 0.0, next = [], had = 0.0, shut = -1.0, revs = 0.0}); var revs := s.revs(); var gas := s.throttle
+		if r.pit != Racer.TRACK or s.held or s.pos.distance_squared_to(eye) > 4900.0: o.full = 0.0; o.next = []; o.gas = gas; o.shut = -1.0; continue
 		if gas > 0.7 and revs > REVS: o.full = minf(o.full + delta / FILL * (0.6 + 0.8 * clampf((revs - REVS) / 7000.0, 0.0, 1.0)), 1.0)
 		if gas > 0.6: o.next = []
 		# The gas goes from open to shut, quickly
 		o.had = maxf(o.had - delta * 1.8, gas)
-		if gas < 0.12 and o.gas >= 0.12 and o.had > 0.35 and revs > REVS and o.full > 0.40: _plan(o, s, revs)
+		if gas < 0.12 and o.gas >= 0.12 and o.had > 0.35 and revs > REVS and o.full > 0.40: o.shut = 0.09; o.revs = revs
+		# A moment later it is clear whether you braked or only lifted. Braking hard is what makes it bang
+		if o.shut >= 0.0:
+			o.shut -= delta
+			if gas > 0.3: o.shut = -1.0
+			elif o.shut < 0.0: _plan(o, s, o.revs)
 		o.gas = gas
 		# An engine that was hit misses now and then with the gas on
 		if s.engine > 0.35 and gas > 0.5 and revs > 7000.0 and randf() < delta * 0.7 * s.engine: o.next.append([0.0, randf_range(0.2, 0.55)])
@@ -64,9 +69,9 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 
 ## How it goes this time: mostly one or two soft pops, sometimes a rattle, and now and then a real bang.
 func _plan(o: Dictionary, s: KartSim, revs: float) -> void:
-	var force: float = o.full * (0.55 + 0.45 * smoothstep(REVS, 14500.0, revs)); var high := smoothstep(HIGH - 1500.0, HIGH + 2500.0, revs); var late := 0.35 if s.brake > 0.35 else 0.0
-	if randf() > 0.45 + 0.35 * force + late: o.full *= 0.8; return
-	var t := randf_range(0.03, 0.10); var n := 1 + int(randf() * (1.6 + 2.6 * force)); var big := randf() < (0.34 * force + late * 0.4) * high
+	var force: float = o.full * (0.55 + 0.45 * smoothstep(REVS, 14500.0, revs)); var high := smoothstep(HIGH - 1500.0, HIGH + 2500.0, revs); var braked := clampf(s.brake / 0.5, 0.0, 1.0)
+	if randf() > 0.08 + 0.12 * force + (0.28 + 0.26 * force) * braked: o.full *= 0.6; return
+	var t := randf_range(0.0, 0.05); var n := 1 + int(randf() * (1.3 + 2.0 * force)); var big := randf() < (0.22 + 0.30 * braked) * force * high
 	for i in n:
 		var hard := randf_range(0.18, 0.50) * (0.6 + 0.6 * force) * lerpf(0.62, 1.0, high); if big and i == (0 if n < 3 else 1): hard = randf_range(0.75, 1.0)
 		o.next.append([t, hard]); t += randf_range(0.05, 0.13) if randf() < 0.65 else randf_range(0.16, 0.34)
