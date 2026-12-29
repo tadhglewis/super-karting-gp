@@ -24,7 +24,7 @@ func _go() -> void:
 				"garage": main._garage_page()
 				"settings": main._settings_page()
 				"help": main._help_page()
-				"campaign": main.season.career = {stage = 0, best = 1, won = [0], minds = {}, series = {}}; main.season.cup = {}; main.seasons.campaign()
+				"campaign": main.season.career = {stage = 0, best = 1, won = [0], top = [0], cups = 0, minds = {}, series = {}}; main.season.cup = {}; main.seasons.campaign()
 				"cup": main.seasons.cup()
 				"won": main.season.career.top = [0, 1, 2]; main.season.career.won = [0, 1]; main.season.career.cups = 1; main.opt.livery = 12; main.opt.helmet = 1; main.opt.plate = 2; main._garage_page(); main.show_kart.colour(12, 0, 79); main.show_kart.trophies(1, 2)
 				"grid", "table", "end", "after":
