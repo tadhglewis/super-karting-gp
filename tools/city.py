@@ -74,7 +74,8 @@ def floors(h,n=0): n=n or max(1,int(round((h-.6-4.1)/3.7))+1); k=(h-.6)/(4.1+3.7
 kits={}; HOMES=bool(W.get('homes')); from homes import front as home_front,office as home_office,side as home_side,Pen,style as home_style
 def near_kit(mat,p):      # What nobody sees from further away
     k=kits.setdefault((mat,'near',int(p[0]//50),int(p[1]//50)),Kit(mat)); k.far=80; return k
-def kit(mat,p): return kits.setdefault((mat,int(p[0]//110),int(p[1]//110)),Kit(mat))
+BIG=W.get('cells',110)      # cells: how large the pieces of light materials are. Larger ones mean fewer draws for a phone
+def kit(mat,p): z=BIG if mat in('roof','facade','tower','steel') else 110; return kits.setdefault((mat,int(p[0]//z),int(p[1]//z)),Kit(mat))
 def tower_(x,n,h):
     """Which of the colours in `high` a tower gets. Most of the tallest ones are glass."""
     k=int(abs(x)*3+abs(n)*7); return W['high'].index('glass') if h>75 and k%5<2 and 'glass' in W['high'] else k%len(W['high'])
@@ -473,7 +474,7 @@ for x,n,h in tr:
     if g<1.6 or drive.buffer(1.1).contains(p) or any(ALL[j].distance(p)<.6 for j in TREE.query(p.buffer(1.))): continue
     k=int(R.choice([4,4,1,0])) if h>8 else int(R.choice([4,7,6])); k=KINDS.get((x,n),k); b=float(land(x,n)); h=min(h,W.get('tall',15.))
     if g<80: q=(R.random(),R.uniform(.80,1.16)*W.get('leaf',1.),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16; walls.append([x-.05,n,x+.05,n,2,.2]) if g<14 else 0; cover.append((x,n,h))
-    cells.setdefault((int(x//130),int(n//130)),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.80,1.12)*W.get('leaf',1.),R.random())))
+    cells.setdefault((int(x//(130 if BIG<=110 else BIG)),int(n//(130 if BIG<=110 else BIG))),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.80,1.12)*W.get('leaf',1.),R.random())))
 for x,n,h in BUSH:      # A bush is a small tree with its trunk in the ground
     k=int(R.choice([7,6])); b=float(land(x,n))-.42*h; q=(R.random(),R.uniform(.9,1.2),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b,R.random()*6.283,h,(0,*q)))
 for v in cells.values(): inst('tree',v)
@@ -493,7 +494,7 @@ for row in W.get('cars',[]):      # Cars parked at the kerb behind the barriers,
     print('parked',sum(map(len,got.values())))
 # --- people on the pavements and up on the galleries
 F=np.random.default_rng(21); folk={}; stood=[]
-def person(p,h,k): folk.setdefault((int(p[0]//70),int(p[1]//70)),[]).append(xf(p[0],p[1],h-.02,0,F.uniform(.94,1.05),(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random()))); stood.append(p)
+def person(p,h,k): folk.setdefault((int(p[0]//(70 if BIG<=110 else 140)),int(p[1]//(70 if BIG<=110 else 140))),[]).append(xf(p[0],p[1],h-.02,0,F.uniform(.94,1.05),(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random()))); stood.append(p)
 def free(p,r=.62): return not any(b.distance(Point(p))<.25 for b in CARS_) and (not stood or min(np.hypot(p[0]-q[0],p[1]-q[1]) for q in stood[-260:])>r)
 kinds=[0,1,2,3,4,6,7,8,10,11,12,13,14,15]; up=0
 for c,y,d,w,deep,o in GAL:
@@ -594,7 +595,7 @@ def finish(k):
     for a,b in getattr(k,'thin',[]): part[a:b]=True
     long_=k.mat in ('concrete','steel') and W.get('homes') and not hasattr(k,'far') and np.ptp(at,0).max()>300
     if (part.any() or long_) and not hasattr(k,'cut'):
-        for sel,size,far_ in ((part,60,150),(~part,150 if long_ else 1e6,getattr(k,'far',None))):
+        for sel,size,far_ in ((part,120 if BIG>110 and k.mat=='steel' else 60,150),(~part,max(150,BIG) if long_ else 1e6,getattr(k,'far',None))):
             if not sel.any(): continue
             cell=np.floor(at[sel]/size).astype(int); rows=ix[sel]
             for c in np.unique(cell,axis=0):
