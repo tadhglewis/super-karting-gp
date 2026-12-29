@@ -41,7 +41,7 @@ func take(race: Race, delta: float) -> void:
 	_since = fmod(_since, 1.0 / RATE) if count > 0 else 0.0
 	if _since > 1.0 / RATE - 0.0001: _since = 0.0
 	if green < 0 and race.phase == Race.GREEN: green = count; lamps.append([count, 0]); if race.me: mark("start", "The start", race.me)
-	for r in race.racers:
+	for r: Racer in race.racers + ([race.guide.car] if race.guide.car and race.safety_from > 0.0 else []) as Array[Racer]:
 		var k: Dictionary = {}
 		for q in karts: if q.r == r: k = q; break
 		if k.is_empty(): k = {r = r, first = count, part = count / PART, parts = [], dents = []}; karts.append(k)

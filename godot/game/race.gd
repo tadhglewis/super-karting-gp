@@ -46,6 +46,10 @@ const CATCH := [0.046, 0.040, 0.026, 0.014, 0.0, 0.0]          ## How much they 
 const AWAIT := [0.056, 0.050, 0.040, 0.022, 0.0, 0.0]
 const SEEN := 14.0       ## Metres from a player within which a computer kart has the whole physics
 var damage := true
+var safety := true      ## A safety kart may come out. The judge decides these three, see safety.gd:
+var safety_from := 0.0  ## Race time at which it came out, 0 when it has not
+var safety_at := 0.0    ## Metres along the lap where it waited
+var safety_in := 0.0    ## Race time at which the race is on again, 0 until that is known
 var judge := true        ## This device decides about the computer drivers and the start
 var steps := 3          ## Parts of a frame for a kart someone drives here. The computer ones do with 2
 var lights_at := 4.0
@@ -71,6 +75,7 @@ var _blue_told := -9.0
 var _yellow_told := -9.0
 var _contacts_felt := 0.0      ## m/s my kart got from other karts, for tests
 var temper := Temper.new(self)
+var guide := Safety.new(self)
 
 func setup(t: Track, w: World) -> void:
 	track = t; world = w; _grid.clear(); flags.clear(); pits = PitLane.new(t, w.pit, w.boxes); w.pit_signs(pits); flags.resize(w.panels.size())
@@ -85,7 +90,7 @@ func setup(t: Track, w: World) -> void:
 
 func clear() -> void:
 	for r in racers: r.view.queue_free()
-	racers.clear(); order.clear(); temper.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; free_run = false; touched = Callable(); flag_me = 0; session = 0; parts = 1; _yellow_told = -9.0; _blue_told = -9.0
+	racers.clear(); order.clear(); temper.clear(); guide.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; free_run = false; touched = Callable(); flag_me = 0; session = 0; parts = 1; _yellow_told = -9.0; _blue_told = -9.0
 	world.start_lights(0)
 
 func add(who: int, name: String, number: int, livery: int, style: int, id := "") -> Racer:
@@ -128,7 +133,7 @@ func line_up() -> void:
 		if r.who == Racer.COMPUTER: _make_ai(r); r.ai.offset = side + track.at(track.lane, s) - track.at(track.line, s); r.ai.want_offset = r.ai.offset
 		r.sim.new_tyres()
 		for i in 4: r.sim.temp[i] = 72.0     # The formation lap warmed them up
-	world.start_lights(0); begin_weather()
+	world.start_lights(0); begin_weather(); guide.ready()
 
 ## Rain comes from the race's settings and its clock alone. Everybody starts on the right tyres.
 func begin_weather() -> void:
@@ -200,6 +205,7 @@ func step(delta: float) -> void:
 		var on := mini(int(clock / LAMP) + 1, 5)
 		if on != _lamps: _lamps = on; world.start_lights(on); lamp.emit(on)
 		if judge and clock > lights_at: lights_out()
+	guide.step(delta)
 	for r in racers:
 		var s := r.sim
 		s.bursts = damage
@@ -216,6 +222,7 @@ func step(delta: float) -> void:
 		if r == me and r.react < 0.0 and s.throttle > 0.3: r.react = time
 		if r.who == Racer.REMOTE: _where(r); continue
 		if r.ai and r.pit == Racer.TRACK: _think(r, delta); _bad_luck(r)
+		if r.dead_for > 0.0 and r.pit == Racer.TRACK: _dead(r, delta)
 		_pits(r, delta)
 		_tow(r)
 		if r.ai and r.who == Racer.COMPUTER and r.pit == Racer.TRACK and (not r.short or _odd(r)) and (s.steering > 0.05 or s.puncture[0] + s.puncture[1] > 0.0):      # A bent track rod or a burst front tyre pulls to one side, and they lean against it
@@ -358,7 +365,7 @@ func _rules(r: Racer, delta: float) -> void:
 	if r == me and not timed() and _frame % 10 == 0:
 		if long and r.stops == 0 and r.told_stop != r.lap and not r.wants_pit and laps - r.lap in [3, 1] and r.s > track.length * 0.45 and r.s < track.length * 0.48: r.told_stop = r.lap; said.emit("must_stop", {n = laps - r.lap + 1})
 		if long and r.sim.wear.has(1.0) == false and maxf(r.sim.wear[2], r.sim.wear[3]) > 0.82 and not r.told_tyres: r.told_tyres = true; said.emit("tyres", {})
-		if r.lap > 1 and time - _blue_told > 14.0:
+		if r.lap > 1 and time - _blue_told > 14.0 and not guide.on:
 			for o in racers:
 				var gap := r.done - o.done + track.length
 				if o != r and not o.finished and o.lap > r.lap and gap < 0.0 + track.length and fposmod(r.s - o.s, track.length) < 13.0: _blue_told = time; flag_me = 4; flag_for = 5.0; said.emit("blue", {})
@@ -404,14 +411,15 @@ func _panels() -> void:
 	for i in flags.size():
 		var s: float = world.panels[i].s; var f := 0
 		if phase == LIGHTS or phase == WAITING: f = 5
-		elif phase == GREEN and time < 6.0: f = 1
+		elif phase == GREEN and (time < 6.0 or (safety_in > 0.0 and time > safety_in and time < safety_in + 6.0)): f = 1
+		elif guide.on: f = 3
 		elif phase == OVER or (me and me.finished): f = 7
 		else:
 			for q in trouble:
 				if fposmod(q - s, track.length) < 110.0: f = 2 if fposmod(q - s, track.length) > 55.0 else 3
 			if f == 0 and flag_me == 4: f = 4
 		if f != flags[i]: flags[i] = f; world.panels[i].mat.set_shader_parameter("flag", f)
-	if me and phase == GREEN and not me.finished:
+	if me and phase == GREEN and not me.finished and not guide.on:
 		for q in trouble:
 			var d := fposmod(q - me.s, track.length)
 			if d > 8.0 and d < 100.0 and time - _yellow_told > 12.0: _yellow_told = time; flag_me = 2; flag_for = 4.0; said.emit("yellow", {})
@@ -700,6 +708,7 @@ func _think(r: Racer, delta: float) -> void:
 		else: r.pressed = maxf(r.pressed - delta * 1.5, 0.0)
 		if r.cover_for > 0.0 and best == null and absf(track.at(track.curve, r.s + 6.0)) < 0.05: want = r.cover
 		if not is_nan(mood.side): want = mood.side; r.cover_for = 0.0
+		if guide.on: want = want if best and best.sim.speed() < 5.0 else 0.0; r.cover_for = 0.0; r.hurry = minf(r.hurry, 0.0); r.pressed = 0.0; a.top = minf(guide.cap(r), 99.0)      # In line behind the safety kart
 		var target := clampf(line + want, maxf(edge_r, right), minf(edge_l, left)) if maxf(edge_r, right) < minf(edge_l, left) else r.lat
 		a.want_offset = move_toward(a.want_offset, target - line, delta * 3.0 * (6.0 if left < 9.0 or right > -9.0 else 3.6))      # Nobody changes their mind faster than a kart can go
 		# Now and then somebody misjudges a corner
@@ -715,6 +724,7 @@ func _think(r: Racer, delta: float) -> void:
 		if s.puncture[0] + s.puncture[1] > 0.0 or s.steering > 0.7: a.top = minf(a.top, LIMP)
 		var tired := maxf(s.wear[2], s.wear[3])
 		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.55 + 0.25 * a.nerve or r.lap >= laps - 1 or (racers.size() > pits.boxes.size() and r.lap >= 1 + int(fposmod(r.slot * 0.618, 1.0) * (laps - 1))))) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat): r.wants_pit = true
+		if guide.on and long and r.stops == 0 and laps - r.lap >= 1 and tired > 0.25 and r.slot % 2 == 0: r.wants_pit = true      # A stop costs less while the others go slowly
 		if not r.wants_pit and not weather.dry() and laps - r.lap >= 1 and weather.swap(s.wets, time, laps - r.lap + 1.0 - r.s / track.length, 8.0 if long and r.stops == 0 else STOP + 3.0, a.nerve): r.wants_pit = true
 	if not r.short: a.drive(delta)
 	elif _odd(r): a.drive(delta * 2.0)      # Far away, thirty times a second is plenty
@@ -761,8 +771,16 @@ func _breaks(r: Racer, by: Racer, hard: float) -> void:
 ## Now and then a kart breaks all by itself, never in the first or the last lap.
 func _bad_luck(r: Racer) -> void:
 	if r.fails_at <= 0.0 or r.done < r.fails_at: return
-	r.fails_at = 0.0; if randf() < 0.5: r.sim.engine = maxf(r.sim.engine, 0.62)
+	r.fails_at = 0.0
+	if guide.car and safety_from == 0.0 and randf() < 0.6: r.dead_for = 9.0; return      # The engine dies, it rolls out and stands there: a job for the safety kart
+	if randf() < 0.5: r.sim.engine = maxf(r.sim.engine, 0.62)
 	else: var i := randi_range(2, 3); r.sim.blow(i)
+
+func _dead(r: Racer, delta: float) -> void:
+	var s := r.sim; s.throttle = 0.0; r.wants_pit = false; r.stuck = 0.0
+	if s.speed() > 1.0: s.brake = 0.05; return
+	s.brake = 0.6; r.dead_for -= delta
+	if r.dead_for <= 0.0: r.dead_for = 0.0; s.engine = maxf(s.engine, 0.62); rescue(r)      # The marshals push it on its way, and it limps to the pits
 
 func _came_in(r: Racer) -> void:
 	if r == me: said.emit("pit_in", {})

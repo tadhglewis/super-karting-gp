@@ -28,6 +28,7 @@ var lean := 0.0
 var shift := Vector3.ZERO  ## What it looks at, away from the middle of the kart
 var _from := ""           ## Which page to go back to
 var _me: Racer
+var _car_was: Array = []  ## The safety kart: its KartSim, and whether it was there
 var _kept: Array = []     ## [racer, everything that the tape changes]
 var _spots: Array = []    ## The TV cameras: [metres along the track, where]
 var _spots_of: Track
@@ -69,7 +70,8 @@ func open(from: String, picture := false) -> void:
 	_kept.clear()
 	for r in race.racers:
 		var it := {}; for k: String in KEEP: it[k] = r.get(k)
-		_kept.append([r, it, r.view.visible]); r.sim = KartSim.new(); r.sim.track = race.track; r.sim.weather = race.weather; r.jobs = [] as Array[String]
+		_kept.append([r, it, r.view.visible]); r.sim = KartSim.new(); r.sim.track = race.track; r.sim.gears = race.gears; r.sim.weather = race.weather; r.jobs = [] as Array[String]
+	var car: Racer = race.guide.car; if car: _car_was = [car, car.sim, car.view.visible]; car.sim = KartSim.new(); car.sim.track = race.track; car.sim.weather = race.weather; car.jobs = [] as Array[String]; car.view.visible = false
 	focus = _me; _spot = -1; _lamps = -1; _flags = null; speed = 3; playing = not picture; _still = false; _ghost_seen = main.ghost.visible; main.ghost.visible = false
 	if _spots_of != race.track: _spots_of = race.track; _place_cameras()
 	if picture: t = tape.now(); camera = AROUND; yaw = 0.7; pitch = 0.2; far = 3.6; fov = 50.0; lean = 0.0; shift = Vector3.ZERO
@@ -95,7 +97,8 @@ func _let_go() -> void:
 	for k: Array in _kept:
 		for q: String in k[1]: k[0].set(q, k[1][q])
 		if is_instance_valid(k[0].view): k[0].view.visible = k[2]
-	_kept.clear(); main.effects.clear_marks(); main.race.world.air.hold(-1.0)
+	if _car_was and _car_was[0] == main.race.guide.car: _car_was[0].sim = _car_was[1]; _car_was[0].view.visible = _car_was[2]
+	_car_was = []; _kept.clear(); main.effects.clear_marks(); main.race.world.air.hold(-1.0)
 
 func _process(_delta: float) -> void: if on and main.state != "replay": _let_go()
 
@@ -160,11 +163,12 @@ func pose(step: float) -> void:
 		var near := tan(deg_to_rad(cam.fov * 0.5)) / tan(deg_to_rad(35.0))
 		var sky := race.weather; sky.at(maxf(t - tape.green / Tape.RATE, 0.0) if tape.green >= 0 else 0.0); race.world.air.hold(t)
 		for k in tape.karts:
-			var r: Racer = k.r; if not is_instance_valid(r.view) or r not in race.racers: continue
+			var r: Racer = k.r; if not is_instance_valid(r.view) or (r not in race.racers and r != race.guide.car): continue
 			r.view.visible = tape.put(k, t)
 			if not sky.dry(): r.sim.water = sky.line if absf(r.lat - race.track.at(race.track.line, r.s)) < 1.8 else sky.film
 			if ago >= 0.0 and turned.has(r): r.view.turned = turned[r].x - r.sim.wheel_l * ago; r.view.axle_turned = turned[r].y - r.sim.axle * ago
 			if r.view.visible: r.view.bare_head = r == focus and camera == HELMET and not photo.on; r.view.update(r.sim, 0.0 if ago >= 0.0 else maxf(step, 0.0001 if playing else 0.1), r.sim.pos.distance_to(cam.position) * near)      # A long lens brings it near
+		if race.guide.car and tape.green >= 0: var now := t - tape.green / Tape.RATE; race.guide.lamps(now, race.safety_from > 0.0 and now > race.safety_from and (race.safety_in <= 0.0 or now < race.safety_in - Safety.LAST))
 		tape.put_loose(t); var lamps: int = Tape.last(tape.lamps, t); if lamps != _lamps: _lamps = lamps; race.world.start_lights(lamps); if lamps > 0 and playing: main.sound.shot("beep", 0.4, 0.8)
 		var f: Variant = Tape.last(tape.flags, t); if f != null and f != _flags: _flags = f; for i in f.size(): race.world.panels[i].mat.set_shader_parameter("flag", f[i])
 		race.world.star = Vector4(focus.sim.pos.x, focus.sim.pos.z, focus.sim.speed(), 0.0)

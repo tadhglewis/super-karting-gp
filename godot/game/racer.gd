@@ -43,6 +43,7 @@ var fresh_hit := 0.0     ## Seconds since someone ran into it
 var hit_by: Racer
 var broke_by: Racer      ## Who bent something on this kart
 var fails_at := 0.0      ## Metres into the race where something breaks by itself. 0 is never
+var dead_for := 0.0      ## Seconds that it stays where it stopped, with an engine that has died
 var told_tyres := false
 var told_stop := -1
 # Pits
