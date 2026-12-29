@@ -102,7 +102,14 @@ func show_page(name: String, title: String, sub := "") -> void:
 	for c in _col.get_children(): _col.remove_child(c); c.queue_free()
 	fit()
 
+## Two columns of rows whose value changes with left and right: up and down go through them in reading order.
+func _chain() -> void:
+	if _col.cols < 2 or page in ["home", "result", "season"]: return
+	var all := _col.get_children().filter(func(c: Node) -> bool: return c is Button and not c.disabled)
+	for i in all.size(): all[i].focus_neighbor_bottom = all[i].get_path_to(all[(i + 1) % all.size()]); all[i].focus_neighbor_top = all[i].get_path_to(all[i - 1])
+
 func focus() -> void:
+	_chain()
 	if _focus: grab.call_deferred(_focus)
 
 func grab(c: Variant) -> void:
