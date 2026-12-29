@@ -65,7 +65,7 @@ func update(delta: float, cam: Camera3D) -> void:
 	world.sun.light_energy = lerpf(h.power, h.power * (0.92 if night > 0.5 else 0.0), c); world.sun.shadow_opacity = h.opacity * (1.0 - 0.45 * c * (1.0 - night))      # Floodlights don't care about clouds
 	RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("sky_wet", Vector4(line, film, rain, smoothstep(0.02, 0.35, film))); RenderingServer.global_shader_parameter_set("sky_day", Vector4(1.0 if hour == 0 else 0.0, night, c, 0.0))
 	RenderingServer.global_shader_parameter_set("daylight", (h.lit as Vector3).lerp((h.lit as Vector3) * (1.0 if night > 0.5 else 0.62), c))
-	var grey := Color(g.x, g.y, g.z) * 0.80; env.fog_light_color = (h.fog as Color).lerp(grey, c); env.fog_density = lerpf(h.thick, 0.62, c * 0.5) + 0.22 * rain * (1.0 - night); env.fog_depth_end = lerpf(900.0, 420.0, rain); env.fog_sun_scatter = maxf(0.25 * (1.0 - c) * (1.0 - night), GLOW_ON)
+	var grey := Color(g.x, g.y, g.z) * 0.80; env.fog_light_color = (h.fog as Color).lerp(grey, c); env.fog_density = lerpf(h.thick * world.track.haze, 0.62, c * 0.5) + 0.22 * rain * (1.0 - night); env.fog_depth_end = lerpf(900.0, 420.0, rain); env.fog_sun_scatter = maxf(0.25 * (1.0 - c) * (1.0 - night), GLOW_ON)
 	env.tonemap_exposure = h.exposure * (1.0 + (0.22 if night < 0.5 else 0.30) * c)      # The eye opens up when it gets dark
 	var to := roundi(c * STEPS)
 	if to != _step: _step = to; _sky.set_shader_parameter("covered", float(to) / STEPS)
