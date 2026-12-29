@@ -1,6 +1,6 @@
 class_name Packs
 extends Node
-## Fetches a track that isn't in the game's own download. Each comes as one file next to the page, made by tools/packs.sh, and stays until the page is closed (after that the browser remembers it).
+## Fetches a track that isn't in the game's own download. Each comes as one file next to the page, made by tools/build.mjs, and stays until the page is closed (after that the browser remembers it).
 
 signal done(id: String, ok: bool)
 var _busy := {}      ## id: the request

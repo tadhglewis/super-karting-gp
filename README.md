@@ -8,8 +8,8 @@ It was called Kerb Weight until December 2026. The folder with your settings and
 
 Open `godot/` in Godot 4.8 and press play. Racing alone works right away. Playing with others needs the web build and [Devs Listened](https://devslistened.tadhglewis.com), which runs the rooms.
 
-- `tools/export.sh` makes the web build.
-- `tools/check.sh` tests a race and the online rooms in about a minute.
+- `npm run build` makes the web build in `dist`. It needs only Node, and fetches Godot on a Linux machine that has none.
+- `npm test` tests a race and the online rooms in about a minute.
 
 ## What is where
 
