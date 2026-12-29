@@ -276,6 +276,13 @@ def rise(x,n): return LEVEL+sum(h_*np.exp(-((x-a)**2+(n-b)**2)/(2*r_*r_)) for a,
 if os.path.exists(IN+'/landmarks.py'): exec(compile(open(IN+'/landmarks.py').read(),'landmarks.py','exec'),dict(globals()))
 # --- the land, fine beside the road and coarse behind the houses
 ON=np.array([1.,0]); solid_=unary_union([h['p'].buffer(-.3) for h in houses if h['near']<200]); shp_prepare(solid_)
+def even_(a,b,sz,off):      # Large squares only where the land is flat enough for them, or there would be gaps beside the small ones
+    if sz<=1: return sz
+    gx,gy=np.meshgrid(np.arange(a,a+10.1,1.25),np.arange(b,b+10.1,1.25)); z=below(gx,gy)
+    for k in [k for k in (10,5,2.5) if k<=sz]:
+        n=int(k/1.25); c=z[::n,::n]; f=np.arange(9)/n; i=np.minimum(f.astype(int),len(c)-2); u=f-i; r=c[:,i]*(1-u)+c[:,i+1]*u; r=r[i]*(1-u[:,None])+r[i+1]*u[:,None]
+        if abs(r-z).max()<off: return k
+    return 1.25
 GT=W.get('tiles',60); FINE=W.get('fine',[[12,1]])      # tiles: how wide one piece of land is. fine: up to how far from the road its squares are how large, 5 m past the last
 for X0 in range(x0,x1,GT):
     for Y0 in range(y0,y1,GT):
@@ -284,7 +291,7 @@ for X0 in range(x0,x1,GT):
             for b in range(Y0,min(Y0+GT,y1),10):
                 c=(a+5,b+5); d=min(float(edge_gap(*c)),near_pit(c)-3)
                 if d>14 and solid_.contains(rect(a,b,a+10,b+10)): continue
-                sz=next((z for f,z in FINE if d<f),5); gx,gy=np.meshgrid(np.arange(a,a+10.1,sz),np.arange(b,b+10.1,sz)); g=edge_gap(gx,gy); z=below(gx,gy)-.045*(1-np.clip((g-.3)/.9,0,1))-np.where(g<-1.2,.25,0)-(.01*(sz>1)+.04*(sz>5))
+                sz=next((z for f,z in FINE if d<f),5); sz=even_(a,b,sz,.10 if d<14 else .3) if 'fine' in W else sz; gx,gy=np.meshgrid(np.arange(a,a+10.1,sz),np.arange(b,b+10.1,sz)); g=edge_gap(gx,gy); z=below(gx,gy)-.045*(1-np.clip((g-.3)/.9,0,1))-np.where(g<-1.2,.25,0)-(.01*(sz>1)+.04*(sz>5))
                 n_=gx.shape[0]; q=np.stack([g[:-1,:-1],g[1:,:-1],g[1:,1:],g[:-1,1:]],-1).max(-1)>-1.6; ix=grid_ix(n_,n_,q); V_.append(np.stack([gx,z,gy],-1).reshape(-1,3)); NN_.append(normals(gx.astype(float),gy.astype(float)).reshape(-1,3)); U_.append(np.stack([gx,gy],-1).reshape(-1,2)); I_.append(ix+k); k+=n_*n_
         if k: v=np.vstack(V_); mesh('ground',v,np.vstack(NN_),np.vstack(U_),np.vstack(I_),uv2=np.tile([30.,0],(len(v),1)))
 gx,gy=np.meshgrid(np.arange(-REACH,REACH+1,10.),np.arange(-REACH,REACH+1,10.)); inn=(gx>x0)&(gx<x1)&(gy>y0)&(gy<y1); z=land(gx,gy)-np.where(inn,1.,.05); q=np.stack([inn[:-1,:-1],inn[1:,:-1],inn[1:,1:],inn[:-1,1:]],-1).all(-1); mesh('ground',np.stack([gx,z,gy],-1),normals(gx,gy),np.stack([gx,gy],-1).reshape(-1,2),grid_ix(*gx.shape,~q),uv2=np.tile([30.,0],(gx.size,1)))
@@ -319,6 +326,15 @@ for g in (pave.geoms if hasattr(pave,'geoms') else [pave]):
         q=np.array(r.segmentize(3.).coords); q=q if Polygon(q).exterior.is_ccw==(r is g.exterior) else q[::-1]
         for a,b in zip(q[:-1],q[1:]):
             if np.hypot(*(b-a))>.05: ha,hb=walk(a),walk(b); con.quad([[a[0],ha-.1,a[1]],[b[0],hb-.1,b[1]],[b[0],hb+.13,b[1]],[a[0],ha+.13,a[1]]],col=(.50,.49,.47))
+if BRIDGES:      # The strip between the road and its barriers, where a bridge has no land under it
+    g=SPAN.intersection(drive.buffer(.5)).difference(drive.buffer(-2.2))
+    for p in getattr(g,'geoms',[g]):
+        if p.geom_type!='Polygon' or p.area<.2: continue
+        e=np.unique(np.round(np.vstack([np.array(r.segmentize(3.).coords)[:-1] for r in [p.exterior,*p.interiors]]),2),axis=0); t=Delaunay(e).simplices; m=e[t].mean(1)
+        for tri in t[contains_xy(p,m[:,0],m[:,1])]:
+            a,b,c=e[tri]
+            if (b-a)[0]*(c-a)[1]-(b-a)[1]*(c-a)[0]<0: b,c=c,b
+            con.quad([[v[0],float(land(*v))-.06,v[1]] for v in (a,b,c,c)],[tuple(v*.5) for v in (a,b,c,c)],(.30,.29,.28))
 # --- bridges: stone arches between piers, with a parapet on each side, over whatever lies below
 for b in BRIDGES:
     p,q=np.array(b['line'],float); w=np.hypot(*(q-p)); d=(q-p)/w; o=np.array([-d[1],d[0]]); n=b['arches']; col=hexed(b['colour']); dark=tuple(np.array(col)*.55); hf=b['half']; top=lambda s:float(land(*(p+d*s)))+.10; pier=b.get('pier',2.6); span=(w-pier*(n-1))/n; low=-1.6
@@ -328,11 +344,13 @@ for b in BRIDGES:
             for sd in (1,-1):
                 e=o*sd*hf; A,B_=p+d*s[i]+e,p+d*s[i+1]+e; f=[[A[0],y[i],A[1]],[B_[0],y[i+1],B_[1]],[B_[0],top(s[i+1]),B_[1]],[A[0],top(s[i]),A[1]]]; con.quad(f if sd<0 else [f[1],f[0],f[3],f[2]],col=col)
             A,B_=p+d*s[i],p+d*s[i+1]; a_,b_=A-o*hf,A+o*hf; c_,d_=B_+o*hf,B_-o*hf; con.quad([[b_[0],y[i],b_[1]],[a_[0],y[i],a_[1]],[d_[0],y[i+1],d_[1]],[c_[0],y[i+1],c_[1]]],col=dark)
-        if k<n-1: m=p+d*(s0+span+pier/2); con.box([m[0],low,m[1]],d,pier,top(s0+span+pier/2)-low-.02,hf*2,col); [con.box([z[0],low,z[1]],d,pier*.9,top(s0+span)-low-1.2,2.4,col) for z in (m+o*(hf+.9),m-o*(hf+.9))]
-    for z in (p-d*.4,q+d*.4): con.box([z[0],low,z[1]],d,.8,top(0 if z is p else w)-low-.05,hf*2,col)
+        if k<n-1: m=p+d*(s0+span+pier/2); con.box([m[0],low,m[1]],d,pier,top(s0+span+pier/2)-low-.45,hf*2,col); [con.box([z[0],low,z[1]],d,pier*.9,top(s0+span)-low-1.2,2.4,col) for z in (m+o*(hf+.9),m-o*(hf+.9))]
+    for z in (p-d*.4,q+d*.4): con.box([z[0],low,z[1]],d,.8,top(0 if z is p else w)-low-.45,hf*2,col)
     for sd in (1,-1):
         for i in range(int(w//6)+1):
-            a_,b_=i*w/(w//6+1),(i+1)*w/(w//6+1); m=p+d*(a_+b_)/2+o*sd*(hf-.2); con.box([m[0],top((a_+b_)/2)-.35,m[1]],d,b_-a_+.02,1.45,.36,tuple(np.array(col)*1.05)); z=p+d*a_+o*sd*(hf-.2); con.box([z[0],top(a_)-.35,z[1]],d,.6,1.75,.55,col)
+            a_,b_=i*w/(w//6+1),(i+1)*w/(w//6+1); m=p+d*(a_+b_)/2+o*sd*(hf-.2)
+            if LineString([p+d*a_+o*sd*(hf-.2),p+d*b_+o*sd*(hf-.2)]).distance(drive)<.6: continue
+            con.box([m[0],top((a_+b_)/2)-.35,m[1]],d,b_-a_+.02,1.45,.36,tuple(np.array(col)*1.05)); z=p+d*a_+o*sd*(hf-.2); con.box([z[0],top(a_)-.35,z[1]],d,.6,1.75,.55,col)
 # --- the square: lawns behind an iron fence, and the lamps of the Quarter
 lc=Kit('lace'); lamp_=Kit('steel'); gl=Kit('lampglass')
 for qi,q in enumerate(W['grass']):

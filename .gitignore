@@ -11,3 +11,4 @@ art/*.json
 art/src2/
 art/sky/
 godot/data/packs.json
+geo/melbourne/road.npz
