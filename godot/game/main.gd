@@ -41,7 +41,7 @@ func _ready() -> void:
 	_read(); _loading(); await get_tree().process_frame; await get_tree().process_frame
 	light = _is_slow() if opt.looks < 0 else opt.looks == 0
 	if OS.has_feature("web"):
-		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??''"))
+		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??(location.hash==='#speed'?'1':'')"))
 		if q: _tests = true; light = q in ["plain", "blind"] or (light and q != "full")
 		if q == "blind": get_viewport().disable_3d = true
 	track = Track.new(); _progress(0.15); await get_tree().process_frame

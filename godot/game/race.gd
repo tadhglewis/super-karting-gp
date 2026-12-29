@@ -127,6 +127,8 @@ func step(delta: float) -> void:
 		if r.ai and r.pit == Racer.TRACK: _think(r, delta)
 		_pits(r, delta)
 		_tow(r)
+		if phase == ROLLING and r == me and r.ai == null and s.calm > 0.0 and s.brake < 0.05:     # With steering help the kart keeps the pace by itself, so holding the gas early costs nothing
+			var early := r.done - (r.start_done + ROLL * clock); s.throttle = clampf((ROLL - 0.6 * early - s.speed()) * 0.8 + 0.2, 0.0, 0.8); s.brake = clampf((early - 1.0) * 0.2, 0.0, 0.4)
 		if not s.held: s.advance(delta, steps if r == me else 2)
 		_where(r); _walls(r)
 		if phase != ROLLING: _rules(r, delta)
