@@ -81,8 +81,8 @@ func start_cup() -> void:
 func start_stage(stage: int) -> void:
 	var s: Dictionary = STAGES[stage]; var names := PEOPLE.keys(); names.shuffle(); var main_ones := rivals(career.minds); names.sort_custom(func(a: String, b: String) -> bool: return _rank(a, main_ones) < _rank(b, main_ones)); var minds: Dictionary = career.minds.duplicate(true)
 	for n: String in minds: minds[n].sore = float(minds[n].sore) * 0.7
-	var list: Array = s.races.duplicate(); var where := tracks(s.on); while list.size() < where.size(): list.append([5, false])      # Every city gets its race
-	if s.on == "street": where.reverse()
+	var list: Array = s.races.duplicate(); var where := tracks(s.on); while list.size() < where.size(): list.push_front([5, false])      # Every city gets its race
+	if s.on == "street": var size := where.size(); where = range(list.size()).map(func(i: int) -> String: return where[(list.size() - 1 - i) % size])      # The first city is where it ends
 	career.stage = stage; career.series = make(s.name, list, where, names.slice(0, s.field), s.level, s.kits, minds); career.series.stage = stage; career.series.said = _greeting(career.series); save()
 
 func _rank(n: String, main_ones: Array) -> int: return main_ones.find(n) if n in main_ones else (10 if career.minds.has(n) else 20)

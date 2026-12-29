@@ -9,7 +9,7 @@ func push(t: String) -> void:
 	check(false, "there is a row " + t)
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
-	Season.file = "user://test_season_b.json"; DirAccess.remove_absolute(Season.file); seed(2)
+	Season.file = "user://test_season_b.json"; DirAccess.remove_absolute(Season.file); seed(2); RenderingServer.render_loop_enabled = false      # Needs --fixed-fps. Only the picture is drawn
 	main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
 	main.opt.damage = true; await push("CAMPAIGN"); await push("CLUB"); var s: Dictionary = main.season.career.series; check(main.menu.page == "season" and s.rounds.size() == 3, "the Club is on"); s.rounds[0].laps = 1; s.rounds[1].laps = 1
@@ -27,8 +27,10 @@ func _go() -> void:
 	for i in 6000:
 		if main.state == "race": break
 		await process_frame
-	await wait(5); check(main.track.id == "new_orleans" and main.state == "race" and main.race.racers.size() == 12 and main.season.racing(), "the Street series goes to New Orleans"); await wait(700); check(main.race.time > 1.0 and main.race.track == main.track, "and races there")
-	if OS.get_cmdline_user_args(): await RenderingServer.frame_post_draw; root.get_texture().get_image().save_jpg(OS.get_cmdline_user_args()[0], 0.9)
+	await wait(5); check(main.track.id == main.season.career.series.rounds[0].track and main.track.id in Track.STREET and main.state == "race" and main.race.racers.size() == 12 and main.season.racing(), "the Street series goes to a city"); await wait(700); check(main.race.time > 1.0 and main.race.track == main.track, "and races there")
+	if OS.get_cmdline_user_args():
+		RenderingServer.render_loop_enabled = true; await wait(5)
+		await RenderingServer.frame_post_draw; root.get_texture().get_image().save_jpg(OS.get_cmdline_user_args()[0], 0.9)
 	main._out(); await push("RACE")
 	for i in 6000:
 		if main.state == "race": break
