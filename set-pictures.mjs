@@ -1,5 +1,5 @@
 // Puts the cover and screenshots beside this file on a game's page, as the site's admin, in place of the ones that are there.
-// Run in the convex/ folder of a devslistened checkout with .env.production: node <path>/set-pictures.mjs kerb-weight
+// Run in the convex/ folder of a devslistened checkout with .env.production: node --env-file=.env.production <path>/set-pictures.mjs kerb-weight (Node 22 or newer)
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
