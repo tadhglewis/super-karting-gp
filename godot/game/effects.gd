@@ -48,8 +48,8 @@ func sparks(pos: Vector3, hard: float, vel := Vector3.ZERO) -> void:
 	for i in clampi(int(hard * 0.8), 1, 5): puff(pos + Vector3(randfn(0, 0.12), 0.12, randfn(0, 0.12)), going * 0.7 + Vector3(randfn(0, 0.5), 0.4, randfn(0, 0.5)), 0.10, 0.9, randf_range(0.35, 0.8), Color(0.62, 0.60, 0.58, 0.20))
 
 ## Glowing crumbs of soot out of the exhaust.
-func glow(pos: Vector3, vel: Vector3, n: int) -> void:
-	for i in n: puff(pos, vel + Vector3(randfn(0, 0.7), randfn(0.3, 0.6), randfn(0, 0.7)), randf_range(0.002, 0.0035), 0.0, randf_range(0.15, 0.4), Color.WHITE); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
+func glow(pos: Vector3, vel: Vector3, n: int, wide := 0.7) -> void:
+	for i in n: puff(pos, vel + Vector3(randfn(0, wide), randfn(0.3, 0.6), randfn(0, wide)), randf_range(0.002, 0.0035), 0.0, randf_range(0.15, 0.4), Color.WHITE); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
 
 ## How dark a mark is at this slip: a grey smear in a hard corner, black when it locks or spins.
 static func darkness(slip: float, weight: float) -> float: return (0.42 * smoothstep(BEGIN, 1.0, slip) + 0.50 * smoothstep(0.95, 1.9, slip)) * clampf(weight / 420.0, 0.25, 1.15)
@@ -118,9 +118,9 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 			_kick[r] -= delta
 			if s.kerb > 0.9 and v > 13.0 and absf(s.g_force.y) > 0.55 and _kick[r] < 0.0 and randf() < delta * 9.0:
 				_kick[r] = 0.35
-				for n in 5: puff(s.pos + s.basis * Vector3(randf_range(-0.3, 0.3), -0.19, randf_range(-0.2, 0.4)), s.vel * randf_range(0.45, 0.8) + Vector3(randfn(0, 0.8), randf_range(0.4, 1.8), randfn(0, 0.8)), 0.022, 0.0, randf_range(0.15, 0.4), Color(1.0, 0.72, 0.30, 1.0))
+				glow(s.pos + s.basis * Vector3(randf_range(-0.3, 0.3), -0.19, randf_range(-0.2, 0.4)), s.vel * randf_range(0.5, 0.75) + Vector3(0, 0.7, 0), randi_range(5, 9), 1.6)
 		if s.engine > 0.35 and randf() < delta * 16.0 * s.engine: puff(s.pos + s.basis * Vector3(0.45, 0.1, 0.45), s.vel * 0.3 + Vector3(0, 0.9, 0), 0.18, 1.1, 1.5, Color(0.30, 0.31, 0.33, 0.40))
-		if s.bumper > 0.55 and v > 9.0 and randf() < delta * 14.0: puff(s.pos + s.basis * Vector3(0.0, -0.2, -0.95), s.vel * 0.5 + Vector3(randfn(0, 0.8), 1.2, randfn(0, 0.8)), 0.03, 0.0, 0.3, Color(1.0, 0.7, 0.3, 1.0))
+		if s.bumper > 0.55 and v > 9.0 and away < 60.0 and s.ground[0] != Track.GRASS and s.ground[1] != Track.GRASS and sin(Time.get_ticks_msec() * 0.011 + r.slot) > -0.2 and randf() < delta * 34.0: glow(s.pos + s.basis * Vector3(0.38 * s.steering_side + randfn(0, 0.05), -0.17, -0.90), s.vel * 0.5 + s.basis.x * s.steering_side * 1.2 + Vector3(0, 0.8, 0), randi_range(2, 5), 1.4)     # What holds it is steel, and drags along in fits and starts
 
 ## Bits of bodywork in the colours of whoever was there, and a slap of dust.
 func shards(where: Vector3, hard: float, racers: Array[Racer]) -> void:

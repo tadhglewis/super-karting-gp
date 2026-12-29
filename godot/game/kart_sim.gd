@@ -72,6 +72,7 @@ var bumper := 0.0         ## The front fairing. From 0.5 it hangs down, and that
 var steering := 0.0       ## Bent track rod or stub axle: pulls to a side
 var steering_side := 1.0
 var bent_axle := 0.0
+var dents: Array[Vector4] = []     ## Where the bodywork was struck, only to look at: across, along, how deep in metres, which way it buckled
 var frame := 0.0          ## A bent frame no longer lifts the inside wheel
 var engine := 0.0
 var puncture := PackedFloat32Array([0, 0, 0, 0])   ## 1 when the tyre has burst
@@ -324,6 +325,7 @@ func _strain(i: int, v: float, delta: float) -> void:
 ## What a hit does. `side` is where it came from in the kart's axes, `hard` the change of speed in m/s.
 func hurt(side: Vector3, hard: float) -> void:
 	if hard < 1.2: return
+	dent(side, hard)
 	var d := (hard - 1.2) * 0.085
 	if side.z < -0.6: bumper = minf(bumper + d * 1.5, 1.0); steering = minf(steering + d * 0.55, 1.0) if hard > 3.5 else steering
 	elif side.z > 0.6: bent_axle = minf(bent_axle + d * 0.45, 1.0) if hard > 4.0 else bent_axle
@@ -336,7 +338,20 @@ func hurt(side: Vector3, hard: float) -> void:
 		var i := (0 if side.x < 0.0 else 1) + (0 if side.z < 0.0 else 2)
 		if puncture[i] == 0.0: cut[i] = true; strain[i] = 1.0 if hard > 10.0 else maxf(strain[i], WARN + 0.02)
 
+func dent(side: Vector3, hard: float) -> void:
+	var out := Vector2(side.x, side.z).normalized(); if hard < 1.6 or out == Vector2.ZERO: return
+	var at_ := out * minf(0.66 / maxf(absf(out.x), 0.001), 0.92 / maxf(absf(out.y), 0.001)); if absf(at_.x) > 0.6: at_.y = clampf(at_.y, -0.36, 0.36)     # Between the wheels sits a pod, before and behind them a bumper
+	var deep := minf((hard - 1.0) * 0.017, 0.085)
+	for i in dents.size():
+		if Vector2(dents[i].x, dents[i].y).distance_to(at_) < 0.24: dents[i].z = minf(dents[i].z + deep * 0.5, 0.11); return
+	dents.append(Vector4(at_.x, at_.y, deep, randf() * TAU))
+	if dents.size() > 6:
+		var least := 0
+		for i in dents.size(): if dents[i].z < dents[least].z: least = i
+		dents.remove_at(least)
+
 func repair() -> void:
+	dents.clear()
 	bumper = 0.0; steering = 0.0; bent_axle = 0.0; frame = 0.0; engine = 0.0
 	for i in 4: puncture[i] = 0.0; strain[i] = 0.0; cut[i] = false
 
