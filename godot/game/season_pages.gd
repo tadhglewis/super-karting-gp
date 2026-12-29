@@ -92,7 +92,7 @@ func _end(s: Dictionary) -> void:
 var _coming := {}
 func _go(s: Dictionary) -> void:
 	if main.state != "menu": return      # Pressed twice while the track is changing
-	if not await main.use_track(Season.next(s).track): menu._sub.text = "That track isn't here. Load the page again, and it should be."; return
+	if not await main.use_track(Season.next(s).track): menu._sub.text = "%s couldn't be downloaded. Check your connection and try again." % Track.ALL[Season.next(s).track]; return
 	_coming = s; race()
 
 ## Puts everyone on the grid. Also for starting the same race again.

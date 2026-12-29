@@ -41,7 +41,7 @@ func _go() -> void:
 					main.menu.show_page("room", "ROOM  QK7TD", "Friends open your link, or pick JOIN WITH A CODE and type QK7TD."); main.menu.row("START THE RACE", func() -> void: pass, true); main.menu.row("SEND THE LINK", func() -> void: pass); main.menu.words("2 here: Sam (you), Alex (host)", Hud.WHITE, 24)
 					for q: Array in [["Computer karts", "Fill up to 8"], ["They are", "Club"], ["Kind", "Sprint"], ["Laps", 3], ["Damage", "On"]]: main.menu.option(q[0], [q[1]], 0, func(_i: int) -> void: pass)
 					main.menu.row("LEAVE", func() -> void: pass); main.menu.focus()
-				"start": main.opt.cars = 7; main.opt.laps = 3; main.opt.kind = 0; main.opt.camera = 0; seed(4); main._solo(); await wait(2.4)
+				"start": main.opt.cars = 7; main.opt.laps = 3; main.opt.kind = 0; main.opt.camera = 0; main.opt.sky = int(OS.get_environment("SKY")); seed(4); main._solo(); await wait(2.4)
 				"drive":
 					if main.state != "race": seed(4); main._solo()
 					main.race._make_ai(main.race.me); while main.race.time < 15.0: await process_frame

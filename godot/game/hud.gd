@@ -81,7 +81,7 @@ func _draw() -> void:
 	if not race.practice and z.y > 420 and not (touch and busy and not up): _names(m, m + 62, touch)
 	if race.phase != Race.OVER: _tags(k, me); _behind(k, z, me, up); _to_pits(z, k, me)
 	_minimap(Rect2(z.x - map.x - m, m, map.x, map.y), 13.0 if not touch else 9.0)
-	if race.weather and not race.weather.dry(): _sky(Rect2(z.x - map.x - m - 60, m, 54, 50) if not up else Rect2(z.x - m - 54, m + map.y + 6, 54, 50), me)
+	if race.weather and not race.weather.dry(): _sky(Rect2(z.x - map.x - m - 60, m, 54, 50) if not touch else Rect2(m + 212, m + 62, 54, 50), me)      # On a touch screen the buttons are beside the map
 	if not touch: _kart(Vector2(z.x - m - 44, z.y - 78), me)
 	elif race.long or _trouble(me.sim): _kart(Vector2(z.x - m - 44, m + map.y + 84) if not up else Vector2(m + 46, m + (207 if not race.practice else 119)), me, up)
 	if not inside and not busy: _speed(Vector2(z.x * 0.5, z.y - (26.0 if not up else 116.0 * _c)), me)
