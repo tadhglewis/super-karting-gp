@@ -30,7 +30,7 @@ def tall(p,x,r,own,y=Y,z=.42,spring=11.2,low=2.9):
     p.box(x-r,x+r,y+9.45,y+10.2,0,.26,PALE); p.box(x-r-.2,x+r+.2,y+6.2,y+6.62,0,z+.2,PALE)
 def side(a,b,own):
     """A wall beside the entrance: a door with a round head, the tall window between brick, piers at both ends."""
-    p,w=pen(a,b); r=min((w-4.3)/2,1.55); m=w/2; dr=min(r*.92,1.7); door=hole(m,Y,2*dr,2.35,True); pi=1.45
+    p,w=pen(a,b); pi=min(1.35,w*.15); r=(w-2*pi)*.235; m=w/2; dr=min(r*.92,1.7); door=hole(m,Y,2*dr,2.35,True)
     wall(p,B4(0,Y-1.5,w,Y+5.6),[door],0,CREAM,'courses',1.1,fill=False); flat(p,door,-1.1,(.016,.016,.015),'door'); g=B4(m-dr,Y+2.5,m+dr,Y+3.2); slab(p,g.intersection(door),-1.0,-.6,GOLD); [clock(p,m+(i-1.5)*dr*.47,Y+2.85,.26,-.58,IRON) for i in range(4)]; glass(p,ring(m,Y+2.35,0,dr*.98,12).difference(B4(-99,-99,99,Y+3.25)),-.9,0,own,(3,0),DARKGREEN); arch(p,m,Y+2.35,dr,dr+.7,0,.14,CREAM,11)
     p.box(0,w,Y+5.5,Y+5.75,0,.55,PALE); p.box(0,w,Y+5.75,Y+6.05,0,.38,PALE); flat(p,B4(pi,Y+6.0,w-pi,Y+14.2),0,BRICK,'brick',.85); tall(p,m,r,own)
     for x0 in (0,w-pi): p.box(x0,x0+pi,Y-1.5,Y+1.5,0,.52,GRAN,'courses'); p.box(x0,x0+pi,Y+1.5,Y+14.1,0,.40,CREAM,'courses'); p.box(x0-.08,x0+pi+.08,Y+12.9,Y+13.9,0,.58,PALE); p.box(x0+.35,x0+pi-.35,Y+13.05,Y+13.7,.5,.72,CREAM)
@@ -180,7 +180,7 @@ for g in WATER['river']:
         e=np.array(h.exterior.segmentize(8.).coords); e=e if h.exterior.is_ccw else e[::-1]
         for a,b_ in zip(e[1:],e[:-1]):
             if max(abs(a[0]),abs(b_[0]))>615 or min(a[1],b_[1])<-615 or np.hypot(*(b_-a))<.3: continue
-            q,w_=pen(a,b_); mid=(a+b_)/2-q.o*2.2; mid=mid if not h.contains(shapely.geometry.Point(mid)) else (a+b_)/2+q.o*2.2; y=float(np.clip(below(*mid)+.12,.55,3.4)); 
+            q,w_=pen(a,b_); mid=(a+b_)/2-q.o*2.2; mid=mid if not h.contains(shapely.geometry.Point(mid)) else (a+b_)/2+q.o*2.2; y=float(np.clip(below(*mid)+.12,.55,3.4)); y=4.2 if mid[1]>0 and mid[0]<-300 else y; 
             if h.contains(shapely.geometry.Point((a+b_)/2-q.o*.5)): continue
             flat(q,B4(-.02,-2.,w_+.02,y),.0,(.15,.14,.125),'courses',.85); q.box(-.02,w_+.02,y-.05,y+.28,-.75,.14,(.36,.34,.30),'stone')
 

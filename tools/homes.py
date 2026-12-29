@@ -85,8 +85,8 @@ def opening(p,x0,x1,g,y1,deep,st,what,seed):
         p.up(x0,x1,-deep,.02,g+.45,st['trim'],'trim',.8); p.face(x0,x1,g-.6,g+.45,0,st.get('bulk',tint(st['trim'],.35)),'trim',(.8,.9)); p.face(x0,x1,g+.45,y1,-deep,(min(w/6,1),min((y1-g-.45)/6,1),(6+.5)/8),'glass',(.9,.6),own=seed,uv0=(0,0)); n=max(1,round(w/1.3))
         for i in range(n+1): x=x0+w*i/n; p.box(max(x-.035,x0),min(x+.035,x1),g+.45,y1,-deep,-deep+.07,st['trim'],'trim','lr',.8)
         p.face(x0,x1,y1-.62,y1-.56,-deep+.06,st['trim'],'trim',(.7,.7)); c=st['awning'](seed); u=(seed*7.7)%1
-        if u<.45: q=1.0; a_=p.at; p.quad([a_(x0-.1,q,y1-.62),a_(x1+.1,q,y1-.62),a_(x1+.1,.02,y1+.12),a_(x0-.1,.02,y1+.12)],c,'awning',own=float(u<.25)); p.quad([a_(x1+.1,q,y1-.62),a_(x0-.1,q,y1-.62),a_(x0-.1,.02,y1+.10),a_(x1+.1,.02,y1+.10)],tint(c,.5),'awning',shade=[.6]*4); p.face(x0-.1,x1+.1,y1-.82,y1-.62,q,c,'awning',own=float(u<.25)); p.quad([a_(x0-.1,.02,y1-.62),a_(x0-.1,q,y1-.62),a_(x0-.1,.02,y1+.12),a_(x0-.1,.02,y1+.12)],c,'awning'); p.quad([a_(x1+.1,q,y1-.62),a_(x1+.1,.02,y1-.62),a_(x1+.1,.02,y1+.12),a_(x1+.1,.02,y1+.12)],c,'awning')
-        if st.get('signs') and u<.75: h=.62; wd=min(w,h*4); m=(x0+x1)/2; i=int(seed*997)%16; e=st['signs']; y=y1+.16; p.box(m-wd/2-.03,m+wd/2+.03,y-.03,y+h+.03,0,.07,(.03,.03,.03),'trim','lrud'); a_,b_=(i%2)*.5,(i//2)/8; e.quad([p.at(m-wd/2,.08,y),p.at(m+wd/2,.08,y),p.at(m+wd/2,.08,y+h),p.at(m-wd/2,.08,y+h)],[(a_+.002,b_+.123),(a_+.498,b_+.123),(a_+.498,b_+.002),(a_+.002,b_+.002)])
+        if u<.45 and not st.get('roofed'): q=1.0; a_=p.at; p.quad([a_(x0-.1,q,y1-.62),a_(x1+.1,q,y1-.62),a_(x1+.1,.02,y1+.12),a_(x0-.1,.02,y1+.12)],c,'awning',own=float(u<.25)); p.quad([a_(x1+.1,q,y1-.62),a_(x0-.1,q,y1-.62),a_(x0-.1,.02,y1+.10),a_(x1+.1,.02,y1+.10)],tint(c,.5),'awning',shade=[.6]*4); p.face(x0-.1,x1+.1,y1-.82,y1-.62,q,c,'awning',own=float(u<.25)); p.quad([a_(x0-.1,.02,y1-.62),a_(x0-.1,q,y1-.62),a_(x0-.1,.02,y1+.12),a_(x0-.1,.02,y1+.12)],c,'awning'); p.quad([a_(x1+.1,q,y1-.62),a_(x1+.1,.02,y1-.62),a_(x1+.1,.02,y1+.12),a_(x1+.1,.02,y1+.12)],c,'awning')
+        if st.get('signs') and u<.75: v_=st.get('roofed'); h=.40 if v_ else .62; wd=min(w,h*4); m=(x0+x1)/2; i=int(seed*997)%16; e=st['signs']; y=v_[1]-.36 if v_ else y1+.16; z=v_[0]+.05 if v_ else .08; None if v_ else p.box(m-wd/2-.03,m+wd/2+.03,y-.03,y+h+.03,0,.07,(.03,.03,.03),'trim','lrud'); a_,b_=(i%2)*.5,(i//2)/8; e.quad([p.at(m-wd/2,z,y),p.at(m+wd/2,z,y),p.at(m+wd/2,z,y+h),p.at(m-wd/2,z,y+h)],[(a_+.002,b_+.123),(a_+.498,b_+.123),(a_+.498,b_+.002),(a_+.002,b_+.002)])
 def frame(p,x0,x1,g,y1,st,arch=False,wide=.16):
     c=st['trim']; p.box(x0-wide,x0,g-.5,y1,0,.09,c,'trim','lr'); p.box(x1,x1+wide,g-.5,y1,0,.09,c,'trim','lr'); p.box(x0-wide*1.3,x1+wide*1.3,y1,y1+.24,0,.15,c,'trim','lrud')
     if arch: p.box(x0-wide*1.7,x1+wide*1.7,y1+.24,y1+.34,0,.28,c,'trim','lrud')
@@ -109,12 +109,13 @@ def style(rg,lk,hexed,hues):
     w=lk.get('wall','plaster'); st['kind']='brick' if w=='brick' else 'boards' if w in('painted','boards') or auto and rg.random()<.4 else 'stucco'
     base=lk.get('base',pick(['same','same','brick','dark','trim']) if auto else 'same'); st['base'],st['basekind']={'same':(st['wall'],st['kind']),'brick':((.30,.13,.085),'brick'),'dark':(tint(st['wall'],.45),'stucco'),'trim':(tint(st['trim'],.85),'stucco')}[base] if base in('same','brick','dark','trim') else (hexed(base),'stucco')
     st['garage']=hexed(lk['door']) if isinstance(lk.get('door'),str) else pick([(.55,.54,.51),(.20,.12,.075),(.60,.59,.56),(.14,.16,.17),tint(st['wall'],.6),(.17,.08,.05)]); st['door']=pick([(.16,.07,.04),(.06,.09,.12),(.26,.05,.04),(.05,.09,.06),(.05,.05,.05)]); st['roof']=hexed(lk['roof']) if 'roof' in lk else (.34,.15,.09)
-    st['beam']=hexed(lk.get('beams','#27375a')); st['panes']={'plain':0,'small':1,'top':2}.get(lk.get('panes'),0 if lk.get('top') in('flat','parapet') else int(rg.choice([0,0,0,2,1]))) if 'panes' in lk or auto else 0; st['panel']=rg.random()<.5; st['awning']=lambda s: [(.20,.035,.03),(.03,.11,.07),(.03,.06,.15),(.30,.20,.05),(.12,.12,.12)][int(s*53)%5]; st['steps']=int(rg.integers(2,6)); return st
+    st['beam']=hexed(lk.get('beams','#27375a')); st['panes']={'plain':0,'small':1,'top':2}.get(lk.get('panes'),0 if lk.get('top') in('flat','parapet') else int(rg.choice([0,0,0,2,1]))) if 'panes' in lk or auto else 0; st['panel']=rg.random()<.5; st.update({'fascia':hexed(lk['fascia'])} if 'fascia' in lk else {}); st['awning']=lambda s: [(.20,.035,.03),(.03,.11,.07),(.03,.06,.15),(.30,.20,.05),(.12,.12,.12)][int(s*53)%5]; st['steps']=int(rg.integers(2,6)); return st
 def front(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
     """The whole street front from a to b. low: where the wall starts, under the pavement; top: its upper edge; ground(x): the pavement there; room: how far something may stand out."""
-    w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); G=[ground(x) for x in np.linspace(.3,w-.3,7)]; gm,gx=min(G),max(G); shop=lk.get('ground')=='shop'; hi=top-gm; kind=lk.get('top') or ('tile' if 'roof' in lk else None)
+    w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); G=[ground(x) for x in np.linspace(.3,w-.3,7)]; gm,gx=min(G),max(G); shop=lk.get('ground')=='shop'; st['roofed']=room_y(lk,room,0); hi=top-gm; kind=lk.get('top') or ('tile' if 'roof' in lk else None)
     n=lk.get('floors') or max(1,int(round((hi-(3.6 if shop else 2.9))/3.15))+1); y1=gx+(3.75 if shop else 2.35); y1=max(y1,gm+2.55)
     if n>1: y1=min(y1,top-2.7*(n-1)*.93) if top-2.7*(n-1)*.93>gx+2.0 else y1
+    if st['roofed']: st['roofed']=room_y(lk,room,(y1 if shop else gx+3.1)-.15)
     if top-y1<2.5: n=1
     n=max(1,min(n,1+int((top-y1)/2.5))); 
     if n>1 and (top-y1)/(n-1)>3.7: n=1+int(round((top-y1)/3.3))
@@ -179,6 +180,7 @@ def front(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
         if fire and gaps: u,v=max(gaps,key=lambda z:z[1]-z[0]); L=v-u; (escape(p,(u+v)/2,min(L-.1,3.4),[y1+fh*f+.45 for f in range(n-1)],st) if L>2.2 else None)
         if lk.get('balcony') and gaps:
             u,v=max(gaps,key=lambda z:z[1]-z[0]); [p.box((u+v)/2-1.1,(u+v)/2+1.1,s-.34,s-.26,0,.8,st['trim'],'trim','lrud') for s,h in ws]
+    if st['roofed']: verandah(p,w,ground,(y1 if shop else gx+3.1)-.15,room,st,lk['verandah'],seed)
     if 'beams' in lk and n>1:      # Timber on the walls, between the windows and at every floor
         c=st['beam']; q=max(2,round(w/1.7)); ys=[y1+.1]+[y1+fh*f for f in range(1,n-1)]+[top-.2]
         for y in ys: p.box(0,w,y-.10,y+.10,0,.07,c,'trim','ud')
@@ -196,6 +198,51 @@ def pipes(p,w,low,top,st,rg,many=False):
     e=p.fine; c=tint(st['wall'],.80) if rg.random()<.6 else st['trim']; q=[.16] if rg.random()<.5 else [w-.16]
     if many: q+=[w*rg.uniform(.35,.65)]
     for x in q: e.box(x-.055,x+.055,low,top-.05,0,.11,c,'trim','lr',.95); [e.box(x-.08,x+.08,y,y+.06,0,.13,tint(c,.8),'trim','lrud') for y in np.arange(low+3,top-1,5.)]
+def room_y(lk,room,y):
+    """Where the edge of a verandah hangs: how far out and how high, or nothing without one."""
+    D=float(min(room-.6,3.2)); return (D,y-(.55 if lk['verandah']=='posts' else .12)) if lk.get('verandah') and D>=1.2 else None
+def verandah(p,w,ground,y,room,st,how='posts',seed=0.):
+    """A roof over the pavement, as in front of old shops in Australia: on iron posts at the kerb, or hung from rods. y: where it meets the wall. room: how far out it may come."""
+    F=[(.10,.16,.12),(.24,.05,.04),(.07,.10,.17),(.50,.47,.40),(.16,.13,.10)]; st.setdefault('fascia',F[int(seed*97.)%5])
+    D=float(min(room-.6,3.2)); c=st['trim']; f=p.fine; low=y-.55 if how=='posts' else y-.12
+    if D<1.2: return
+    p.quad([p.at(0,D,low),p.at(w,D,low),p.at(w,.02,y+.1),p.at(0,.02,y+.1)],(.36,.37,.37),'boards',[(0,0),(0,w),(D,w),(D,0)]); p.quad([p.at(0,.02,y-.02),p.at(w,.02,y-.02),p.at(w,D,low-.05),p.at(0,D,low-.05)],tint(c,.8),'trim',shade=[.4,.4,.6,.6])
+    p.box(0,w,low-.38,low+.06,D-.04,D+.04,st['fascia'],'trim','lrud'); p.box(-.02,w+.02,low+.02,low+.08,D-.05,D+.08,c,'trim','lrud')
+    n=max(1,round(w/3.1))
+    if how=='posts':
+        for i in range(n+1):
+            x=min(max(w*i/n,.08),w-.08); g=ground(x)-.05; p.box(x-.05,x+.05,g,low-.36,D-.12,D-.02,st.get('iron',(.05,.09,.075)),'iron','lr'); f.box(x-.09,x+.09,g,g+.55,D-.16,D+.02,st.get('iron',(.05,.09,.075)),'iron','lru')
+            if i<n: a,b=x+.05,w*(i+1)/n-.05; [f.quad([f.at(u,D-.07,low-.38),f.at(u+s_*.02,D-.07,low-.95),f.at(u+s_*.02,D-.07,low-.95),f.at(u+s_*.55,D-.07,low-.38)] if s_<0 else [f.at(u,D-.07,low-.95),f.at(u+.02,D-.07,low-.95),f.at(u+.55,D-.07,low-.38),f.at(u,D-.07,low-.38)],st.get('iron',(.05,.09,.075)),'iron') for u,s_ in ((a,1),(b,-1))]
+    else:
+        for i in range(n+1): x=min(max(w*i/n,.15),w-.15); f.quad([f.at(x-.02,D-.1,low+.05),f.at(x+.02,D-.1,low+.05),f.at(x+.02,.02,y+1.9),f.at(x-.02,.02,y+1.9)],(.06,.06,.06),'iron'); f.quad([f.at(x+.02,D-.1,low+.05),f.at(x-.02,D-.1,low+.05),f.at(x-.02,.02,y+1.9),f.at(x+.02,.02,y+1.9)],(.06,.06,.06),'iron')
+def office(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
+    """A tall front of stone or brick from about 1890 to 1960: shops below, piers from the first floor to the cornice, windows deep between them."""
+    w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); G=[ground(x) for x in np.linspace(.3,w-.3,7)]; gx=max(G); wall,trim,kd=st['wall'],st['trim'],st['kind']; stone='stucco'; c2=lk.get('stone') and st['trim'] or tint(trim,.9)
+    y1=min(gx+4.6,top-3); n=lk.get('floors') or max(1,round((top-1.2-y1)/3.7)); fh=(top-1.2-y1)/n; m=max(1,round(w/float(lk.get('bay',3.3)))); s=w/m; pw=min(.95,s*.28); art=lk.get('age','old'); st['roofed']=room_y(lk,room,0)
+    x=0.
+    if st['roofed']: st['roofed']=room_y(lk,room,min(gx+3.75,y1-.4))
+    for i in range(m):      # Shops and the door
+        x0,x1=s*i+pw/2+.05,s*(i+1)-pw/2-.05; g=ground((x0+x1)/2)+.08; what='entry' if i==m//2 and m>2 else 'shop'; yt=y1-.75; p.face(x,x0,low,y1,0,c2,stone,(.75,1.)); p.face(x0,x1,low,g,0,c2,stone,(.7,.7)); p.face(x0,x1,yt,y1,0,c2,stone); opening(p,x0,x1,g,yt,.45 if what=='shop' else 1.3,{**st,'steps':1,'base':c2,'basekind':stone},what,(seed+x0*.37)%1); x=x1
+    p.face(x,w,low,y1,0,c2,stone,(.75,1.)); p.run(0,w,[(0,y1-.12),(.22,y1-.05),(.22,y1+.14),(0,y1+.22)],c2)
+    p.face(0,w,y1,top,-.38 if art!='plain' else -.22,wall,kd,(.85,.80)); z=-.38 if art!='plain' else -.22; ends=[(0,pw/2)]+[(s*i-pw/2,s*i+pw/2) for i in range(1,m)]+[(w-pw/2,w)]
+    for u,v in ends: p.face(u,v,y1,top-1.2,0,wall,kd,(1.,.9)); p.left(u,z,0,y1,top-1.2,wall,kd,.75); p.right(v,z,0,y1,top-1.2,wall,kd,.75)
+    p.face(0,w,top-1.2,top,0,wall,kd); p.down(0,w,z,0,top-1.2,wall,'trim',.45)
+    for f in range(n):
+        y=y1+fh*f; band=f in(1,n-1) and art=='old'
+        for i in range(m):
+            u,v=s*i+pw/2,s*(i+1)-pw/2; ww=v-u-.16; q=2 if ww>1.7 else 1; last=f==n-1 and art=='old'
+            p.face(u,v,y+.22,y+.95,z+.12,tint(wall,.86) if art!='deco' else c2,kd if art!='deco' else 'trim'); p.up(u,v,z,z+.12,y+.95,c2,'trim')
+            for j in range(q): g0=u+.08+ww*j/q+.05; g1=u+.08+ww*(j+1)/q-.05; p.face(g0,g1,y+1.0,y+fh-.32,z+.02,(min((g1-g0)/6,1),min((fh-1.32)/6,1),((1 if art=='plain' and seed<.3 else 0)+.5)/8),'glass',(.85,.6),own=(seed+i*.37+j*.19+f*.61)%1,uv0=(0,0)); p.face(g0,g1,y+fh*.56,y+fh*.56+.06,z+.05,st['sash'],'trim')
+            if q>1: p.box((u+v)/2-.05,(u+v)/2+.05,y+.95,y+fh-.3,z,z+.10,st['sash'],'trim','lr')
+            if last:      # A flat arch with a keystone over the top windows
+                p.fine.box((u+v)/2-.16,(u+v)/2+.16,y+fh-.42,y+fh+.08,z,.10,c2,'trim','lrd')
+        if band: p.run(0,w,[(0,y-.10),(.18,y-.04),(.18,y+.10),(0,y+.16)],c2)
+    if art=='old': cornice(p,-.02,w+.02,top+.55,{**st,'trim':c2},1.5)
+    elif art=='deco':
+        for u,v in ends[1:-1]: p.box(u+.12,v-.12,top-1.2,top+.9,-.1,.12,c2,'trim','lru')
+        p.run(0,w,[(0,top-.1),(.08,top),(.08,top+.45),(-.25,top+.47),(-.25,top-.2)],c2)
+    else: p.run(0,w,[(0,top-.1),(.16,top),(.16,top+.35),(-.25,top+.37),(-.25,top-.2)],c2)
+    if st['roofed']: verandah(p,w,ground,min(gx+3.75,y1-.4),room,st,lk['verandah'],seed)
 def side(k,a,b,d,o,low,top,ground,lk,st,rg,seed,windows=True,over=None):
     """A wall that does not face the street: plain, with a few windows when it stands free."""
     w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); p.face(0,w,low,top+.1,0,st['wall'],st['kind'],(.75,1.)); g=ground(w/2) if over is None else max(over,ground(w/2))      # over: the roof of the house next door
