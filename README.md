@@ -1,8 +1,8 @@
 # Pictures for the page on Devs Listened
 
-The cover and six screenshots, all drawn by the game at commit 6c06ea3. To put them on the page, run `node --env-file=.env.production <path>/set-pictures.mjs kerb-weight` with Node 22 or newer in `convex/` of a devslistened checkout.
+The moving cover in `cover/` and six screenshots, which are drawn by the game at commit 6c06ea3 with the textures of `tools/cover/art`, so that they carry the new name. To put them on the page, run `node --env-file=.env.production <path>/set-pictures.mjs super-karting-gp` with Node 22 or newer in `convex/` of a devslistened checkout.
 
-To make them again, copy `tools/ad.gd` to `godot/test/` and see `tools/run.sh`. Each `.json` is one race and the moments to keep. The cover is 24 pictures of one moment while the karts move on, averaged by `tools/avg.py`, so the wheels and the kerb blur as in a photo.
+To make them again, copy `tools/ad.gd` to `godot/test/` and see `tools/run.sh`. Each `.json` is one race and the moments to keep. The old still cover, which the moving one opens on, is 24 pictures of one moment while the karts move on, averaged by `tools/avg.py`, so the wheels and the kerb blur as in a photo.
 
 ## The moving cover
 
@@ -11,4 +11,4 @@ One drive in about 9 seconds: it opens on the cover picture, goes round the kart
 - `plan.py` lists the pieces: which race, from which moment, how long. `cover.gd` drives the camera and draws.
 - The opening comes from commit 6c06ea3, like the cover picture, and the rest from 940f256.
 - `art/` has the textures with the name Super Karting GP, made by `rename.py`, for as long as the game's own still say the old name.
-- `set-pictures.mjs kerb-weight cover` puts only the cover on the page.
+- `set-pictures.mjs super-karting-gp cover` puts only the cover on the page, and `screenshots` only those.

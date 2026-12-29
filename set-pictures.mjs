@@ -1,5 +1,5 @@
 // Puts the cover and screenshots beside this file on a game's page, as the site's admin, in place of the ones that are there.
-// With "cover" at the end, only the cover. Run in the convex/ folder of a devslistened checkout with .env.production: node --env-file=.env.production <path>/set-pictures.mjs kerb-weight [cover] (Node 22 or newer)
+// With "cover" or "screenshots" at the end, only those. Run in the convex/ folder of a devslistened checkout with .env.production: node --env-file=.env.production <path>/set-pictures.mjs super-karting-gp [cover|screenshots] (Node 22 or newer)
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -22,10 +22,13 @@ const put = async (file, kind) => {
   const result = as("media:attach", { gameId: before.id, key: await send(file), as: kind }); if (!result.ok) throw new Error(result.problem);
   console.log(kind, file.split("/").pop());
 };
+const only = process.argv[3];
 const files = {};
+if (only !== "screenshots") {
 for (const name of ["still.avif", "thumb.avif", "small.mp4", "large.mp4"]) { files[name.split(".")[0]] = await send(join(here, "cover", name)); console.log("sent", name); }
 as("media:attachMovingCover", { gameId: before.id, ...files }); console.log("cover on");
-if (process.argv[3] === "cover") { console.log("after", JSON.stringify(row())); process.exit(); }
+}
+if (only === "cover") { console.log("after", JSON.stringify(row())); process.exit(); }
 for (const name of readdirSync(join(here, "screenshots")).filter((n) => n.endsWith(".avif")).sort()) await put(join(here, "screenshots", name), "screenshot");
 for (const key of before.shots) as("media:detach", { gameId: before.id, key });
 console.log("after", JSON.stringify(row()));
