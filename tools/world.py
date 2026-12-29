@@ -223,6 +223,10 @@ def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,fl
 house([(-11,7),(0,1),(-48,-77),(-58,-71)],4.0,(4.2,3.4,3.0)); house([(50,88),(57,84),(10,5),(2,10)],3.6,(4.0,3.2,2.8),(.86,.84,.78),(.45,.06,.05))
 house([(-2,43),(3,39),(-8,22),(-14,26)],3.4,None,(.88,.88,.86),(.08,.09,.11),True); house([(-15.5,24.5),(-11.5,28),(-7.8,22.8),(-12,19.6)],7.0,None,(.86,.86,.85),(.62,.08,.06),True,2)
 house([(54,30),(64,25),(46,-8),(35,-2)],7.2,(6,4.2,4.0),(.60,.64,.68)); 
+# The neighbours, where they really stand (geo/around.py)
+for q in json.load(open(D+'/../geo/around.json')):
+    P=np.array(q['p']); near_=np.hypot(*(P.mean(0)-[0,20]))<260; big_=q['area']>1200; c_=[((.70,.73,.76),(.10,.16,.30)),((.80,.78,.70),(.30,.11,.08)),((.62,.64,.62),(.10,.11,.12)),((.83,.82,.80),(.36,.37,.39))][q['area']%4]
+    house(P,max(q['h'],3.4 if not big_ else 5.6),(7,4.2,4.0) if big_ else None,*c_,glazed=not big_)
 # Awnings in the paddock
 cl=Kit('cloth')
 for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,19.2),(31.3,63.7),(35.8,71.2)]):
@@ -350,6 +354,21 @@ for p in poles:
     g=float(land(*p)); st.box([p[0],g-.1,p[1]],(1,0),.22,11.,.22,(.55,.56,.57)); st.box([p[0],g+10.8,p[1]],(1,0),2.4,.10,.10,(.5,.5,.52),True)
     for o in (-.9,-.3,.3,.9): st.box([p[0]+o,g+10.9,p[1]],(1,0),.42,.34,.14,(.35,.36,.38),True)
     walls.append([p[0]-.12,p[1],p[0]+.12,p[1],2,.12])
+# Power poles along the real roads
+for l_ in open(D+'/../geo/osm.txt'):
+    if l_[:3] not in('hs|','st|','ht|'): continue
+    q=along([tuple(map(float,v.split())) for v in l_.split('|')[2].strip().split(',')],42.); prev=None
+    for i in range(len(q)):
+        d_=q[min(i+1,len(q)-1)]-q[max(i-1,0)]; d_/=np.linalg.norm(d_)+1e-9; o=np.array([-d_[1],d_[0]]); c=q[i]+o*6; dist=np.hypot(c[0]+70,c[1]-60)
+        if dist>430 or edge_gap(*c)<14: prev=None; continue
+        g=float(land(*c)); st.box([c[0],g-.2,c[1]],(1,0),.24,10.2,.24,(.20,.15,.11)); st.box([c[0],g+9.1,c[1]],o,2.3,.12,.10,(.20,.15,.11),True); st.box([c[0]+o[0]*.3,g+7.6,c[1]+o[1]*.3],o,.42,.8,.42,(.45,.46,.47),True) if i%3==0 else 0
+        for u in(-1.0,0,1.0):
+            a=np.array([c[0]+o[0]*u,g+9.35,c[1]+o[1]*u])
+            if prev is not None:
+                b=prev[u]; pts=[b+(a-b)*t-np.array([0,1.0*4*t*(1-t),0]) for t in np.linspace(0,1,6)]
+                for e,f_ in zip(pts[:-1],pts[1:]): w_=np.array([0,.018,0]); st.quad([e-w_,f_-w_,f_+w_,e+w_],col=(.03,.03,.03)); st.quad([f_-w_,e-w_,e+w_,f_+w_],col=(.03,.03,.03))
+            cur=globals().setdefault('cur_',{}); cur[u]=a
+        prev=dict(cur)
 bn.done(); st.done()
 # --- water: flat, a little under its shore
 wm=(ground==5); jj,ii=np.nonzero(wm)
@@ -360,7 +379,9 @@ if len(ii):
 tr=np.array(json.load(open(D+'/data/trees.json'))['trees']); tr=tr[tr[:,3]>2.5]; keep=[]
 FIT=json.load(open(D+'/data/trees_fit.json')); gx=edge_gap(tr[:,0],tr[:,1]); tr=tr[(gx>2.5)&(np.array([np.hypot(tr[:,0]-a,tr[:,1]-b) for a,b in poles]).min(0)>5)]
 ang=R.random(900)*6.283; rad=R.uniform(385,470,900); ring=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),0*ang,R.uniform(14,24,900)],1); ring[:,2]=land(ring[:,0],ring[:,1])
-tr=np.concatenate([tr,ring]); cells={}; close={}; gx=edge_gap(tr[:,0],tr[:,1]); tm=np.array([0,6,12,24])
+m_=1700; ang=np.sort(R.random(m_))*6.283; rad=R.uniform(480,860,m_); hill=(np.sin(ang*3+1)+np.sin(ang*7.3+2)*.6+1.4)*6*np.clip((rad-470)/250,0,1.4)      # Woods on the hills far away, fading into the haze
+far_=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),land(-70+380*np.cos(ang),60+380*np.sin(ang))+hill-3,R.uniform(17,30,m_)],1)
+tr=np.concatenate([tr,ring,far_]); cells={}; close={}; gx=edge_gap(tr[:,0],tr[:,1]); tm=np.array([0,6,12,24])
 NEAR=80.; SHAPE={0:(0,1.),1:(1,1.),4:(2,1.),7:(3,1.),6:(4,1.)}      # which cut-out belongs to which real tree
 ti=-1
 for x,n,b,h in tr:
@@ -371,7 +392,7 @@ for x,n,b,h in tr:
     if gx[ti]<NEAR:      # Close to the track a real tree stands there, and its picture takes over from 70 m
         k=int((4 if lone else R.choice([0,1,4],p=[.36,.30,.34])) if h>9 else R.choice([4,7,6],p=[.4,.2,.4])); q=(R.random(),R.uniform(.80,1.16),R.random()); close.setdefault((SHAPE[k][0],int(x//45),int(n//45)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16
     cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.72,1.18),R.random())))
-    if not lone:
+    if not lone and gx[ti]<330:
         for _ in range(2):
             a=R.random()*6.283; r_=R.uniform(1.5,5.5); x2,n2=x+r_*np.cos(a),n+r_*np.sin(a)
             if edge_gap(np.array([x2]),np.array([n2]))[0]<4: continue
