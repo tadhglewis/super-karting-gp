@@ -375,13 +375,14 @@ W4=np.array([w[:4] for w in walls]); folk={}; flags_=[]; F=np.random.default_rng
 def free(p,lo,hi,room=.8):
     if not lo<float(edge_gap(np.array([p[0]]),np.array([p[1]]))[0])<hi: return False
     a,b=W4[:,:2],W4[:,2:]; d=b-a; t=np.clip(((p-a)*d).sum(1)/((d*d).sum(1)+1e-6),0,1); return np.linalg.norm(p-a-d*t[:,None],axis=1).min()>room
+stood=[]
 def person(p,k,ht=1.): folk.setdefault((int(p[0]//90),int(p[1]//90)),[]).append(xf(p[0],p[1],float(land(*p))-.02,0,ht,(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random())))
 for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[(LEN*f,s_,F.integers(5,14)) for f in np.linspace(.12,.88,11) for s_ in(1,-1)]:
     i=int(sm%LEN/LEN*N)%N
     for _ in range(int(n)):
         for _ in range(12):
             j=(i+int(F.normal(0,9)/LEN*N))%N; o=(L[j] if side>0 else RR[j])+8.5+F.exponential(2.2); p=C[j]+LF[j]*side*o
-            if free(p,8.0,22): person(p,int(F.choice([0,1,2,3,4,6,7,8],p=[.15,.14,.14,.14,.12,.12,.07,.12])),F.uniform(.90,1.04)); break
+            if free(p,8.0,22) and all(np.hypot(*(p-q))>.85 for q in stood): stood.append(p); person(p,int(F.choice([0,1,2,3,4,6,7,8,10,11],p=[.12,.11,.11,.12,.10,.08,.08,.09,.09,.10])),F.uniform(.90,1.04)); break
 for p,inw,H_ in huts: q=p-inw*.15+H_*F.uniform(-.25,.25); person(q,int(F.choice([5,9])),1.0)
 for sm in np.arange(12,LEN,27.):
     for side in (1,-1):

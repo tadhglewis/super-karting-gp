@@ -37,6 +37,8 @@ var _bone: Array[int] = []                       ## Upper arm, forearm, hand and
 var _droop := 0.0
 var _rattle := 0.0
 var _far := false
+var _whole: Array[Mesh] = []
+var _rags: Array[Mesh] = []     ## What is left of a tyre that has blown, front and rear
 var _pedal := Vector2.ZERO    ## Brake and gas, as far as the feet have pressed them
 const COLUMN_FOOT := Vector3(0, 0.1184, -0.5628)          ## Where the plate sits that pulls the track rods
 const COLUMN_WAY := Vector3(0, 0.6672, 0.7449)            ## Up along the steering column
@@ -55,7 +57,8 @@ func setup(livery: int, style: int, number: int) -> void:
 	var f: Node3D = kart.get_node("wheel_front"); var r: Node3D = kart.get_node("wheel_rear")
 	for i in 4:
 		var w: MeshInstance3D = (f if i < 2 else r).duplicate(); var m := rubber(i < 2); w.material_override = m; tyre_paint.append(m); kart.add_child(w); w.position = spots[i]; wheels.append(w)
-	f.free(); r.free()
+	_whole = [(f as MeshInstance3D).mesh, (r as MeshInstance3D).mesh]; f.free(); r.free()
+	_rags = [(kart.get_node("burst_front") as MeshInstance3D).mesh, (kart.get_node("burst_rear") as MeshInstance3D).mesh]; kart.get_node("burst_front").free(); kart.get_node("burst_rear").free()
 	kart.get_node("steering/screen").material_override = World.plain(Color(0.02, 0.03, 0.025), 0.2); _blob()
 
 ## The driver is a model of its own: folded suit, gloves, boots and helmet, with bones for body, head and arms.
@@ -129,11 +132,12 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
 		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)) * (Basis(Vector3.UP, PI) if side < 0.0 else Basis()), p)
+		var gone := s.puncture[i] > 0.5; if gone != wheels[i].get_meta("gone", false): wheels[i].set_meta("gone", gone); (wheels[i] as MeshInstance3D).mesh = (_rags if gone else _whole)[0 if front else 1]; tyre_paint[i].set_shader_parameter("burst", s.puncture[i])
 		if distance < 30.0:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
 			var down: Vector3 = wheels[i].basis.inverse() * Vector3.DOWN; var m := tyre_paint[i]; m.set_shader_parameter("down", Vector2(down.y, down.z)); m.set_shader_parameter("squash", s.squash[i]); m.set_shader_parameter("push", clampf(s.g_force.x * s.load[i] / SIDEWALL, -0.02, 0.02) * -side * -1.0)
 	kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
 	blob.position = Vector3(0, -KartSim.height() + 0.022, 0.05); blob.visible = s.pos.y - s.track.land(s.pos.x, s.pos.z) < 0.5
-	_droop = lerpf(_droop, s.bumper, minf(delta * 8.0, 1.0)); var hang := smoothstep(0.35, 1.0, _droop); var buzz := s.shake * 0.010 * sin(_rattle * 2.1)
+	_droop = lerpf(_droop, s.bumper, minf(delta * 8.0, 1.0)); var hang := smoothstep(0.35, 1.0, _droop); var buzz := minf(s.shake, 1.0) * 0.004 * sin(_rattle * 2.1)
 	var fair: Node3D = kart.get_node("fairing"); fair.rotation = Vector3(hang * 0.20 + buzz * (1.0 + 6.0 * hang), hang * 0.10 * s.steering_side, hang * 0.05 * s.steering_side); fair.position = Vector3(0, 0.1 - hang * 0.045, -0.8 + hang * 0.05)
 	fair.transform = _bend(s, -0.8) * fair.transform
 	paint.set_shader_parameter("twist", s.twist); paint.set_shader_parameter("run", fposmod(axle_turned / TAU * 39.0, 1.0))
@@ -145,7 +149,7 @@ func _driver(s: KartSim, delta: float) -> void:
 	var angle := s.angle * LOCK + s.kick * 0.00004; var turn := Basis(COLUMN, angle); _linkage(s, angle, delta); (kart.get_node("steering") as Node3D).basis = turn
 	# A driver leans out of the corner, gets thrown about by the bumps, and pushes one shoulder forward to turn the wheel
 	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, s.angle * 1.1, minf(delta * 5.0, 1.0))
-	var o := _rest[0].origin; var jolt := s.shake * 0.006 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.UP, angle * 0.13) * Basis(Vector3.BACK, lean.x) * Basis(Vector3.RIGHT, lean.y + jolt), Vector3.ZERO); b.origin = o - b.basis * o
+	var o := _rest[0].origin; var jolt := minf(s.shake, 1.0) * 0.0022 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.UP, angle * 0.13) * Basis(Vector3.BACK, lean.x) * Basis(Vector3.RIGHT, lean.y + jolt), Vector3.ZERO); b.origin = o - b.basis * o
 	rig.set_bone_global_pose(0, b * _rest[0])
 	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look - angle * 0.13) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
 	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -194,7 +198,7 @@ func _linkage(s: KartSim, angle: float, delta: float) -> void:
 		var from := COLUMN_FOOT + plate * (Vector3(side * 0.014, 0, 0) + hang - COLUMN_WAY * 0.010); var arm := Vector3(side * -0.020, -0.016, 0.105); var to: Vector3 = ends[i] + stub.basis * arm; from = front * from
 		var tie: Node3D = kart.get_node("tie_" + q); var was: Vector3 = ends[i] + arm - (COLUMN_FOOT + Vector3(side * 0.014, 0, 0) + hang - COLUMN_WAY * 0.010); tie.transform = Transform3D(Basis(Quaternion(was.normalized(), (to - from).normalized())), from)
 		kart.get_node("pedal_" + q).transform = _bend(s, -0.665) * Transform3D(Basis(Vector3.RIGHT, -0.24 * (_pedal.x if i == 0 else _pedal.y)), Vector3(side * 0.115, 0.062, -0.665))
-	suit.set_shader_parameter("feet", _pedal * 0.24)
+	suit.set_shader_parameter("feet", _pedal * 0.18)
 
 ## A bent track rod turns one wheel more than the other.
 func wheel_angle(s: KartSim, side: float) -> float: return s.angle + (s.steering * 0.25 if s.steering > 0.2 and side == s.steering_side else 0.0)

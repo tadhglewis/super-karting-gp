@@ -7,7 +7,11 @@ uniform sampler2D cloth : filter_linear_mipmap, repeat_enable;
 uniform vec3 one : source_color = vec3(0.80, 0.05, 0.03);
 uniform vec3 two : source_color = vec3(0.80, 0.80, 0.79);
 varying vec2 mat;
-void vertex() { mat = COLOR.rg; }
+uniform vec2 feet = vec2(0.0);      // how far each foot has turned about its heel, radians: brake, gas
+void vertex() { mat = COLOR.rg;
+	float w = smoothstep(-0.535, -0.60, VERTEX.z) * smoothstep(0.30, 0.24, VERTEX.y);
+	if (w > 0.0) { float a = (VERTEX.x < 0.0 ? feet.x : feet.y) * w; vec2 h = vec2(0.045, -0.56); vec2 d = VERTEX.yz - h; VERTEX.yz = h + vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a)); }
+}
 void fragment() {
 	vec3 p = texture(paint, UV).rgb; vec3 r = texture(relief, UV).rgb; vec3 w = texture(cloth, UV * 46.0).rgb;
 	float ink = clamp(1.0 - p.r - p.g, 0.0, 1.0) * p.b * p.b; vec3 c = (one * p.r + two * p.g) * 0.62 + vec3(0.70, 0.69, 0.67) * ink;

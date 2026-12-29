@@ -6,9 +6,11 @@ signal said(what: String, more: Dictionary)       ## Race control speaks to me
 signal hit(where: Vector3, hard: float, kind: int, mine: bool)
 signal lap_done(r: Racer)
 signal ended
+signal lamp(on: int)                            ## Another red light came on
 
-enum { WAITING, ROLLING, GREEN, OVER }
-const ROLL := 12.5       ## Speed of the rolling start, m/s
+enum { WAITING, LIGHTS, GREEN, OVER }     ## On the grid, lights coming on, racing, done
+const LAMP := 0.75       ## Seconds between the red lights
+const ROW := 4.2         ## Metres between the rows of the grid
 const CIRCLES := [-0.46, 0.0, 0.46]
 const RADIUS := 0.60
 const SOFT := [[0.22, 0.45], [0.18, 0.30], [0.34, 0.25], [0.10, 0.35]]   ## How much it bounces and rubs: tyres, plastic, concrete, fence
@@ -41,6 +43,7 @@ var help := 0.6
 var shake_view := 0.0
 var free_run := false
 var _grid := {}
+var _lamps := 0
 var _flag_clock := 0.0
 var _frame := 0
 var _blue_told := -9.0
@@ -77,44 +80,47 @@ func give_to_computer(r: Racer) -> void:
 func _make_ai(r: Racer) -> void:
 	r.ai = AiDriver.new(r.sim, [0.865, 0.925, 0.972][level] + (0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot)); r.ai.nerve = fposmod(r.slot * 0.37, 1.0)
 
-## Puts everyone in the two lanes, already rolling, as real kart races start.
+## Puts everyone on the grid, two by two behind the start line, standing still.
 func line_up() -> void:
 	phase = WAITING; clock = 0.0; time = 0.0; order = racers.duplicate(); order.sort_custom(func(a: Racer, b: Racer) -> bool: return a.slot < b.slot)
 	for r in racers:
-		var back := 60.0 + floorf(r.slot / 2.0) * 3.6 + (0.9 if r.slot % 2 else 0.0); var side := 1.3 if r.slot % 2 == 0 else -1.3
-		if practice: back = 70.0; side = 0.0
+		var back := grid_back(r.slot); var side := 1.45 if r.slot % 2 == 0 else -1.45
+		if practice: side = 0.0
 		var s := track.length - back; r.sim.reset(track.place(s, track.at(track.lane, s) + side), track.heading(s)); r.sim.held = true; r.sim.wear_rate = rate(); r.sim.fuel = 6.0 if not long else minf(laps * 0.62 * 0.23 * rate(), 7.5)
-		r.lap = 0; r.done = -back; r.s = s; r.start_done = -back
-		if r.who == Racer.COMPUTER: _make_ai(r); r.ai.hold = true; r.ai.hold_lat = side; r.ai.hold_speed = ROLL
+		r.lap = 0; r.done = -back; r.s = s; r.wait = 0.0; r.react = -1.0
+		if r.who == Racer.COMPUTER: _make_ai(r); r.ai.offset = side + track.at(track.lane, s) - track.at(track.line, s); r.ai.want_offset = r.ai.offset
 		r.sim.new_tyres()
 		for i in 4: r.sim.temp[i] = 72.0     # The formation lap warmed them up
-	world.start_lights(5)
+	world.start_lights(0)
 
 ## In a long race a set of tyres lasts a bit more than half of it, however short it is.
 func rate() -> float: return clampf(75.0 / maxf(laps, 1.0), 1.0, 14.0) if long else 1.0
 
 func go() -> void:
-	phase = ROLLING; clock = 0.0; lights_at = randf_range(3.0, 4.2)
-	for r in racers: _roll(r)
-	if practice: phase = GREEN; world.start_lights(0)
+	phase = LIGHTS; clock = 0.0; lights_at = LAMP * 5.0 + randf_range(0.7, 1.9); _lamps = 0
+	if practice: lights_out()
 
-func _roll(r: Racer) -> void:
-	r.sim.held = false; r.sim.vel = r.sim.forward() * ROLL; r.sim.axle = ROLL / KartSim.RADIUS_R
+## How far behind the line a place on the grid is. The front wheels stand just behind it.
+static func grid_back(slot: int) -> float: return 1.9 + floorf(slot / 2.0) * ROW + (ROW * 0.5 if slot % 2 else 0.0)
 
 ## Joins a race that is already on, from the pits.
 func join_late(r: Racer) -> void:
 	r.sim.reset(pits.boxes[r.slot % pits.boxes.size()].origin, 0.0); r.sim.held = true; r.pit = Racer.SERVICE; r.pit_i = pits.box_at[r.slot % pits.boxes.size()]; r.service = 0.5; r.clock = 0.0; r.from_pose = pits.boxes[r.slot % pits.boxes.size()]; r.sim.wear_rate = rate(); r.s = track.locate(r.sim.pos, track.nearest(r.sim.pos.x, r.sim.pos.z)).x; r.done = r.s - track.length; r.jobs = []
 
 func lights_out() -> void:
-	if phase != ROLLING: return
+	if phase != LIGHTS: return
 	phase = GREEN; time = 0.0; clock = 0.0; world.start_lights(0); flag_me = 1; flag_for = 4.0; said.emit("go", {})
 	for r in racers:
-		if r.ai: r.ai.hold = false; r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = r.ai.offset * 0.6
+		if r.ai: r.wait = 0.0 if r.who == Racer.REMOTE else [0.42, 0.30, 0.22][level] + 0.16 * r.ai.nerve
+		else: r.sim.held = false
 
 func step(delta: float) -> void:
 	_frame += 1; clock += delta
 	if phase == GREEN or phase == OVER: time += delta
-	if phase == ROLLING and judge and clock > lights_at: lights_out()
+	if phase == LIGHTS:
+		var on := mini(int(clock / LAMP) + 1, 5)
+		if on != _lamps: _lamps = on; world.start_lights(on); lamp.emit(on)
+		if judge and clock > lights_at: lights_out()
 	for r in racers:
 		var s := r.sim
 		s.bursts = damage
@@ -122,18 +128,20 @@ func step(delta: float) -> void:
 		if r.fresh_hit > 0.0:
 			r.fresh_hit -= delta
 			if r.hit_by == me and me and phase == GREEN and (r.spun or (_wheels_out(r) and r.sim.speed() < 8.0)): r.hit_by = null; r.fresh_hit = 0.0; _fine(me, 5, "contact")
-		if phase == WAITING:
+		if phase == WAITING or phase == LIGHTS:
+			if r.ai and r.who != Racer.REMOTE: s.throttle = 0.45 + 0.35 * sin(clock * (3.0 + r.slot * 0.7) + r.slot) if phase == LIGHTS else 0.0; s.steer = 0.0; s.brake = 0.0
 			s.advance(delta, steps); continue
+		if r.wait > 0.0:
+			r.wait -= delta
+			if r.wait <= 0.0: s.held = false
+		if r == me and r.react < 0.0 and s.throttle > 0.3: r.react = time
 		if r.who == Racer.REMOTE: _where(r); continue
 		if r.ai and r.pit == Racer.TRACK: _think(r, delta)
 		_pits(r, delta)
 		_tow(r)
-		if phase == ROLLING and r == me and r.ai == null and s.calm > 0.0 and s.brake < 0.05:     # With steering help the kart keeps the pace by itself, so holding the gas early costs nothing
-			var early := r.done - (r.start_done + ROLL * clock); s.throttle = clampf((ROLL - 0.6 * early - s.speed()) * 0.8 + 0.2, 0.0, 0.8); s.brake = clampf((early - 1.0) * 0.2, 0.0, 0.4)
 		if not s.held: s.advance(delta, steps if r == me else 2)
 		_where(r); _walls(r)
-		if phase != ROLLING: _rules(r, delta)
-		else: _start_rules(r)
+		_rules(r, delta)
 		_trouble(r, delta)
 	_contacts(); _sort()
 	if _frame % 15 == 0: _panels()
@@ -207,12 +215,6 @@ func _wheels_out(r: Racer) -> bool:
 	var s := r.sim; var side := absf(s.basis.x.dot(track.lefts[s.at])) * 0.5 + absf(s.basis.z.dot(track.lefts[s.at])) * 0.5
 	return r.lat - side > track.half_l[s.at] or r.lat + side < -track.half_r[s.at]
 
-func _start_rules(r: Racer) -> void:
-	if r != me or practice or r.bad_start: return
-	var lane := track.at(track.lane, r.s) + (1.3 if r.slot % 2 == 0 else -1.3); var expected := r.start_done + ROLL * clock
-	if r.done > expected + 3.0: r.bad_start = true; _fine(r, 5, "early")
-	elif absf(r.lat - lane) > 1.6: r.bad_start = true; _fine(r, 3, "lane")
-
 func _rules(r: Racer, delta: float) -> void:
 	if r.pit != Racer.TRACK or r.finished: return
 	var v := r.sim.speed()
@@ -245,7 +247,7 @@ func _rules(r: Racer, delta: float) -> void:
 # --- trouble: spins, being stuck, and the marshals who put you back
 
 func _trouble(r: Racer, delta: float) -> void:
-	if r.pit != Racer.TRACK or phase == ROLLING: return
+	if r.pit != Racer.TRACK or phase == LIGHTS: return
 	var s := r.sim; var v := s.speed(); var ahead := s.forward().dot(track.heads[s.at])
 	if r == me: _tyre_talk(r)
 	var slide := v > 4.0 and s.vel.normalized().dot(s.forward()) < 0.5
@@ -282,7 +284,7 @@ func _panels() -> void:
 			if r.slow_for > 0.6 and r.pit == Racer.TRACK and not r.finished and absf(r.lat) < 9.0: trouble.append(r.s)
 	for i in flags.size():
 		var s: float = world.panels[i].s; var f := 0
-		if phase == ROLLING or phase == WAITING: f = 5
+		if phase == LIGHTS or phase == WAITING: f = 5
 		elif phase == GREEN and time < 6.0: f = 1
 		elif phase == OVER or (me and me.finished): f = 7
 		else:

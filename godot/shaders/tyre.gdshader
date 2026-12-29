@@ -15,16 +15,14 @@ uniform vec2 down = vec2(-1.0, 0.0);   // the way to the ground, as the wheel se
 uniform float squash = 0.0;    // how deep it is pressed in, metres
 uniform float push = 0.0;      // how far its foot is dragged sideways, metres
 varying vec3 p; varying vec4 mat; varying float rubber; varying vec3 tint; varying vec3 axis; varying float far;
-float rag(float a) { return 0.5 + 0.28 * sin(a * 5.0 + 1.0) + 0.22 * sin(a * 11.0 + 4.0); }
 void vertex() { p = VERTEX; mat = CUSTOM0; tint = COLOR.rgb; rubber = abs(COLOR.a * 16.0 - 6.0) < 0.5 ? 1.0 : 0.0; axis = (MODELVIEW_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz; far = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	if (rubber > 0.5 && burst < 0.5) {
 		float d = dot(p.yz, down); float rim = radius * 0.55; float wall = smoothstep(rim, radius * 0.98, length(p.yz)); float foot = smoothstep(0.0, radius, d);
 		float over = max(d - (radius - squash) + 0.0004, 0.0); VERTEX.yz -= down * over;
 		float near = smoothstep(radius * 0.45, radius * 0.95, d); VERTEX.x += sign(p.x) * squash * 0.9 * near * (1.0 - smoothstep(0.85, 1.0, wall)) * smoothstep(0.0, 0.3, wall) + push * wall * foot * foot;
 	}
-	if (burst > 0.5 && rubber > 0.5) {     // Fallen flat against the rim, ragged round the edge, with a flap that swings out
-		float d = length(p.yz); float e = rag(atan(p.y, p.z)); float rim = radius * 0.66; float to = d > rim ? rim + (d - rim) * mix(0.34, 0.62, e) : d;
-		VERTEX.yz *= to / max(d, 0.001); VERTEX.x *= 1.0 + 0.16 * smoothstep(rim, radius, d) * e;
+	if (burst > 0.5) {     // The rags are a model of their own. What reaches the ground is pressed flat and dragged along
+		float r = length(p.yz); float d = dot(p.yz, down); float over = max(d - (radius - 0.022 - squash) + 0.002, 0.0) * smoothstep(0.070, 0.078, r); VERTEX.yz -= down * over; VERTEX.x += sign(p.x) * over * 0.4;
 	}
 }
 vec4 look(sampler2D t, vec2 u, vec2 dx, vec2 dy, vec2 size) { return textureGrad(t, u * size, dx * size, dy * size); }
@@ -39,7 +37,7 @@ void fragment() {
 		float fresh = 1.0 - smoothstep(0.03, 0.14, worn + (mid.g - 0.5) * 0.05); float scrub = smoothstep(0.02, 0.12, worn); float grain = smoothstep(0.22, 0.45, worn) * (1.0 - smoothstep(0.82, 0.97, worn)); float bald = smoothstep(0.78, 0.98, worn);
 		// New: black and shiny, with the lines the mould left. A slick has no pattern, only two rows of little wear holes
 		float seams = smoothstep(0.86, 1.0, abs(sin(p.x * 420.0))) * smoothstep(3.0, 0.6, far); float seam = smoothstep(0.0016, 0.0006, abs(p.x));
-		c = vec3(0.0085, 0.0085, 0.0095); rough = 0.34 + 0.10 * fine.g; float h = 0.10 * (seams + 1.6 * seam) * fresh;
+		c = vec3(0.0125, 0.0124, 0.0128) * (0.8 + 0.4 * mid.g); rough = 0.60 + 0.12 * fine.g; float h = 0.018 * (seams + 2.5 * seam) * fresh + 0.05 * (fine.r - 0.5);
 		// Scrubbed: matt, grey-brown, scratched sideways where it slides
 		float scratch = look(noise, u, dx, dy, vec2(0.55, 26.0)).b; vec3 scrubbed = mix(vec3(0.036, 0.034, 0.032), vec3(0.090, 0.084, 0.076), scratch * 0.75 + mid.r * 0.35);
 		c = mix(c, scrubbed, scrub); rough = mix(rough, 0.80 - 0.20 * hot + 0.12 * scratch, scrub); h += scratch * 0.22 * scrub;
@@ -57,19 +55,12 @@ void fragment() {
 		float word = t.y > 0.02 && t.y < 0.98 ? textureGrad(letters, t, tx, ty).r : 0.0; wall = mix(wall, vec3(0.62, 0.47, 0.055), word * (0.90 - 0.45 * worn) * mix(1.0, 0.6, fast) * (0.75 + 0.35 * mid.g)); 
 		float rings = smoothstep(0.7, 1.0, sin(r * 2600.0)) * smoothstep(radius * 0.86, radius * 0.92, r) * smoothstep(2.0, 0.5, far); h = mix(h, rings * 0.4, 1.0 - tread);
 		c = mix(wall, c, tread); rough = mix(wall_rough, rough, tread);
-		// Burst: strips torn out down to the carcass, threads hanging along the edges
-		if (burst > 0.5) {
-			float tear = look(noise, u + vec2(mid.r * 0.10, 0.0), dx, dy, vec2(0.7, 5.0)).r + 0.22 * (rag(a * TAU) - 0.5) + 0.10 * (fine.g - 0.5); float gone = smoothstep(0.54, 0.56, tear) * smoothstep(0.80, 0.90, r / radius);
-			if (gone > 0.5) discard;
-			float edge = smoothstep(0.44, 0.54, tear) * smoothstep(0.78, 0.90, r / radius); float strand = 0.5 + 0.5 * sin(p.x * 900.0 + a * 90.0 + mid.g * 9.0);
-			c = mix(c * 0.7, vec3(0.20, 0.18, 0.145) * (0.35 + 0.9 * strand), edge * 0.85); rough = mix(rough, 0.95, edge); h += edge * strand * 0.8;
-		}
 		// Grass and dust stick to warm rubber
 		float muck = clamp(dirt * 1.35 * smoothstep(0.75 - 0.75 * dirt, 1.0, mid.b * 0.6 + fine.r * 0.35 + 0.35 * tread), 0.0, 0.92); c = mix(c, mix(vec3(0.150, 0.118, 0.074), vec3(0.075, 0.092, 0.030), step(0.62, fine.b)), muck); rough = mix(rough, 0.96, muck);
 		float close = smoothstep(5.0, 0.8, far) * (1.0 - fast); vec3 ax = normalize(axis); vec3 round_dir = normalize(cross(ax, NORMAL));
 		vec3 view_x = dFdx(VERTEX); vec3 view_y = dFdy(VERTEX); vec3 r1 = cross(view_y, NORMAL); vec3 r2 = cross(NORMAL, view_x); float det = dot(view_x, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * 0.0011;
 		n = normalize(abs(det) * NORMAL - g * close); if (abs(det) < 1e-12) n = NORMAL;
-		spec = mix(0.45, 0.32, scrub);
+		spec = mix(0.34, 0.28, scrub);
 	} else {
 		mid = texture(noise, p.yz * 5.0 + p.x * 2.0).rgb; ao = mix(0.72, 1.0, mat.z); c = tint * (0.85 + 0.3 * mid.g); rough = mat.x + 0.18 * mid.r * (0.4 + worn); metal = mat.y * 0.45; c = mix(c, vec3(0.045, 0.040, 0.035), clamp(0.15 + 0.5 * worn, 0.0, 0.7) * smoothstep(0.35, 0.75, mid.b)); c = mix(c, vec3(0.13, 0.105, 0.068), clamp(dirt * mid.b, 0.0, 0.6)); spec = 0.5;
 	}

@@ -5,7 +5,7 @@ from mathutils import Vector,Matrix
 import os
 bpy.ops.wm.open_mainfile(filepath=sys.argv[1]); sc=bpy.context.scene; pi=math.pi; YF,YR=.593,-.447
 ss0=None
-COL={'paint':(.8,.05,.04),'trim':(.02,.02,.022),'frame':(.55,.56,.58),'steel':(.62,.63,.65),'dark':(.05,.05,.055),'rubber':(.02,.02,.02),'rim':(.36,.36,.365),'seat':(.33,.34,.36),'red':(.6,.04,.03),'tank':(.75,.74,.68),'plate':(.9,.75,.05),'grip':(.03,.03,.03),'screen':(.02,.05,.03),'helmet':(.9,.9,.9),'visor':(.02,.02,.03),'chain':(.25,.2,.12),'alu':(.75,.76,.78),'radiator':(.12,.12,.13),'suit':(.05,.08,.3),'glove':(.05,.05,.05),'boot':(.04,.04,.045),'number':(.9,.9,.9),'cast':(.42,.42,.43),'pipe':(.30,.26,.22),'hose':(.55,.42,.12),'suede2':(.05,.05,.05),'thread':(.80,.79,.75),'plate7':(.62,.63,.64),'dash':(.022,.023,.025),'glass8':(.01,.012,.012),'btn':(.09,.09,.095),'number_w':(.85,.85,.85),'belt':(.45,.62,.05),'lead':(.24,.245,.26),'orange':(.85,.22,.02),'glassy':(.75,.42,.10)}
+COL={'paint':(.8,.05,.04),'trim':(.02,.02,.022),'frame':(.55,.56,.58),'steel':(.62,.63,.65),'dark':(.05,.05,.055),'rubber':(.02,.02,.02),'rim':(.36,.36,.365),'seat':(.33,.34,.36),'red':(.6,.04,.03),'tank':(.75,.74,.68),'plate':(.9,.75,.05),'grip':(.03,.03,.03),'screen':(.02,.05,.03),'helmet':(.9,.9,.9),'visor':(.02,.02,.03),'chain':(.25,.2,.12),'alu':(.75,.76,.78),'radiator':(.12,.12,.13),'suit':(.05,.08,.3),'glove':(.05,.05,.05),'boot':(.04,.04,.045),'number':(.9,.9,.9),'cast':(.42,.42,.43),'pipe':(.30,.26,.22),'hose':(.55,.42,.12),'suede2':(.05,.05,.05),'thread':(.80,.79,.75),'plate7':(.62,.63,.64),'dash':(.022,.023,.025),'glass8':(.01,.012,.012),'btn':(.09,.09,.095),'number_w':(.85,.85,.85),'belt':(.45,.62,.05),'lead':(.24,.245,.26),'orange':(.85,.22,.02),'rag':(.026,.025,.024),'cord':(.34,.30,.22),'glassy':(.75,.42,.10)}
 def mat(n):
     m=bpy.data.materials.get(n) or bpy.data.materials.new(n); m.use_nodes=True; b=m.node_tree.nodes.get('Principled BSDF')
     if b: b.inputs['Base Color'].default_value=(*COL.get(n,(.5,.5,.5)),1); b.inputs['Roughness'].default_value=.35; b.inputs['Metallic'].default_value=1. if n in('frame','steel','alu','rim','chain','cast','pipe') else 0.
@@ -45,15 +45,15 @@ def tube(n,P,r,m,seg=10,smooth=6,closed=False,caps=True):
         for j in range(seg): a,b=i*seg+j,i*seg+(j+1)%seg; c,d=((i+1)%N)*seg+(j+1)%seg,((i+1)%N)*seg+j; f.append((a,b,c,d))
     if caps and not closed: f+=[tuple(range(seg)),tuple(range((N-1)*seg,N*seg))]
     return sharp(add(n,v,f,m),.8)
-def lathe(n,prof,c,axis,m,seg=32,sm=.6):    # prof: (along the axis, radius)
+def lathe(n,prof,c,axis,m,seg=32,sm=.6,cap=True):    # prof: (along the axis, radius)
     v=[];f=[];k=len(prof); ax={'X':(Vector((1,0,0)),Vector((0,1,0)),Vector((0,0,1))),'Y':(Vector((0,1,0)),Vector((1,0,0)),Vector((0,0,1))),'Z':(Vector((0,0,1)),Vector((1,0,0)),Vector((0,1,0)))}[axis] if isinstance(axis,str) else axis
     for i in range(seg):
         a=2*pi*i/seg
         for h,r in prof: v.append(Vector(c)+ax[0]*h+(ax[1]*math.cos(a)+ax[2]*math.sin(a))*r)
     for i in range(seg):
         for j in range(k-1): a=i*k+j; b=((i+1)%seg)*k+j; f.append((a,b,b+1,a+1))
-    if prof[0][1]>0: f.append(tuple(i*k for i in range(seg)))
-    if prof[-1][1]>0: f.append(tuple(i*k+k-1 for i in range(seg)))
+    if cap and prof[0][1]>0: f.append(tuple(i*k for i in range(seg)))
+    if cap and prof[-1][1]>0: f.append(tuple(i*k+k-1 for i in range(seg)))
     return sharp(add(n,v,f,m),sm)
 def loft(n,secs,m,close=True,caps=True,s=2,thick=0):
     k=len(secs[0]); v=[p for q in secs for p in q]; f=[]
@@ -319,7 +319,7 @@ B+= [box('bumpbracket',(s*.26,-.660,.135),(.034,.012,.060),'steel',.002) for s i
 B+= [lathe('podwasher',[(-.006,.013),(.006,.013)],(s*.52,y,.08),'Y','trim',14) for s in(-1,1) for y in(.125,-.025)]
 # cable ties, and the two bolts and clamp on the end of the throttle cable
 B+= [lathe('ziptie',[(-.0018,r),(.0018,r)],p,a,'trim',10) for p,a,r in(((.22,.35,.09),'Y',.0062),((.300,.03,.110),'Y',.0062),((-.20,.30,.115),'Y',.0060),((.10,.30,.070),'Y',.0082))]+[lathe('cableend',[(-.006,.0055),(.006,.0055)],(.119,.673,.122),'X','steel',10)]
-B+= [tube('hoop',[(-.36,.80,.115),(-.33,.87,.12),(-.2,.905,.125),(.2,.905,.125),(.33,.87,.12),(.36,.80,.115)],.009,'steel',8),tube('hoopl',[(-.15,.74,.08),(-.16,.84,.085),(-.16,.89,.12)],.009,'steel',8),tube('hoopr',[(.15,.74,.08),(.16,.84,.085),(.16,.89,.12)],.009,'steel',8),tube('nstay',[(-.036,.377,.305),(-.05,.565,.492)],.006,'steel',8,0),tube('nstay',[(.036,.377,.305),(.05,.565,.492)],.006,'steel',8,0)]
+B+= [tube('hoop',[(-.285,.878,.122),(-.26,.89,.123),(-.2,.905,.125),(.2,.905,.125),(.26,.89,.123),(.285,.878,.122)],.009,'steel',8),tube('hoopl',[(-.15,.74,.08),(-.16,.84,.085),(-.16,.89,.12)],.009,'steel',8),tube('hoopr',[(.15,.74,.08),(.16,.84,.085),(.16,.89,.12)],.009,'steel',8),tube('nstay',[(-.036,.377,.305),(-.05,.565,.492)],.006,'steel',8,0),tube('nstay',[(.036,.377,.305),(.05,.565,.492)],.006,'steel',8,0)]
 for q in((s*.31,-.35,.066) for s in(-1,1)): B.append(lathe('weld',[(-.010,.0168),(-.005,.0185),(0,.0170),(.005,.0185),(.010,.0168)],q,'Y','frame',14,1.2))
 # chain and guard
 def chain(x,c0,r0,c1,r1):      # 219 chain: round both sprockets, plates in pairs, rollers between. The shape key is the same chain two links on, so it can run without end
@@ -443,7 +443,7 @@ def wheel(n,R,w,rr,off):
         if max(th)-min(th)>.5: th=[q+1 if q<0 else q for q in th]
         for l,q,h in zip(p.loop_indices,a,th): uv.data[l].uv=(h,.5+q.x/w*.98 if math.hypot(q.y,q.z)>R-.01 else .5+math.copysign(.5+(R-math.hypot(q.y,q.z))/.12*.5,q.x))
     e=w*.46; rim=[(-e,rr-.004),(-e,rr+.010),(-e+.006,rr+.010),(-e+.010,rr-.002),(-e*.55,rr-.012),(off,rr-.014),(off,.03),(off+.008,.03),(off+.008,rr-.018),(e*.6,rr-.012),(e-.010,rr-.002),(e-.006,rr+.010),(e,rr+.010),(e,rr-.004),(e*.6,rr-.018),(off+.004,rr-.02)]
-    P=[tyre,lathe(n+'r',rim,(0,0,0),'X','rim',32,.6),lathe('hubc',[(off-.02,.028),(off+.02,.034),(off+.03,.03),(off+.035,.012)],(0,0,0),'X','alu',24)]
+    P=[tyre,lathe(n+'r',rim+rim[:1],(0,0,0),'X','rim',40,.6,False),lathe(n+'web',[(off-.004,.026),(off-.004,rr-.014),(off,rr-.013),(off,.026)],(0,0,0),'X','rim',40,.6,False),lathe('hubin',[(-e*.80,.0128),(-e*.80,.0215),(-e*.55,.0225),(-e*.5,.0200),(off-.010,.0215),(off-.004,.040),(off-.002,.040)],(0,0,0),'X','alu',24,.6,False),lathe('hubseal',[(-e*.81,.0130),(-e*.81,.0190),(-e*.79,.0190)],(0,0,0),'X','trim',20,.6,False),lathe('hubc',[(off-.02,.028),(off+.02,.034),(off+.03,.03),(off+.035,.012)],(0,0,0),'X','alu',24)]
     for i in range(3): a=2*pi*i/3+.5; P.append(bolt((e-.004,math.cos(a)*(rr+.003),math.sin(a)*(rr+.003)),'X',.004,.006))
     P.append(tube('valve',[(e*.55,0,rr-.016),(e*.95,0,rr-.022)],.0035,'steel',6,0))
     for i in range(6):
@@ -452,6 +452,47 @@ def wheel(n,R,w,rr,off):
     P.append(tube('lip',[(e-.001,math.cos(2*pi*i/36)*(rr+.004),math.sin(2*pi*i/36)*(rr+.004)) for i in range(36)],.0032,'alu',5,0,True))
     return join(n,P)
 wf=wheel('wheel_front',.127,.130,.066,.022); wr=wheel('wheel_rear',.1395,.192,.066,.046)
+# A tyre that has blown: sidewalls torn off in a ragged line, what is left of the tread lying on the rim, strips that hang on at one end, and threads of the carcass
+def burst(n,R,w,rr,off,seed):
+    import random; rnd=random.Random(seed); ph=[rnd.random()*7 for _ in range(9)]; whole=wheel(n+'w',R,w,rr,off); me=whole.data; keep=[]
+    bm=bmesh.new(); bm.from_mesh(me); idx=[i for i,m in enumerate(me.materials) if m and m.name.startswith('rubber')][0]; bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.material_index==idx],context='FACES'); bm.to_mesh(me); bm.free(); P=[whole]
+    rag=lambda a,k=0:.5+.22*math.sin(3*a+ph[k])+.16*math.sin(7*a+ph[k+1])+.10*math.sin(17*a+ph[k+2])+.10*math.sin(41*a+ph[k+3])
+    dirv=lambda a:(math.cos(a),math.sin(a)); N=132
+    def sheet(name,rows,m,back,th=.0032):      # a sheet with a black outside and a fabric inside; None leaves a hole
+        v=[];f=[];g=[]; K=len(rows[0]); at={}
+        for i,r in enumerate(rows):
+            for j,q in enumerate(r):
+                if q is not None: at[i,j]=len(v); v.append(q)
+        for i in range(len(rows)-1):
+            for j in range(K-1):
+                c=[at.get(t) for t in((i,j),(i+1,j),(i+1,j+1),(i,j+1))]
+                if None not in c: f.append(c)
+        if not f: return
+        o=add(name,v,f,m); o.data.materials.append(mat(back)); o=mod(o,('SOLIDIFY',dict(thickness=th,offset=-1,material_offset=1,material_offset_rim=1))); P.append(o)
+    for s in(-1,1):      # sidewalls: 6 mm above the rim edge, up to where they tore
+        rows=[]
+        for i in range(N+1):
+            a=2*pi*i/N; top=rr+.012+(R*.93-rr)*(.30+.62*rag(a,0 if s<0 else 4)); row=[]
+            for j in range(7): t=j/6; r=rr+.004+(top-rr-.004)*t; x=s*w*(.47+.045*math.sin(t*2.4)+.02*t*math.sin(9*a+ph[8])); row.append(Vector((x,r*math.cos(a),r*math.sin(a))))
+            rows.append(row)
+        sheet('side',rows,'rag','cord')
+    for a0,a1 in((.2,2.5),(3.0,4.3)):      # tread that came down on the rim, in folds
+        M=int((a1-a0)*30); rows=[]
+        for i in range(M+1):
+            a=a0+(a1-a0)*i/M; e0=-w*.5*(.35+.62*rag(a*1.7,1)); e1=w*.5*(.35+.62*rag(a*1.3+2,3)); r0=rr+.012+(R-rr)*(.30+.22*math.sin(5*a+ph[2])+.12*math.sin(11*a+ph[5])); end=min(1,min(i,M-i)/5.)
+            rows.append([Vector((x,(r0+.006*math.sin(x*70+a*9))*math.cos(a),(r0+.006*math.sin(x*70+a*9))*math.sin(a))) for x in[e0*end+(e1-e0)*end*j/10+(1-end)*.01*math.sin(j) for j in range(11)]])
+        sheet('tread',rows,'rag','cord',.0055)
+    for k,(a,x0,wd,ln,curl) in enumerate(((2.55,.00,.36,.15,5.5),(3.0,-.22,.24,.11,-8.),(4.35,.16,.32,.17,4.),(5.1,-.12,.20,.09,9.),(5.75,.26,.18,.12,-6.),(.12,.05,.26,.10,7.))):      # strips, held at one end
+        y,z=dirv(a); out=Vector((0,y,z)); go=Vector((0,-z,y)); q=out*(rr+.016+(R-rr)*.35)+X*(x0*w); d=(go*.8+out*.6).normalized(); rows=[]; M=16; th=0
+        for i in range(M+1):
+            t=i/M; hw=wd*w*.5*(1-.55*t**1.5)*(1+.22*math.sin(t*19+k)+.10*math.sin(t*47+k*2)); nn=X.cross(d).normalized(); tw=.5*t*math.sin(k*2.1); side=(X*math.cos(tw)+nn*math.sin(tw))
+            rows.append([q+side*(hw*(2*j/5-1))+nn*(.004*math.sin(j*1.7+t*8)) for j in range(6)]); step=ln/M; th=curl*step*(.4+t); d=(d*math.cos(th)+nn*math.sin(th)).normalized(); q=q+d*step
+        sheet('strip',rows,'rag','cord',.0055)
+    for k in range(64):      # threads
+        a=rnd.uniform(0,2*pi); s=rnd.choice((-1,1)); y,z=dirv(a); out=Vector((0,y,z)); go=Vector((0,-z,y)); r=rr+.012+(R*.93-rr)*(.30+.62*rag(a,0 if s<0 else 4)); p0=Vector((s*w*.48,0,0))+out*(r-.006); ln=rnd.uniform(.012,.045); b=go*rnd.uniform(-1,1)+out*rnd.uniform(.2,1)+X*rnd.uniform(-.8,.8)*1; b.normalize(); c=b+Vector((rnd.uniform(-.7,.7),rnd.uniform(-.7,.7),rnd.uniform(-.7,.7)))
+        P.append(tube('thread',[p0,p0+b*ln*.5,p0+b*ln*.5+c.normalized()*ln*.5],.00055,'cord',3,3,caps=False))
+    return join(n,P)
+bf=burst('burst_front',.127,.130,.066,.022,4); br=burst('burst_rear',.1395,.192,.066,.046,9)
 # stub axles turn with the front wheels
 def stub(s):
     c=Vector((s*.395,YF,.127)); O=(Vector((s,0,0)),Vector((0,1,0)),Vector((0,0,1)))
@@ -500,6 +541,7 @@ for x in(-1,1):
 boots=join('boots',bo); brace=sharp(tube('brace',[(math.cos(2*pi*i/20)*.115,-.335+math.sin(2*pi*i/20)*.105,.655+.018*math.sin(2*pi*i/20)) for i in range(20)],.030,'trim',10,2,True))
 # ---- soft shadow in the corners, baked into vertex colours
 ALL=[o for o in sc.objects if o.type=='MESH']
+for o,y in((bf,5),(br,6)): o.location=(0,y,1)
 place=[(wf,(-.5,YF,.127)),(wr,(-.5925,YR,.1395))]; copies=[]
 for o,p in place:
     o.location=p; c=o.copy(); sc.collection.objects.link(c); c.location=(-p[0],p[1],p[2]); copies.append(c)
@@ -509,7 +551,7 @@ for o in ALL:
     me=o.data; a=me.color_attributes.get('Col') or me.color_attributes.new('Col','BYTE_COLOR','CORNER'); me.color_attributes.active_color=a
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.bake(type='AO',target='VERTEX_COLORS')
 for c in copies+[g]: bpy.data.objects.remove(c)
-for o in(wf,wr): o.location=(0,0,0)
+for o in(wf,wr,bf,br): o.location=(0,0,0)
 chain_o.shape_key_add(name='Basis'); key=chain_o.shape_key_add(name='next')
 for i,q in enumerate(chain_next): key.data[i].co=q
 ALL=[o for o in ALL if o is not NEW and o.name!='driver_now']

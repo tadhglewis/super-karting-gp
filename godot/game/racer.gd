@@ -34,8 +34,8 @@ var off_for := 0.0
 var off_counted := false
 var off_speed := 0.0
 var orange_lap := -1     ## The lap it got the black flag with the orange disc
-var start_done := 0.0
-var bad_start := false
+var wait := 0.0          ## How long this one sleeps when the lights go out
+var react := -1.0        ## How long I did
 var fresh_hit := 0.0     ## Seconds since someone ran into it
 var hit_by: Racer
 var told_tyres := false

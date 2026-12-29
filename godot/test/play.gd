@@ -21,7 +21,8 @@ func _go() -> void:
 	if "race" in a[1]:
 		main.opt.cars = 7; main.opt.laps = 3; main.opt.camera = 0; main._solo(); await wait(2.6); await shot("k1")
 		var me: Racer = main.race.me; main.race._make_ai(me)    # Lets a computer drive my kart
-		me.ai.hold = true; me.ai.hold_lat = 1.3 if me.slot % 2 == 0 else -1.3; me.ai.hold_speed = 12.5
+		me.wait = 0.0; while main.race.phase != Race.LIGHTS or main.race._lamps < 3: await process_frame
+		await shot("k0"); main.opt.camera = 1; await wait(0.2); await shot("k00"); main.opt.camera = 0
 		while main.race.phase != Race.GREEN: await process_frame
 		await wait(1.2); await shot("k2"); main.opt.camera = 1; await wait(14); await shot("k3"); main.opt.camera = 0; await wait(6); await shot("k4")
 	if "screen" in a[1]:

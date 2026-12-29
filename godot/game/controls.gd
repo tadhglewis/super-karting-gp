@@ -120,13 +120,14 @@ func read(delta: float, s: KartSim) -> void:
 	_view.visible = driving and device == TOUCH
 	if _view.visible: _view.queue_redraw()
 	# Full lock at speed would only slide the front tyres, so the wheel turns no further than the tyres can use
-	var v := s.speed(); var need := atan(1.04 * 23.0 / maxf(v * v, 12.0)) * (1.0 + v * v * 0.0011) + 0.075; var most := clampf(need / 0.40, 0.12, 1.0)
+	var v := s.speed(); var need := atan(1.04 * (23.0 if help == 0 else 21.0) / maxf(v * v, 12.0)) * (1.0 + v * v * 0.0011) + (0.075 if help == 0 else 0.022); var most := clampf(need / 0.40, 0.12, 1.0)
 	if help == 0: most = lerpf(1.0, most, 0.5)
 	want = clampf(want * sense, -1.0, 1.0) * most
 	s.calm = [0.0, 0.6, 1.0][help]
-	if help > 0 and v > 5.0:     # Turns into a slide by itself, as a practised hand would
-		var slide := atan2(s.vel.dot(s.basis.x), maxf(s.vel.dot(-s.basis.z), 2.0)); var edge := 0.13 if help == 1 else 0.08
-		if absf(slide) > edge: want -= (slide - signf(slide) * edge) * (0.8 if help == 1 else 1.2)
+	if help > 0 and v > 4.0:     # Never turns the front wheels further than their tyres can bite: past that a key held down only ploughs, and the back comes round. In a slide this steers against it, as a practised hand would
+		var ahead := maxf(s.vel.dot(-s.basis.z), 2.0); var goes := atan((-s.vel.dot(s.basis.x) + s.spin.y * KartSim.A) / ahead); var bite := 0.150 if help == 1 else 0.135
+		want = clampf(want, (goes - bite) / 0.40, (goes + bite) / 0.40)
+		var over := absf(s.spin.y) - 21.0 / v; if over > 0.0 and want * s.spin.y > 0.0: want = signf(want) * maxf(absf(want) - over * (0.30 if help == 1 else 0.42), 0.0)     # Turning faster than it can keep up
 	want = clampf(want, -1.0, 1.0)
 	var rate := (3.4 if absf(want) > absf(steer) and want * steer >= 0.0 else 5.5) if digital else 14.0
 	rate *= lerpf(1.0, 0.62, clampf(v / 30.0, 0.0, 1.0)) if digital else 1.0
@@ -138,7 +139,7 @@ func read(delta: float, s: KartSim) -> void:
 		out_b *= lerpf(1.0, 0.30, clampf(maxf(absf(s.g_force.x) / 2.0, absf(steer) / most * 0.9), 0.0, 1.0))
 		if rear > 1.1 and out_b > 0.0: out_b *= clampf(2.0 - rear * 0.9, 0.25 if help == 1 else 0.15, 1.0)
 	s.steer = steer; s.throttle = gas if out_b < 0.05 or help == 0 else 0.0; s.brake = out_b
-	if help > 0 and maxf(s.slip[2], s.slip[3]) > 1.4 and v < 20.0: s.throttle *= 0.6
+	if help > 0 and v < 20.0: s.throttle *= lerpf(1.0, 0.55, clampf((maxf(s.slip[2], s.slip[3]) - 1.25) / 0.6, 0.0, 1.0))
 
 func _trigger(a: JoyAxis) -> float: return clampf((Input.get_joy_axis(pad, a) - 0.04) / 0.92, 0.0, 1.0)
 static func _key(list: Array) -> bool: return list.any(func(k: Key) -> bool: return Input.is_physical_key_pressed(k))

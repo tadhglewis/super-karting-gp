@@ -90,7 +90,7 @@ func start() -> void:
 	var grid := []; for p: Dictionary in here(): grid.append(_entry(p))
 	var names := Race.NAMES.duplicate(); names.shuffle(); var k := 0
 	while grid.size() < mini(int(cfg.cars), SEATS): grid.append({id = "c%d" % k, name = names[k], number = randi_range(2, 98), livery = (k * 5 + 3) % 12, style = k % 5}); k += 1
-	grid.shuffle(); var go := DevsListened.now() + 5000.0; DevsListened.share({run = int(DevsListened.shared.get("run", 0)) + 1, over = 0, cfg = cfg, grid = grid, go = go, lights = go + randf_range(3000.0, 4200.0), all = open_to_all})
+	grid.shuffle(); var go := DevsListened.now() + 5000.0; DevsListened.share({run = int(DevsListened.shared.get("run", 0)) + 1, over = 0, cfg = cfg, grid = grid, go = go, lights = go + randf_range(4450.0, 5650.0), all = open_to_all})
 
 func _shared() -> void:
 	if not on: return
@@ -173,7 +173,7 @@ func tick(delta: float) -> void:
 	if not on or not racing: return
 	var now := DevsListened.now()
 	if not _rolled and now >= _go: _rolled = true; if race.phase == Race.WAITING: race.go()
-	if race.phase == Race.ROLLING and now >= _lights: race.lights_out()
+	if race.phase == Race.LIGHTS and now >= _lights: race.lights_out()
 	if race.phase == Race.GREEN: var off := (now - _lights) / 1000.0 - race.time; race.time += off if absf(off) > 0.5 else off * 0.05
 	var by := {}; var bots: Dictionary = {}
 	for p: Dictionary in here():

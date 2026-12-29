@@ -15,6 +15,7 @@ var env: Environment
 var grade: ColorRect
 var light := false           ## The plain look for slow machines
 var mats := {}
+var _crowd: Node3D          ## The people beside the track, one mesh each
 var _lamp_off: StandardMaterial3D
 var _lamp_on: StandardMaterial3D
 const REACH := 115.0     # How far from the camera trees are real, and pictures beyond
@@ -46,7 +47,7 @@ func _materials() -> void:
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
-	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk")}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
+	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
@@ -74,14 +75,34 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 	if not light: _real(shapes)
 	for m: Dictionary in it.insts:
 		if light and (m.kind == "tuft" or m.kind.begins_with("real")): continue
+		if m.kind == "folk": _people(cut.call(m.b).to_float32_array())
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = cut.call(m.b).to_float32_array()
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.get(m.kind); add_child(n)
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "folk", "sail"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "sail"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if m.kind.begins_with("real"): n.visibility_range_end = REACH + 45.0
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
 	_lights(it)
+
+func _process(_d: float) -> void:
+	var c := get_viewport().get_camera_3d()
+	if c and mats.has("crowd"): mats.crowd.set_shader_parameter("eye", c.global_position)
+
+func _near() -> float: return 24.0 if light else 48.0
+
+## The same people in 3D for those close to you, facing the track. The flat ones take over far away.
+func _people(b: PackedFloat32Array) -> void:
+	if not _crowd: _crowd = load("res://models/crowd.scn").instantiate()
+	var kinds := {}
+	for i in range(0, b.size(), 16):
+		var k := int(b[i + 12] + 0.5); if not kinds.has(k): kinds[k] = PackedFloat32Array()
+		var at := Vector3(b[i + 3], b[i + 7], b[i + 11]); var size := Vector3(b[i + 1], b[i + 5], b[i + 9]).length(); var to := track.points[track.nearest(at.x, at.z)] - at
+		var y := atan2(-to.x, -to.z) + (b[i + 15] - 0.5) * 0.9; var s := size * b[i + 13]
+		kinds[k].append_array(PackedFloat32Array([cos(y) * s, 0.0, sin(y) * s, at.x, 0.0, size, 0.0, at.y, -sin(y) * s, 0.0, cos(y) * s, at.z, k, b[i + 13], b[i + 14], b[i + 15]]))
+	for k: int in kinds:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = _crowd.get_child(k).mesh; mm.instance_count = kinds[k].size() / 16; mm.buffer = kinds[k]
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.crowd; n.visibility_range_end = _near() + 70.0; add_child(n)
 
 static func _v3(b: PackedByteArray) -> PackedVector3Array: return b.to_vector3_array()
 static func _v2(b: PackedByteArray) -> PackedVector2Array: return b.to_vector2_array()

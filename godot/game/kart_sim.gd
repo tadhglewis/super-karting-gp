@@ -18,6 +18,7 @@ const KF := 95000.0       ## How stiff a front tyre and its hub are together, N/
 const KR := 120000.0      ## The rear tyre alone is about 200,000
 const CAPACITY := 8.5     ## Litres of fuel
 const RPM_MAX := 15900.0
+const CLUTCH := 9300.0     ## Where the clutch stops slipping
 const RPM := [0.0, 2000.0, 4000.0, 6000.0, 8000.0, 9000.0, 10000.0, 11000.0, 11750.0, 13000.0, 14000.0, 15000.0, 15900.0, 17000.0]
 const NM := [6.0, 8.0, 10.5, 13.8, 18.2, 20.4, 20.6, 19.7, 18.6, 15.6, 12.9, 9.8, 6.4, 0.0]
 
@@ -121,7 +122,7 @@ func advance(delta: float, steps: int) -> void:
 	at = track.nearest(pos.x, pos.z, at)
 	var here := track.locate(pos, at); var road := here.y
 	var on_road: bool = absf(road) < 7.5 
-	var bumps := 0.0006 if on_road else 0.008
+	var bumps := 0.00022 if on_road else 0.008
 	# Grip that changes slowly: worked out once
 	var mu := PackedFloat32Array([0, 0, 0, 0]); var pull := 0.0; kerb = 0.0
 	var right := basis.x; var ahead := -basis.z; var hf := width_f * 0.5; var hr := width_r * 0.5
@@ -139,13 +140,13 @@ func advance(delta: float, steps: int) -> void:
 			Track.WATER: s = 0.2; pull += 260.0
 			_: s = 0.42; pull += 62.0
 		mu[i] = (1.98 if i < 2 else 2.30) * s * heat_grip(temp[i]) * wear_grip(wear[i]) * _pressure_grip(i)
-	var up := track.normal(pos.x, pos.z) if on_road else Vector3.UP
+	var up := track.normal(pos.x, pos.z)
 	var lock := 0.40 + 0.02 * (caster - 14.0) * 0.0
 	var aim := steer * lock + steering * steering_side * 0.05
 	var jack := 0.128 * sin(deg_to_rad(caster)) * (1.0 - 0.75 * frame)
 	var flap := 0.0; for i in 4: flap = maxf(flap, clampf((strain[i] - WARN) / (1.0 - WARN), 0.0, 1.0) * 0.7 + puncture[i])
 	if flap > 0.0: aim += (sin(_phase) * 0.011 * (0.4 + flap) + (puncture[0] - puncture[1]) * 0.03) * minf(vel.length() / 10.0, 1.0)     # A tyre that is coming apart shakes the wheel
-	var frame_k := 10000.0 * (1.0 - 0.35 * frame); var frame_c := 75.0; var frame_i := 1.5
+	var frame_k := 10000.0 * (1.0 - 0.35 * frame); var frame_c := 230.0; var frame_i := 1.5
 	var r := ratio(); var i_axle := 0.135 + 0.00095 * r * r
 	var brake_force := brake * 420.0
 	var drag := 0.36 * (1.0 - 0.28 * tow)
@@ -192,9 +193,10 @@ func advance(delta: float, steps: int) -> void:
 			if deep <= 0.0: load[i] = 0.0; _press[i] *= 0.9; _slip_y[i] *= 0.9; slip[i] = 0.0; continue
 			var v := vel + spin.cross(arm - top * radius)
 			# Worked out for the end of the step, not the start: the kart is so light and the tyres so stiff that it would hop by itself otherwise
-			var k := sf if front else sr; var c := 1500.0 if front else 2000.0; var fz := (minf(k * deep, 9000.0) - (c + k * dt) * v.y) / (1.0 + (c + k * dt) * dt * give[i])
+			var k := sf if front else sr; var c := 2700.0 if front else 3300.0; var rise := v.y + (up.x * v.x + up.z * v.z) / up.y     # Up from the road, which may climb or drop itself
+			var fz := (minf(k * deep, 9000.0) - (c + k * dt) * rise) / (1.0 + (c + k * dt) * dt * give[i])
 			if fz <= 0.0: load[i] = 0.0; continue
-			load[i] = fz; rough += absf(v.y)
+			load[i] = fz; rough += absf(rise)
 			# Along and across the tyre, on the ground
 			var a := angle * (1.0 + (0.16 if (angle > 0.0) == leftside else -0.10)) if front else 0.0
 			var dir := ahead * cos(a) - right * sin(a) if front else ahead
@@ -230,10 +232,12 @@ func advance(delta: float, steps: int) -> void:
 		if limit > 0.0 and v2 > limit: want = minf(want, -2.0)
 		var turning := axle * r * 9.5493
 		var drive := 0.0
-		if turning > 3600.0: rpm = turning; drive = want * r * 0.92
+		# A dry centrifugal clutch: out of slow corners and off the line it slips and holds the engine where it pulls hardest
+		var hold := lerpf(1800.0, CLUTCH, minf(throttle * 1.15, 1.0))
+		if turning > hold and turning > 3600.0: rpm = turning; drive = want * r * 0.92
 		else:
-			rpm = lerpf(rpm, clampf(1800.0 + throttle * 5200.0, maxf(turning, 1800.0), 7000.0), minf(dt * 9.0, 1.0))
-			drive = maxf(want, 0.0) * r * 0.85 * clampf((rpm - 2600.0) / 1400.0, 0.0, 1.0)
+			rpm = lerpf(rpm, maxf(turning, hold), minf(dt * 11.0, 1.0))
+			drive = maxf(want, 0.0) * r * 1.15 * clampf((rpm - 2600.0) / 2400.0, 0.0, 1.0) if throttle > 0.02 else (want * r * 0.92 if turning > 3600.0 else 0.0)
 		var stop := brake_force * 0.62
 		axle_torque = drive - long_rear
 		axle += axle_torque * dt / (i_axle + stiff * dt)

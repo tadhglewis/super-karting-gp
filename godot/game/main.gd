@@ -98,7 +98,7 @@ func _window() -> void:
 	var css := get_window().size.y / maxf(DisplayServer.screen_get_scale(), 1.0); get_window().content_scale_factor = clampf(620.0 / maxf(css, 200.0), 1.0, 1.45) if css < 560.0 else 1.0
 
 func _wire() -> void:
-	controls.pressed.connect(_pressed); race.said.connect(_heard); race.hit.connect(_hit); race.lap_done.connect(_lap); race.ended.connect(func() -> void: if net.on: net.over())
+	controls.pressed.connect(_pressed); race.said.connect(_heard); race.hit.connect(_hit); race.lamp.connect(func(_on: int) -> void: sound.shot("beep", 0.55, 0.8)); race.lap_done.connect(_lap); race.ended.connect(func() -> void: if net.on: net.over())
 	sound.speaking.connect(func(t: String, secs: float) -> void: hud.said = t; hud.said_for = secs); menu.picked.connect(_picked)
 	net.changed.connect(func() -> void: if state == "menu" and net.on and menu.page in ["room", "wait"]: _room_page(false)); net.problem.connect(_problem); net.race_on.connect(_net_race); net.race_over.connect(func() -> void: pass)
 	if OS.has_feature("web"): _sheet_tell = JavaScriptBridge.create_callback(func(a: Array) -> void: _sheet(str(a[0]))); JavaScriptBridge.eval("window.Sheet&&(window.kartSheet=0)"); var s := JavaScriptBridge.get_interface("Sheet"); if s: s.listen(_sheet_tell)
@@ -249,9 +249,9 @@ func _begin(late: bool) -> void:
 	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; race.line_up(); effects.clear_marks(); _head = Vector3.ZERO; _count = 3.4 if not race.practice else 1.6; _place = race.me.place; _said = {}
 	var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)
-	if late: race.join_late(race.me); race.phase = Race.ROLLING; _count = 0.0
+	if late: race.join_late(race.me); race.phase = Race.LIGHTS; _count = 0.0
 	elif race.practice: hud.tell("PRACTICE", "Your best lap so far: %s" % Hud.clock(opt.best), 0, 4.0)
-	else: sound.say("lights", true); hud.tell("%s, %d LAPS" % [["SPRINT", "ENDURANCE"][int(race.long)], race.laps], "Stay in your lane. Go when the red lights go out.", 0, 5.5)
+	else: sound.say("lights", true); hud.tell("%s, %d LAPS" % [["SPRINT", "ENDURANCE"][int(race.long)], race.laps], "Go when the red lights go out", 0, 5.5)
 	if opt.camera == 0: race.me.view.bare_head = true
 
 func _physics_process(delta: float) -> void:
@@ -299,24 +299,29 @@ func _debug() -> void:
 var _ride := 0.0
 var _hum := 0.0
 var _head := Vector3.ZERO
+var _tip := Vector2.ZERO
+var _lift := 0.0
 
 func _camera(delta: float) -> void:
 	var me := race.me; var v := me.view; var s := me.sim; var speed := s.speed(); var cam_kind: int = opt.camera; var shake: float = opt.shake / 5.0
 	if me.finished and _end_cam > 1.2 or race.phase == Race.OVER: cam_kind = 3
 	v.bare_head = cam_kind == 0; var look_back := controls.back and cam_kind != 3; var kart := v.global_transform.basis
-	_look = lerpf(_look, s.angle * 0.55, minf(delta * 5.0, 1.0)); _basis = _basis.slerp(kart.orthonormalized(), 1.0 - exp(-delta * (16.0 if cam_kind != 1 else 5.5))).orthonormalized()
+	_look = lerpf(_look, s.angle * 0.55, minf(delta * 5.0, 1.0)); _basis = _basis.slerp(kart.orthonormalized(), 1.0 - exp(-delta * (18.0 if cam_kind != 1 else 6.0))).orthonormalized()
+	# Eyes and neck even out what the kart does: the view turns with the kart at once, but tips and rises with it slowly
+	var flat := Basis.looking_at(Vector3(-_basis.z.x, 0, -_basis.z.z).normalized()); var tip := (flat.inverse() * kart.orthonormalized()).get_euler(); _tip = _tip.lerp(Vector2(tip.x, tip.z), 1.0 - exp(-delta * 5.0)); var calm := flat * Basis.from_euler(Vector3(_tip.x, 0, _tip.y * 0.6))
+	var lift := v.position.y - track.land(v.position.x, v.position.z); _lift = lift if absf(lift - _lift) > 0.25 else lerpf(_lift, lift, 1.0 - exp(-delta * 9.0)); var still := Vector3(0, _lift - lift, 0)
 	# No springs under you: the road shakes the kart, the engine makes it hum, and your head is a weight on a neck
 	_ride += delta * (3.0 + speed * 1.35); _hum += delta * minf(s.rpm / 60.0, 47.0)
-	var road := Vector3(sin(_ride * 5.3) + 0.6 * sin(_ride * 8.9 + 1.0), sin(_ride * 6.7 + 2.0) + 0.7 * sin(_ride * 11.3), 0) * (0.00055 * clampf(speed / 14.0, 0.0, 1.5) + minf(s.shake, 1.2) * 0.0032)
-	var slide := clampf(maxf(s.slip[2], s.slip[3]) - 0.95, 0.0, 1.0) * clampf(speed / 8.0, 0.0, 1.0); var buzz := (road + Vector3(sin(_hum * TAU), cos(_hum * TAU * 0.5), 0) * 0.00035 + Vector3(sin(_ride * 17.0), sin(_ride * 21.0), 0) * slide * 0.0035) * shake
+	var road := Vector3(sin(_ride * 5.3) + 0.6 * sin(_ride * 8.9 + 1.0), sin(_ride * 6.7 + 2.0) + 0.7 * sin(_ride * 11.3), 0) * (0.00010 * clampf(speed / 14.0, 0.0, 1.5) + minf(s.kerb, 1.0) * clampf(speed / 12.0, 0.0, 1.0) * 0.0011)
+	var slide := clampf(maxf(s.slip[2], s.slip[3]) - 0.95, 0.0, 1.0) * clampf(speed / 8.0, 0.0, 1.0); var buzz := (road + Vector3(sin(_hum * TAU), cos(_hum * TAU * 0.5), 0) * 0.00004 + Vector3(sin(_ride * 7.0), sin(_ride * 9.0), 0) * slide * 0.0005) * shake
 	var g := Vector3(clampf(s.g_force.x, -2.6, 2.6), clampf(s.g_force.y, -2.0, 2.0), clampf(s.g_force.z, -1.6, 1.6)); _head = _head.lerp(g, 1.0 - exp(-delta * 7.0)); var sway := minf(shake, 1.5)
 	match cam_kind:
 		0:
-			var level := Basis.looking_at(-_basis.z); cam.global_basis = (_basis.slerp(level, 0.35)) * Basis(Vector3.UP, _look + (PI if look_back else 0.0)) * Basis(Vector3.RIGHT, -0.10 + (_head.z * 0.020 + road.y * 2.0) * sway) * Basis(Vector3.BACK, (_head.x * 0.028 + road.x * 1.5) * sway * (-1.0 if look_back else 1.0)); cam.position = v.eye() + buzz * 1.5 + kart * Vector3(-_head.x * 0.012, 0, _head.z * 0.012) * sway; cam.fov = 80.0 + clampf(speed * 0.30, 0.0, 10.0)
+			cam.global_basis = calm * Basis(Vector3.UP, _look + (PI if look_back else 0.0)) * Basis(Vector3.RIGHT, -0.10 + (_head.z * 0.012 + road.y * 1.0) * sway) * Basis(Vector3.BACK, (_head.x * 0.022 + road.x * 0.7) * sway * (-1.0 if look_back else 1.0)); cam.position = v.eye() + still + buzz + kart * Vector3(-_head.x * 0.012, 0, _head.z * 0.012) * sway; cam.fov = 80.0 + clampf(speed * 0.30, 0.0, 10.0)
 		1:
 			var b := Basis.looking_at(Vector3(-_basis.z.x, 0, -_basis.z.z).normalized()); if look_back: b = b * Basis(Vector3.UP, PI)
-			var p := v.position + b * Vector3(0, 1.15, 2.9 + speed * 0.018); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p + buzz * 0.8 + b * Vector3(0, 0, -_head.z * 0.10) * sway; cam.look_at(v.position + Vector3(0, 0.42, 0) - b.z * 2.0); cam.rotate_object_local(Vector3.BACK, _head.x * 0.010 * sway); cam.fov = 62.0 + clampf(speed * 0.45, 0.0, 16.0)
-		2: cam.global_basis = kart * Basis(Vector3.UP, _look * 0.6 + (PI if look_back else 0.0)); cam.position = v.position + kart * Vector3(0, 0.30, -0.62 if not look_back else 1.0) + buzz * 2.0; cam.fov = 86.0
+			var p := v.position + b * Vector3(0, 1.15, 2.9 + speed * 0.018); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p + still + buzz * 0.8 + b * Vector3(0, 0, -_head.z * 0.10) * sway; cam.look_at(v.position + still + Vector3(0, 0.42, 0) - b.z * 2.0); cam.rotate_object_local(Vector3.BACK, _head.x * 0.010 * sway); cam.fov = 62.0 + clampf(speed * 0.45, 0.0, 16.0)
+		2: cam.global_basis = calm * Basis(Vector3.UP, _look * 0.6 + (PI if look_back else 0.0)); cam.position = v.position + kart * Vector3(0, 0.30, -0.62 if not look_back else 1.0) + still + buzz; cam.fov = 86.0
 		3: _orbit += delta * 0.35; var p := v.position + Vector3(sin(_orbit) * 4.2, 1.3, cos(_orbit) * 4.2); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p; cam.look_at(v.position + Vector3(0, 0.3, 0)); cam.fov = 52.0
 
 func _rumble(delta: float) -> void:
@@ -370,7 +375,7 @@ func _lap(r: Racer) -> void:
 func _heard(what: String, more: Dictionary) -> void:
 	var n := int(more.get("n", 0))
 	match what:
-		"go": hud.big = "GO!"; hud.big_for = 1.3; sound.say("go", true); sound.shot("beep", 0.7, 1.3); hud.note_for = 0.0
+		"go": hud.big = "GO!"; hud.big_for = 1.1; sound.say("go", true); sound.shot("beep", 0.7, 1.3); hud.note_for = 0.0
 		"to_go": sound.say("to_go_%d" % n)
 		"last_lap": sound.say("last_lap", true); hud.big = "LAST LAP"; hud.big_for = 1.8
 		"finish":

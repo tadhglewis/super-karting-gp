@@ -47,6 +47,12 @@ func _put(f: Font, p: Vector2, t: String, size: float, c: Color, align := 0) -> 
 func _draw() -> void:
 	if race == null or race.me == null: return
 	var me := race.me; var z := size; var touch := controls.device == Controls.TOUCH; var m := 18.0
+	if race.phase == Race.LIGHTS or (race.phase == Race.GREEN and race.time < 0.5 and not race.practice):      # The start lights again, because from the grid you sit right under the real ones
+		var u := minf(z.y / 720.0, z.x / 620.0); var w5 := 5 * 74.0 * u + 16.0 * u; var at := Vector2((z.x - w5) * 0.5, z.y * 0.15); _box(Rect2(at, Vector2(w5, 88.0 * u)), Color(0.02, 0.02, 0.025, 0.88), 12)
+		for i in 5:
+			var c5 := at + Vector2((8.0 + 37.0 + i * 74.0) * u, 44.0 * u); var on := race.phase == Race.LIGHTS and i < race._lamps
+			if on: draw_circle(c5, 35.0 * u, Color(1.0, 0.08, 0.04, 0.25))
+			draw_circle(c5, 28.0 * u, Color(1.0, 0.09, 0.05) if on else Color(0.12, 0.03, 0.03)); if on: draw_circle(c5 - Vector2(7, 8) * u, 9.0 * u, Color(1, 0.75, 0.65, 0.8))
 	# The place, on a number plate
 	if not race.practice:
 		_box(Rect2(m, m, 118, 96), YELLOW, 7); var w := _put(_head, Vector2(m + 14, m + 80), str(me.place), 88, INK); _put(_bold, Vector2(m + 20 + w, m + 80), "/%d" % race.racers.size(), 30, INK)
