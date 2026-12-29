@@ -71,7 +71,7 @@ PAINTED=extra('colours.json'); PTREE=STRtree([Point(q['at']) for q in PAINTED]) 
 def painted(p):      # What the scan saw on the walls and the roof of a house
     k=[int(j) for j in PTREE.query(p) if p.contains(Point(PAINTED[j]['at']))] if PAINTED else []; return PAINTED[k[0]] if k else {}
 def floors(h,n=0): n=n or max(1,int(round((h-.6-4.1)/3.7))+1); k=(h-.6)/(4.1+3.7*(n-1)); return n,k
-kits={}; HOMES=bool(W.get('homes')); from homes import front as home_front,side as home_side,Pen,style as home_style
+kits={}; HOMES=bool(W.get('homes')); from homes import front as home_front,office as home_office,side as home_side,Pen,style as home_style
 def near_kit(mat,p):      # What nobody sees from further away
     k=kits.setdefault((mat,'near',int(p[0]//50),int(p[1]//50)),Kit(mat)); k.far=80; return k
 def kit(mat,p): return kits.setdefault((mat,int(p[0]//110),int(p[1]//110)),Kit(mat))
@@ -198,7 +198,13 @@ for hi,H_ in enumerate(houses):
     c=q.mean(0); high=h>TOWER or 'front' in lk; fk=kit('tower' if high else 'facade',c)
     if high and 'seed' in lk: seed=lk['seed']
     elif high and 'seed' not in kn: seed=float(rg.uniform(.74,.99) if rg.random()<(.60 if h>95 else .16) else rg.uniform(.01,.70))
-    if HOMES and H_['near']<W['homes'] and not high and not church:      # Real shapes, tools/homes.py. The bays that the outline shows are drawn as bays, so off with them first
+    OFF=W.get('offices'); office_=bool(HOMES) and H_['near']<W.get('homes',0) and (lk.get('front')=='office' or bool(OFF) and 'front' not in lk and OFF['least']<h<OFF['most'] and rg.random()<OFF.get('share',1.))      # offices: from how high to how high houses get a stone or brick office front, and which share of them
+    if office_:
+        if not lk or lk.get('auto'): brick_=rg.random()<OFF.get('brick',.4); lk={**OFF.get('look',{}),'auto':True,'colour':str(rg.choice(OFF.get('bricks',['#8f5a45','#a87a58','#7a4638']) if brick_ else OFF.get('stones',['#b9b09d','#a8a294','#c4b89c','#9c978c']))),'wall':'brick' if brick_ else 'plaster','trim':str(rg.choice(['#b9b09d','#a8a294','#c4b89c'])),'age':str(rg.choice(['old','old','deco','plain']))}
+        elif 'age' not in lk: lk={**lk,'age':'old'}
+        if W.get('verandahs') and 'verandah' not in lk and rg.random()<W['verandahs'].get('share',.7): lk['verandah']=W['verandahs'].get('how','rods')
+    elif HOMES and lk and W.get('verandahs') and lk.get('ground')=='shop' and 'verandah' not in lk and rg.random()<W['verandahs'].get('share',.7): lk={**lk,'verandah':W['verandahs'].get('how','posts')}
+    if office_ or HOMES and H_['near']<W['homes'] and not high and not church:      # Real shapes, tools/homes.py. The bays that the outline shows are drawn as bays, so off with them first
         z=p.buffer(-1.75,join_style=2).buffer(1.75,join_style=2); z=max(z.geoms,key=lambda v:v.area) if hasattr(z,'geoms') and len(z.geoms) else z; z=z if z.geom_type=='Polygon' and z.area>.72*p.area else p; z=z.simplify(.55); Q=np.array(z.exterior.coords)[:-1]; Q=Q if Polygon(Q).exterior.is_ccw else Q[::-1]; sty=home_style(rg,lk,hexed,HUE); hk=kit('home',c); hk.fine=near_kit('home',c); sty['signs']=near_kit('shops',c); E=[]
         for i in range(len(Q)):
             a,b=Q[i],Q[(i+1)%len(Q)]; w=float(np.hypot(*(b-a)))
@@ -206,7 +212,7 @@ for hi,H_ in enumerate(houses):
             d=(b-a)/w; o=np.array([d[1],-d[0]]); m=(a+b)/2; g=float(edge_gap(*m)); to=C[int(RT.query(m)[1])]-m; to/=np.hypot(*to)+1e-9; hit=lambda f: any(ALL[j].contains(Point(m+o*f)) and j!=hi for j in TREE.query(Point(m+o*f))); E.append((lk.get('all') and w>2.4 and not hit(1.2) or w>3 and g<(30 if 'colour' in lk else 19) and to@o>(.45 if 'colour' in lk else .55) and not hit(1.2),a,b,d,o,w,m,g,to@o,hit(1.)))
         for is_,a,b,d,o,w,m,g,face,shut_ in E:
             pav=lambda x: float(land(*(a+d*x+o*.7)))+.10; low=min(float(land(*z)) for z in (a,m,b))-.4; top=base+h
-            if is_ and top-max(pav(.3),pav(w-.3))>3.2: fronts+=1; home_front(hk,a,b,d,o,low,top,pav,lk,sty,rg,seed,min(g,near_pit(m)-HW-.3)); CLIMB.append((a,b,d,o,w,low,top)) if lk.get('climber') and face>.6 else 0
+            if is_ and top-max(pav(.3),pav(w-.3))>3.2: fronts+=1; (home_office if office_ else home_front)(hk,a,b,d,o,low,top,pav,lk,sty,rg,seed,min(g,near_pit(m)-HW-.3)); CLIMB.append((a,b,d,o,w,low,top)) if lk.get('climber') and face>.6 else 0
             else: home_side(hk,a,b,d,o,low,top,pav,lk,sty,rg,seed,face>-.3 and H_['near']<45,None if not shut_ else max(float(land(*(m+o)))+houses[j]['h'] for j in TREE.query(Point(m+o)) if j!=hi and ALL[j].contains(Point(m+o))))
         if 'roof' in lk: n0=hk.k; roof_on(z.buffer(.5,join_style=2),base+h,base+h+2.4,hk,sty['roof']); hk.w+=[(0,1)]*(hk.k-n0); hk.c[n0:]=[(*sty['roof'],6.5/16)]*(hk.k-n0)
         else: roof_on(z,base+h+.1,base+h+.3,kit('roof',c),(.30,.30,.30),True)
