@@ -13,6 +13,7 @@ P=[('0open',dict(game=OLD,seed=8,opt=dict(cars=11,laps=3,level=2,camera=1,livery
 ('5sav_rain',seat('savannah',2,4,7,17.0,.45)),
 ('6nola_rain',seat('new_orleans',2,2,10,12.6,.45)),
 ('7moo_sun',(lambda d:(d['clip'].update(kind='out'),d)[1])(seat('mooresville',0,3,8,18.0,2.3,out=1.35,burst=1.12,tyre=1,eye=[2.05,.5,2.7],at=[-.1,.36,-.6],fov=44,hold=0,swing=2.3,dive=1.4,move=3.0)))]
+if os.path.exists(HERE+'/ending.json'): e=json.load(open(HERE+'/ending.json')); P[-1][1]['seed']=e['seed']; P[-1][1]['clip']['t']=e['t']
 steer=json.load(open(HERE+'/steer.json')) if os.path.exists(HERE+'/steer.json') else {}
 os.makedirs(OUT,exist_ok=True)
 for i,(n,p) in enumerate(P):
