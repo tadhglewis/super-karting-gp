@@ -11,14 +11,14 @@ func _go() -> void:
 	var parts := {}; var marks := {}
 	for secs: Array in [[0.0, 4.0, "start"], [10.0, 40.0, "race"]]:
 		while race.time < secs[0]: await process_frame
-		var q := 0.0; var k := 0; var wall := 0; var draws := 0; var tris := 0; var shots := 0
+		var q := 0.0; var k := 0; var wall := 0; var draws := 0; var tris := 0; var shots := 0; var phys := 0.0; var peak := 0.0
 		while race.time < secs[1]:
-			var t0 := Time.get_ticks_usec(); await process_frame; wall += Time.get_ticks_usec() - t0; t0 = Time.get_ticks_usec(); main._process(0.0001); q += Time.get_ticks_usec() - t0; k += 1
+			var t0 := Time.get_ticks_usec(); await process_frame; wall += Time.get_ticks_usec() - t0; t0 = Time.get_ticks_usec(); main._process(0.0001); q += Time.get_ticks_usec() - t0; k += 1; var ph := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0; phys += ph; peak = maxf(peak, ph)
 			if out and k % (60 if secs[1] < 5.0 else 300) == 0:
 				RenderingServer.render_loop_enabled = true; for i in 2: await process_frame
 				await RenderingServer.frame_post_draw; draws += RenderingServer.viewport_get_render_info(main.picture.view.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME) + RenderingServer.viewport_get_render_info(main.picture.view.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME); tris += RenderingServer.viewport_get_render_info(main.picture.view.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) + RenderingServer.viewport_get_render_info(main.picture.view.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME); shots += 1
 				root.get_texture().get_image().save_jpg("%s/%s%d-%d.jpg" % [out, secs[2], n + 1, shots], 0.9); RenderingServer.render_loop_enabled = false
-		print("%d karts, %s: all %.2f ms a frame, of which the picture %.2f ms%s" % [n + 1, secs[2], (wall - q * 0.0) / k / 1000.0, q / k / 1000.0, ", %d draws, %d thousand triangles" % [draws / maxi(shots, 1), tris / maxi(shots, 1) / 1000] if shots else ""])
+		print("%d karts, %s: all %.2f ms a frame, of which the picture %.2f ms, the race %.2f ms (worst second %.2f)%s" % [n + 1, secs[2], (wall - q * 0.0) / k / 1000.0, q / k / 1000.0, phys / k, peak, ", %d draws, %d thousand triangles" % [draws / maxi(shots, 1), tris / maxi(shots, 1) / 1000] if shots else ""])
 	var timed := func(what: String, f: Callable) -> void:
 		var t := Time.get_ticks_usec(); for i in 200: f.call()
 		print("  %-9s %.3f ms" % [what, (Time.get_ticks_usec() - t) / 200000.0])
@@ -34,6 +34,10 @@ func _go() -> void:
 	timed.call("pits", func() -> void: for r: Racer in race.racers: race._pits(r, 0.00001))
 	print("  short: ", race.racers.filter(func(r: Racer) -> bool: return r.short).size(), " can: ", race.racers.filter(func(r: Racer) -> bool: return r.short and r.sim.can_glide()).size())
 	timed.call("sims", func() -> void: for r: Racer in race.racers: r.sim.advance(0.0001, 2))
+	timed.call("glides", func() -> void: for r: Racer in race.racers: r.sim.glide(0.0001))
+	timed.call("drives", func() -> void: for r: Racer in race.racers: r.ai.drive(0.0001))
+	timed.call("choose", race._choose); timed.call("where", func() -> void: for r: Racer in race.racers: race._where(r))
+	timed.call("sims x1", func() -> void: for r: Racer in race.racers: r.sim.advance(0.0001, 1))
 	for what: String in ["everything", "hud", "names", "sounds", "views", "pictures"]:
 		if what == "hud": main.hud.visible = false
 		elif what == "sounds": for o: Array in main.sound._others.values(): for q: AudioStreamPlayer3D in o: q.stop()

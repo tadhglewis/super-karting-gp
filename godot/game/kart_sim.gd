@@ -185,6 +185,12 @@ func hot_pressure(i: int) -> float: return (pressure_f if i < 2 else pressure_r)
 func _pressure_grip(i: int) -> float:
 	var d := hot_pressure(i) - 0.92; return clampf(1.0 - d * d * 0.55, 0.55, 1.0)
 
+## What heat, wear and pressure leave of the grip changes over seconds. For a computer driver it is worked out fifteen times a second, for a player every time.
+var _tick := randi() & 3
+var _soft := PackedFloat32Array([1, 1, 1, 1])
+var _heat := PackedFloat32Array([0, 0, 0, 0])
+var _since := 0.0
+
 ## Moves the kart on by `delta`, in `steps` parts. The tyres are stiff, so it takes at least 120 steps a second.
 func advance(delta: float, steps: int) -> void:
 	if gears:
@@ -203,6 +209,7 @@ func advance(delta: float, steps: int) -> void:
 	if on_road: kl = track.kerb_l[at]; kr_ = track.kerb_r[at]; wl = track.half_l[at]; wr = track.half_r[at]
 	var side_lat := right.dot(track.lefts[at]); var fwd_lat := ahead.dot(track.lefts[at])
 	var rainy := wets or (weather != null and not weather.dry()); water = 0.0
+	_tick += 1; if not by_itself or _tick & 3 == 0 or wets: for i in 4: _soft[i] = heat_grip(temp[i] + (30.0 if wets else 0.0)) * wear_grip(wear[i]) * _pressure_grip(i)
 	for i in 4:
 		var ox := (-hf if i == 0 else hf) if i < 2 else (-hr if i == 2 else hr); var oz := A if i < 2 else -B
 		var w := pos + right * ox + ahead * oz; var g := track.surface(w.x, w.z); ground[i] = g
@@ -223,7 +230,7 @@ func advance(delta: float, steps: int) -> void:
 				Track.PAVED: s *= Weather.grip(film, wets)
 				_: s *= 1.0 - 0.30 * film; pull += 40.0 * film
 			water = maxf(water, film)
-		mu[i] = (1.98 if i < 2 else 2.30) * s * heat_grip(temp[i] + (30.0 if wets else 0.0)) * wear_grip(wear[i]) * _pressure_grip(i) * (1.0 if i < 2 else 1.0 - 0.24 * hang)
+		mu[i] = (1.98 if i < 2 else 2.30) * s * _soft[i] * (1.0 if i < 2 else 1.0 - 0.24 * hang)
 	if gears and absf(basis.x.y) > 0.05: var edge := 1.0 - clampf((absf(basis.x.y) - 0.05) * 3.0, 0.0, 0.5); for i in 4: mu[i] *= edge      # A tyre on its edge holds less, so it comes down again instead of rolling over
 	_shed(delta); mu[0] *= _nose_grip; mu[1] *= _nose_grip; pull += _scrape
 	var up := track.normal(pos.x, pos.z)
@@ -358,7 +365,8 @@ func advance(delta: float, steps: int) -> void:
 	g_force = g_force.lerp(Vector3(acc.dot(basis.x), acc.dot(basis.y), acc.dot(-basis.z)) / G, 0.35)
 	kick = lerpf(kick, kick_sum / steps, 0.4)
 	shake = lerpf(shake, rough / steps * 0.25 + kerb * 0.3 * minf(vel.length() * 0.1, 1.0) + bent_axle * 0.5, 0.3)
-	_tyres(delta, heat)
+	for i in 4: _heat[i] += heat[i]
+	_since += delta; if not by_itself or _tick & 3 == 1: _tyres(_since, _heat); _heat.fill(0.0); _since = 0.0
 	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * wear_rate, 0.0)
 
 func _belly(delta: float, m: float) -> void:

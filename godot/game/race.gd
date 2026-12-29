@@ -45,6 +45,7 @@ const REACT := [0.42, 0.34, 0.24, 0.20, 0.16, 0.11]            ## Seconds they s
 const CATCH := [0.046, 0.040, 0.026, 0.014, 0.0, 0.0]          ## How much they hurry when you are ahead, and wait when you are behind
 const AWAIT := [0.056, 0.050, 0.040, 0.022, 0.0, 0.0]
 const SEEN := 14.0       ## Metres from a player within which a computer kart has the whole physics
+var whole := 7           ## How many can have it at once. A phone has less to give
 var damage := true
 var safety := true      ## A safety kart may come out. The judge decides these three, see safety.gd:
 var safety_from := 0.0  ## Race time at which it came out, 0 when it has not
@@ -90,7 +91,7 @@ func setup(t: Track, w: World) -> void:
 
 func clear() -> void:
 	for r in racers: r.view.queue_free()
-	racers.clear(); order.clear(); temper.clear(); guide.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; free_run = false; touched = Callable(); flag_me = 0; session = 0; parts = 1; _yellow_told = -9.0; _blue_told = -9.0
+	racers.clear(); _row.clear(); order.clear(); temper.clear(); guide.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; free_run = false; touched = Callable(); flag_me = 0; session = 0; parts = 1; _yellow_told = -9.0; _blue_told = -9.0
 	world.start_lights(0)
 
 func add(who: int, name: String, number: int, livery: int, style: int, id := "") -> Racer:
@@ -103,7 +104,7 @@ func add(who: int, name: String, number: int, livery: int, style: int, id := "")
 func retire(r: Racer) -> void: r.out = true; r.ghost = 1e9; r.view.visible = false; r.sim.vel = Vector3.ZERO; r.who = Racer.REMOTE; r.ai = null
 
 func remove(r: Racer) -> void:
-	r.view.queue_free(); racers.erase(r); order.erase(r)
+	r.view.queue_free(); racers.erase(r); _row.clear(); order.erase(r)
 
 ## The person this computer driver races against: the nearest one still racing. With friends there can be several.
 func rival(r: Racer) -> Racer:
@@ -159,7 +160,7 @@ func _choose() -> void:
 			if r == p or r.who != Racer.COMPUTER: continue
 			var x := r.sim.pos.x - p.sim.pos.x; var z := r.sim.pos.z - p.sim.pos.z; var d := (x * x + z * z) * (1.0 if r.short else 0.6)
 			if d < SEEN * SEEN: by.append([d, r.slot, r])
-		if by.size() > 7: by.sort(); by.resize(7)
+		if by.size() > whole: by.sort(); by.resize(whole)
 		for q: Array in by: q[2].seen = true
 
 func _alone(r: Racer, delta: float) -> bool:
@@ -672,15 +673,16 @@ func nut(good: bool) -> void:
 
 func _think(r: Racer, delta: float) -> void:
 	var a := r.ai; var s := r.sim; var v := s.speed()
-	if phase == GREEN and not r.finished and _frame % 3 == r.slot % 3:
+	var every := 6 if r.short and r != me else 3      # Far from everybody it makes up its mind ten times a second, near you twenty
+	if phase == GREEN and not r.finished and _frame % every == r.slot % every:
 		var best: Racer = null; var gap := 99.0; a.top = 99.0; var left := 9.0; var right := -9.0; var hunter: Racer = null; var back := 11.0; var edge_l := track.at(track.half_l, r.s) - 0.75; var edge_r := -track.at(track.half_r, r.s) + 0.75
 		var aside := 1.45 if not gears else 1.80
-		var mood := temper.think(r, delta * 3.0); var foe: Racer = temper.mind(r).at if temper._minds.has(r) else null
+		var mood := temper.think(r, delta * every); var foe: Racer = temper.mind(r).at if temper._minds.has(r) else null
+		var s0 := r.s; var round_ := track.length
 		for o in racers:
-			if o == r or o.ghost > 0.0 or o.pit != Racer.TRACK: continue
-			var d := o.s - r.s; if d > track.length * 0.5: d -= track.length
-			elif d < -track.length * 0.5: d += track.length
-			if d < -11.0 or d > 60.0: continue
+			var d := o.s - s0; if d > round_ * 0.5: d -= round_
+			elif d < -round_ * 0.5: d += round_
+			if d < -11.0 or d > 60.0 or o == r or o.ghost > 0.0 or o.pit != Racer.TRACK: continue
 			if d < -1.8 and -d < back: back = -d; hunter = o
 			var x := o.lat - r.lat
 			if absf(d) < 2.3:   # Side by side: leave each other room
@@ -697,22 +699,22 @@ func _think(r: Racer, delta: float) -> void:
 			var room := (0.7 if best.who != Racer.COMPUTER and best != foe else 0.0) + (1.0 if gears else 0.0)      # You brake when you like, so they keep a little more off your bumper
 			if absf(best.lat - r.lat) < 1.38 and gap < 2.6 + room + maxf(close, 0.0) * (0.9 + room * 0.5 + maxf(close - 8.0, 0.0) * 0.045) * (1.0 + 0.8 * weather.line): a.top = best.sim.speed() + (gap - 2.2 - room) * 0.8 + (mood.top if best == foe else 0.0)
 		# Someone right behind: cover the inside of the next corner, once, and then hold that line. And sweat a bit
-		r.cover_for = maxf(r.cover_for - delta * 3.0, 0.0)
+		r.cover_for = maxf(r.cover_for - delta * every, 0.0)
 		if hunter:
-			if back < 6.0: r.pressed += delta * 3.0
+			if back < 6.0: r.pressed += delta * every
 			if best == null and r.cover_for <= 0.0 and v > 12.0 and hunter.sim.speed() > v - 0.8 and absf(track.at(track.curve, r.s)) < 0.02:
 				for look: float in [22.0, 34.0, 46.0]:
 					var bend := track.at(track.curve, r.s + look)
 					if absf(bend) > 0.035:
 						r.cover_for = 2.6 + look / v; r.cover = signf(bend) * (0.5 + 1.5 * r.guard) if r.guard > 0.35 or hunter == foe or last else 0.0; break
-		else: r.pressed = maxf(r.pressed - delta * 1.5, 0.0)
+		else: r.pressed = maxf(r.pressed - delta * every * 0.5, 0.0)
 		if r.cover_for > 0.0 and best == null and absf(track.at(track.curve, r.s + 6.0)) < 0.05: want = r.cover
 		if not is_nan(mood.side): want = mood.side; r.cover_for = 0.0
 		if guide.on: want = want if best and best.sim.speed() < 5.0 else 0.0; r.cover_for = 0.0; r.hurry = minf(r.hurry, 0.0); r.pressed = 0.0; a.top = minf(guide.cap(r), 99.0)      # In line behind the safety kart
 		var target := clampf(line + want, maxf(edge_r, right), minf(edge_l, left)) if maxf(edge_r, right) < minf(edge_l, left) else r.lat
-		a.want_offset = move_toward(a.want_offset, target - line, delta * 3.0 * (6.0 if left < 9.0 or right > -9.0 else 3.6))      # Nobody changes their mind faster than a kart can go
+		a.want_offset = move_toward(a.want_offset, target - line, delta * every * (6.0 if left < 9.0 or right > -9.0 else 3.6))      # Nobody changes their mind faster than a kart can go
 		# Now and then somebody misjudges a corner
-		r.hurry -= delta * 3.0
+		r.hurry -= delta * every
 		if r.hurry < -35.0 - a.nerve * 40.0: r.hurry = 1.6
 		if r.pressed > 5.0 + 11.0 * r.calm and absf(track.at(track.curve, r.s + 14.0)) > 0.035: r.pressed = 0.0; r.hurry = 1.8; if hunter == me and randf() < 0.4: said.emit("cracked", {name = r.name})
 		var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
@@ -793,22 +795,31 @@ func _tell_pits(r: Racer) -> void:
 	if why == "stop" and absf(r.done - me.done) > 90.0: return
 	said.emit("rival_pits", {name = r.name, why = why, mine = r.broke_by == me and why not in ["stop", "tyre"]})
 
+var _row: Array[Racer] = []
 func _contacts() -> void:
 	var xs := PackedFloat32Array(); var zs := PackedFloat32Array(); var n_ := racers.size()
-	for r in racers: xs.append(r.sim.pos.x); zs.append(r.sim.pos.z)
+	# From west to east, so that each kart only looks at the few next to it. They hardly change places from one step to the next, so putting them in order costs little
+	if _row.size() != n_: _row = racers.duplicate()
 	for i in n_:
-		var a := racers[i]; var ax := xs[i]; var az := zs[i]
+		var r := _row[i]; var x := r.sim.pos.x; var k := i; xs.append(x); zs.append(r.sim.pos.z)
+		while k > 0 and xs[k - 1] > x: xs[k] = xs[k - 1]; zs[k] = zs[k - 1]; _row[k] = _row[k - 1]; k -= 1
+		if k < i: xs[k] = x; zs[k] = r.sim.pos.z; _row[k] = r
+	for i in n_:
+		var a := _row[i]; var ax := xs[i]; var az := zs[i]
 		if a.pit != Racer.TRACK or a.ghost > 0.0: continue
 		for k in range(i + 1, n_):
-			if absf(xs[k] - ax) > 2.6 or absf(zs[k] - az) > 2.6: continue
-			var b := racers[k]; var gap := b.sim.pos - a.sim.pos
-			if gap.length_squared() > 6.3 or b.pit != Racer.TRACK or b.ghost > 0.0: continue
+			if xs[k] - ax > 2.6: break
+			if absf(zs[k] - az) > 2.6: continue
+			var b := _row[k]; var gap := b.sim.pos - a.sim.pos
+			if gap.length_squared() > 4.6 or b.pit != Racer.TRACK or b.ghost > 0.0: continue
+			var az_ := a.sim.basis.z; var bz_ := b.sim.basis.z; var turned := az_.dot(bz_)      # Next to each other or in line, with air between them: the circles can't touch
+			if absf(gap.dot(a.sim.basis.x)) > RADIUS * 2.0 + 0.46 * absf(bz_.dot(a.sim.basis.x)) or absf(gap.dot(az_)) > RADIUS * 2.0 + 0.46 + 0.46 * absf(turned): continue
 			var deep := 0.0; var n := Vector3.ZERO; var at := Vector3.ZERO
 			for ca: float in CIRCLES: for cb: float in CIRCLES:
 				var p := a.sim.pos + a.sim.basis.z * ca; var q := b.sim.pos + b.sim.basis.z * cb; var d := q - p; d.y = 0.0; var l := d.length()
 				if l < RADIUS * 2.0 and RADIUS * 2.0 - l > deep and l > 0.001: deep = RADIUS * 2.0 - l; n = d / l; at = (p + q) * 0.5
 			if deep <= 0.0: continue
-			a.whole_for = maxf(a.whole_for, 2.0); b.whole_for = maxf(b.whole_for, 2.0)
+			a.whole_for = maxf(a.whole_for, 0.5); b.whole_for = maxf(b.whole_for, 0.5)
 			var fa := a.who == Racer.REMOTE; var fb := b.who == Racer.REMOTE; var share := 0.5
 			if not fa: a.sim.pos -= n * deep * share
 			if not fb: b.sim.pos += n * deep * share
