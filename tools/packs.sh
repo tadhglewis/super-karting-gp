@@ -1,6 +1,7 @@
 #!/bin/sh
 # tools/packs.sh <folder of an imported game> <out folder> [name]: every track but the first as a file of its own, <name>-<id>-<start of its sum>.pck, and data/packs.json in the game, which says which files belong to this build. export.sh and phone.sh run this before they export; the exports leave tracks/ out.
 set -e; G=${GODOT:-godot}; src=$(cd "$1" && pwd); mkdir -p "$2"; out=$(cd "$2" && pwd); n=${3:-track}; here=$(cd "$(dirname "$0")" && pwd); rm -f "$out/$n"-*.pck; cd "$src"
+python3 "$here/outlines.py" . # The maps on the track cards
 for d in tracks/*/; do id=$(basename "$d"); [ -f "$d/data/track.json" ] && "$G" --headless -s "$here/pack.gd" -- "$id" "$out/$n-$id.pck" 2>&1 | grep -E "FAIL|ERROR" && exit 1; done
 python3 - "$out" "$n" <<'P'
 import glob,hashlib,json,os,sys
