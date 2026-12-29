@@ -13,6 +13,8 @@ HZ=np.load(IN+'/ground.npz'); H0=HZ['h'].astype(float); REACH=len(H0)//2; BASE=n
 for r_ in W.get('ramps',[]):      # Where two streets only meet by steps: from the height at one end of a line down to that at the other, `left` and `right` metres wide, and back to the land over `soft`
     y_,x_=np.mgrid[-REACH:REACH,-REACH:REACH]+.5; p_,e_=np.array(r_['line'][0],float),np.array(r_['line'][1],float); w_=np.hypot(*(e_-p_)); d_=(e_-p_)/w_; u_=(x_-p_[0])*d_[0]+(y_-p_[1])*d_[1]; v_=-(x_-p_[0])*d_[1]+(y_-p_[1])*d_[0]; z0_,z1_=[float(np.median(H0[int(q[1]+REACH)-3:int(q[1]+REACH)+4,int(q[0]+REACH)-3:int(q[0]+REACH)+4])) for q in (p_,e_)]
     t_=np.clip(u_/w_,0,1); k_=.2; t_=np.where(t_<k_,t_*t_/(2*k_),np.where(t_>1-k_,1-k_-(1-t_)**2/(2*k_),t_-k_/2))/(1-k_); S_=lambda q:np.clip(q,0,1)**2*(3-2*np.clip(q,0,1)); m_=S_(1-np.maximum(v_-r_['left'],-v_-r_['right'])/r_['soft'])*S_(1+u_/6)*S_(1-(u_-w_)/12); H0=H0*(1-m_)+(z0_+(z1_-z0_)*t_)*m_; BARE=BARE*(1-m_)+(z0_+(z1_-z0_)*t_)*m_ if BARE is not None else None; print('ramp from',round(z0_,1),'to',round(z1_,1),'in',round(w_),'m')
+KIND=cv2.imread(IN+'/kinds.png',0)[::-1] if os.path.exists(IN+'/kinds.png') else None      # geo/kinds.py: what the ground is, half a metre a pixel
+if KIND is not None: q=cv2.resize((KIND==5).astype('f4'),(2*REACH,2*REACH),interpolation=cv2.INTER_AREA); H0=H0-1.1*gf(q,1.2)*q      # Ponds have a bed
 U=unary_union([q for q in polys if q.distance(LineString(W['route']+W['route'][:1]))<45]).simplify(.05)
 def at(A,x0,y0,r,p):
     p=np.asarray(p,float); u=(p[...,0]-x0)/r-.5; v=(p[...,1]-y0)/r-.5; h,w=A.shape; u=np.clip(u,0,w-1.001); v=np.clip(v,0,h-1.001); i=u.astype(int);j=v.astype(int);u=u-i;v=v-j
@@ -50,8 +52,9 @@ L2=[shifted(q,o) for q,o in legs]; V2=[]; sh=[]
 def cross(p,q,a,b):
     r,s=q-p,b-a; t=((a-p)[0]*s[1]-(a-p)[1]*s[0])/(r[0]*s[1]-r[1]*s[0]); return p+r*t
 for k in range(len(L2)): prev=L2[k-1]; sh.append(len(V2)); V2.append(cross(prev[-2],prev[-1],L2[k][0],L2[k][1])); V2+=list(L2[k][1:-1])
-C=even(arcs(np.array(V2),sh,W['radius']),.25); 
-for _ in range(2): C=np.c_[g1(C[:,0],8,mode='wrap'),g1(C[:,1],8,mode='wrap')]
+TRACED=np.load(os.path.join(IN,W['trace'])) if W.get('trace') else None      # trace: a real circuit, its middle and half widths from geo/circuits/trace.py, in place of streets and corners
+C=even(arcs(np.array(V2),sh,W['radius']),.25) if TRACED is None else even(TRACED['C'],.25)
+for _ in range(2 if TRACED is None else 1): C=np.c_[g1(C[:,0],8,mode='wrap'),g1(C[:,1],8,mode='wrap')]
 C=even(C); k=np.argmin(np.hypot(*(C-np.array(W['start'],float)).T)); C=np.roll(C,-k,0); n=len(C); T,N=nrm(C); LEN=np.hypot(*(np.roll(C,-1,0)-C).T).sum(); step=LEN/n
 def curv(Q,sm=2):
     d=np.gradient(np.vstack([Q[-6:],Q,Q[:6]]),axis=0); h=np.unwrap(np.arctan2(d[:,1],d[:,0])); ds=np.hypot(*d.T); return g1(np.gradient(h)/ds,sm)[6:-6],ds[6:-6]
@@ -61,6 +64,7 @@ def soft(v): return g1(percentile_filter(v,30,41,mode='wrap'),9,mode='wrap')
 most=W.get('most',4.7); a,b=[np.clip(soft(np.minimum(c[:,k],9))-1.5,W.get('least',3.45),most) for k in (0,1)]
 for x_,y_,X_,Y_,h_ in W.get('tight',[]):      # A lane narrower than the houses beside it leave room for
     m=np.clip(np.minimum.reduce([C[:,0]-x_,X_-C[:,0],C[:,1]-y_,Y_-C[:,1]])/8,0,1); m=m*m*(3-2*m); a=np.minimum(a,most+(h_-most)*m); b=np.minimum(b,most+(h_-most)*m)
+if TRACED is not None: q_=cKDTree(TRACED['C']).query(C)[1]; a,b=[g1(TRACED[k][q_],3,mode='wrap') for k in 'ab']
 kc,_=curv(C,3)
 print('lap',round(LEN,1),'half width',np.percentile(np.r_[a,b],[0,10,50,100]).round(2),'tightest bend',round(1/abs(kc).max(),1),'houses cut back at',int(((c[:,0]<a+1.5)|(c[:,1]<b+1.5)).sum()),'m of road')
 # ---- racing line, speeds and corners, as geo/build.py does it
@@ -83,8 +87,8 @@ for sl in find_objects(lab):
     K[(seg[-1]+np.arange(-2,12))%n,1 if z>0 else 0]=1
 K=g1(K,1.2,axis=0,mode='wrap'); corners.sort(); print(len(corners),'corners',[(q[0],'L' if q[1]>0 else 'R',round(np.degrees(q[2]))) for q in corners],'kerb m',int((K>.5).sum()))
 # ---- the window the fine maps cover
-PT=W['pits']; o=np.array(PT['along'][0],float); e=np.array(PT['along'][1],float); r_=np.array([e[1],-e[0]]); A=lambda u,w: o+e*u+r_*w      # u along the straight, w to its right, away from the houses
-pad=36; x0,y0=np.floor((C.min(0)-pad)/10)*10; x1,y1=np.ceil((C.max(0)+pad)/10)*10; x0,y0,x1,y1=[int(q) for q in (x0,y0,x1,y1)]; print('window',x0,y0,x1,y1)
+PT=W['pits']; o,e=[np.array(q,float) for q in PT.get('along',[[0,0],[1,0]])]; r_=np.array([e[1],-e[0]]); A=lambda u,w: o+e*u+r_*w      # u along the straight, w to its right, away from the houses
+pad=36; x0,y0=np.floor((C.min(0)-pad)/10)*10; x1,y1=np.ceil((C.max(0)+pad)/10)*10; x0,y0,x1,y1=[int(q) for q in W.get('window',(x0,y0,x1,y1))]; print('window',x0,y0,x1,y1)
 finer=lambda H,s:gf(at(H,-REACH,-REACH,1.,np.stack(np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5),-1)),s); near=finer(H0,2.5 if BARE is None else 1.5); bare=near if BARE is None else finer(BARE,1.); q_=REACH//2
 if W.get('hill'):      # A street on a hill is level from side to side, whatever a wall or a park beside it does
     gx,gy=np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5); q=np.c_[gx.ravel(),gy.ravel()]; zc=g1(at(H0,-REACH,-REACH,1.,C),3.,mode='wrap'); dd,kk=cKDTree(C).query(q,k=6); w_=1/(dd**2+.5); w_*=dd<dd[:,:1]+4; flat=(zc[kk]*w_).sum(1)/w_.sum(1); m=np.clip((9.5-dd[:,0])/3.5,0,1); m=m*m*(3-2*m); near=(near.ravel()*(1-m)+flat*m).reshape(near.shape); near=gf(near,.8)
@@ -101,16 +105,18 @@ def rounded(P,rad):
     for a_,b_,c_,q in zip(P,P[1:],P[2:],rad):
         u=(a_-b_)/np.hypot(*(a_-b_)); w=(c_-b_)/np.hypot(*(c_-b_)); th=np.arccos(np.clip(u@w,-1,1)); d=q/np.tan(th/2); t=np.linspace(0,1,24)[:,None]; m=(u+w)/np.hypot(*(u+w)); O=b_+m*q/np.sin(th/2); p1,p2=b_+u*d,b_+w*d; f0=np.arctan2(*(p1-O)[::-1]); f1=np.arctan2(*(p2-O)[::-1]); da=(f1-f0+np.pi)%(2*np.pi)-np.pi; g=f0+da*t[:,0]; out+=list(O+q*np.c_[np.cos(g),np.sin(g)])
     return np.vstack([np.array(out),P[-1][None]])
-ii,jj=[int(np.argmin(np.hypot(*(C-A(u,0)).T))) for u in (PT['back'][0],PT['back'][1])]
-lastleg=(np.array(V2[sh[0]])-np.array(L2[-1][-2])); lastleg/=np.hypot(*lastleg); rt=np.array([lastleg[1],-lastleg[0]]); corner=np.array(V2[sh[0]]); ent=PT['enter']
-w0=PT['deep']
+ii,jj=(0,0) if 'path' in PT else [int(np.argmin(np.hypot(*(C-A(u,0)).T))) for u in (PT['back'][0],PT['back'][1])]
+if 'path' not in PT: lastleg=(np.array(V2[sh[0]])-np.array(L2[-1][-2])); lastleg/=np.hypot(*lastleg); rt=np.array([lastleg[1],-lastleg[0]]); corner=np.array(V2[sh[0]]); ent=PT['enter']
+w0=PT.get('deep',0)
 def meet(p,d,u_,w_): return cross(p,p+d,A(0,w_),A(1,w_))
-if len(ent)==4 and np.ndim(ent)==1: P=[corner-lastleg*ent[0]+rt*ent[1],corner-lastleg*ent[2]+rt*ent[3]]; P+=[meet(P[-1],lastleg,0,w0)]      # In before the last corner
+if 'path' in PT: P=PT['path']      # Or the whole lane, point by point, with a radius for each bend
+elif len(ent)==4 and np.ndim(ent)==1: P=[corner-lastleg*ent[0]+rt*ent[1],corner-lastleg*ent[2]+rt*ent[3]]; P+=[meet(P[-1],lastleg,0,w0)]      # In before the last corner
 else: P=[A(*q) for q in ent]      # Or along the straight itself
-P+=[A(PT['narrow'][0],w0),A(PT['narrow'][1],PT['narrow'][2])]; i=int(np.argmin(np.hypot(*(C-A(PT['back'][0],0)).T))); 
-P+=[C[i]-N[i]*(b[i]-1.9)]; i=(i+16)%n; P+=[C[i]-N[i]*(b[i]-1.9)]
-AA=along(rounded(P,[30,10,40,40,60]),1.0); hd=np.gradient(AA,axis=0); hd/=np.linalg.norm(hd,axis=1)[:,None]; lf=np.stack([-hd[:,1],hd[:,0]],1)
-i0=int(np.hypot(*(AA-A(PT['first'],w0)).T).argmin()); boxes=[]
+if 'path' not in PT:
+    P+=[A(PT['narrow'][0],w0),A(PT['narrow'][1],PT['narrow'][2])]; i=int(np.argmin(np.hypot(*(C-A(PT['back'][0],0)).T))); 
+    P+=[C[i]-N[i]*(b[i]-1.9)]; i=(i+16)%n; P+=[C[i]-N[i]*(b[i]-1.9)]
+AA=along(rounded(P,PT.get('round',[30,10,40,40,60])),1.0); hd=np.gradient(AA,axis=0); hd/=np.linalg.norm(hd,axis=1)[:,None]; lf=np.stack([-hd[:,1],hd[:,0]],1)
+i0=int(np.hypot(*(AA-(A(PT['first'],w0) if 'path' not in PT else np.array(PT['first']))).T).argmin()); boxes=[]
 for k in range(COUNT):
     s=i0+k*STEP; i=int(s); f=s-i; p=AA[i]*(1-f)+AA[i+1]*f; ed=hd[i]*np.cos(TURN)+lf[i]*np.sin(TURN); q=p+lf[i]*OVER/2; boxes.append([float(q[0]),float(q[1]),float(np.arctan2(ed[1],ed[0]))])
 last=i0+(COUNT-1)*STEP; first=i0-3; end=last+PT.get('merge',42); BB=[]
@@ -128,6 +134,7 @@ if W.get('gardens'):      # Whatever lies this far from the middle of a street a
     for q in json.load(open(IN+'/streets.json')):
         if q['kind'] in ('residential','tertiary','secondary','primary','unclassified','living_street'): cv2.polylines(G,[px(q['p'])],False,2,int(2*W['gardens']/rb),shift=4)
         elif q['kind']=='service': cv2.polylines(G,[px(q['p'])],False,2,int(5/rb),shift=4)
+if KIND is not None: q=lambda m:cv2.GaussianBlur(cv2.resize(m.astype('f4'),None,fx=2,fy=2,interpolation=cv2.INTER_LINEAR),(0,0),2.5)[int((y0+REACH)*4):int((y1+REACH)*4),int((x0+REACH)*4):int((x1+REACH)*4)]>.5; G[:]=0; G[q(KIND==2)]=2; G[q(KIND==5)]=5
 for q in W['grass']: cv2.fillPoly(G,[px(q)],0,shift=4)
 for q in LAWNS: cv2.fillPoly(G,[px(r) for r in q],0,shift=4)
 f=np.linspace(0,1,4,endpoint=False); fine=np.concatenate([C+(np.roll(C,-1,0)-C)*z for z in f]); fi=np.concatenate([np.arange(n)+z for z in f]); D,j=cKDTree(fine).query(np.c_[X.ravel(),Y.ravel()],distance_upper_bound=9); ok=np.isfinite(D); jo=np.where(ok,j,0); j0=np.floor(fi[jo]).astype(int)%n; lat=((np.c_[X.ravel(),Y.ravel()]-fine[jo])*N[j0]).sum(1)
