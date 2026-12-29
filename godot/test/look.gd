@@ -1,5 +1,5 @@
 extends SceneTree
-## xvfb-run godot -s test/look.gd -- <folder> name:x,y,z:tx,ty,tz[:fov] ...  Pictures of the empty world. y is above the land.
+## xvfb-run godot -s test/look.gd -- <folder> name:x,y,z:tx,ty,tz[:fov] ...  Pictures of the empty world, of the track in TRACK. y is above the land.
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
 	var a := OS.get_cmdline_user_args(); var t := Track.new(OS.get_environment("TRACK")); var w := World.new(); root.add_child(w); await w.build(t, false, func() -> void: await process_frame)
