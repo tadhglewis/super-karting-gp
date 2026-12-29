@@ -15,7 +15,7 @@ static func kerb_height(over: float) -> float:
 
 ## Every track there is. The first is at the root of the project, the others each in a folder of their own in tracks/, laid out the same.
 const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans", savannah = "Savannah", chicago = "Chicago", melbourne = "Melbourne", san_francisco = "San Francisco", new_castle = "New Castle", pittsburgh = "Pittsburgh"}
-const LATER: Array[String] = ["melbourne"]      ## Still being rebuilt: players don't see them yet. #tracks behind the address of a web build shows them, and outside a browser they are always there
+const LATER: Array[String] = []      ## Still being rebuilt: players don't see them yet. #tracks behind the address of a web build shows them, and outside a browser they are always there
 static var all_of_them := not OS.has_feature("web")
 const FIRST := "mooresville"
 const STREET := ["new_orleans", "savannah", "chicago", "melbourne", "san_francisco"]      ## Raced between houses
