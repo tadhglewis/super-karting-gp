@@ -21,7 +21,7 @@ var race: Race
 var controls: Controls
 var inside := true
 var scale_up := 1.0
-var gap := 0.0
+var ghost: Ghost
 var note := ""
 var note_sub := ""
 var note_for := 0.0
@@ -94,10 +94,11 @@ func _trouble(s: KartSim) -> bool:
 
 ## Place, lap and time in one line.
 func _top(m: float, me: Racer, up := false) -> void:
-	var x := m; var h := 50.0; var parts := []; var t := maxf(race.time - me.lap_from, 0.0) if race.phase == Race.GREEN else 0.0
+	var x := m; var h := 50.0; var parts := []; var t := maxf(race.time - me.lap_from, 0.0) if race.phase == Race.GREEN and me.lap > 0 else 0.0
 	parts.append(["LAP", str(maxi(me.lap, 1)) if race.practice else "%d/%d" % [clampi(me.lap, 1, race.laps), race.laps], 58.0]); if not up or race.practice: parts.append(["TIME", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
 	if up and race.practice: parts.remove_at(0)      # Upright there is only room for one thing beside your place
 	if me.best_lap > 0.0 and controls.device != Controls.TOUCH: parts.append(["BEST", clock(me.best_lap), 98.0])
+	if race.practice and ghost and ghost.showing and me.lap > 0: parts.append(["GHOST", "%+.2f" % clampf(ghost.gap, -99.0, 99.0), 78.0])
 	if me.penalty > 0: parts.append(["PENALTY", "+%ds" % me.penalty, 76.0])
 	var first := 0.0 if race.practice else 92.0; var w := first + 6.0; for q: Array in parts: w += q[2]
 	_box(Rect2(x, m, w, h), GLASS)
@@ -106,7 +107,7 @@ func _top(m: float, me: Racer, up := false) -> void:
 		if me.place != _was: _pulse = 1.0 if _was > 0 else 0.0; _up = me.place < _was; _was = me.place
 		var c := WHITE.lerp(GREEN if _up else RED, _pulse); var w2 := _put(_head, Vector2(x + 13, m + 43), str(me.place), 50, c); _put(_bold, Vector2(x + 18 + w2, m + 43), "/%d" % race.racers.size(), 21, SOFT); x += first; draw_rect(Rect2(x - 6, m + 11, 1, h - 22), Color(1, 1, 1, 0.16))
 	for q: Array in parts:
-		_put(_text, Vector2(x + 7, m + 19), q[0], 13, SOFT); _count(_bold, Vector2(x + 7, m + 41), q[1], 24, Color(1.0, 0.42, 0.34) if q[0] == "PENALTY" else WHITE); x += q[2]
+		_put(_text, Vector2(x + 7, m + 19), q[0], 13, SOFT); _count(_bold, Vector2(x + 7, m + 41), q[1], 24, Color(1.0, 0.42, 0.34) if q[0] == "PENALTY" or (q[0] == "GHOST" and ghost.gap > 0.0) or (q[0] == "TIME" and race.practice and me.foul) else (Color(0.38, 0.90, 0.48) if q[0] == "GHOST" else WHITE)); x += q[2]
 
 func _names(x: float, y: float, touch: bool) -> void:
 	var list := race.order; var at := list.find(race.me); var show := mini(list.size(), 3 if touch else 5); var from := clampi(at - show / 2, 0, maxi(list.size() - show, 0)); var row := 24.0

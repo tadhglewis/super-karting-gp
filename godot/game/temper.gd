@@ -14,15 +14,21 @@ const MANY := 3            ## This many can be angry with the same person
 var race: Race
 var _minds := {}            ## Racer to what is on their mind
 var _truce := {}            ## Racer to until when it keeps well clear, now that it is settled
+var book := {}             ## What happened between me and each driver in this race, by name: hurt (how hard I hit them, in anger), hits, by (times they hit me), paid (times they had it back)
 var _quiet := {}            ## Racer to the time until nobody else may go for them
 
 func _init(r: Race) -> void: race = r
-func clear() -> void: _minds.clear(); _quiet.clear(); _truce.clear()
+func clear() -> void: _minds.clear(); _quiet.clear(); _truce.clear(); book.clear()
 
 ## 0 forgives everything, 1 nothing. The same driver is always the same person.
 static func spite(r: Racer) -> float: return fposmod(hash(r.name) / 1009.0, 1.0)
 
 func mind(r: Racer) -> Dictionary: return _minds.get_or_add(r, {at = null, sore = 0.0, plot = NONE, since = 0.0, wait = 0.0, tries = 0, side = 1.0, told = false, hit = false, lap = 0})
+func page(name: String) -> Dictionary: return book.get_or_add(name, {hurt = 0.0, hits = 0, by = 0, paid = 0})
+
+## Starts a race with something left over from the last one. Lap 0 says that it is not about this race.
+func remember(r: Racer, to: Racer, sore: float) -> void: var m := mind(r); m.at = to; m.sore = clampf(sore, 0.0, 1.6); m.told = sore >= SORE; m.lap = 0; m.wait = 4.0
+
 ## Who is after `r` right now, for the name over their kart: 0 nobody, 1 remembers, 2 on their way.
 func threat(r: Racer, to: Racer) -> int:
 	var m: Variant = _minds.get(r); return 0 if m == null or m.at != to or m.sore < SORE else (2 if m.plot > HUNT else 1)
@@ -34,6 +40,7 @@ func holds(r: Racer) -> bool: return spite(r) > 0.6 and race.racers.filter(func(
 
 ## Someone ran into the back or the side of `front`.
 func struck(behind: Racer, front: Racer, into: float) -> void:
+	if front == race.me and into > LIGHT: page(behind.name).by += 1
 	var b: Dictionary = mind(behind) if behind.ai and behind.who == Racer.COMPUTER else {}
 	if not b.is_empty() and b.at == front and b.plot > HUNT: b.hit = true; return      # That was the payback
 	if front.ai == null or front.who != Racer.COMPUTER or front.finished: return
@@ -41,6 +48,7 @@ func struck(behind: Racer, front: Racer, into: float) -> void:
 	var more := pow(maxf(into - LIGHT, 0.0) / 3.6, 1.25) * (0.75 + 0.5 * spite(front)) * (1.0 if person else 0.35) + (0.35 if front.spun and into > LIGHT else 0.0)
 	if more <= 0.02 or m.at != behind and m.sore > (0.3 if not person else more): return      # One enemy at a time: whoever hurt more
 	if m.at != behind: m.sore = 0.0; m.tries = 0; m.told = false; m.plot = NONE
+	if behind == race.me: page(front.name).hits += 1; page(front.name).hurt += more
 	var others := 0
 	for r: Racer in _minds: if r != front and threat(r, behind) > 0: others += 1
 	m.at = behind; m.lap = maxi(behind.lap, 1); m.sore = minf(m.sore + more, 1.6 if others < MANY else SORE - 0.05); m.wait = maxf(m.wait, lerpf(9.0, 3.0, clampf(m.sore, 0.0, 1.0)))
@@ -105,6 +113,6 @@ func _stop(m: Dictionary) -> void:
 	if m.tries >= 3: m.sore = minf(m.sore, 0.4); m.told = false; m.tries = 0
 
 func _over(r: Racer, m: Dictionary, paid: bool) -> void:
-	if paid and m.at == race.me: race.said.emit("even", {name = r.name, hit = m.hit})
+	if paid and m.at == race.me: page(r.name).paid += 1; race.said.emit("even", {name = r.name, hit = m.hit})
 	if not paid: _minds.erase(r); return
 	_truce[r] = race.time + 4.0; m.sore = minf(m.sore, 1.0) * 0.25; m.plot = NONE; m.tries = 0; m.told = false; m.wait = 12.0      # What is left of it only counts if you do it again

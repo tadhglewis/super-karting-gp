@@ -15,7 +15,8 @@ signal race_on(grid: Array, late: bool)
 signal race_over
 signal news(what: String, more: String)
 
-const SEATS := 8
+const SEATS := 8                      ## People in a room
+const KARTS := 20                    ## On the grid, with the computer drivers
 const SEND := 0.05                   ## Seconds between two times that we tell where we are
 const SILENT := 3000.0               ## A computer takes over a kart after this many ms without a word
 const BREAK := 14000.0               ## Between two public races
@@ -143,8 +144,9 @@ func _is_host(id: String) -> bool: return here().any(func(p: Dictionary) -> bool
 
 ## Two karts never look the same: whoever comes later gets the next free colours.
 static func _colours(like: int, grid: Array) -> int:
-	while grid.any(func(g: Dictionary) -> bool: return int(g.livery) == like): like = (like + 1) % 12
-	return like
+	for i in 12:
+		if not grid.any(func(g: Dictionary) -> bool: return int(g.livery) == (like + i) % 12): return (like + i) % 12
+	return like      # More karts than colours: their pattern and number tell them apart
 
 func _entry(p: Dictionary, grid: Array) -> Dictionary:
 	var l: Variant = p.get("look"); var d: Dictionary = l if l is Dictionary else {}
@@ -155,8 +157,8 @@ func start() -> void:
 	if not host() or busy(): return
 	var grid := []; for p: Dictionary in here(): if not p.get("away", false) and grid.size() < SEATS: grid.append(_entry(p, grid))
 	var names := Race.NAMES.duplicate(); names.shuffle(); var k := 0
-	while grid.size() < mini(int(cfg.cars), SEATS): grid.append({id = "c%d" % k, name = names[k], number = randi_range(2, 98), livery = _colours((k * 5 + 3) % 12, grid), style = k % 5}); k += 1
-	grid.shuffle(); var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, go = go, lights = go + randf_range(4450.0, 5650.0), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
+	while grid.size() < mini(int(cfg.cars), KARTS): grid.append({id = "c%d" % k, name = names[k % names.size()], number = randi_range(2, 98), livery = _colours((k * 5 + 3) % 12, grid), style = k % 5}); k += 1
+	grid.shuffle(); var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, go = go, seed = randi() % 1000000, lights = go + randf_range(4450.0, 5650.0), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
 
 func _shared() -> void:
 	if not on: return
@@ -175,7 +177,7 @@ func _shared() -> void:
 static func _slot(grid: Array, id: String) -> int:
 	for i in grid.size(): if grid[i].id == id: return i
 	return -1
-static func _is_computer(id: String) -> bool: return id.begins_with("c") and id.length() <= 3      # A player's id is longer
+static func _is_computer(id: String) -> bool: return id.begins_with("c") and id.length() <= 4      # A player's id is longer
 
 ## Someone else has a seat now. Everyone does this, and the host drives the karts that have no player.
 func _regrid(grid: Array) -> void:
