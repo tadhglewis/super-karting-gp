@@ -22,7 +22,7 @@ var net: Net
 var cam: Camera3D
 var show_kart: KartView
 var show_sim: KartSim
-var state := "loading"       ## loading, menu, race, paused, result
+var state := "loading"       ## loading, menu, race, paused, result, replay
 var light := false
 var _ui: CanvasLayer
 var _load: ColorRect
@@ -51,6 +51,7 @@ var _notice := ""
 var _tests := false
 var _debug_word := ""
 var picture: Picture
+var replay := Replay.new()
 
 var _show_race := false     # #watch in the address: a computer drives my kart, to see and measure a race without touching anything
 func _ready() -> void:
@@ -71,7 +72,7 @@ func _ready() -> void:
 	ghost.setup(track); add_child(ghost); sound = Sound.new(); sound.race = race; add_child(sound); controls = Controls.new(); add_child(controls)
 	_ui = CanvasLayer.new(); _ui.layer = 4; add_child(_ui); hud = Hud.new(); hud.race = race; hud.controls = controls; hud.ghost = ghost; hud.visible = false; _ui.add_child(hud)
 	var top := CanvasLayer.new(); top.layer = 8; add_child(top); menu = Menu.new(); menu.main = self; menu.visible = false; top.add_child(menu)
-	net = Net.new(); net.race = race; add_child(net); _progress(0.54); await get_tree().process_frame
+	add_child(replay); replay.setup(self, _ui); net = Net.new(); net.race = race; add_child(net); _progress(0.54); await get_tree().process_frame
 	_wire(); _apply(); picture.level = 0 if light else (1 if OS.has_feature("web_android") or OS.has_feature("web_ios") else 2); _quality()
 	if not "cold" in _debug_word: await _prepare(0.55)
 	if opt.quality < 0 and not light and picture.level == 2:
@@ -287,6 +288,7 @@ func _pause_page() -> void:
 	if not net.on: menu.row("START AGAIN", _start_alone)
 	if race.practice and ghost.best(): menu.row("SEND YOUR LAP TO A FRIEND", _send_lap)
 	if race.long or race.me.orange_lap >= 0: menu.words("The pit lane is on the left before the last corner.")
+	if replay.ready_to_watch(): menu.row("TAKE A PHOTO", func() -> void: replay.open("pause", true)); menu.row("WATCH THE REPLAY", func() -> void: replay.open("pause"))
 	menu.row("SETTINGS", _settings_page); menu.row("LEAVE THE RACE", _out); menu.focus()
 
 func _result_page() -> void:
@@ -298,6 +300,7 @@ func _result_page() -> void:
 	else:
 		menu.row("RACE AGAIN" if me.place == 1 else "GET THEM BACK", _solo, true)
 		if me.place == 1 and opt.level < 2: menu.row("FASTER RIVALS", func() -> void: opt.level += 1; save(); _solo())
+	if replay.ready_to_watch(): menu.row("WATCH THE REPLAY", func() -> void: replay.open("result"))
 	menu.row("MENU", _out); menu.focus()
 
 ## What there is to tell about the race, and why you should go again.
@@ -373,7 +376,7 @@ func _net_race(grid: Array, late: bool) -> void:
 
 func _begin(late: bool) -> void:
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.Sheet&&Sheet.close()")
-	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; ghost.forget(); ghost.show_lap(null if not race.practice or opt.ghost == 0 else (rival if rival else ghost.best())); race.line_up(); effects.clear_marks(); backfire.clear(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
+	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; replay.begin(); ghost.forget(); ghost.show_lap(null if not race.practice or opt.ghost == 0 else (rival if rival else ghost.best())); race.line_up(); effects.clear_marks(); backfire.clear(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
 	var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; cam.v_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
 	if not _by_myself: net.begin(late); _basis = s.basis; _place = race.me.place; _began_at = _place if late else _began_at
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)
@@ -395,7 +398,7 @@ func _physics_process(delta: float) -> void:
 	var me := race.me
 	if me.ai == null and state == "race": controls.read(delta, me.sim)
 	elif me.ai == null and state == "paused": me.sim.throttle = 0.0; me.sim.brake = 0.4; me.sim.steer = 0.0
-	race.step(delta); if race.me: ghost.note(race.me, race.time)
+	race.step(delta); replay.take(delta); if race.me: ghost.note(race.me, race.time)
 	if _learn < 6 and not me.finished and state == "race" and Engine.get_physics_frames() % 12 == 0 and hud.note_for < 0.4: _teach()
 	if me.finished and not _done_once and me.sim.speed() > 0.0 and state == "race": _done_once = true; opt.races += 1; opt.wins += int(me.place == 1 and not race.practice); opt.last = me.place; save()
 	if race.phase == Race.GREEN and not me.finished and not race.practice:
@@ -418,6 +421,7 @@ func _process(delta: float) -> void:
 	if "quick" in _debug_word and race.me and race.time > 50.0: _debug_word = "watched"; race.me.sim.hurt(Vector3(1, 0, 0.1), 7.0)
 	if net.on and state == "menu" and menu.page == "room": menu._sub.text = _room_says()
 	if net.on and state == "result" and net.open_to_all and is_instance_valid(_next): _next.text = _room_says()
+	if state == "replay": replay.frame(delta); return
 	if state == "menu": _show_cam(delta); sound.update(delta, false); return
 	var f := Engine.get_physics_interpolation_fraction(); var moving := not (state == "paused" and not net.on); var me := race.me
 	if moving:
