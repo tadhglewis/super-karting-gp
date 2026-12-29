@@ -150,11 +150,14 @@ def pack(name,H): assert H.max()<65535*TICK-20,'too high for tick'; q=np.clip((H
 pack('near',near); pack('far',farv); open(OUT+'/data/ground.gz','wb').write(gzip.compress(G.tobytes(),9,mtime=0))
 sm=np.arange(n)*step; back=LEN-sm; gb=(back<78)&(back>4); cg=C[gb].mean(0); ax=np.linalg.svd(C[gb]-cg)[2][0]; ax=ax*np.sign((T[gb].mean(0)*ax).sum()); lane=np.where(back<100,(ax[0]*(cg[1]-C[:,1])-ax[1]*(cg[0]-C[:,0]))/(ax[0]*N[:,1]-ax[1]*N[:,0]),0)*np.clip((100-back)/15,0,1); print('grid off the middle at most',abs(lane).max().round(2))
 rd=lambda A,k=3:[round(float(q),k) for q in np.ravel(A)]
-json.dump({'length':LEN,'n':n,'c':rd(C),'l':rd(a),'r':rd(b),'z':rd(at(near,x0,y0,1.,C)),'line':rd(al),'v':rd(v,2),'kl':rd(K[:,0],2),'kr':rd(K[:,1],2),'curv':rd(kr,4),'corners':corners,'near':[x0,x1,y0,y1,1.],'far':[-REACH,REACH,-REACH,REACH,4],'tick':TICK,**{k:[int(np.argmin(np.hypot(*(C-np.array(q,float)).T)))*step for q in W[k]] for k in ('bricks','cable','tram') if k in W},**({'haze':W['haze']} if 'haze' in W else {}),'ground':[x0,x1,y0,y1,rb],'grid':rd(np.r_[cg,ax],5),'lane':rd(lane)},open(OUT+'/data/track.json','w'),separators=(',',':'))
+json.dump({'length':LEN,'n':n,'c':rd(C),'l':rd(a),'r':rd(b),'z':rd(at(near,x0,y0,1.,C)),'line':rd(al),'v':rd(v,2),'kl':rd(K[:,0],2),'kr':rd(K[:,1],2),'curv':rd(kr,4),'corners':corners,'near':[x0,x1,y0,y1,1.],'far':[-REACH,REACH,-REACH,REACH,4],'tick':TICK,**{k:[int(np.argmin(np.hypot(*(C-np.array(q,float)).T)))*step for q in W[k]] for k in ('bricks','cable','tram') if k in W},**{k:W[k] for k in ('haze','brown','streets','look') if k in W},'ground':[x0,x1,y0,y1,rb],'grid':rd(np.r_[cg,ax],5),'lane':rd(lane)},open(OUT+'/data/track.json','w'),separators=(',',':'))
 r=lambda P:[[round(float(z),3) for z in p] for p in P]; json.dump(dict(path=r(AA),out=r(BB),boxes=boxes,half=HALF,turn=float(TURN),wide=float(STEP*np.sin(TURN)),bend=BEND,over=OVER),open(OUT+'/data/pits.json','w'))
 np.savez_compressed(IN+'/road.npz',near=near,bare=bare,far=farv,ground=G,first=first,end=end,i0=i0,last=last)
 g=np.random.default_rng(3); nz=cv2.resize(g.normal(size=(ny//40,nx//40)).astype('f4'),(nx//2,ny//2),interpolation=cv2.INTER_CUBIC); G2=G[::2,::2]; b_=lambda m,s:cv2.GaussianBlur(m.astype('f4'),(0,0),s)
-Image.fromarray((np.dstack([np.clip((b_(G2>0,.6)-.5)*1.6+.5,0,1),np.zeros(G2.shape),np.clip(.40+.05*nz+.25*(G2==0),0,1)])*255).round().astype('u1')).save(OUT+'/art/land.png')
+light=.40
+if W.get('tones'):      # tones: how light the pavements and the streets between the houses are
+    m_=np.zeros(G.shape,'u1'); [cv2.polylines(m_,[px(q['p'])],False,1,int({'primary':9,'secondary':9,'tertiary':8,'service':4}.get(q['kind'],7)/rb),shift=4) for q in json.load(open(IN+'/streets.json')) if q['kind'] in ('primary','secondary','tertiary','residential','unclassified','living_street','service')]; light=W['tones'][0]+(W['tones'][1]-W['tones'][0])*b_(m_[::2,::2],1.)
+Image.fromarray((np.dstack([np.clip((b_(G2>0,.6)-.5)*1.6+.5,0,1),np.zeros(G2.shape),np.clip(light+.05*nz+.25*(G2==0),0,1)])*255).round().astype('u1')).save(OUT+'/art/land.png')
 if len(sys.argv)>3:      # A picture of it all, to look at
     r=4; im=np.full(((y1-y0)*r,(x1-x0)*r,3),(225,225,222),'u1'); Q=lambda P:((np.asarray(P,float)-[x0,y0])*r*16).round().astype('i4').reshape(-1,1,2)
     for q in polys: cv2.fillPoly(im,[Q(q.exterior.coords)],(170,190,205),shift=4)

@@ -77,7 +77,7 @@ def near_kit(mat,p):      # What nobody sees from further away
 def kit(mat,p): return kits.setdefault((mat,int(p[0]//110),int(p[1]//110)),Kit(mat))
 def tower_(x,n,h):
     """Which of the colours in `high` a tower gets. Most of the tallest ones are glass."""
-    k=int(abs(x)*3+abs(n)*7); return W['high'].index('glass') if h>75 and k%5<3 and 'glass' in W['high'] else k%len(W['high'])
+    k=int(abs(x)*3+abs(n)*7); return W['high'].index('glass') if h>75 and k%5<2 and 'glass' in W['high'] else k%len(W['high'])
 GAL=[]; stand=[]; CW=[]; HIDE=[]      # HIDE: landmarks that stand in the way of a view, as p and h of a house
 HUE=W.get('hues',HUE); KNOWN=W.get('known',{})      # Houses with a look of their own, by a part of their name: colour, seed of the windows, gallery or not, towers
 def known(name): return next((v for k,v in KNOWN.items() if k in (name or '')),{})
@@ -198,6 +198,7 @@ for hi,H_ in enumerate(houses):
     pt=painted(p) if 'colour' not in lk else {}; col=hexed(pt['wall']) if 'wall' in pt else col
     cd=code(lk) if lk else (0,0); trim=hexed(lk['trim']) if 'trim' in lk else None
     if 'colour' in lk: col=hexed(lk['colour'])
+    if lk.get('front')=='own': continue      # Built by hand in landmarks.py
     c=q.mean(0)
     if W.get('high') and h>34 and 'front' not in lk and (H_['near']>W.get('homes',0) or h>90): tk=W['high'][tower_(*c,h)]; lk={**lk,'front':'glass' if tk=='glass' else ['piers','bands','windows'][int(abs(c[0]))%3],'colour':'#3f5a72' if tk=='glass' else tk}; col=hexed(lk['colour'])      # high: colours of the towers
     high=h>TOWER or 'front' in lk; fk=kit('tower' if high else 'facade',c)
@@ -517,7 +518,9 @@ def shape(x,n,w,l,h,an,col,seed=None,cd=(0,0),z0=None):
 an0=np.arctan2(*W['pits']['along'][1][::-1]); CITY=extra('skyline.json')
 for x,n,w,l,h,an,c_,b in CITY:      # The real houses further out
     if CLEAR.contains(Point(x,n)): continue
-    g=(abs(x)*7+abs(n)*3)%97/98+.005; q=[int(c_[i:i+2],16) for i in (1,3,5)]; tall_=W.get('high') if h>34 else None; tk=tower_(x,n,h) if tall_ else 0; blue=h>28 and q[2]>q[0]+3 if not tall_ else tall_[tk]=='glass'; shape(x,n,w,l,h+1,an,(.10+.10*g,.16+.12*g,.22+.13*g) if blue else hexed(tall_[tk] if tall_ else c_),g,high_code(dict(front='glass')) if blue else (0,0),b-WATER['level'])
+    g=(abs(x)*7+abs(n)*3)%97/98+.005; q=[int(c_[i:i+2],16) for i in (1,3,5)]; mid_=W['mid'][int(abs(x)*3+abs(n)*7)%len(W['mid'])] if 'mid' in W and 12<h<=60 else None; tall_=W.get('high') if h>34 and not mid_ else None; tk=tower_(x,n,h) if tall_ else 0; blue=h>28 and q[2]>q[0]+3 and not mid_ if not tall_ else tall_[tk]=='glass'; shape(x,n,w,l,h+1,an,(.10+.10*g,.16+.12*g,.22+.13*g) if blue else hexed(mid_ or (tall_[tk] if tall_ else c_)),g,high_code(dict(front='glass')) if blue else high_code(dict(front='windows')) if mid_ else (0,0),b-WATER['level'])
+    if tall_ and h>60:      # What stands on the roof, so that not every tower ends flat
+        z_=b-WATER['level']+h; part_=[(.62,.62,5.)]+([(.34,.4,10.)] if int(abs(x))%2 else []); [shape(x,n,w*u_,l*v_,e_h+1,an,(.16,.17,.18),.2,high_code(dict(front='bands')),z_) for u_,v_,e_h in part_]
 for _ in range(0 if CITY else 620):
     a=R.random()*6.283; r=430+R.random()**1.6*900; x,n=r*np.cos(a),r*np.sin(a)
     if 'river' in W and np.array([x,n])@np.array(W['river']['to'])>W['river'].get('bank',W['river']['from']): continue

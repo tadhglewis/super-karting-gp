@@ -8,6 +8,7 @@ uniform sampler2D land : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_disable;   // From tools/marks.py: rubber, patches and dust, skid marks
 uniform vec2 bricks = vec2(-1.0); uniform vec2 cable = vec2(-1.0); uniform vec2 tram = vec2(-1.0);      // From where to where the road is laid with bricks, and has the rails of a cable car or a tram in it
 uniform float length_m = 1203.5;
+uniform vec3 tarmac = vec3(1.0);      // How much paler or darker than Mooresville's the asphalt is
 uniform vec3 lamp_tone = vec3(0.85, 0.92, 1.0);
 uniform vec4 heads[12];      // Where the floodlights hang, and 1
 uniform vec4 grid = vec4(0.0, 0.0, 1.0, 0.0);   // A point on the middle of the grid and which way it runs, east and north: dead straight, however the road bends
@@ -27,7 +28,7 @@ void fragment() {
 	// Grey stones in black binder. Traffic polishes the stones bright, rubber fills them up
 	float stone = a.b; float grain = mix(stone, a2.b, 0.35);
 	vec3 c = mix(vec3(0.050, 0.050, 0.052), vec3(0.258, 0.256, 0.250), smoothstep(0.10, 0.95, grain)) * (0.72 + 0.50 * mid.r) * (0.78 + 0.75 * clamp(scan - 0.2, 0.0, 0.5)) * 1.18;
-	c += vec3(0.20) * smoothstep(0.80, 1.0, stone) * (1.0 - far);
+	c += vec3(0.20) * smoothstep(0.80, 1.0, stone) * (1.0 - far); c *= tarmac;
 	if (UV.y > bricks.x && UV.y < bricks.y) {
 		vec2 q = UV / vec2(0.21, 0.10); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q); vec2 e = fwidth(UV) / vec2(0.21, 0.10); float see = 1.0 - smoothstep(0.35, 1.0, max(e.x, e.y)); float gap = 1.0 - smoothstep(0.02, 0.06 + e.x, min(f.x, 1.0 - f.x)) * smoothstep(0.04, 0.12 + e.y, min(f.y, 1.0 - f.y));
 		vec3 b = vec3(0.34, 0.135, 0.092) * (0.70 + 0.55 * mix(0.5, fract(sin(dot(floor(q), vec2(127.1, 311.7))) * 43758.5), see)) * (0.75 + 0.5 * mid.r) * (0.85 + 0.3 * stone); c = mix(b, vec3(0.16, 0.13, 0.11), mix(0.18, gap * 0.8, see)) * smoothstep(-0.2, 1.0, min(COLOR.r, COLOR.g) * 6.0 + 0.6); }

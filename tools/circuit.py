@@ -44,12 +44,13 @@ part('M=N*2; s=np.arange','B={1:')
 walls_=lambda q,t:[walls.append([round(float(v),2) for v in (*q[i],*q[i+1])]+[0 if t else 1,.31 if t else .24]) for i in range(len(q)-1)]
 taken=[]; boards=[]; CUR=np.array(T['curv'])
 def fits(p,room=1.3): return float(edge_gap(*p))>room and near_pit(p)>HW+1.0 and all(np.hypot(*(p-q))>1.0 for q in taken) and ground[int(np.clip((p[1]-Y0)*4,0,GH-1)),int(np.clip((p[0]-X0)*4,0,GW-1))]!=5
-def barrier(P,tyres,red=0,board=False):
+TONES=dict(blue=1,yellow=2,white=3,green=4,maroon=5)
+def barrier(P,tyres,red=0,board=False,tones=None):
     q=along(P,.60 if tyres else 1.02); ok=[fits(p) for p in q]; rows=[]; mine=[]
     for i in range(len(q)-1):
         if not(ok[i] and ok[i+1]): continue
         m=(q[i]+q[i+1])/2; e=q[i+1]-q[i]; walls_([q[i],q[i+1]],tyres); mine.append(m); f=float(land(*m))
-        rows.append(xf(*(m+R.normal(0,.012,2)),f-.02,R.random()*6.3,1,(red,(i//4)%2,.8+.3*R.random(),R.random())) if tyres else xf(*m,f-.01,np.arctan2(e[1],e[0]),1,(0,i%2,.85+.25*R.random(),R.random())))
+        rows.append(xf(*(m+R.normal(0,.012,2)),f-.02,R.random()*6.3,1,(red,(i//4)%2,.8+.3*R.random(),R.random())) if tyres else xf(*m,f-.01,np.arctan2(e[1],e[0]),1,(TONES[tones[i//2%len(tones)]] if tones else 0,i%2,.85+.25*R.random(),R.random())))
     for a in range(0,len(rows),40): inst('tyres' if tyres else 'block',rows[a:a+40])
     taken.extend(mine)
     if board:
@@ -63,13 +64,15 @@ def other(i,sd):      # Metres of grass beside the road here before another piec
         if near_pit(q)-HW<o*.8: best=o*.8; break
     return best
 n_=0
-for ap,sg,ang,a,b in T['corners']:
+BARE=PL.get('bare')      # A circuit with no walls round it but those in place.json
+for ap,sg,ang,a,b in T['corners'] if not BARE else []:
     sd=-1 if sg>0 else 1; idx=np.arange(ap-6,ap-6+max(16,int(((b-ap)%N)*.8)+16)); far_out=PL.get('runoff',9.5); o=np.array([min(far_out,other(i%N,sd)) for i in idx]); o=g1(minimum_filter1d(o,9),4); o=np.maximum(o,1.6)
     P=np.array([C[i%N]+LF[i%N]*sd*((L[i%N] if sd>0 else RR[i%N])+w) for i,w in zip(idx,o)]); barrier(P,True,n_%2,board=o.mean()>4); n_+=1
-for P in PL.get('blocks',[]): barrier(P,False,board=False)
-for P in PL.get('tyres',[]): barrier(P,True,1,board=True)
-FIRST=cKDTree(taken)
-for i0 in range(0,N,2):      # Two pieces of the lap with nothing between them
+lap_=lambda q:[C[i%N]+LF[i%N]*q['side']*((L[i%N] if q['side']>0 else RR[i%N])+q.get('out',4.)) for i in range(q['from'],q['to']+1,2)] if isinstance(q,dict) and 'from' in q else q['p'] if isinstance(q,dict) else q      # Along the lap, so many metres off its edge, or point by point
+for P in PL.get('blocks',[]): barrier(lap_(P),False,board=isinstance(P,dict) and P.get('boards',False),tones=P.get('tones') if isinstance(P,dict) else None)
+for P in PL.get('tyres',[]): barrier(lap_(P),True,0 if isinstance(P,dict) else 1,board=P.get('boards',False) if isinstance(P,dict) else True)
+FIRST=cKDTree(taken+[np.array([1e6,1e6])])
+for i0 in range(0,0 if BARE else N,2):      # Two pieces of the lap with nothing between them
     for sd in (1,-1):
         o=other(i0,sd)
         if o<5.2: p=C[i0]+LF[i0]*sd*((L[i0] if sd>0 else RR[i0])+max(o,1.7)); q=p+H[i0]*1.0; barrier([p-H[i0]*.51,p+H[i0]*.51],False) if fits(p,1.5) and FIRST.query(p)[0]>3 else None
@@ -84,12 +87,12 @@ for P in PL.get('fences',[]):
 fk.done(False)
 part('iron=Kit(','house([(-11,7)')
 def four(p): r=np.array(Polygon(p).minimum_rotated_rectangle.exterior.coords)[:4]; return r if Polygon(r).exterior.is_ccw else r[::-1]
-for h_ in PL.get('houses',[]): house(h_['p'],h_['h'],h_.get('doors'),tuple(h_.get('colour',(.80,.81,.80))),tuple(h_.get('trim',(.10,.11,.13))),h_.get('glazed',False),h_.get('floors',1))
+for h_ in PL.get('houses',[]): house(h_['p'],h_['h'],h_.get('doors'),tuple(h_.get('colour',(.80,.81,.80))),tuple(h_.get('trim',(.10,.11,.13))),h_.get('glazed',False),h_.get('floors',1),**{k:([tuple(c) for c in h_[k]] if k=='shutters' else tuple(h_[k]) if k=='top' else h_[k]) for k in ('top','shutters','steep','names') if k in h_})
 own_=[Polygon(h_['p']) for h_ in PL.get('houses',[])]
 for k,b in enumerate(json.load(open(IN+'/buildings.json'))):
     p=Polygon(b['p']).buffer(0)
     if any(q.buffer(3).contains(p.centroid) or q.intersection(p).area>10 for q in own_) or any(p.distance(Point(q))<1 for q in PL.get('skip',[])): continue
-    big_=p.area>400; c_=[((.70,.73,.76),(.10,.16,.30)),((.80,.78,.70),(.30,.11,.08)),((.62,.64,.62),(.10,.11,.12)),((.83,.82,.80),(.36,.37,.39))][k%4]; house(four(b['p']),max(b['ridge'],3.2),(7,4.2,3.4) if big_ else None,*c_,glazed=not big_)
+    big_=p.area>400; c_=PL['walls'][k%len(PL['walls'])] if 'walls' in PL else [((.70,.73,.76),(.10,.16,.30)),((.80,.78,.70),(.30,.11,.08)),((.62,.64,.62),(.10,.11,.12)),((.83,.82,.80),(.36,.37,.39))][k%4]; house(four(b['p']),max(b['ridge'],3.2),(7,4.2,3.4) if big_ else None,*c_[:2],glazed=not big_,**({'top':c_[2]} if len(c_)>2 else {}))
 TENTS=[tuple(q) for q in PL.get('tents',[])]; tent_ax=np.array(PL.get('tent_way',[.5,.866])); tent_ax=tent_ax/np.hypot(*tent_ax)
 part('cl=Kit(\'cloth\')','huts=[]',('ax=np.array([.5,.866])','ax=tent_ax'))
 part('huts=[]','a0,a1=np.array')
@@ -113,13 +116,13 @@ part("cone=Kit('cloth')",'# --- paint in the pit lane',('for k in range(9): a_co
 part('pn=Kit(\'paint\')','poles=['); poles=[]
 for q in PL.get('masts',[]): poles.append(tuple(q))
 part('masts=[]','# The real roads around')
-rk=Kit('concrete'); wide_={'motorway':11,'primary':8,'secondary':8,'tertiary':7,'residential':6,'unclassified':5.5,'service':4.5}
+TAR=np.minimum(PL.get('look',{}).get('tarmac',(1,1,1.03)),2.4); rk=Kit('concrete'); wide_={'motorway':11,'primary':8,'secondary':8,'tertiary':7,'residential':6,'unclassified':5.5,'service':4.5}
 box_=lambda p:X0+1<p[0]<x1_-1 and Y0+1<p[1]<y1_-1
 for r_ in json.load(open(IN+'/streets.json')):
     q=along(r_['p'],16.); w_=wide_.get(r_['kind'],5.)/2
     for a_,b_ in zip(q[:-1],q[1:]):
         if box_(a_) and box_(b_): continue      # In the window the ground itself shows them
-        d_=(b_-a_)/(np.linalg.norm(b_-a_)+1e-9); o=np.array([-d_[1],d_[0]])*w_; f=lambda p:[p[0],float(land(*p))+.12,p[1]]; rk.quad([f(a_-o),f(b_-o),f(b_+o),f(a_+o)],col=(.17,.17,.175))
+        d_=(b_-a_)/(np.linalg.norm(b_-a_)+1e-9); o=np.array([-d_[1],d_[0]])*w_; f=lambda p:[p[0],float(land(*p))+.12,p[1]]; rk.quad([f(a_-o),f(b_-o),f(b_+o),f(a_+o)],col=tuple(.17*v for v in TAR))
 FIELD=np.random.default_rng(12); crop=[(.30,.33,.10),(.36,.31,.13),(.22,.27,.09),(.42,.34,.17),(.27,.22,.14)]
 def field(a,b,c,d,col,rows_=0):      # A field of corn, beans or stubble: x and y from, x and y to
     xs,ns=np.linspace(a,c,max(int((c-a)/40),1)+1),np.linspace(b,d,max(int((d-b)/40),1)+1)
@@ -145,16 +148,30 @@ if PL.get('paved'):      # Tarmac outside the window, as the scan sees it: other
                 for g_ in getattr(p,'geoms',[p]):
                     if g_.geom_type!='Polygon' or g_.area<.5: continue
                     for t in shapely.constrained_delaunay_triangles(g_).geoms:
-                        c=np.array(t.exterior.coords)[:3]; c=c if Polygon(c).exterior.is_ccw else c[::-1]; k=pv.k; pv.v+=[[u,float(land(u,v))+.13,v] for u,v in c]; pv.n+=[[0,1,0]]*3; pv.t+=[[1,0,0]]*3; pv.u+=[(u,v) for u,v in c]; pv.c+=[(.19,.19,.195,1)]*3; pv.i.append((k,k+2,k+1)); pv.k+=3
+                        c=np.array(t.exterior.coords)[:3]; c=c if Polygon(c).exterior.is_ccw else c[::-1]; k=pv.k; pv.v+=[[u,float(land(u,v))+.13,v] for u,v in c]; pv.n+=[[0,1,0]]*3; pv.t+=[[1,0,0]]*3; pv.u+=[(u,v) for u,v in c]; pv.c+=[(*(.19*TAR[k_] for k_ in range(3)),1)]*3; pv.i.append((k,k+2,k+1)); pv.k+=3
     print('paved',pv.k//3,'triangles'); pv.done(False)
 if PL.get('tower'):      # A water tower: a stem that opens into a wide, flat bowl
-    t_=PL['tower']; c_=t_['at']; g_=float(land(*c_)); H_,w_,s_=t_['high'],t_['wide'],t_['stem']; prof=[(s_*1.12,0),(s_,1.6),(s_,H_*.60),(s_*1.25,H_*.655),(w_*.72,H_*.735),(w_*.94,H_*.79),(w_,H_*.85),(w_*.985,H_*.905),(w_*.86,H_*.955),(w_*.55,H_*.988),(.4,H_)]; k_=40; p_=np.array(prof,float); d_=np.gradient(p_,axis=0); d_/=np.hypot(*d_.T)[:,None]; tk=Kit('iron')
+    t_=PL['tower']; c_=t_['at']; g_=float(land(*c_)); H_,w_,s_=t_['high'],t_['wide'],t_['stem']; prof=[(s_,0),(s_,H_*.05),(s_,H_*.585),(s_*1.03,H_*.587),(s_*1.03,H_*.605),(w_*.985,H_*.735),(w_,H_*.745),(w_,H_*.972),(w_*.98,H_*.982),(w_*.5,H_*.995),(.4,H_)]; k_=40; p_=np.array(prof,float); d_=np.gradient(p_,axis=0); d_/=np.hypot(*d_.T)[:,None]; tk=Kit('iron')
     for j,((r_,h_),(a_,b_)) in enumerate(zip(p_,d_)):
         for i in range(k_+1):
-            q=i*2*np.pi/k_; e,o=np.cos(q),np.sin(q); flute=1+(.03*np.cos(q*20) if 0<j<3 else 0); tk.v.append([c_[0]+e*r_*flute,g_+h_-.2,c_[1]+o*r_*flute]); tk.n.append([e*b_,-a_,o*b_]); tk.t.append([-o,0,e]); tk.u.append((q*r_,h_)); tk.c.append((*((.10,.17,.32) if j in(5,) else (.74,.79,.83)),1))
+            q=i*2*np.pi/k_; e,o=np.cos(q),np.sin(q); flute=1; tk.v.append([c_[0]+e*r_*flute,g_+h_-.2,c_[1]+o*r_*flute]); tk.n.append([e*b_,-a_,o*b_]); tk.t.append([-o,0,e]); tk.u.append((q*r_,h_)); tk.c.append((*(tuple(t_.get('stem_tone',(.74,.79,.83))) if j<5 else tuple(t_.get('bowl_tone',(.74,.79,.83)))),1))
     for j in range(len(prof)-1):
         for i in range(k_): a=j*(k_+1)+i; b=a+k_+1; tk.i+=[(a,b,a+1),(a+1,b,b+1)]
     tk.k=len(tk.v); tk.done(); walls.extend([[round(c_[0]+s_*np.cos(q),2),round(c_[1]+s_*np.sin(q),2),round(c_[0]+s_*np.cos(q+np.pi/4),2),round(c_[1]+s_*np.sin(q+np.pi/4),2),2,.2] for q in np.arange(8)*np.pi/4])
+for t_ in PL.get('legged',[]):      # The older kind of water tower: a round tank on slanting legs, with a pipe down the middle
+    c_=np.array(t_['at'],float); g_=float(land(*c_)); H_,w_=t_['high'],t_['wide']; k_=20; b_=H_-w_*1.35; prof=[(.5,b_),(w_*.62,b_+w_*.16),(w_*.93,b_+w_*.45),(w_,b_+w_*.68),(w_,b_+w_*.80),(w_*.88,b_+w_*1.05),(w_*.55,b_+w_*1.27),(.2,H_)]; p_=np.array(prof,float); d_=np.gradient(p_,axis=0); d_/=np.hypot(*d_.T)[:,None]; tk=Kit('iron')
+    for (r_,h_),(a_,e_) in zip(p_,d_):
+        for i in range(k_+1): q=i*2*np.pi/k_; e,o=np.cos(q),np.sin(q); tk.v.append([c_[0]+e*r_,g_+h_,c_[1]+o*r_]); tk.n.append([e*e_,-a_,o*e_]); tk.t.append([-o,0,e]); tk.u.append((q*r_,h_)); tk.c.append((.82,.83,.82,1))
+    for j in range(len(prof)-1):
+        for i in range(k_): a=j*(k_+1)+i; b=a+k_+1; tk.i+=[(a,b,a+1),(a+1,b,b+1)]
+    tk.k=len(tk.v)
+    for q in np.arange(6)*np.pi/3:
+        e=np.array([np.cos(q),np.sin(q)]); o=np.array([-e[1],e[0]])*.32; f=lambda r_,h_,z:[c_[0]+e[0]*r_+o[0]*z,g_+h_,c_[1]+e[1]*r_+o[1]*z]; tk.quad([f(w_*1.06,-.3,-1),f(w_*1.06,-.3,1),f(w_*.97,b_+w_*.7,1),f(w_*.97,b_+w_*.7,-1)],col=(.80,.81,.80)); tk.quad([f(w_*1.06,-.3,1),f(w_*1.06,-.3,-1),f(w_*.97,b_+w_*.7,-1),f(w_*.97,b_+w_*.7,1)],col=(.80,.81,.80))
+    tk.box([c_[0],g_-.2,c_[1]],[1,0],1.1,b_+.6,1.1,(.80,.81,.80)); tk.done(False)
+for x,n,h_ in PL.get('antennas',[]):      # A mobile phone mast
+    g_=float(land(x,n)); st.box([x,g_-.2,n],[1,0],.75,h_*.55,.75,(.60,.61,.61)); st.box([x,g_+h_*.5,n],[1,0],.5,h_*.5,.5,(.60,.61,.61))
+    for z in (.97,.89,.80):
+        for q in np.arange(3)*2.094+z*9: d_=np.array([np.cos(q),np.sin(q)]); st.box([x+d_[0]*1.3,g_+h_*z-2,n+d_[1]*1.3],[-d_[1],d_[0]],1.9,2.0,.22,(.72,.73,.73),True)
 rk.done(False); bn.done(); st.done()
 for q in json.load(open(IN+'/ponds.json')) if os.path.exists(IN+'/ponds.json') else []:
     import shapely; p=Polygon(q['p']).buffer(1.5).simplify(.6); base=float(np.load(IN+'/ground.npz')['h'].min()); rim=np.array(p.exterior.coords)[:-1]; lev=float(np.percentile(land(rim[:,0],rim[:,1]),12)); v=[]; ix=[]

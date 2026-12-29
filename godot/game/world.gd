@@ -49,10 +49,10 @@ static func plain(c: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
 func _materials() -> void:
 	noise = tex("noise"); var land := own("land"); var asphalt := tex("asphalt")
 	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise, baked = own("light"), window = track.window}
-	mats.ground = shader("ground", soil); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
-	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = own("marks"), baked = own("light"), window = track.window, length_m = track.length, grid = track.grid, bricks = track.bricks, cable = track.cable, tram = track.tram})
-	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise, baked = own("light"), window = track.window})
-	mats.fence = shader("fence"); mats.water = shader("water", {noise = noise})
+	soil.tarmac = Vector3(track.tarmac.r, track.tarmac.g, track.tarmac.b); mats.ground = shader("ground", soil); mats.ground.set_shader_parameter("streets", track.streets); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
+	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = own("marks"), baked = own("light"), window = track.window, length_m = track.length, grid = track.grid, bricks = track.bricks, cable = track.cable, tram = track.tram, tarmac = Vector3(track.tarmac.r, track.tarmac.g, track.tarmac.b)})
+	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise, baked = own("light"), window = track.window, paint_a = Vector3(track.kerb_a.r, track.kerb_a.g, track.kerb_a.b), paint_b = Vector3(track.kerb_b.r, track.kerb_b.g, track.kerb_b.b)})
+	mats.fence = shader("fence"); mats.water = shader("river" if track.brown else "water", {noise = noise})
 	mats.tree = shader("tree", {trees = tex("trees")})
 	mats.iron = shader("pack", {pack = tex("iron"), noise = noise, scale = 0.36, colour = Color(0.86, 0.86, 0.85), rough = 0.5, metal = 0.1, dirt = 0.25})
 	mats.shutter = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.32, colour = Color(0.9, 0.9, 0.9), rough = 0.45, dirt = 0.3})
@@ -108,7 +108,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		count += 1
 		if count % 12 == 0: await wait.call()
 	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft(), folk = _tree(), sail = _sail(), leaf = _leaf(), bloom = _bloom(), cone = _cone()}
-	var plainer := {tyres = _tyres(true), block = _block(true)}
+	var plainer := {tyres = _tyres(true), block = _block(true)}; var tiny := _tyres(true, true)
 	if light: mats.tree.set_shader_parameter("reach", 0.0)
 	else: _real(shapes)
 	var things: Node = load("res://models/props.scn").instantiate()
@@ -128,14 +128,20 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 			for shade: bool in [false, true]:
 				var f := MultiMeshInstance3D.new(); f.multimesh = few; f.material_override = mats[m.kind]; f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shade else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(f)
 				if shade: f.visibility_range_end = out + 130.0; _shades.append(f)
-				else: f.visibility_range_begin = out
+				else:
+					f.visibility_range_begin = out
+					if m.kind == "tyres":      # And from where a tyre is a few points high, hardly any corners
+						f.visibility_range_end = out + 26.0; var speck := MultiMesh.new(); speck.transform_format = MultiMesh.TRANSFORM_3D; speck.use_custom_data = true; speck.mesh = tiny; speck.instance_count = mm.instance_count; speck.buffer = mm.buffer
+						var g := MultiMeshInstance3D.new(); g.multimesh = speck; g.material_override = mats.tyres; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.visibility_range_begin = out + 26.0; n.add_child(g)
 			n.visibility_range_end = out
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["sail", "cone"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if m.kind != "tuft": _pieces[-1] = n
 		if Loose.KINDS.has(m.kind): loose.take(m.kind, mm)
 		if m.kind.begins_with("real"): _groves.append(n)
 		if m.kind in ["leaf", "bloom"]: n.visibility_range_end = 95.0
-		if m.kind.begins_with("prop") or m.kind.begins_with("car"): _bits.append(n)
+		if m.kind.begins_with("prop") or m.kind.begins_with("car"):
+			_bits.append(n)
+			if not Loose.KINDS.has(m.kind): _cells(n, 24.0 if m.kind.begins_with("car") else 60.0)
 		if plainer.has(m.kind): _stacks.append([mm, shapes[m.kind], plainer[m.kind]])
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
@@ -238,6 +244,18 @@ func detail(level: int, grass: float) -> void:
 	for n: MultiMeshInstance3D in _mobs: n.visibility_range_end = near + n.multimesh.custom_aabb.size.length() * 0.5
 	for m: Array in _stacks: m[0].mesh = m[2 if level == 0 else 1]
 
+## Cuts a group that stands all over the place into squares of so many metres. Godot picks how finely to draw a group by its nearest edge: whoever drives past one parked car would get every car of that kind in full.
+func _cells(n: MultiMeshInstance3D, wide: float) -> void:
+	var all := n.multimesh; var b := all.buffer; var k := b.size() / maxi(all.instance_count, 1); var by := {}
+	if k == 0: return
+	for i in all.instance_count: var at := Vector2i(floori(b[i * k + 3] / wide), floori(b[i * k + 11] / wide)); if not by.has(at): by[at] = PackedFloat32Array()
+	if by.size() < 2: return
+	for i in all.instance_count: (by[Vector2i(floori(b[i * k + 3] / wide), floori(b[i * k + 11] / wide))] as PackedFloat32Array).append_array(b.slice(i * k, (i + 1) * k))
+	n.multimesh = null
+	for part: PackedFloat32Array in by.values():
+		var mm := MultiMesh.new(); mm.transform_format = all.transform_format; mm.use_custom_data = true; mm.mesh = all.mesh; mm.instance_count = part.size() / k; mm.buffer = part
+		var c := MultiMeshInstance3D.new(); c.multimesh = mm; c.material_override = n.material_override; c.cast_shadow = n.cast_shadow; n.add_child(c); _bits.append(c)
+
 func _single(grove: MultiMeshInstance3D) -> void:
 	var all := grove.multimesh; var b := all.buffer; var k := b.size() / maxi(all.instance_count, 1)
 	if k == 0: return      # Without a window there is nothing in it
@@ -246,13 +264,14 @@ func _single(grove: MultiMeshInstance3D) -> void:
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = grove.material_override; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; grove.add_child(n)
 
 ## A stack of three old car tyres, turned on a lathe. The colour says which of the three, for the shader to push them about a little.
-func _tyres(far := false) -> ArrayMesh:
+func _tyres(far := false, tiny := false) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rows: Array[Vector3] = []
 	for k in 3:
-		for p: Vector2 in ([Vector2(0.255, 0.008), Vector2(0.310, 0.055), Vector2(0.310, 0.150), Vector2(0.255, 0.197)] if far else [Vector2(0.215, 0.004), Vector2(0.272, 0.010), Vector2(0.301, 0.038), Vector2(0.309, 0.102), Vector2(0.301, 0.167), Vector2(0.272, 0.195), Vector2(0.215, 0.201)]): rows.append(Vector3(p.x, p.y + k * 0.205, k))
-	if far: rows.append(Vector3(0.19, 0.56, 2)); rows.append(Vector3(0.0, 0.50, 2))
+		for p: Vector2 in ([Vector2(0.300, 0.005), Vector2(0.300, 0.200)] if tiny else [Vector2(0.255, 0.008), Vector2(0.310, 0.055), Vector2(0.310, 0.150), Vector2(0.255, 0.197)] if far else [Vector2(0.215, 0.004), Vector2(0.272, 0.010), Vector2(0.301, 0.038), Vector2(0.309, 0.102), Vector2(0.301, 0.167), Vector2(0.272, 0.195), Vector2(0.215, 0.201)]): rows.append(Vector3(p.x, p.y + k * 0.205, k))
+	if tiny: rows.append(Vector3(0.0, 0.52, 2))
+	elif far: rows.append(Vector3(0.19, 0.56, 2)); rows.append(Vector3(0.0, 0.50, 2))
 	else: rows.append(Vector3(0.190, 0.590, 2)); rows.append(Vector3(0.182, 0.45, 2)); rows.append(Vector3(0.182, 0.24, 2)); rows.append(Vector3(0.0, 0.22, 2))     # Down the hole it ends in the dark, never in thin air
-	var sides := 9 if far else 16; var n := rows.size()
+	var sides := 6 if tiny else 9 if far else 16; var n := rows.size()
 	for i in sides + 1:
 		for j in n: st.set_uv(Vector2(float(i) / sides, float(j))); st.set_color(Color(rows[j].z / 2.0, 0, 0)); st.add_vertex(Vector3(cos(TAU * i / sides) * rows[j].x, rows[j].y, sin(TAU * i / sides) * rows[j].x))
 	for i in sides: for j in n - 1:

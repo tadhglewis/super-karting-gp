@@ -135,6 +135,9 @@ func _notification(what: int) -> void:
 
 static func curve(x: float) -> float: return signf(x) * pow(absf(x), 1.5)
 
+## How far the player turns the wheel, from -1 to 1. `steer` has the help in it as well, which steers against a slide by itself.
+func asked() -> float: return _asked
+
 ## Reads everything, and helps the steering as much as the player asked for.
 func read(delta: float, s: KartSim) -> void:
 	var want := 0.0; var g := 0.0; var b := 0.0; var digital := false; back = false; _gears = s.gears and own_gears; s.by_itself = not _gears
