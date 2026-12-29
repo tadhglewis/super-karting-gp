@@ -9,7 +9,13 @@ const HANDS := 13.0                              ## How quickly the hands follow
 const LOCK := 3.9                                 ## Turn of the steering wheel for each turn of the front wheels: about 90 degrees at full lock
 const EYE := Vector3(0, 0.8292, 0.3000)
 const LIVERIES := [      # Twelve that nobody mixes up: the first colour covers most of the kart, the suit and the helmet
-	[Color(0.8, 0.035, 0.03), Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.035)], [Color(0.02, 0.13, 0.62), Color(0.95, 0.8, 0.05), Color(0.02, 0.03, 0.08)], [Color(0.96, 0.33, 0.015), Color(0.05, 0.05, 0.06), Color(0.93, 0.93, 0.92)], [Color(0.02, 0.4, 0.12), Color(0.93, 0.93, 0.9), Color(0.02, 0.07, 0.04)], [Color(0.92, 0.92, 0.9), Color(0.8, 0.04, 0.05), Color(0.04, 0.05, 0.1)], [Color(0.5, 0.86, 0.04), Color(0.05, 0.05, 0.06), Color(0.3, 0.3, 0.32)], [Color(0.3, 0.05, 0.52), Color(0.95, 0.72, 0.12), Color(0.06, 0.02, 0.1)], [Color(0.02, 0.56, 0.58), Color(0.94, 0.93, 0.9), Color(0.02, 0.1, 0.12)], [Color(0.95, 0.76, 0.03), Color(0.02, 0.1, 0.42), Color(0.05, 0.05, 0.06)], [Color(0.035, 0.035, 0.042), Color(0.95, 0.55, 0.05), Color(0.45, 0.46, 0.48)], [Color(0.92, 0.12, 0.42), Color(0.95, 0.94, 0.92), Color(0.1, 0.02, 0.08)], [Color(0.34, 0.66, 0.93), Color(0.05, 0.06, 0.1), Color(0.95, 0.95, 0.95)]]
+	[Color(0.8, 0.035, 0.03), Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.035)], [Color(0.02, 0.13, 0.62), Color(0.95, 0.8, 0.05), Color(0.02, 0.03, 0.08)], [Color(0.96, 0.33, 0.015), Color(0.05, 0.05, 0.06), Color(0.93, 0.93, 0.92)], [Color(0.02, 0.4, 0.12), Color(0.93, 0.93, 0.9), Color(0.02, 0.07, 0.04)], [Color(0.92, 0.92, 0.9), Color(0.8, 0.04, 0.05), Color(0.04, 0.05, 0.1)], [Color(0.5, 0.86, 0.04), Color(0.05, 0.05, 0.06), Color(0.3, 0.3, 0.32)], [Color(0.3, 0.05, 0.52), Color(0.95, 0.72, 0.12), Color(0.06, 0.02, 0.1)], [Color(0.02, 0.56, 0.58), Color(0.94, 0.93, 0.9), Color(0.02, 0.1, 0.12)], [Color(0.95, 0.76, 0.03), Color(0.02, 0.1, 0.42), Color(0.05, 0.05, 0.06)], [Color(0.035, 0.035, 0.042), Color(0.95, 0.55, 0.05), Color(0.45, 0.46, 0.48)], [Color(0.92, 0.12, 0.42), Color(0.95, 0.94, 0.92), Color(0.1, 0.02, 0.08)], [Color(0.34, 0.66, 0.93), Color(0.05, 0.06, 0.1), Color(0.95, 0.95, 0.95)],
+	# These you win, and they have metal in the paint
+	[Color(0.03, 0.045, 0.13), Color(0.55, 0.95, 0.10), Color(0.30, 0.34, 0.45)], [Color(0.62, 0.01, 0.04), Color(0.80, 0.80, 0.83), Color(0.05, 0.01, 0.015)], [Color(0.86, 0.60, 0.16), Color(0.035, 0.035, 0.04), Color(0.92, 0.90, 0.84)]]
+const FREE := 12              ## So many of them everybody has
+const LIKE := [9, 0, 8]       ## What the others see online instead of the ones you win
+const PLATES := [[Color(0.88, 0.66, 0.02), Color(0.012, 0.012, 0.012)], [Color(0.86, 0.86, 0.84), Color(0.012, 0.012, 0.012)], [Color(0.014, 0.014, 0.016), Color(0.88, 0.88, 0.86)], [Color(0.62, 0.012, 0.012), Color(0.90, 0.90, 0.88)]]      ## Paper and digits: yellow, white, black, red
+const HELMETS := [Color(0, 0, 0, 0), Color(0.86, 0.88, 0.92, 1), Color(0.95, 0.68, 0.25, 1)]      ## Painted, chrome, gold
 
 static var _made := {}
 static var _model: PackedScene
@@ -83,6 +89,10 @@ func _dress(livery: int, style: int, number: int) -> void:
 	suit.set_shader_parameter("one", c[1] if swap else c[0]); suit.set_shader_parameter("two", c[0] if swap else c[1]); shell.set_shader_parameter("one", c[0]); shell.set_shader_parameter("two", c[1])
 	shell.set_shader_parameter("design", (number + style) % 4); shell.set_shader_parameter("tint", [Color(1.0, 0.50, 0.10), Color(0.25, 0.45, 1.0), Color(0.75, 0.78, 0.82), Color(0.95, 0.25, 0.12)][(number + livery) % 4])
 
+## The helmet and the number plates that were won.
+func trophies(helmet: int, plate: int) -> void:
+	shell.set_shader_parameter("metal", HELMETS[helmet % HELMETS.size()]); var p: Array = PLATES[plate % PLATES.size()]; paint.set_shader_parameter("paper", Vector3(p[0].r, p[0].g, p[0].b)); paint.set_shader_parameter("ink_colour", Vector3(p[1].r, p[1].g, p[1].b))
+
 static func material() -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/kart.gdshader"); m.set_shader_parameter("noise", World.tex("noise")); m.set_shader_parameter("detail", World.tex("kart_detail")); m.set_shader_parameter("cloth", World.tex("cloth")); m.set_shader_parameter("numbers", World.tex("numbers")); return m
 
@@ -92,7 +102,7 @@ static func rubber(front: bool) -> ShaderMaterial:
 
 func colour(livery: int, style: int, number: int) -> void:
 	var c: Array = LIVERIES[livery % LIVERIES.size()]
-	paint.set_shader_parameter("one", c[0]); paint.set_shader_parameter("two", c[1]); paint.set_shader_parameter("three", c[2]); paint.set_shader_parameter("style", style % 5); paint.set_shader_parameter("kit", World.tex("kart_kit%d" % (style % 3))); paint.set_shader_parameter("number", number % 100); _dress(livery, style, number)
+	paint.set_shader_parameter("one", c[0]); paint.set_shader_parameter("two", c[1]); paint.set_shader_parameter("three", c[2]); paint.set_shader_parameter("style", style % 5); paint.set_shader_parameter("kit", World.tex("kart_kit%d" % (style % 3))); paint.set_shader_parameter("number", number % 100); paint.set_shader_parameter("flake", float(livery >= FREE)); _dress(livery, style, number)
 
 func _blob() -> void:
 	blob = MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2(1.9, 2.5); blob.mesh = q; var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(0, 0, 0, 0.62)

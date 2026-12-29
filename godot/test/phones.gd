@@ -11,7 +11,7 @@ func shot(n: String) -> void:
 	await RenderingServer.frame_post_draw; var im := root.get_texture().get_image(); im.save_jpg("%s/%s.jpg" % [out, n], 0.9); RenderingServer.render_loop_enabled = false
 func wait(secs: float) -> void: for i in int(secs * 60): await process_frame
 func _go() -> void:
-	var a := OS.get_cmdline_user_args(); out = a[0]; RenderingServer.render_loop_enabled = false; root.set_meta("dpr", 2.0); main = load("res://game/main.tscn").instantiate(); root.add_child(main)
+	var a := OS.get_cmdline_user_args(); out = a[0]; RenderingServer.render_loop_enabled = false; root.set_meta("dpr", 2.0); Season.file = "user://test_season_c.json"; main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
 	var names: Array = SIZES.keys() if a.size() < 2 or a[1] == "all" else Array(a[1].split(",")); var want: String = a[2] if a.size() > 2 else "home,race,garage,settings,help,wait,room,start,drive,note,buttons,pits,pause,result"; main.opt.quality = 0; main.opt.races = 9
 	for n: String in names:
@@ -26,10 +26,12 @@ func _go() -> void:
 				"help": main._help_page()
 				"campaign": main.season.career = {stage = 0, best = 1, won = [0], minds = {}, series = {}}; main.season.cup = {}; main.seasons.campaign()
 				"cup": main.seasons.cup()
+				"won": main.season.career.top = [0, 1, 2]; main.season.career.won = [0, 1]; main.season.career.cups = 1; main.opt.livery = 12; main.opt.helmet = 1; main.opt.plate = 2; main._garage_page(); main.show_kart.colour(12, 0, 79); main.show_kart.trophies(1, 2)
 				"grid", "table", "end", "after":
 					var it: Season = main.season; seed(5); it.start_stage(0); var s: Dictionary = it.career.series; s.field = ["Dizzy Lindqvist", "Marge Overtaker", "Slick Ricky", "Nonna Turbo", "Bruno Brakes", "Two-Stroke Tina", "Wide Load Walt"]
 					s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].hi}; var o: Array = [["Marge Overtaker", "", "Slick Ricky"], ["Nonna Turbo", "", "Marge Overtaker"], ["", "Nonna Turbo", "Marge Overtaker"]]
 					for i in {grid = 0, table = 2, end = 3, after = 1}[p]: s.results.append({order = o[i] + (s.field + [""]).filter(func(q: String) -> bool: return q not in o[i]), fast = ""})
+					if p == "end": s.prizes = [0, 1]
 					if p == "table": s.harm = {steering = 0.3, bumper = 0.4}; s.minds = {"Marge Overtaker": {sore = 1.0, heat = 3.0, met = 2, ahead = 1}, "Slick Ricky": {sore = 0.7, heat = 2.0, met = 2, ahead = 1}}; s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].sore}
 					if p == "after": main.seasons._go(s); for i in main.race.racers.size(): var r: Racer = main.race.racers[i]; r.finished = true; r.time = 180.0 + absi(i - 3) * 1.7; r.best_lap = 58.2 + i; main.race._sort()
 					if p == "after": main._result_page()

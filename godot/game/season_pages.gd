@@ -12,7 +12,7 @@ var menu: Menu:
 var all: Season:
 	get: return main.season
 
-func _init(m: Node) -> void: main = m
+func _init(m: Node) -> void: main = m; Season.switches = m.has_method("use_track")
 
 func _me() -> String: return main.opt.name if main.opt.name else "You"
 static func _th(n: int) -> String: return "%d%s" % [n, "th" if n % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
@@ -80,6 +80,8 @@ func _end(s: Dictionary) -> void:
 	menu.show_page("season", title, sub)
 	if up and Season.open(st + 1): menu.row("ON TO THE " + Season.STAGES[st + 1].name, func() -> void: all.start_stage(st + 1); table(all.career.series), true).set_meta("wide", true)
 	elif up: menu.words("The %s opens with the first street circuit." % Season.STAGES[st + 1].name.capitalize(), Hud.YELLOW, 24)
+	var got: Array = s.get("prizes", []).map(func(i: Variant) -> String: return Season.PRIZES[int(i)].name)
+	if got: menu.words("You won %s. Find %s in YOUR KART." % [" and ".join(got), "them" if got.size() > 1 or got[0].ends_with("s") else "it"], Hud.WHITE, 23)
 	_say(s); _standings(s); menu.row("DRIVE IT AGAIN" if mine else "NEW CHAMPIONSHIP", func() -> void: if mine: all.start_stage(st); table(all.career.series) else: _drop(s); cup(), not up)
 	menu.row("DONE", func() -> void: _drop(s); campaign()); menu.focus()
 
