@@ -19,6 +19,7 @@ func run() -> void:
 			if says.begins_with("many real") and level < 2:      # These stand on their own there
 				for i in mm.instance_count: parts.append([says, tris / mm.instance_count, _box(w, raw, it.insts[b - 1], mm.mesh.get_aabb(), i), World.REACH[level] + 4.0, 0])
 				continue
+			elif mm.custom_aabb.size != Vector3.ZERO: box = mm.custom_aabb; says = "people close by"
 		elif n is MeshInstance3D and n.mesh:
 			for s in n.mesh.get_surface_count(): tris += _tris(n.mesh, s)
 			says = names[a] if a < names.size() else "other"; a += 1
