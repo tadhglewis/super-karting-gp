@@ -99,11 +99,11 @@ for s_ in 'LR':
         from scipy.spatial import cKDTree
         dd,ii=cKDTree(C_).query(gp); ii=np.clip(ii,1,len(C_)-2); T_=C_[ii+1]-C_[ii-1]; T_/=np.linalg.norm(T_,axis=1)[:,None]; r_=gp-C_[ii]; S_=np.cross(T_,ax_) if f_==0 else sd-T_*(T_@sd)[:,None]; S_/=np.linalg.norm(S_,axis=1)[:,None]; U_=np.cross(T_,S_); U_*=np.sign(((C_[ii]-rimc)*U_).sum(1))[:,None]
         k=dd<best; best[k]=dd[k]; fs[k]=(ii/24)[k]; fa[k]=np.arctan2((r_*U_).sum(1),(r_*S_).sum(1))[k]; fk[k]=f_
-on=(best<.0165)&(fs>.02); F_=np.zeros((N,N)); FS=np.zeros((N,N)); FA=np.zeros((N,N)); F_[gi]=on; FS[gi]=fs; FA[gi]=fa; lay(F_,0,0,.05); fr=FS%1
+on=(best<.0165)&(fs>.02); F_=np.zeros((N,N)); FS=np.zeros((N,N)); FA=np.zeros((N,N)); FK=np.zeros((N,N)); FK[gi]=fk; F_[gi]=on; FS[gi]=fs; FA[gi]=fa; lay(F_,0,0,.05); fr=FS%1
 sideq=np.minimum(np.abs(FA),np.abs(np.abs(FA)-math.pi))*.0115; seam(sideq,FS*.024,F_,.0009); lay(F_*sm(.0016,.0011,sideq),0,0,.16)
-pad=F_*(np.abs(FA-math.pi/2)<.72)*sm(.20,.24,fr)*sm(.80,.76,fr)*(FS<2); lay(pad,1,0,0); H+=pad*1.3; lay(pad*(np.abs((FS*3)%1-.5)<.05),0,0,.05)
+end_=np.where(FK==0,2.55,1.05); pad=F_*sm(.80,.72,np.abs(FA-math.pi/2)+.25*np.clip(FS-end_+.5,0,1)**2)*sm(.16,.22,FS)*sm(end_,end_-.05,FS); lay(pad,1,0,0); H+=pad*1.1      # One panel along the thumb, one on the first part of every finger
 inn=F_*(FA<-.35)*(FA>-2.8)*(FS<2.05); H+=inn*.5*((np.sin(FS*48)*np.sin(FA*9))>.0); lay(inn*((np.sin(FS*48)*np.sin(FA*9))>.0),0,0,.20)
-tip=F_*(FS>2.12); lay(tip*(FA>.30)*(FA<2.84),1,0,0); lay(tip*sm(.20,.15,np.abs(FS-2.12)*3)*1.,0,0,.05); H+=tip*(FA>.3)*(FA<2.84)*.5; seam((FS-2.12)*.024,FA*.0115,F_,.0009)
+lay(F_*(FK>0)*sm(1.1,1.2,FS),0,0,.075); H+=F_*(FK>0)*(FS>1.1)*nz(260,.5); seam((FS-2.30)*.024,FA*.0115,F_*(FK>0),.0008)
 H-=F_*(FA>0)*1.0*np.exp(-(((FS+.5)%1-.5)/.035)**2)*(FS<2.6)
 c=reg==4; lay(c*1.,0,0,.05); 
 for s,sg in(('L',-1),('R',1)):

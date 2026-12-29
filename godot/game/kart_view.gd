@@ -44,6 +44,9 @@ const COLUMN_WAY := Vector3(0, 0.6672, 0.7449)            ## Up along the steeri
 const LEVER := 0.041
 const SIDEWALL := 60000.0     ## How stiff a tyre is sideways, N/m
 
+## The mesh of a good wheel: 0 front, 1 rear.
+func whole(k: int) -> Mesh: return _whole[k]
+
 func setup(livery: int, style: int, number: int) -> void:
 	if _model == null: _model = load("res://models/kart_fast.scn")
 	kart = _model.instantiate(); add_child(kart); kart.position.y = -KartSim.height()

@@ -89,6 +89,36 @@ P_=[who('caucasian-male-old',.55,1.76,('cross','cross'),('cross','cross'),'middl
  who('african-female-old',.7,1.63,('hip','hip'),('hip','down'),'young_darkskinned_female','female_casualsuit01','afro01','shoes05',.6,(None,J1),1),
  who('caucasian-male-young',-.5,1.64,('up','down'),('wave','down'),'young_lightskinned_male','male_casualsuit02','short03','shoes06',1.,(None,G1),1),
  who('caucasian-male-old',.3,1.72,('drink','pocket'),('sip','pocket'),'old_lightskinned_male','male_casualsuit03','fedora01','shoes04',.35,lean=-1)]
+# The crew in the pits: two who kneel by the wheels with a wheel gun (A waits, B works), and one who holds the board on a pole. The overalls take the colour of the box
+P_+=[who('caucasian-male-young',.25,1.78,('grip','knee'),('reach','reach'),'young_lightskinned_male2','male_worksuit01','short02','shoes03',.1),
+ who('african-male-young',.1,1.80,('grip','knee'),('reach','reach'),'young_darkskinned_male','male_worksuit01','short01','shoes03',.1),
+ who('caucasian-female-young',.1,1.70,('low','high'),('back2','front2'),'young_lightskinned_female','male_worksuit01','ponytail01','shoes03',.05)]
+CREW=16; ARM.update(grip=((.20,.30,-1),(-.30,1,.02)),knee=((.22,.12,-1),(-.12,.75,-.62)),reach=((.12,.16,-1),(-.26,.95,-.22)),low=((.16,.12,-1),(-.50,.95,.05)),high=((.25,.62,-.50),(-.75,.72,.55)),back2=((.30,-.10,-1),(-.42,.95,.18)),front2=((.05,.75,-.62),(-.30,1,.22)))
+ARM.update(cheer=((.42,.22,.90),(.06,.16,1)),cheer2=((.30,.35,.86),(-.10,.10,1)),gasp=((.80,.42,.22),(-.82,-.12,.55)),gasp2=((.72,.50,.18),(-.80,-.05,.62)))
+def cap(v,s):      # A cap over the hair with a peak, all in the colour of the overalls. In MakeHuman's own units
+    h=v[[i for i in body if WM[i,bid['head']]>.6]]; top=h[:,1].max(); mid=(h[:,0].max()+h[:,0].min())/2; tall=top-h[:,1].min(); y0=top-.40*tall; u=h[h[:,1]>y0]; z0,z1=u[:,2].min(),u[:,2].max(); cz=(z0+z1)/2; rx=(u[:,0].max()-u[:,0].min())/2+.11; rz=(z1-z0)/2+.11; ht=top-y0+.13
+    P=[];F=[]; N=20; M=6
+    for j in range(M+1):
+        a=j/M*math.pi/2; e=max(math.cos(a),0)**.8
+        for i in range(N): b=i/N*2*math.pi; P.append([mid+rx*e*math.cos(b),y0+ht*math.sin(a)+.10*math.sin(b)*(1-j/M),cz+rz*e*math.sin(b)])
+    for j in range(M):
+        for i in range(N): F.append([j*N+i,j*N+(i+1)%N,(j+1)*N+(i+1)%N,(j+1)*N+i])
+    k=len(P); n=8
+    for q in range(3):
+        for i in range(n+1): b=math.pi*(.18+.64*i/n); o=1+.42*q*max(math.sin((b/math.pi-.18)/.64*math.pi),0)**.5; P.append([mid+rx*math.cos(b)*(1+.03*q),y0+.10*math.sin(b)-.10*q*q*.5+.02,cz+rz*math.sin(b)*o])
+    for q in range(2):
+        for i in range(n): F.append([k+q*(n+1)+i,k+q*(n+1)+i+1,k+(q+1)*(n+1)+i+1,k+(q+1)*(n+1)+i])
+    w=np.zeros((len(P),len(names)),'f4'); w[:,bid['head']]=1; 
+    c=np.array([mid,y0,cz]); hv=parts[3][0]; m=hv[:,1]>y0-.05; hv[m]=c+(hv[m]-c)*[.80,.80,.80]; return np.array(P),w,F      # The hair stays under it
+def tube(a,b,r0,r1,n=10):
+    a,b=Vector(a),Vector(b); d=(b-a).normalized(); x=d.orthogonal().normalized(); y=d.cross(x); P=[];F=[]
+    for c,r_ in ((a,0),(a,r0),(b,r1),(b,0)): P+=[c+(x*math.cos(t)+y*math.sin(t))*r_ for t in np.arange(n)/n*2*math.pi]
+    for j in range(3): F+=[[j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i] for i in range(n)]
+    return [p[:] for p in P],F
+def gun():      # A wheel gun: x to the side, y ahead, z up, the hand at nought. Palette colours: 0 metal, 1 black, 2 red, 3 yellow
+    out=[]; add_=lambda t,c: out.append((*t,c))
+    add_(tube((0,-.06,.075),(0,.09,.075),.040,.036),2); add_(tube((0,.09,.075),(0,.13,.075),.034,.022),1); add_(tube((0,.13,.075),(0,.215,.075),.013,.013),0); add_(tube((0,.205,.075),(0,.25,.075),.021,.021),0); add_(tube((0,-.075,.075),(0,-.06,.075),.030,.040),1); add_(tube((0,.0,.05),(0,-.012,-.075),.018,.021),1); add_(tube((0,-.012,-.075),(0,-.10,-.16),.008,.007),3)
+    return out
 atlas=np.zeros((2048,4096,4),'f4'); big=[(x*T,y*T) for y in range(3) for x in range(8)]; small=[(x*256,1536+y*256) for y in range(2) for x in range(16)]; used={}
 def tile(key,make,size):
     if key not in used: at=(big if size==T else small).pop(0); atlas[at[1]:at[1]+size,at[0]:at[0]+size]=make(); used[key]=(at[0]/4096,at[1]/2048,size/4096,size/2048)
@@ -102,18 +132,23 @@ for n,p in enumerate(P_):
     parts=[]; suit=asset('clothes/'+p['suit']); shoe=asset('clothes/'+p['shoe']); hair=asset(HAT(p['hair'])); eye=asset('eyes/low-poly'); brow=asset('eyebrows/eyebrow%03d'%(1+n%3 if sex=='male' else 10)); kill=suit['kill']|shoe['kill']
     keep=[j for j,f in enumerate(BF) if not all(i in kill for i in f)]
     def dress(k=p):
+        if n>=CREW:
+            c=D+'clothes/male_worksuit01/male_worksuit01'; q=pic(c+'_diffuse.png',ao=c+'_ao.png'); o=np.clip((q[...,2]-q[...,0])*9-.6,0,1)*np.clip((q[...,2]-q[...,1])*12-.2,0,1)>.5; L=q[...,:3]@[.3,.6,.1]; q[...,:3]=np.where(o[...,None],np.clip(L/max(float(L[o].mean()),.05),0,1.7)[...,None]*.55,q[...,:3]); q[...,3]=np.where(o,.72,1); return q
         c=D+'clothes/'+k['suit']+'/'+k['suit']; q=pic(c+'_diffuse.png',ao=c+'_ao.png')
         if 'tee' in k: return tee(q,k['suit'],*k['tee'])
         for which,col in k['dye']: q=recolour(q,col,which)
         return q
     dif=lambda f: (glob.glob(D+f+'/*diffuse*.png') or [q for q in glob.glob(D+f+'/materials/*.png')+glob.glob(D+f+'/*.png') if '_ao' not in q and 'normal' not in q])[0]
     parts.append((v,WM,[BF[j] for j in keep],[BU[j] for j in keep],VT,tile(p['skin'],lambda: pic(glob.glob(D+'skins/textures/'+re.sub(r'(\d)$','',p['skin'])+'_diffuse'+(re.findall(r'\d$',p['skin'])+[''])[0]+'.png')[0]),T),.13))
-    parts.append((*fit(suit,v),suit['F'],suit['U'],suit['uv'],tile(p['suit']+str(p.get('tee',n)),dress,T),min(1,900/len(suit['F'])/2)))
+    parts.append((*fit(suit,v),suit['F'],suit['U'],suit['uv'],tile(p['suit']+str('crew' if n>=CREW else p.get('tee',n)),dress,T),min(1,900/len(suit['F'])/2)))
     sv,sw=fit(shoe,v); gone=[(sv[f][:,1].min()-sv[:,1].min())*s>(9 if p['suit'] in('female_casualsuit02','female_elegantsuit01') else .075) for f in shoe['F']]
     parts.append((sv,sw,[f for f,g in zip(shoe['F'],gone) if not g],[u for u,g in zip(shoe['U'],gone) if not g],shoe['uv'],tile(p['shoe'],lambda: pic(dif('clothes/'+p['shoe']),256),256),.07))
     parts.append((*fit(hair,v),hair['F'],hair['U'],hair['uv'],tile(p['hair'],lambda: pic(dif(HAT(p['hair'])),256,True),256),min(1,900/len(hair['F'])/2)))
     parts.append((*fit(eye,v),eye['F'],eye['U'],eye['uv'],tile('eye',lambda: pic(D+'eyes/materials/brown_eye.png',256),256),.4))
     parts.append((*fit(brow,v),brow['F'],brow['U'],brow['uv'],tile('brow%d'%(n%3 if sex=='male' else 9),lambda: pic(glob.glob(D+'eyebrows/eyebrow%03d/*.png'%(1+n%3 if sex=='male' else 10))[0],256,True),256),.35))
+    held=[]
+    if n>=CREW:
+        c=cap(v,s); t=used['male_worksuit01crew']; parts.append((c[0],c[1],c[2],[[0]*len(f) for f in c[2]],np.array([[.25,.30]]),(t[0]+.22*t[2],t[1]+.35*t[3],.001,.001),1.))
     J={a:v[b].mean(0) for a,b in S['joints'].items()}; tr=lambda x:np.c_[-x[:,0],x[:,2],x[:,1]]*s
     ar=bpy.data.armatures.new('rig'); rig=bpy.data.objects.new('rig',ar); sc.collection.objects.link(rig); bpy.context.view_layer.objects.active=rig; bpy.ops.object.mode_set(mode='EDIT')
     for a,b in bones.items():
@@ -127,9 +162,13 @@ for n,p in enumerate(P_):
     def turn(a,axis,w):
         upd(); b=P[a]; M=b.matrix.copy(); h=b.head.copy(); b.matrix=Matrix.Translation(h)@Matrix.Rotation(w,4,Vector(axis))@Matrix.Translation(-h)@M; upd()
     jit=R.normal(0,.03,(2,6)); nod=R.normal(0,.07,3); mats=[]; c_=p['lean']
-    for pose in (p['A'],p['B']):
+    for pose in (p['A'],p['B'],('cheer','cheer2'),('gasp','gasp2')):      # Two to go between, one for joy and one with the hands on the head
         for b in P: b.matrix_basis=Matrix()
         turn('root',(0,1,0),.055*c_); turn('spine04',(0,1,0),-.075*c_); turn('spine02',(1,0,0),-.05); turn('neck01',(1,0,0),.05); turn('neck02',(0,1,0),.05*c_+nod[0]); turn('head',(0,0,1),nod[1]*2)      # Weight on one leg, the hip out and the shoulders level again
+        if n in(CREW,CREW+1):
+            w_=.80 if pose is p['B'] else .10
+            for a in('spine05','spine04','spine03','spine02'): turn(a,(1,0,0),-w_/4)
+            turn('neck01',(1,0,0),w_*.35); turn('head',(1,0,0),w_*.15)
         for sd in 'LR':
             for a in('clavicle.','shoulder01.'): b=P[a+sd]; d=(b.tail-b.head).normalized(); aim(a+sd,(d.x,d.y,d.z-.13))
         for sg,sd,a in ((-1,'L',pose[0]),(1,'R',pose[1])):
@@ -137,37 +176,50 @@ for n,p in enumerate(P_):
             U=f(u,z[0]); aim('upperarm01.'+sd,U); aim('upperarm02.'+sd,U); K=f(l,z[1]); aim('lowerarm01.'+sd,K); aim('lowerarm02.'+sd,K); aim('wrist.'+sd,K)
             if sg==c_: q=(-.045*sg,.0,-1); aim('upperleg01.'+sd,q); aim('upperleg02.'+sd,q); q=(-.045*sg,-.035,-1); aim('lowerleg01.'+sd,q); aim('lowerleg02.'+sd,q)
             else: q=(.17*sg+z[2],.17,-1); aim('upperleg01.'+sd,q); aim('upperleg02.'+sd,q); q=(.10*sg,-.10,-1); aim('lowerleg01.'+sd,q); aim('lowerleg02.'+sd,q)
-            aim('foot.'+sd,(.16*sg,.80,-.42)); upd(); H=lambda a:P[a+'.'+sd].head
+            aim('foot.'+sd,(.16*sg,.80,-.42))
+            if n in(CREW,CREW+1):      # Down on one knee, never the same one
+                fr=(sg>0)==(n==CREW); q=(.30*sg,1,.02) if fr else (.20*sg,-.10,-1); g=(.02*sg,-.12,-1) if fr else (.05*sg,-1,.0); aim('upperleg01.'+sd,q); aim('upperleg02.'+sd,q); aim('lowerleg01.'+sd,g); aim('lowerleg02.'+sd,g); aim('foot.'+sd,(.16*sg,.80,-.42) if fr else (.05*sg,-1,-.42))
+            upd(); H=lambda a:P[a+'.'+sd].head
             along=(H('finger3-1')-P['wrist.'+sd].head).normalized(); across=(H('finger2-1')-H('finger5-1')).normalized(); palm=along.cross(across).normalized()*sg*PALM; open_=.45 if a in('clap','clap2','up','wave','shade','point') else 1.
             for fi in range(2,6):
                 w=0
                 for jn,add_ in ((1,.42),(2,.55),(3,.35)): w+=add_*open_*(1+.12*(fi-3)); aim(f'finger{fi}-{jn}.{sd}',along*math.cos(w)+palm*math.sin(w))
+        if n>=CREW: upd(); held.append([(np.array((P['finger3-1.'+q].head+P['wrist.'+q].head)/2),np.array((P['finger3-1.'+q].head-P['wrist.'+q].head).normalized())) for q in 'RL'])
         upd(); mats.append(np.array([np.array(P[a].matrix@rest[a].inverted()) for a in names]))
     bpy.ops.object.mode_set(mode='OBJECT'); objs=[]
     for vv,ww,F,U,uv,t,ratio in parts:
         ids=sorted({i for f in F for i in f}); m={o:j for j,o in enumerate(ids)}; x=tr(vv[ids]); wt=ww[ids]; wt=wt/np.maximum(wt.sum(1,keepdims=True),1e-6); h=np.c_[x,np.ones(len(x))]
-        A,Bp=[np.einsum('ij,jkl,il->ik',wt,M,h)[:,:3] for M in mats]
+        A,Bp,Cp,Dp=[np.einsum('ij,jkl,il->ik',wt,M,h)[:,:3] for M in mats]
         me=bpy.data.meshes.new('p'); me.from_pydata(A.tolist(),[],[[m[i] for i in f] for f in F]); l=me.uv_layers.new(name='uv'); l.data.foreach_set('uv',place(uv[[j for u in U for j in u]],t).ravel())
-        at=me.attributes.new('wave','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',(Bp-A).ravel()); me.polygons.foreach_set('use_smooth',[True]*len(F)); o=bpy.data.objects.new('p',me); sc.collection.objects.link(o)
+        at=me.attributes.new('wave','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',(Bp-A).ravel())
+        for k_,q_ in (('joy',Cp),('shock',Dp)): me.attributes.new(k_,'FLOAT_VECTOR','POINT').data.foreach_set('vector',(q_-A).ravel())
+        me.polygons.foreach_set('use_smooth',[True]*len(F)); o=bpy.data.objects.new('p',me); sc.collection.objects.link(o)
         d=o.modifiers.new('d','DECIMATE'); d.ratio=ratio; d.use_collapse_triangulate=True
         if ratio==.13:      # Faces keep more than what is hidden or small
             g=o.vertex_groups.new(name='less'); hd=wt[:,bid['head']]
             for j,zv in enumerate(hd): g.add([j],float(1-.6*zv),'REPLACE')
             d.vertex_group='less'; d.vertex_group_factor=1.
         objs.append(o)
-    upd(); vs=[];ns=[];us=[];wv=[]; dg=bpy.context.evaluated_depsgraph_get(); cnt=[]
+    if n in(CREW,CREW+1):      # The gun goes where the hand goes in both poses
+        t=tile('tools',lambda: np.concatenate([np.tile(np.array([[(*c,1)]],'f4'),(256,64,1)) for c in((.45,.46,.48),(.03,.03,.035),(.55,.03,.02),(.75,.52,.03))],1),256)
+        for P3,F,col in gun():
+            G=[]
+            for (h_,d_),up_ in zip((held[0][0],held[1][0]),((0,0,1),(0,0,1))):
+                f=Vector(d_); f.z*=.4; f.normalize(); x=f.cross(Vector(up_)).normalized(); u=x.cross(f); G.append(np.array([Vector(h_)+x*a[0]+f*a[1]+u*a[2] for a in P3]))
+            me=bpy.data.meshes.new('g'); me.from_pydata(G[0].tolist(),[],F); l=me.uv_layers.new(name='uv'); l.data.foreach_set('uv',np.tile([t[0]+t[2]*(col+.5)/4,1-(t[1]+t[3]*.5)],(len(l.data),1)).ravel()); at=me.attributes.new('wave','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',(G[1]-G[0]).ravel()); me.polygons.foreach_set('use_smooth',[True]*len(F)); o=bpy.data.objects.new('g',me); sc.collection.objects.link(o); objs.append(o)
+    upd(); vs=[];ns=[];us=[];wv=[];ex=[]; dg=bpy.context.evaluated_depsgraph_get(); cnt=[]
     for o in objs:
         me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); me.calc_loop_triangles(); L=np.array([t_.loops[:] for t_ in me.loop_triangles]).ravel(); cnt.append(len(L)//3)
         co=np.array([q.co[:] for q in me.vertices]); vi=np.array([q.vertex_index for q in me.loops]); uv=np.array([q.uv[:] for q in me.uv_layers[0].data]); nn=np.array([q.vector[:] for q in me.corner_normals]); wa=np.array([q.vector[:] for q in me.attributes['wave'].data])
-        vs.append(co[vi][L]); ns.append(nn[L]); us.append(uv[L]); wv.append(wa[vi][L]); o.modifiers.clear(); q=o.data; o.data=me
-    vs,ns,us,wv=map(np.concatenate,(vs,ns,us,wv)); lo=vs[:,2].min(); vs[:,2]-=lo; out.append((vs,ns,us,wv,float(any(q in('clap','up') for q in p['A'])))); print('person',n,p['suit'],'tris',len(vs)//3,cnt,'tall',round(float(vs[:,2].max()),2))
-    for o in objs: o.location=(n+.5,0,-lo); o.rotation_euler=(0,0,math.pi+math.radians((-18,20,-25,10,25,-10,22,0,-20,8,15,-15,18,-12,6,-22)[n])); shown.append(o)
+        vs.append(co[vi][L]); ns.append(nn[L]); us.append(uv[L]); wv.append(wa[vi][L]); ex.append(np.c_[tuple(np.array([q.vector[:] for q in me.attributes[k_].data])[vi][L] if k_ in me.attributes else np.zeros((len(L),3)) for k_ in ('joy','shock'))]); o.modifiers.clear(); q=o.data; o.data=me
+    vs,ns,us,wv,ex=map(np.concatenate,(vs,ns,us,wv,ex)); lo=vs[:,2].min(); vs[:,2]-=lo; held and print('HELD',n,[[(h[0]-[0,0,lo]).round(3).tolist() for h in q] for q in held]); out.append((vs,ns,us,ex,wv,float(any(q in('clap','up') for q in p['A'])))); print('person',n,p['suit'],'tris',len(vs)//3,cnt,'tall',round(float(vs[:,2].max()),2))
+    for o in objs: o.location=(n+.5,0,-lo); o.rotation_euler=(0,0,math.pi+math.radians((-18,20,-25,10,25,-10,22,0,-20,8,15,-15,18,-12,6,-22,0,0,0)[n])); shown.append(o)
 Image.fromarray(np.uint8(np.clip(atlas,0,1)*255+.5)).save('out/crowd.png')
 with open('out/crowd.bin','wb') as f:      # to Godot's axes: x right, y up, facing -z
     f.write(struct.pack('<i',len(out)))
-    for vs,ns,us,wv,quick in out:
+    for vs,ns,us,ex,wv,quick in out:
         g=lambda a:np.c_[a[:,0],a[:,2],-a[:,1]].astype('<f4'); f.write(struct.pack('<i',len(vs)))
-        flat=np.c_[g(vs),g(ns),us[:,0],1-us[:,1],g(wv),np.full(len(vs),quick)].astype('<f4'); f.write(flat.reshape(-1,3,12)[:,::-1].tobytes())
+        flat=np.c_[g(vs),g(ns),us[:,0],1-us[:,1],g(wv),np.full(len(vs),quick),g(ex[:,:3]),g(ex[:,3:])].astype('<f4'); f.write(flat.reshape(-1,3,18)[:,::-1].tobytes())
 img=bpy.data.images.load(bpy.path.abspath('//out/crowd.png') if bpy.data.filepath else __import__('os').path.abspath('out/crowd.png')); x=bpy.data.materials.new('m'); x.use_nodes=True; nt=x.node_tree; b=nt.nodes['Principled BSDF']; b.inputs['Roughness'].default_value=.8
 t=nt.nodes.new('ShaderNodeTexImage'); t.image=img; nt.links.new(t.outputs[0],b.inputs[0]); gt=nt.nodes.new('ShaderNodeMath'); gt.operation='GREATER_THAN'; gt.inputs[1].default_value=.42; nt.links.new(t.outputs[1],gt.inputs[0]); nt.links.new(gt.outputs[0],b.inputs['Alpha'])
 for o in shown: o.data.materials.clear(); o.data.materials.append(x)
@@ -176,6 +228,11 @@ sc.render.resolution_x=3200; sc.render.resolution_y=400; sc.render.threads_mode=
 w=bpy.data.worlds.new('w'); sc.world=w; w.use_nodes=True; w.node_tree.nodes['Background'].inputs[0].default_value=(.92,.96,1,1); w.node_tree.nodes['Background'].inputs[1].default_value=.75
 l=bpy.data.objects.new('s',bpy.data.lights.new('s','SUN')); l.data.energy=1.6; l.data.angle=.35; l.rotation_euler=(.75,0,-.6); sc.collection.objects.link(l)
 cam=bpy.data.objects.new('c',bpy.data.cameras.new('c')); cam.data.type='ORTHO'; cam.data.ortho_scale=16; cam.location=(8,-20,.98); cam.rotation_euler=(math.pi/2,0,0); sc.collection.objects.link(cam); sc.camera=cam
+if '--crew' in sys.argv:
+    cam.data.ortho_scale=3.6; cam.location=(17.5,-20,1.0); sc.render.resolution_x=1500; sc.render.resolution_y=1000; sc.render.film_transparent=False; sc.render.filepath='/tmp/crew.png'; bpy.ops.render.render(write_still=True)
+    for o in shown:
+        c=np.zeros(len(o.data.vertices)*3); o.data.vertices.foreach_get('co',c); w_=np.array([q.vector[:] for q in o.data.attributes['wave'].data]).ravel(); o.data.vertices.foreach_set('co',c+w_); o.data.update()
+    sc.render.filepath='/tmp/crewB.png'; bpy.ops.render.render(write_still=True); sys.exit()
 sc.render.filepath=__import__('os').path.abspath('out/folk.png'); bpy.ops.render.render(write_still=True)
 m=atlas.copy(); m[:1536,:,:3]=(m[:1536,:,3:]<.9); m[1536:,:,:3]=0      # Which part of the picture is a shirt to be dyed
 Image.fromarray(np.uint8(np.clip(m,0,1)*255)).save('/tmp/mask.png'); e=nt.nodes.new('ShaderNodeEmission'); t2=nt.nodes.new('ShaderNodeTexImage'); t2.image=bpy.data.images.load('/tmp/mask.png'); t2.image.colorspace_settings.name='Non-Color'; mx=nt.nodes.new('ShaderNodeMixShader'); tr_=nt.nodes.new('ShaderNodeBsdfTransparent'); nt.links.new(t2.outputs[0],e.inputs[0]); nt.links.new(gt.outputs[0],mx.inputs[0]); nt.links.new(tr_.outputs[0],mx.inputs[1]); nt.links.new(e.outputs[0],mx.inputs[2]); o_=nt.nodes['Material Output']; old=o_.inputs[0].links[0].from_socket; nt.links.new(mx.outputs[0],o_.inputs[0])

@@ -17,6 +17,10 @@ var grade: ColorRect
 var eye: Viewport         ## Where the race is drawn, when that isn't the window itself
 var light := false           ## The plain look for slow machines
 var mats := {}
+var noise: Texture2D
+var star := Vector4()       ## Where your kart is (x, z) and how fast it goes
+var _news: Array[Vector4] = [Vector4(0, 0, 99, 0), Vector4(0, 0, 99, 0), Vector4(0, 0, 99, 0), Vector4(0, 0, 99, 0)]
+var kit := {}       ## Meshes others may use
 var _crowd: Node3D          ## The people beside the track, one mesh each
 var _lit_road: ShaderMaterial
 const REACH := 115.0     # How far from the camera trees are real, and pictures beyond
@@ -33,7 +37,7 @@ static func plain(c: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = rough; m.metallic = metal; m.vertex_color_use_as_albedo = true; return m
 
 func _materials() -> void:
-	var noise := tex("noise"); var land := tex("land"); var asphalt := tex("asphalt")
+	noise = tex("noise"); var land := tex("land"); var asphalt := tex("asphalt")
 	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise, baked = tex("light")}
 	mats.ground = shader("ground", soil); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
 	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = tex("marks"), baked = tex("light"), length_m = track.length, grid = track.grid})
@@ -49,7 +53,7 @@ func _materials() -> void:
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.window = shader("window", {noise = noise}); mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
-	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
+	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crew = shader("crew", {crowd = tex("crowd")}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
@@ -80,6 +84,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 	things.free(); things = load("res://models/cars.scn").instantiate()
 	for m: Node in things.get_children(): shapes["car" + String(m.name).substr(1)] = m.mesh
 	things.free()
+	kit = {cart = shapes.prop8, fuel = shapes.prop3}
 	for m: Dictionary in it.insts:
 		if light and (m.kind in ["tuft", "bloom"] or m.kind.begins_with("real")): continue
 		if m.kind == "folk": _people(cut.call(m.b).to_float32_array())
@@ -94,9 +99,21 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		if count % 12 == 0: await wait.call()
 	_lights(it); _alive()
 
-func _process(_d: float) -> void:
+## Something the people nearby should have seen: 1 a pass or a finish, 2 a crash.
+func react(at: Vector3, what: int) -> void:
+	for n in _news: if n.w == what and n.z < 1.2 and Vector2(n.x - at.x, n.y - at.z).length() < 15.0: return
+	_news.push_front(Vector4(at.x, at.z, 0.0, what)); _news.resize(4)
+
+func _process(d: float) -> void:
+	for i in 4: _news[i].z = minf(_news[i].z + d, 99.0)
+	if mats.has("crowd"): mats.crowd.set_shader_parameter("news", _news); mats.crowd.set_shader_parameter("me", star)
 	var c := eye.get_camera_3d() if eye else get_viewport().get_camera_3d()
 	if c and mats.has("crowd"): mats.crowd.set_shader_parameter("eye", c.global_position)
+
+## One of the people of models/crowd.scn: 0 to 15 watch, 16 to 18 work in the pits.
+func person(k: int) -> Mesh:
+	if not _crowd: _crowd = load("res://models/crowd.scn").instantiate()
+	return _crowd.get_child(k).mesh
 
 func _near() -> float: return 24.0 if light else 48.0
 

@@ -101,18 +101,21 @@ func _script() -> void:
 		_lines[l.event].append([l.id, l.text])
 
 ## Race control says something. Urgent lines push away what waits; the rest only comes when it is quiet.
-func say(key: String, urgent := false) -> void:
+## `still`: asked again when its turn comes, because a line can wait behind another and be wrong by then.
+func say(key: String, urgent := false, still := Callable()) -> void:
 	if not _lines.has(key): return
 	var list: Array = _lines[key]; var i := randi() % list.size()
 	if list.size() > 1 and _last.get(key) == i: i = (i + 1) % list.size()
 	if urgent: _queue.clear()
 	elif _queue.size() >= 2: return
-	_last[key] = i; _queue.append(list[i])
+	_last[key] = i; _queue.append([list[i], still])
 
 func quiet() -> void: _queue.clear(); _voice.stop(); _wait = 0.0
 
 func _speak(delta: float) -> void:
 	_wait -= delta
 	if _wait > 0.0 or _queue.is_empty(): return
-	var l: Array = _queue.pop_front(); var clip: AudioStream = load("res://voice/%s.ogg" % l[0]); _wait = clip.get_length() + 0.35; speaking.emit(l[1], clip.get_length() + 0.9)
+	var next: Array = _queue.pop_front(); var l: Array = next[0]
+	if next[1].is_valid() and not next[1].call(): return
+	var clip: AudioStream = load("res://voice/%s.ogg" % l[0]); _wait = clip.get_length() + 0.35; speaking.emit(l[1], clip.get_length() + 0.9)
 	if voice_on: _voice.stream = clip; _voice.volume_db = db(volume * 1.0); _voice.play()

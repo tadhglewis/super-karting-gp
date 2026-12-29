@@ -195,7 +195,16 @@ func _finish(r: Racer) -> void:
 	if closing < 0.0: closing = 40.0
 	if r.ai == null: r.ai = AiDriver.new(r.sim, 0.7); r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 	r.ai.top = 17.0
-	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("finish", {place = r.place, of = racers.size()})
+	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("finish", {place = _final(r), of = racers.size()})
+
+## The place it will be once everyone is home: my penalties count, and so does how far the others still have to go.
+func _final(r: Racer) -> int:
+	var mine := r.time + r.penalty; var p := 1
+	for o in racers:
+		if o == r or o.out: continue
+		var t := o.time if o.finished else time + maxf(laps * track.length - o.done, 0.0) / 19.0
+		if t + o.penalty + (40 if long and o.stops == 0 and not o.finished else 0) < mine: p += 1
+	return p
 
 func _sort() -> void:
 	order.sort_custom(func(a: Racer, b: Racer) -> bool:
@@ -409,11 +418,11 @@ func _box_pose(r: Racer) -> Transform3D:
 
 func _plan(r: Racer) -> void:
 	var s := r.sim; r.jobs = []; var t := 1.0; var worst := maxf(maxf(s.wear[0], s.wear[1]), maxf(s.wear[2], s.wear[3])); var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
-	if long or worst > 0.4 or flat: r.jobs.append("tyres"); t += 5.0
+	if long or worst > 0.4 or flat: r.jobs.append("tyres"); t += 4.5
 	var broken := s.bumper + s.steering + s.bent_axle + s.frame + s.engine
 	if broken > 0.15: r.jobs.append("repairs"); t += 1.5 + broken * 1.6
 	var need := (laps - r.lap + 1.5) * 0.23 * rate() - s.fuel
-	if long and need > 0.1: r.jobs.append("fuel"); t += 0.8 + need * 0.5
+	if long and need > 0.1: r.jobs.append("fuel"); t += minf(0.5 + need * 0.35, 2.5)
 	r.service = t; r.nuts = 0; r.saved = 0.0
 	if r.who == Racer.COMPUTER: r.service -= randf_range(0.0, 2.4)
 

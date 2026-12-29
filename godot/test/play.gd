@@ -58,7 +58,7 @@ func _go() -> void:
 		for r: Racer in main.race.racers:
 			var at: float = main.race.pits.from - 45.0 - n * 9.0 - (30.0 if r == me else 0.0); if r != me: n += 1
 			r.sim.reset(main.track.place(at, main.track.at(main.track.line, at)), main.track.heading(at)); r.sim.vel = r.sim.forward() * 17.0; r.sim.axle = 17.0 / KartSim.RADIUS_R; r.s = fposmod(at, main.track.length); r.wants_pit = n < 5 or r == me; r.told_stop = 9
-		var was := -1; var i := 0; var since := 0.0; var plan := {1: [0.1, 1.6, 4.0, 6.0], 2: [0.5, 1.3, 2.2], 3: [1.0], 4: [0.6, 1.2, 1.8, 2.3], 11: [0.6, 3.0, 6.0, 9.0], 0: [0.4, 1.5]}
+		var was := -1; var i := 0; var since := 0.0; var plan := {1: [0.1, 1.6, 4.0, 6.0], 2: [0.5, 1.3, 2.2], 3: [1.0, 3.6, 5.2], 4: [0.6, 1.2, 1.8, 2.3], 11: [0.6, 3.0, 6.0, 9.0], 0: [0.4, 1.5]}
 		while i < 40:
 			await process_frame; var now: int = me.pit + (10 if me.pit == 1 and me.pit_out else 0); if now != was: since = 0.0; was = now; if now == 1: me.ai = null
 			var b := since; since += 1.0 / 60

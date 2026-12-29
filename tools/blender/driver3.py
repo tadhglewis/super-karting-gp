@@ -15,6 +15,13 @@ for sd in 'LR':     # the inside of a bent elbow folds into itself, and shows wh
         new=[(i,C[i].lerp(sum((C[j] for j in adj[i]),Vector())/len(adj[i]),.55*w)) for i,w in near]
         for i,c in new: C[i]=c
 hm.vertices.foreach_set('co',np.array(C).ravel()); hm.update()
+fin=np.zeros(len(hm.vertices)); hm.attributes['fin'].data.foreach_get('value',fin); F_=[(i,min(1,f*1.6)) for i,f in enumerate(fin) if f>.05]
+for it in range(14):      # The fingers of a glove: no nails, no creases, but as thick as before (Taubin's smoothing), then the leather around them
+    k=.55 if it%2==0 else -.57; new=[(i,C[i]+(sum((C[j] for j in adj[i]),Vector())/len(adj[i])-C[i])*k*f) for i,f in F_]
+    for i,c in new: C[i]=c
+hm.vertices.foreach_set('co',np.array(C).ravel()); hm.update(); nn=[v.normal.copy() for v in hm.vertices]
+for i,f in F_: C[i]=C[i]+nn[i]*.0042*fin[i]
+hm.vertices.foreach_set('co',np.array(C).ravel()); hm.update()
 for v in me.vertices: v.co=C[v.index]
 GROUPS=['body','head']+[a+b for a in('upperarm_','forearm_','hand_') for b in 'LR']
 NM=['suit','glove','boot','brace','cuff','sole']
@@ -61,30 +68,6 @@ for s,x in(('L',-1),('R',1)):
     L.append(part('boot',rings,lambda p:5 if (p.center-an).dot(sn)>.072 else 2,'body'))
     u=(Vector(I['knee'+s])-an).normalized(); f=u.cross(Vector((1,0,0))).normalized(); q2=u.cross(f)
     L.append(part('shaft',[[an+sn*.010*(1-t/.15)+u*t+(f*math.cos(2*pi*j/16)*(r*1.12)+q2*math.sin(2*pi*j/16)*r) for j in range(16)] for t,r in((-.02,.046),(.03,.045),(.07,.044),(.12,.048),(.15,.052),(.152,.049))],'boot','body',caps=False))
-def spline(Q,k=7):
-    Q=[Vector(q) for q in Q]; out=[]; n=len(Q)
-    for i in range(n-1):
-        a,b,c,d=(Q[i-1] if i else Q[0]*2-Q[1]),Q[i],Q[i+1],(Q[i+2] if i<n-2 else Q[-1]*2-Q[-2])
-        for j in range(k): t=j/k; out.append(.5*((2*b)+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t**3))
-    return out+[Q[-1]]
-axw=Vector((0,.60,-.72)).normalized(); WH=Vector((0,.120,.515))
-for s in 'LR':
-    for fi,Q in enumerate(I['fingers'][s]):
-        th=fi==0; Q=[Vector(q) for q in Q]; Q[0]=Q[0]+(Q[1]-Q[0])*(.45 if th else -.10); C_=spline(Q); d=[0]; [d.append(d[-1]+(C_[i]-C_[i-1]).length) for i in range(1,len(C_))]; Ln=d[-1]; w0=(.0128,.0112,.0116,.0110,.0098)[fi]
-        mid=sum(Q,Vector())/4; rr=(mid-WH)-axw*(mid-WH).dot(axw); side=rr.cross(axw).normalized(); rings=[]; kn=[7,14]
-        for i,c in enumerate(C_):
-            T=(C_[min(i+1,len(C_)-1)]-C_[max(i-1,0)]).normalized(); sd=(side-T*side.dot(T)).normalized() if not th else T.cross(axw).normalized(); up=T.cross(sd)
-            if up.dot(c-(WH+rr.normalized()*.165))<0: up=-up      # away from the rim: the back of the finger
-            t=d[i]/Ln; w=w0*(1-.10*t); bump=sum(math.exp(-((i-k)/1.1)**2) for k in kn); tipf=max(0,(t-.90)/.10); w*=math.sqrt(max(0,1-(tipf*.86)**2)) if tipf else 1; h=w*.95
-            ring=[]
-            for j in range(16):
-                a=2*pi*j/16; ca,sa=math.cos(a),math.sin(a); e=.72; x=w*math.copysign(abs(ca)**e,ca); y=h*math.copysign(abs(sa)**e,sa)
-                if sa>.2: y*=1+.10*bump+.05*math.sin(min(1,(i%7)/6)*pi)
-                if sa<-.2: y*=1-.16*bump
-                if j in(0,8): x*=1.10
-                ring.append(c+sd*x+up*y)
-            rings.append(ring)
-        L.append(part('finger',rings,'glove','hand_'+s))
 # the high model for the bake
 sb=cl.modifiers.new('s','SUBSURF'); sb.levels=sb.render_levels=1
 highs=[cl]

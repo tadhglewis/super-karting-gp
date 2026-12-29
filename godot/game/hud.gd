@@ -229,7 +229,7 @@ static func marker(clock_: float) -> float: return 0.5 + 0.5 * sin(clock_ * 4.6 
 static func in_green(clock_: float) -> bool: return absf(marker(clock_) - 0.72) < 0.115
 
 func _nuts(z: Vector2, me: Racer) -> void:
-	var c := Vector2(z.x * 0.5, z.y * 0.56); var w := 420.0; _box(Rect2(c + Vector2(-w * 0.5 - 20, -84), Vector2(w + 40, 150)), Color(GLASS, 0.8)); _put(_head, c + Vector2(-w * 0.5, -44), "%.1f" % maxf(me.service - me.clock, 0.0), 44, YELLOW); _put(_text, c + Vector2(w * 0.5, -48), "  ".join(PackedStringArray(me.jobs)).to_upper(), 23, WHITE, 2)
+	var c := Vector2(z.x * 0.5, z.y * 0.74); var w := 420.0; _box(Rect2(c + Vector2(-w * 0.5 - 20, -84), Vector2(w + 40, 150)), Color(GLASS, 0.8)); _put(_head, c + Vector2(-w * 0.5, -44), "%.1f" % maxf(me.service - me.clock, 0.0), 44, YELLOW); _put(_text, c + Vector2(w * 0.5, -48), "  ".join(PackedStringArray(me.jobs)).to_upper(), 23, WHITE, 2)
 	if "tyres" in me.jobs:
 		draw_rect(Rect2(c + Vector2(-w * 0.5, -22), Vector2(w, 30)), Color(1, 1, 1, 0.18)); draw_rect(Rect2(c + Vector2(-w * 0.5 + w * 0.605, -22), Vector2(w * 0.23, 30)), GREEN); draw_rect(Rect2(c + Vector2(-w * 0.5 + w * marker(me.clock) - 3, -28), Vector2(6, 42)), WHITE)
 		_put(_text, c + Vector2(-w * 0.5, 46), "%s in the green for each wheel" % controls.hint("tap"), 23, WHITE)
