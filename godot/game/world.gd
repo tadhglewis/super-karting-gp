@@ -124,7 +124,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 			var few := MultiMesh.new(); few.transform_format = MultiMesh.TRANSFORM_3D; few.use_custom_data = true; few.mesh = plainer[m.kind]; few.instance_count = mm.instance_count; few.buffer = mm.buffer; var out := mm.get_aabb().size.length() * 0.5 + CLOSE
 			for shade: bool in [false, true]:
 				var f := MultiMeshInstance3D.new(); f.multimesh = few; f.material_override = mats[m.kind]; f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shade else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(f)
-				if shade: f.visibility_range_end = out + 130.0
+				if shade: f.visibility_range_end = out + 130.0; _shades.append(f)
 				else: f.visibility_range_begin = out
 			n.visibility_range_end = out
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["sail", "cone"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -218,6 +218,7 @@ func _from(v: Array, uv: Array, ix: Array) -> ArrayMesh:
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-0.6, 0, -0.6), Vector3(1.2, 1.1, 1.2)); return m
 
 ## How much there is to draw at a graphics setting, 0 to 3. Phones have a tenth of the time for it that a computer has.
+var _shades: Array[GeometryInstance3D] = []
 func detail(level: int, grass: float) -> void:
 	for t in _tufts: t.visible = grass > 0.0; t.visibility_range_end = maxf(grass, 1.0)
 	for t in _groves:      # Up to Medium every tree is on its own, so only the few that are close are worked out at all. Above, whole groups are fewer calls
@@ -225,6 +226,7 @@ func detail(level: int, grass: float) -> void:
 		if level < 2 and t.get_child_count() == 0: _single(t)
 		for one: GeometryInstance3D in t.get_children(): one.visible = level < 2; one.visibility_range_end = REACH[level] + 4.0
 	for t in _bits: t.visibility_range_end = 130.0 if level == 0 else 0.0
+	for t in _shades: t.visible = level > 0      # Rows of tyres are low, and what they stand on is dark already
 	for m in _trees: m.set_shader_parameter("reach", REACH[level])
 	for m: Array in _stacks: m[0].mesh = m[2 if level == 0 else 1]
 

@@ -31,7 +31,7 @@ var on := false
 var open_to_all := false
 var look := {}                       ## name, number, livery, style
 var run := 0
-const PLAIN := {laps = 3, long = false, level = 2, damage = true, cars = 8, track = Track.FIRST, sky = 0, hour = 0, gears = false, quali = false}
+const PLAIN := {laps = 3, long = false, level = 2, damage = true, cars = 8, track = Track.FIRST, sky = 0, hour = 0, gears = false, quali = false, safety = true}
 const VERSION := 2                   ## Goes up when a page from before can't take part in every race any more
 var cfg := PLAIN.duplicate()
 var track := Track.FIRST             ## The one this device has ready. Nobody gets a kart on a track that they haven't loaded
@@ -188,7 +188,7 @@ func _start() -> void:
 	var names := Race.NAMES.duplicate(); names.shuffle(); var k := 0
 	while grid.size() < mini(int(cfg.cars), KARTS): grid.append({id = "c%d" % k, name = names[k % names.size()], number = randi_range(2, 98), livery = _colours(KartView.OPEN[(k * 5 + 3) % 12], grid), style = k % 5}); k += 1
 	if not lined_up(): grid.shuffle()
-	var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, line = [], part = int(first), go = go, lights = go + (0.0 if first else randf_range(4450.0, 5650.0)), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
+	var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, line = [], safe = [], part = int(first), go = go, lights = go + (0.0 if first else randf_range(4450.0, 5650.0)), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
 
 ## The grid as the qualifying left it. Who left since is gone, and who is new starts at the back, for a computer kart if there are enough.
 func _line() -> Array:
@@ -355,7 +355,7 @@ static func _put_wear(s: KartSim, w: Array) -> void:
 func begin(late: bool) -> void:
 	for r in race.racers:
 		if r.who == Racer.REMOTE: _far[r] = FarKart.new(r, race.track, [], now())
-	race.touched = _touched
+	race.touched = _touched; _safe(true)
 	if not late: return
 	race.until = race.quali_time(); race.phase = Race.GREEN; race.time = maxf((now() - _lights) / 1000.0, 0.0); race.world.start_lights(0); _rolled = true
 	var ai: Variant = dl.me.get("ai")      # I drove the computer karts before my page was loaded again
@@ -383,6 +383,12 @@ func _forward(secs: float, karts: Array = race.racers) -> void:
 
 # --- each step of the race
 
+## The three numbers of the safety kart: the host decides them, and everyone else works out the rest from those. Also a host who comes back or takes over starts from them.
+func _safe(take := false) -> void:
+	var s: Variant = dl.shared.get("safe"); var there: bool = s is Array and s.size() == 4 and int(s[0]) == run
+	if there and (take or not host()): race.safety_from = float(s[1]); race.safety_at = float(s[2]); race.safety_in = float(s[3])
+	elif host() and race.safety_from > 0.0 and not (there and is_equal_approx(s[1], race.safety_from) and is_equal_approx(s[3], race.safety_in)): dl.share({safe = [run, race.safety_from, race.safety_at, race.safety_in]})
+
 ## Runs just before the race moves on by a step.
 func tick(delta: float) -> void:
 	if not on or not racing or race.me == null: return
@@ -392,6 +398,7 @@ func tick(delta: float) -> void:
 		else: _forward(maxf(gap / 1000.0 - STEPS / 60.0, 0.0))      # The next frame makes up for the rest itself
 	if not _rolled and t >= _go: _rolled = true; if race.phase == Race.WAITING: race.go()
 	if race.phase == Race.LIGHTS and t >= _lights: race.lights_out()
+	_safe()
 	if race.phase == Race.GREEN: var off := (t - _lights) / 1000.0 - race.time; race.time += off if absf(off) > 0.5 else off * 0.05
 	var by := {}; var bots: Dictionary = {}
 	for p: Dictionary in here():
