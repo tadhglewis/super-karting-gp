@@ -221,7 +221,7 @@ func _room_says() -> String:
 	if not net.open_to_all: return "A race is on. You are in the next one." if net.busy() else "Friends open your link, or pick JOIN WITH A CODE and type %s." % net.code()
 	return "Next race in %d" % ceili(net.next_in()) if net.next_in() > 0.0 else "Your race is about to start."
 
-const GRIDS := [0, 4, 6, 8]
+const GRIDS := [0, 4, 6, 8, 12, 16, 20]
 func _room_page(first := true) -> void:
 	var at := get_viewport().gui_get_focus_owner(); var i := at.get_index() if at and at.get_parent() == menu._col and not first else -1; var mine: bool = net.host() and not net.open_to_all; var c := net.cfg.duplicate(); var kind := 1 if c.long else 0; var full := int(c.cars)
 	menu.show_page("room", "PUBLIC RACE" if net.open_to_all else "ROOM  " + net.code(), _room_says())

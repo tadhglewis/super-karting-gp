@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|many|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -41,6 +41,12 @@ func alone() -> void:      # Only me in a public race, and the page is loaded ag
 func wreck() -> void:      # Someone drives straight into the fence with the gas down, and then leaves
 	var a := player("Ada"); a.net.open(true); run(1.0); var b := player("Ben"); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); a.drive = func(p: TestPlayer) -> void: p.race.me.ai = AiDriver.new(p.race.me.sim, 0.0); p.race.me.sim.throttle = 1.0; p.race.me.sim.steer = 0.0; p.race.me.sim.brake = 0.0
 	run(20.0); a.link.close(); ps.erase(a); var r := b.of("Ada"); var d := r.done; print("  stands at %.0f m, %.1f m/s" % [r.done, r.sim.speed()]); var t := run(30.0, func() -> bool: return r.done > d + 30.0); check(t < 14.0, "goes on %.1f s after they left" % t)
+
+func _apart(b: TestPlayer, c: TestPlayer) -> float: return range(b.race.racers.size()).map(func(i: int) -> float: return b.race.racers[i].sim.pos.distance_to(c.race.racers[i].sim.pos)).max()
+func many() -> void:      # Twenty karts, and a host who leaves
+	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(false); run(1.0); b.net.enter("FAKES"); c.net.enter("FAKES"); run(1.0); a.net.set_cfg({laps = 3, long = false, level = 1, damage = true, cars = 20}); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c)); check(b.race.racers.size() == 20, "twenty on the grid"); run(14.0)
+	check(_apart(b, c) < 2.0, "Ben and Cat see the same, at most %.2f m apart" % _apart(b, c)); print("  the host's own state: %d bytes" % JSON.stringify(a.link.me).length())
+	a.link.close(); ps.erase(a); run(9.0); check(b.race.racers.filter(func(r: Racer) -> bool: return r.who == Racer.COMPUTER).size() == 18, "Ben drives the other eighteen"); check(_apart(b, c) < 2.0, "still the same, at most %.2f m apart" % _apart(b, c))
 
 func drop() -> void:
 	var a := player("Ada"); var b := player("Ben"); a.net.open(true); run(1.0); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); run(12.0)
