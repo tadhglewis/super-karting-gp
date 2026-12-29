@@ -147,9 +147,13 @@ func _minimap(r: Rect2) -> void:
 	draw_polyline(way, PIT, 3.0 if pit_wanted(race.me) else 2.0, true)
 	var d := (line[1] - line[line.size() - 2]).normalized(); var side := Vector2(-d.y, d.x) * 6.0; draw_line(line[0] - side, line[0] + side, WHITE, 2.4, true)
 	for f in race.flags.size(): if race.flags[f] in [2, 3]: var i := int(float(race.world.panels[f].s)) % t.n; draw_circle(to.call(t.points[i]), 7.0, Color(YELLOW, 0.35 + 0.25 * sin(Time.get_ticks_msec() * 0.01)), true, -1.0, true)
-	for r2 in race.racers:
-		if r2 != race.me: var c: Color = KartView.LIVERIES[r2.livery % 12][0]; var at: Vector2 = to.call(r2.sim.pos); draw_circle(at, 6.4, Color(0.02, 0.02, 0.02, 0.95), true, -1.0, true); draw_circle(at, 4.7, _seen(c), true, -1.0, true)
 	var me: Vector2 = to.call(race.me.sim.pos); var ahead := -race.me.sim.basis.z; var go := Vector2(ahead.x, ahead.z).normalized(); var out := Vector2(-go.y, go.x)      # You are an arrow that points where you point
+	var order: Array[Racer] = race.racers.duplicate(); order.sort_custom(func(a: Racer, b: Racer) -> bool: return a.sim.pos.distance_squared_to(race.me.sim.pos) < b.sim.pos.distance_squared_to(race.me.sim.pos)); var near := [0, 0]
+	for r2: Racer in order:
+		if r2 == race.me: continue
+		var c: Color = KartView.LIVERIES[r2.livery % 12][0]; var at: Vector2 = to.call(r2.sim.pos)
+		if at.distance_to(me) < 12.0 + 6.0 * near.max(): var side2 := int((r2.sim.pos - race.me.sim.pos).dot(ahead) < 0.0); at = to.call(t.place(race.me.s + (13.0 + near[side2] * 6.5) / k * (-1.0 if side2 else 1.0), 0.0)); near[side2] += 1      # Close together: lined up in front of your arrow and behind it, so that you see them all
+		draw_circle(at, 5.8, Color(0.02, 0.02, 0.02, 0.95), true, -1.0, true); draw_circle(at, 4.3, _seen(c), true, -1.0, true)
 	for q: Array in [[1.35, Color(0.02, 0.02, 0.02, 0.95)], [1.0, YELLOW]]: var u: float = q[0]; draw_colored_polygon(PackedVector2Array([me + go * 9 * u, me + (-go * 6 + out * 5.6) * u, me - go * 3 * u, me + (-go * 6 - out * 5.6) * u]), q[1])
 
 ## Your kart from above. Quiet as long as all is well. What is hot, worn or bent lights up, and says so.
@@ -185,11 +189,14 @@ func _messages(z: Vector2, me: Racer, touch: bool) -> void:
 		var w := 5 * 17.0 + 15.0; _box(Rect2(mid - w * 0.5, y, w, 26), GLASS, 13)
 		for i in 5: var c := Vector2(mid + (i - 2) * 17.0, y + 13); draw_circle(c, 5.6, Color(1.0, 0.16, 0.10) if i < race._lamps else Color(1, 1, 1, 0.16), true, -1.0, true)
 		y += 34.0
-	if race.flag_me > 0 and race.flag_for > 0.0: _flag(Rect2(mid - 34, y, 68, 42), race.flag_me); y += 54.0
+	if race.flag_me > 0 and race.flag_for > 0.0:
+		_flag(Rect2(mid - 34, y, 68, 42), race.flag_me); y += 54.0
 	if note_for > 0.0 and not (on and race._lamps > 0):      # Nothing in front of the lights once they start
 		var a := clampf(note_for * 4.0, 0, 1); var w := maxf(_head.get_string_size(note, 0, -1, 28).x, _text.get_string_size(note_sub, 0, -1, 18).x) + 40; var h := 40.0 + (22.0 if note_sub else 0.0); var tone: Color = [YELLOW, RED, GREEN][note_kind]
+		if touch: mid = 18.0 + w * 0.5; y = 172.0      # On a phone the middle is for the road and the lights
 		_box(Rect2(mid - w * 0.5, y, w, h), Color(GLASS, GLASS.a * a)); draw_rect(Rect2(mid - w * 0.5, y + h - 3, w, 3), Color(tone, a)); _put(_head, Vector2(mid, y + 29), note, 28, Color(WHITE, a), 1)
 		if note_sub: _put(_text, Vector2(mid, y + 51), note_sub, 18, Color(WHITE, 0.78 * a), 1)
+	mid = z.x * 0.5
 	if big_for > 0.0: var a := clampf(big_for * 3.0, 0, 1); var s := 104; draw_string_outline(_head, Vector2(mid - _head.get_string_size(big, 0, -1, s).x * 0.5, z.y * 0.38), big, 0, -1, s, 10, Color(INK, a * 0.55)); _put(_head, Vector2(mid, z.y * 0.38), big, s, Color(WHITE, a), 1)
 	if said_for > 0.0:
 		var a := clampf(said_for * 4.0, 0, 1); var w := _text.get_string_size(said, 0, -1, 19).x + 48; var by := z.y - 118.0 if (not inside or touch) else z.y - 44.0; _box(Rect2(mid - w * 0.5, by, w, 30), Color(GLASS, GLASS.a * a), 15)

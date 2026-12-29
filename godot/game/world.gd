@@ -262,7 +262,7 @@ func _lights(it: Dictionary) -> void:
 	_lit_road = shader("glow", {flat_ = 1.0}); var pool := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(11, 15); pool.mesh = pm; pool.material_override = _lit_road; pool.position = Vector3(it.gate[0], it.gate[1] + 0.05, -it.gate[2]) + dir * 3.0; pool.basis = Basis.looking_at(dir); add_child(pool)
 	var quad := QuadMesh.new(); quad.size = Vector2(0.96, 0.86)
 	for p: Array in it.panels:
-		var m := shader("panel"); var n := MeshInstance3D.new(); n.mesh = quad; n.material_override = m; add_child(n); n.position = Vector3(p[0], p[1], -p[2]); var h := Vector3(p[3], 0, -p[4]); n.basis = Basis.looking_at(h); panels.append({s = p[5], mat = m})
+		var m := shader("panel"); m.set_shader_parameter("post", panels.size() + 1); var n := MeshInstance3D.new(); n.mesh = quad; n.material_override = m; add_child(n); n.position = Vector3(p[0], p[1], -p[2]); var h := Vector3(p[3], 0, -p[4]); n.basis = Basis.looking_at(h); panels.append({s = p[5], mat = m})
 	panels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.s < b.s)
 
 ## Blue boards before the way into the pits, and the word on the road with an arrow.

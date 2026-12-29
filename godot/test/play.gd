@@ -14,7 +14,7 @@ func _go() -> void:
 	while main.state == "loading":
 		await process_frame; patience += 1
 		if patience > 900: print("NEVER LOADED"); quit(1); return
-	if a.size() > 2: main.light = false
+	if a.size() > 2: main.light = false; main.picture.use({low = 0, medium = 1, full = 2, ultra = 3}[a[2]], false)
 	if a.size() > 3: main.controls._use(Controls.TOUCH)
 	main.world.sun.shadow_enabled = true
 	await wait(0.3)

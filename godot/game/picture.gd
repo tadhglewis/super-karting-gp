@@ -9,7 +9,7 @@ extends Node
 const NAMES := ["Low", "Medium", "High", "Ultra"]
 ## Pixels in millions, edge smoothing, shadow map, how far shadows go, splits, how far the grass goes, glow, sharpening
 const LEVELS := [
-	{mp = 0.95, msaa = Viewport.MSAA_DISABLED, map = 1024, far = 36.0, split = 0, grass = 0.0, glow = 0.0, sharp = 0.55},
+	{mp = 0.95, msaa = Viewport.MSAA_DISABLED, map = 1024, far = 36.0, split = 0, grass = 0.0, glow = 0.0, sharp = 0.35},
 	{mp = 1.9, msaa = Viewport.MSAA_2X, map = 2048, far = 55.0, split = 1, grass = 32.0, glow = 1.0, sharp = 0.45},
 	{mp = 3.7, msaa = Viewport.MSAA_4X, map = 4096, far = 80.0, split = 2, grass = 48.0, glow = 1.0, sharp = 0.38},
 	{mp = 99.0, msaa = Viewport.MSAA_4X, map = 8192, far = 130.0, split = 2, grass = 75.0, glow = 1.0, sharp = 0.25}]
@@ -26,7 +26,7 @@ var _show := TextureRect.new()
 func _init() -> void:
 	view.size = Vector2i(320, 180); view.render_target_update_mode = SubViewport.UPDATE_ALWAYS; view.audio_listener_enable_3d = true; view.gui_disable_input = true; view.msaa_3d = Viewport.MSAA_DISABLED; add_child(view)
 	var l := CanvasLayer.new(); l.layer = -10; add_child(l); _show.set_anchors_preset(Control.PRESET_FULL_RECT); _show.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; _show.stretch_mode = TextureRect.STRETCH_SCALE
-	_show.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR; _show.mouse_filter = Control.MOUSE_FILTER_IGNORE; _show.texture = view.get_texture(); l.add_child(_show)
+	_show.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR; _show.mouse_filter = Control.MOUSE_FILTER_IGNORE; _show.texture = view.get_texture(); var m := ShaderMaterial.new(); m.shader = load("res://shaders/show.gdshader"); _show.material = m; l.add_child(_show)
 func _ready() -> void: get_tree().root.disable_3d = true
 
 ## Where a place in the world is on the screen.
@@ -34,7 +34,7 @@ static func on_screen(cam: Camera3D, p: Vector3) -> Vector2: return cam.unprojec
 
 func use(l: int, by_itself: bool) -> void:
 	level = clampi(l, 0, 3); auto = by_itself; ease = 1.0; var q: Dictionary = LEVELS[level]; var vp := view; var sun := world.sun
-	vp.msaa_3d = q.msaa; RenderingServer.directional_shadow_atlas_set_size(q.map, q.map <= 2048); sun.shadow_enabled = not world.light
+	_show.material.set_shader_parameter("smooth_edges", 1.0 if q.msaa == Viewport.MSAA_DISABLED else 0.0); vp.msaa_3d = q.msaa; RenderingServer.directional_shadow_atlas_set_size(q.map, q.map <= 2048); sun.shadow_enabled = not world.light
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q.split]; sun.directional_shadow_max_distance = q.far
 	if q.split == 1: sun.directional_shadow_split_1 = 0.16
 	else: sun.directional_shadow_split_1 = 0.045 * 80.0 / q.far
@@ -45,7 +45,7 @@ func use(l: int, by_itself: bool) -> void:
 func resize() -> void:
 	var s := Vector2(get_window().size); var most := sqrt(LEVELS[level].mp * 1e6 / maxf(s.x * s.y, 1.0)); var k := clampf(minf(most, 1.0) * ease, 0.4, 1.0); var to := Vector2i((s * k).round()).max(Vector2i(64, 64))
 	if view.size != to: view.size = to
-	world.grade.material.set_shader_parameter("sharp", lerpf(LEVELS[level].sharp, 0.9, clampf((1.0 - k) * 1.4, 0.0, 1.0)))
+	world.grade.material.set_shader_parameter("sharp", lerpf(LEVELS[level].sharp, 0.55 if level > 0 else 0.4, clampf((1.0 - k) * 1.4, 0.0, 1.0)))
 
 func label() -> String: return "%s, %d × %d" % [NAMES[level], view.size.x, view.size.y]
 
