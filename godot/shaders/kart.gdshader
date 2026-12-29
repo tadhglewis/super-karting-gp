@@ -63,6 +63,9 @@ void fragment() {
 	else if (kind == 12) { vec3 d = around(detail, q * 7.0, nq); c = vec3(0.50, 0.50, 0.505) * (0.65 + 0.6 * d.g); rough = 0.52 + 0.2 * d.g; metal = 0.45; dusty += 0.1; }
 	else if (kind == 13) { vec3 d = around(detail, q * 4.0, nq); c = vec3(0.62, 0.63, 0.65) * (0.75 + 0.3 * d.g); c = mix(c, c * 1.35, smoothstep(0.4, 0.9, d.r)); rough = 0.26 + 0.3 * d.g; }
 	else if (kind == 14) { vec3 d = around(detail, q * 5.0, nq); c = mix(two, vec3(0.42, 0.43, 0.45), 0.94); c = mix(c, vec3(0.6), smoothstep(0.62, 0.95, d.r) * 0.6); metal = 0.35; rough = 0.2 + 0.25 * d.g; coat = 0.6; }
+	else if (kind == 0 && mat.x > 0.77 && mat.x < 0.83 && tint.r > 0.45) {   // Thread. Thinner than a pixel it would sparkle, so it takes on the colour of the suede around it
+		float px = -VERTEX.z * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y); float cover = clamp(0.00062 / px, 0.0, 1.0); c = mix(vec3(0.05), tint * 0.8, cover * cover); spec = 0.2; dusty *= 0.3;
+	}
 	else if (kind == 15) { c = mix(vec3(0.62, 0.60, 0.50), vec3(0.50, 0.38, 0.16), smoothstep(0.17, 0.14, q.y) * 0.55); rough = 0.36; dusty += 0.08; }
 	// Oily grit low down and in the corners, dust on what faces up
 	float grit = clamp((smoothstep(0.40, 0.85, n.r * 0.7 + 0.35 * fine.g) + (1.0 - ao) * 0.6) * dusty * (0.25 + 1.0 * low) + dusty * 0.35 * max(nq.y, 0.0) * smoothstep(0.35, 0.75, fine.r), 0.0, 0.75);
