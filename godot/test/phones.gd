@@ -24,6 +24,16 @@ func _go() -> void:
 				"garage": main._garage_page()
 				"settings": main._settings_page()
 				"help": main._help_page()
+				"campaign": main.season.career = {stage = 0, best = 1, won = [0], minds = {}, series = {}}; main.season.cup = {}; main.seasons.campaign()
+				"cup": main.seasons.cup()
+				"grid", "table", "end", "after":
+					var it: Season = main.season; seed(5); it.start_stage(0); var s: Dictionary = it.career.series; s.field = ["Dizzy Lindqvist", "Marge Overtaker", "Slick Ricky", "Nonna Turbo", "Bruno Brakes", "Two-Stroke Tina", "Wide Load Walt"]
+					s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].hi}; var o: Array = [["Marge Overtaker", "", "Slick Ricky"], ["Nonna Turbo", "", "Marge Overtaker"], ["", "Nonna Turbo", "Marge Overtaker"]]
+					for i in {grid = 0, table = 2, end = 3, after = 1}[p]: s.results.append({order = o[i] + (s.field + [""]).filter(func(q: String) -> bool: return q not in o[i]), fast = ""})
+					if p == "table": s.harm = {steering = 0.3, bumper = 0.4}; s.minds = {"Marge Overtaker": {sore = 1.0, heat = 3.0, met = 2, ahead = 1}, "Slick Ricky": {sore = 0.7, heat = 2.0, met = 2, ahead = 1}}; s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].sore}
+					if p == "after": main.seasons._go(s); for i in main.race.racers.size(): var r: Racer = main.race.racers[i]; r.finished = true; r.time = 180.0 + absi(i - 3) * 1.7; r.best_lap = 58.2 + i; main.race._sort()
+					if p == "after": main._result_page()
+					else: main.seasons.table(s)
 				"wait": main._wait_page("Opening a room…")
 				"room":
 					main.menu.show_page("room", "ROOM  QK7TD", "Friends open your link, or pick JOIN WITH A CODE and type QK7TD."); main.menu.row("START THE RACE", func() -> void: pass, true); main.menu.row("SEND THE LINK", func() -> void: pass); main.menu.words("2 here: Sam (you), Alex (host)", Hud.WHITE, 24)
