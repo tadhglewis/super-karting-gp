@@ -27,7 +27,7 @@ m=re.search(r"^end steer (\S+)",open(sys.argv[2]).read(),re.M); p=json.load(open
 P
   echo "$(date +%H:%M:%S) $(basename "$n")"; g=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["game"])' "$p")
   nice -n 10 "$G" --path "$g" --rendering-method gl_compatibility --disable-vsync --audio-driver Dummy --fixed-fps 60 --position 40,60 -s test/cover.gd -- "$p" > "$n.log" 2>&1
-  grep -E "^(begin|end)|SCRIPT ERROR" "$n.log" || true; grep -q "^end" "$n.log"; touch "$n.done"
+  grep -E "^(begin|speed|end)|SCRIPT ERROR" "$n.log" || true; grep -q "^end" "$n.log"; touch "$n.done"
 done
 if [ "$SAMPLES" -gt 1 ]; then
   : > "$W/list.txt"; for m in "$W"/pieces/*.mkv; do echo "file '$m'" >> "$W/list.txt"; done

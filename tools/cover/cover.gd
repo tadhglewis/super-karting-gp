@@ -56,7 +56,7 @@ func _go() -> void:
 			var e := v3(q.eye); var turn := atan2(e.x, e.z); var way := lerpf(turn, PI, k); var out: float = lerpf(Vector2(e.x, e.z).length(), 2.3, k); var up: float = lerpf(e.y, 1.3, k) + sin(k * PI) * 0.3; var at := kart.origin
 			c.global_position = at + f * Vector3(sin(way) * out, up, -cos(way) * out); c.global_position.y = maxf(c.global_position.y, main.track.land(c.global_position.x, c.global_position.z) + 0.15)
 			var behind := at + f * Vector3(0, 1.3, 2.3); var ahead := f * Vector3(0, -0.13, -1).normalized(); c.look_at((at + f * (v3(q.at) * Vector3(1, 1, -1))).lerp(behind + ahead * 5.0, k)); c.global_basis = c.global_basis.orthonormalized().slerp(Basis.looking_at(ahead), smoothstep(0.7, 1.0, k)); c.fov = lerpf(q.fov, 58.0, k)
-			c.global_position = c.global_position.lerp(seat.origin, into) + Vector3.UP * sin(into * PI) * 0.03; c.global_basis = c.global_basis.orthonormalized().slerp(seat.basis, into); c.fov = lerpf(c.fov, FOV, into); r.view.bare_head = c.global_position.distance_to(seat.origin) < (0.27 if q.kind == "out" else 0.2)      # On the way out the helmet comes back once the camera is outside it
+			c.global_position = c.global_position.lerp(seat.origin, into) + Vector3.UP * sin(into * PI) * 0.03; c.global_basis = c.global_basis.orthonormalized().slerp(seat.basis, into); c.fov = lerpf(c.fov, FOV, into); r.view.bare_head = c.global_position.distance_to(seat.origin) < (0.27 if q.kind == "out" else 0.36)      # Gone before the camera is inside it, and back once it is outside
 		if q.kind != "seat": var helmet: MeshInstance3D = r.view.kart.get_node("helmet"); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if r.view.bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		cam_was = cam_now; cam_now = c.global_transform; was = now; now = {}
 		for z: Racer in R.racers: now[z] = z.view.global_transform
@@ -70,6 +70,7 @@ func _go() -> void:
 	paint.on = false; main.set_process(true); main.set_physics_process(true); first.set_process(true); last.set_process(true)
 	var clear: Array = p.get("blur", [1e9, 1e9])      # seconds until which the shutter is as open as on the cover, and when it has closed
 	print("begin ", R.time, " steer ", r.view.steered, " place ", r.place, " kart ", r.livery, " ", r.style, " ", r.number); var began := Time.get_ticks_msec(); var drawn := 0
+	var from_time: float = R.time
 	for i in int(round(q.secs * 60)):
 		await process_frame
 		if i % every == 0:
@@ -90,8 +91,9 @@ func _go() -> void:
 					if pipe: pipe.store_buffer(im.get_data())
 					else: im.save_jpg("%s_%04d.jpg" % [p.out, n], 0.92)
 				for z: Racer in R.racers: z.view.global_transform = now[z]
-				c.global_transform = cam_now; main.set_process(true); main.set_physics_process(true); first.set_process(true); last.set_process(true); await process_frame      # From here to the next one the race goes on by one step
+				c.global_transform = cam_now; main.set_process(true); first.set_process(true); last.set_process(true); await process_frame; main.set_physics_process(true)      # Only now, so that the race goes on by one step to the next one, not two
 			n += 1
+	print("speed ", snappedf((R.time - from_time) / q.secs, 0.001), "x: the race went on ", snappedf(R.time - from_time, 0.001), " s in ", q.secs, " s")
 	print("end steer ", r.view.steered, " drawn ", drawn, " in ", (Time.get_ticks_msec() - began) / 1000, " s")
 	if pipe:
 		pipe.close()
