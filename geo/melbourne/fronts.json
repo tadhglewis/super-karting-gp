@@ -1,0 +1,321 @@
+[
+{
+"at": [
+-514.8,
+203.1
+],
+"wall": "plaster",
+"colour": "#cda868",
+"floors": 3,
+"ground": "shop",
+"paint": "none",
+"trim": "#dcc08a",
+"parapet": true,
+"sash": 1
+},
+{
+"at": [
+-71.7,
+547.6
+],
+"front": "own"
+},
+{
+"at": [
+-196.5,
+475.2
+],
+"front": "own"
+},
+{
+"at": [
+-193.9,
+470.0
+],
+"front": "own"
+},
+{
+"at": [
+-8.7,
+418.2
+],
+"front": "own"
+},
+{
+"at": [
+-265.4,
+433.5
+],
+"front": "piers",
+"colour": "#b59c72",
+"seed": 0.6
+},
+{
+"at": [
+-95.9,
+362.1
+],
+"front": "bands",
+"colour": "#8b8d89",
+"seed": 0.35
+},
+{
+"at": [
+-100.1,
+413.2
+],
+"front": "bands",
+"colour": "#6d6f6d",
+"seed": 0.7
+},
+{
+"at": [
+-469.2,
+282.2
+],
+"front": "windows",
+"colour": "#8a857a",
+"seed": 0.3
+},
+{
+"at": [
+-14.7,
+410.7
+],
+"front": "office",
+"age": "old",
+"colour": "#bdb8a8",
+"trim": "#c9c4b4",
+"floors": 5,
+"bay": 4.2,
+"all": true
+},
+{
+"at": [
+-261.8,
+354.2
+],
+"front": "office",
+"age": "old",
+"wall": "brick",
+"colour": "#7d4030",
+"trim": "#8f8a7e",
+"floors": 6,
+"bay": 3.8,
+"all": true
+},
+{
+"at": [
+-317.5,
+354.2
+],
+"front": "office",
+"age": "old",
+"colour": "#c2beb0",
+"trim": "#cac6b8",
+"bay": 3.6,
+"all": true
+},
+{
+"at": [
+-365.7,
+255.7
+],
+"front": "office",
+"age": "plain",
+"colour": "#9a9a98",
+"trim": "#8a8c8c",
+"bay": 4.0
+},
+{
+"at": [
+-375.7,
+282.4
+],
+"front": "office",
+"age": "deco",
+"colour": "#a59c88",
+"trim": "#b5ac98"
+},
+{
+"at": [
+-330.3,
+274.8
+],
+"front": "office",
+"age": "deco",
+"colour": "#b3a68c",
+"trim": "#c0b59c"
+},
+{
+"at": [
+-540.7,
+272.3
+],
+"front": "office",
+"age": "old",
+"colour": "#b9ae98",
+"trim": "#c5bba6",
+"floors": 10
+},
+{
+"at": [
+-244.9,
+295.1
+],
+"colour": "#b09c78",
+"trim": "#c8bda0",
+"ground": "shop",
+"top": "parapet",
+"bays": 0,
+"floors": 2,
+"all": true,
+"verandah": "rods"
+},
+{
+"at": [
+-318.4,
+333.7
+],
+"wall": "brick",
+"colour": "#6f4334",
+"trim": "#a39a88",
+"top": "parapet",
+"bays": 0,
+"ground": "shop"
+},
+{
+"at": [
+-260.7,
+-74.2
+],
+"wall": "boards",
+"colour": "#c9c0a4",
+"trim": "#7a3d2c",
+"roof": "#7a4434",
+"bays": 0,
+"shape": "square",
+"wide": true
+},
+{
+"at": [
+-235.6,
+-76.0
+],
+"wall": "brick",
+"colour": "#8a5542",
+"trim": "#d6cfbb",
+"roof": "#5c5f60",
+"bays": 0,
+"shape": "square",
+"wide": true
+},
+{
+"at": [
+-209.2,
+-73.6
+],
+"wall": "boards",
+"colour": "#d0ccc0",
+"trim": "#2f4a3c",
+"roof": "#6e4032",
+"bays": 0,
+"shape": "square",
+"wide": true
+},
+{
+"at": [
+-184.7,
+-73.5
+],
+"wall": "boards",
+"colour": "#a9b0ae",
+"trim": "#33415c",
+"roof": "#5c5f60",
+"bays": 0,
+"shape": "square",
+"wide": true
+},
+{
+"at": [
+-160.5,
+-73.9
+],
+"wall": "brick",
+"colour": "#8c5844",
+"trim": "#d6cfbb",
+"roof": "#6a4334",
+"bays": 0,
+"shape": "square",
+"wide": true
+},
+{
+"at": [
+-138.8,
+-64.6
+],
+"wall": "boards",
+"colour": "#c4b48c",
+"trim": "#4a3428",
+"roof": "#5c5f60",
+"bays": 0,
+"shape": "square",
+"wide": true
+},
+{
+"at": [
+-112.2,
+-67.6
+],
+"wall": "boards",
+"colour": "#d2cbb6",
+"trim": "#6a2c28",
+"roof": "#55585a",
+"bays": 0,
+"shape": "square",
+"wide": true
+},
+{
+"at": [
+501.4,
+-271.7
+],
+"front": "bands",
+"colour": "#a3aaad",
+"seed": 0.2
+},
+{
+"at": [
+418.5,
+-216.6
+],
+"front": "piers",
+"colour": "#8a6238",
+"seed": 0.3
+},
+{
+"at": [
+360.7,
+-174.8
+],
+"front": "bands",
+"colour": "#59636a",
+"seed": 0.5
+},
+{
+"at": [
+-8.0,
+554.0
+],
+"front": "own"
+},
+{
+"at": [
+-556,
+183
+],
+"front": "own",
+"colour": "#c9bea4",
+"trim": "#c9c0ac"
+}
+]

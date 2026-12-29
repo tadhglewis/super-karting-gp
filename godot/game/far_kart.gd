@@ -1,0 +1,132 @@
+class_name FarKart
+extends RefCounted
+## A kart that is driven in someone else's browser. What we hear is already old, so this works out where the kart is now: it goes on from the last we heard, with the same turning and braking.
+## When new word comes and the guess was off, the picture slides over instead of jumping.
+
+const SIZE := 24
+const FAR := 0.60            ## Seconds. Older than this is no longer a guess but a wish, so a computer driver takes the wheel for the picture, and nobody can touch it
+const SLIDE := 9.0           ## How fast a wrong guess is put right, per second
+const TOP := 50.0            ## m/s. Nobody is this fast, even downhill in the tow
+var r: Racer
+var track: Track
+var k: Array = []
+var t := 0.0                 ## When it was there, on the clock everyone shares
+var heard := 0.0             ## When we last heard something new
+var trip := 60.0             ## How long word takes, in ms
+var lies := 0
+var felt: Array = []         ## What karts of ours got from this one lately: [time, racer, impulse]
+var _pos := Vector3.ZERO
+var _turn := Basis.IDENTITY
+var _vel := Vector3.ZERO
+var _spin := 0.0
+var _pull := 0.0
+var _err := Vector3.ZERO
+var _err_turn := Quaternion.IDENTITY
+var _nudges: Array = []      ## Hits it can't have told us about yet: [time, speed, turning]
+var _alone: AiDriver
+var _claims: Array = []
+var _spare := 9.0            ## Metres that a kart may be ahead of what is possible, for a push or a bad moment. It fills up again by driving like a kart
+
+func _init(who: Racer, tr: Track, first: Array, now: float) -> void:
+	r = who; track = tr; heard = now; t = now
+	if first.size() == SIZE: _take(first, now)
+	else: _pos = r.sim.pos; _turn = r.sim.basis
+
+func age(now: float) -> float: return maxf((now - t) / 1000.0, 0.0)
+
+func _stamp(x: Variant, now: float) -> float:
+	var ago := fposmod(fmod(now, 1e9) - float(x), 1e9); return now - (ago if ago < 5e8 else ago - 1e9)
+
+func _take(n: Array, now: float) -> void:
+	k = n; t = minf(_stamp(k[0], now), now); _pos = Vector3(k[1], k[2], k[3]) / 100.0; _turn = Basis(Quaternion(k[4], k[5], k[6], k[7]).normalized()); _vel = Vector3(k[8] / 100.0, 0, k[9] / 100.0); _spin = k[10] / 100.0; _pull = clampf(k[11] / 10.0, -14.0, 4.0)
+
+## Whether what they say can be true: nobody is faster than a kart, jumps along the lap, or takes a penalty back. What can't be true is ignored, so it's no use to anyone.
+func believe(n: Array, now: float, race: Race) -> bool:
+	if n.size() != SIZE or not n.all(func(x: Variant) -> bool: return (x is float or x is int) and absf(x) < 2e9): return false
+	if absf(Vector4(n[4], n[5], n[6], n[7]).length() - 2000.0) > 60.0: return false
+	var at := _stamp(n[0], now); var p := Vector3(n[1], n[2], n[3]) / 100.0; var v := Vector2(n[8], n[9]).length() / 100.0
+	if at > now + 250.0 or not Rect2(track.window.x, track.window.y, track.window.z, track.window.w).grow(40.0).has_point(Vector2(p.x, -p.z)) or v > TOP or absf(n[10]) > 2500.0: return false
+	var done: float = n[16] / 10.0; var i := track.nearest(p.x, p.z); var along := track.locate(p, i).x
+	if int(n[20]) == Racer.TRACK and absf(fposmod(along - done + track.length * 0.5, track.length) - track.length * 0.5) > 60.0: return false
+	if race.session and (n[19] > 0 and n[19] / 1000.0 < 40.0 * track.lap or n[18] > 0 and n[18] / 1000.0 < race.until - 1.0): return false
+	if n[18] > 0 and (not race.session and done < race.laps * track.length - 6.0 or absf(n[18] / 1000.0 - (race.time - maxf(now - at, 0.0) / 1000.0)) > 2.5) and not r.finished: return false
+	if k.is_empty() or race.phase != Race.GREEN: return true
+	var secs := maxf((at - t) / 1000.0, 0.0)
+	var over := maxf(p.distance_to(_pos), done - k[16] / 10.0 - 3.0) - TOP * secs
+	if over > _spare or n[17] < k[17]: return false
+	_spare = minf(_spare - over, 9.0); return true
+
+## Where it is now, without the picture's sliding: [place, turn, speed, turning].
+func _guess(now: float) -> Array:
+	var a := minf(age(now), FAR); var p := _pos; var v := _vel; var h0 := _pos.y - track.land(_pos.x, _pos.z); var n := int(a / 0.034) + 1; var h := a / n; var speed := v.length()
+	for i in n:
+		if speed > 0.1: var to := clampf(speed + _pull * h, 0.0, TOP); v = v.rotated(Vector3.UP, _spin * h * 0.5) * (to / speed); p += v * h; v = v.rotated(Vector3.UP, _spin * h * 0.5); speed = to; if speed < 0.1: break
+	var b := Basis(Vector3.UP, _spin * a) * _turn; var w := _spin
+	for q: Array in _nudges: var since := clampf((now - q[0]) / 1000.0, 0.0, 0.5); p += q[1] * since; v += q[1]; b = Basis(Vector3.UP, q[2] * since) * b; w += q[2]
+	p.y = track.land(p.x, p.z) + h0; return [p, b, v, w]
+
+func place_at(when: float) -> Vector3: return r.sim.pos - r.sim.vel * ((heard_at - when) / 1000.0)
+var heard_at := 0.0          ## The time of the last step
+
+## We just touched it. It can't have told us yet, so its picture moves at once.
+func nudge(now: float, j: Vector3, arm: Vector3, push: Vector3) -> void:
+	var dv := j / r.sim.mass(); var dw := clampf(arm.cross(j).y / 26.0, -3.0, 3.0); dv.y = 0.0; r.sim.vel += dv; r.sim.spin.y += dw; _err += push
+	if _nudges and now - _nudges.back()[0] < 40.0: _nudges.back()[1] += dv; _nudges.back()[2] += dw
+	else: _nudges.append([now, dv, dw])
+
+func may_claim(now: float) -> bool:
+	_claims = _claims.filter(func(x: float) -> bool: return now - x < 1000.0); _claims.append(now); return _claims.size() <= 24
+
+func step(n: Array, now: float, delta: float, race: Race) -> void:
+	heard_at = now; felt = felt.filter(func(q: Array) -> bool: return now - q[0] < 900.0)
+	var s := r.sim
+	if n.size() == SIZE and (k.is_empty() or n[0] != k[0]):
+		if believe(n, now, race): _hear(n, now, now + delta * 1000.0, race)
+		elif n[0] != _doubted: _doubted = n[0]; lies += 1
+	if k.is_empty(): return
+	if age(now) > FAR and race.phase == Race.GREEN and r.pit == Racer.TRACK and (r.who == Racer.REMOTE): _by_itself(delta, race); return
+	# After this step, like our own karts
+	var g := _guess(now + delta * 1000.0); _err *= exp(-delta * SLIDE); _err_turn = _err_turn.slerp(Quaternion.IDENTITY, 1.0 - exp(-delta * SLIDE))
+	s.pos = g[0] + _err; s.basis = (Basis(_err_turn) * (g[1] as Basis)).orthonormalized(); s.vel = g[2]; s.spin = Vector3(0, g[3], 0); _dress(delta)
+	r.done = k[16] / 10.0 + s.vel.length() * minf(age(now), FAR); r.lap = maxi(floori(r.done / track.length) + 1, 0)
+	if _err.length() > 1.2 or int(k[23]) & 2: r.ghost = maxf(r.ghost, 0.05)
+var _doubted: Variant = null
+
+func _hear(n: Array, now: float, then: float, race: Race) -> void:
+	var s := r.sim; var first := k.is_empty(); var before := Transform3D(s.basis, s.pos)
+	if not _alone and not first: var g := _guess(then); before = Transform3D(Basis(_err_turn) * (g[1] as Basis), g[0] + _err)
+	_take(n, now); heard = now; trip = lerpf(trip, clampf(now - t, 0.0, 1000.0), 0.1); _alone = null
+	_nudges = _nudges.filter(func(q: Array) -> bool: return q[0] + trip + 60.0 > t)
+	var g2 := _guess(then); _err = before.origin - (g2[0] as Vector3); _err_turn = (before.basis.orthonormalized() * (g2[1] as Basis).orthonormalized().inverse()).get_rotation_quaternion()
+	if first or _err.length() > 14.0: _err = Vector3.ZERO; _err_turn = Quaternion.IDENTITY
+	r.penalty = maxi(r.penalty, int(k[17])); r.best_lap = k[19] / 1000.0; r.pit = clampi(int(k[20]), 0, 4); r.stops = int(k[21]); s.held = r.pit == Racer.SERVICE; s.bumper = k[22] / 20.0
+	s.wets = int(k[23]) & 64 != 0; r.box = (int(k[23]) >> 7 & 31) - 1; s.gear = clampi(int(k[23]) >> 21 & 7, 1, 6)
+	for i in 4: s.puncture[i] = 1.0 if int(k[23]) & (4 << i) else 0.0
+	_loose(s)
+	if int(k[18]) > 0 and not r.finished: r.finished = true; r.time = k[18] / 1000.0; if race.closing < 0.0: race.closing = race.patience()
+
+## What others see and hear of it: the wheel, the pedals, the engine, the tyres.
+func _dress(delta: float) -> void:
+	var s := r.sim; s.steer = k[12] / 100.0; s.angle = lerpf(s.angle, s.steer * 0.40, minf(delta * 12.0, 1.0)); s.throttle = k[13] / 10.0; s.brake = k[14] / 10.0; s.rpm = lerpf(s.rpm, k[15] * 50.0, minf(delta * 14.0, 1.0)); s.at = track.nearest(s.pos.x, s.pos.z, s.at)
+	var f := s.vel.dot(s.forward()); s.wheel_l = f / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.axle = f / KartSim.RADIUS_R; var side := minf(absf(s.vel.dot(s.basis.x)) / maxf(s.vel.length(), 3.0) / 0.115, 5.0); s.slip[2] = side; s.slip[3] = side
+	for i in 4: s.load[i] = 450.0; s.ground[i] = track.surface(s.pos.x, s.pos.z)
+	s.g_force = s.g_force.lerp(Vector3(-s.spin.y * f / 9.81, 0, _pull / 9.81), 0.1)
+
+## How loose a part is, in eight steps for the wire. The last one is for a part that is gone.
+static func level(x: float) -> int: return 7 if x >= KartSim.OFF else clampi(roundi(x * 7.0), 0, 6)
+func _loose(s: KartSim) -> void: var f := int(k[23]); s.pod_l = (f >> 12 & 7) / 7.0; s.pod_r = (f >> 15 & 7) / 7.0; s.tail = (f >> 18 & 7) / 7.0
+
+## Puts the kart itself where they said it was, ready to be driven.
+func sit() -> void:
+	var s := r.sim; s.reset(_pos, 0.0); s.pos = _pos; s.basis = _turn.orthonormalized(); s.vel = _vel; s.spin = Vector3(0, _spin, 0); s.held = false; s.settle(); _dress(1.0); s.rpm = maxf(k[15] * 50.0, 1800.0); s._last_vel = s.vel; s.bumper = k[22] / 20.0
+	s.wets = int(k[23]) & 64 != 0; r.box = (int(k[23]) >> 7 & 31) - 1; s.gear = clampi(int(k[23]) >> 21 & 7, 1, 6)
+	for i in 4: s.puncture[i] = 1.0 if int(k[23]) & (4 << i) else 0.0
+	_loose(s)
+	r.done = k[16] / 10.0; r.s = fposmod(r.done, track.length); r.lap = maxi(floori(r.done / track.length) + 1, 0); r.penalty = int(k[17]); r.best_lap = k[19] / 1000.0; r.stops = int(k[21]); r.lat = track.locate(s.pos, s.at).y
+
+## Silence. The kart drives on along the track instead of standing there or flying straight on, and nobody can run into it.
+func _by_itself(delta: float, race: Race) -> void:
+	var s := r.sim
+	if _alone == null: var y := s.pos.y - track.land(s.pos.x, s.pos.z); s.twist = 0.0; s.twist_speed = 0.0; s.held = false; _alone = AiDriver.new(s, 0.82); var here := track.locate(s.pos, s.at); _alone.offset = clampf(here.y - track.at(track.line, here.x), -4.0, 4.0); if y < 0.1: s.pos.y += 0.2
+	if r.finished: _alone.top = 17.0
+	_alone.drive(delta); s.advance(delta, 2); race._walls(r); r.done += maxf(s.vel.dot(track.heads[s.at]), 0.0) * delta; r.lap = maxi(floori(r.done / track.length) + 1, 0); r.ghost = maxf(r.ghost, 0.3); _err = Vector3.ZERO

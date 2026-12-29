@@ -1,0 +1,60 @@
+extends SceneTree
+## Every screen on phones and tablets of all sizes. godot -s test/phones.gd -- <folder> [size names, or all] [screens]. Pictures have two pixels per point.
+const SIZES := {se = [667, 375], big = [932, 430], se_up = [375, 667], big_up = [430, 932], pad = [1180, 820], pad_up = [820, 1180], site = [844, 340], desk = [1280, 720]}
+const EDGES := {big = Vector4(59, 0, 59, 21), big_up = Vector4(0, 59, 0, 34)}      ## A notch
+var main: Node
+var out := ""
+func _init() -> void: _go.call_deferred()
+func shot(n: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	for i in 3: await process_frame
+	await RenderingServer.frame_post_draw; var im := root.get_texture().get_image(); im.save_jpg("%s/%s.jpg" % [out, n], 0.9); RenderingServer.render_loop_enabled = false
+func wait(secs: float) -> void: for i in int(secs * 60): await process_frame
+func _go() -> void:
+	var a := OS.get_cmdline_user_args(); out = a[0]; RenderingServer.render_loop_enabled = false; root.set_meta("dpr", 2.0); Season.file = "user://test_season_c.json"; main = load("res://game/main.tscn").instantiate(); root.add_child(main)
+	while main.state == "loading": await process_frame
+	var names: Array = SIZES.keys() if a.size() < 2 or a[1] == "all" else Array(a[1].split(",")); var want: String = a[2] if a.size() > 2 else "home,race,garage,settings,help,wait,room,start,drive,note,buttons,pits,pause,result"; main.opt.quality = 0; main.opt.races = 9
+	for n: String in names:
+		var z: Array = SIZES[n]; DisplayServer.window_set_size(Vector2i(z[0] * 2, z[1] * 2)); root.size = Vector2i(z[0] * 2, z[1] * 2); main.controls.device = Controls.TOUCH if n != "desk" else Controls.KEYS; root.set_meta("edges", EDGES.get(n, Vector4.ZERO)); await wait(0.2); main._window(); main.picture.resize(); await wait(0.1)
+		main.race.clear(); main.home()
+		for p: String in want.split(","):
+			match p:
+				"home": main.home()
+				"race": main._race_page()
+				"garage": main._garage_page()
+				"settings": main._settings_page()
+				"help": main._help_page()
+				"campaign": main.season.career = {stage = 0, best = 1, won = [0], top = [0], cups = 0, minds = {}, series = {}}; main.season.cup = {}; main.seasons.campaign()
+				"cup": main.seasons.cup()
+				"won": main.season.career.top = [0, 1, 2]; main.season.career.won = [0, 1]; main.season.career.cups = 1; main.opt.livery = 12; main.opt.helmet = 1; main.opt.plate = 2; main._garage_page(); main.show_kart.colour(12, 0, 79); main.show_kart.trophies(1, 2)
+				"grid", "table", "end", "after":
+					var it: Season = main.season; seed(5); it.start_stage(0); var s: Dictionary = it.career.series; s.field = ["Dizzy Lindqvist", "Marge Overtaker", "Slick Ricky", "Nonna Turbo", "Bruno Brakes", "Two-Stroke Tina", "Wide Load Walt"]
+					s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].hi}; var o: Array = [["Marge Overtaker", "", "Slick Ricky"], ["Nonna Turbo", "", "Marge Overtaker"], ["", "Nonna Turbo", "Marge Overtaker"]]
+					for i in {grid = 0, table = 2, end = 3, after = 1}[p]: s.results.append({order = o[i] + (s.field + [""]).filter(func(q: String) -> bool: return q not in o[i]), fast = ""})
+					if p == "end": s.prizes = [0, 1]
+					if p == "table": s.harm = {steering = 0.3, bumper = 0.4}; s.minds = {"Marge Overtaker": {sore = 1.0, heat = 3.0, met = 2, ahead = 1}, "Slick Ricky": {sore = 0.7, heat = 2.0, met = 2, ahead = 1}}; s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].sore}
+					if p == "after": main.seasons._go(s); for i in main.race.racers.size(): var r: Racer = main.race.racers[i]; r.finished = true; r.time = 180.0 + absi(i - 3) * 1.7; r.best_lap = 58.2 + i; main.race._sort()
+					if p == "after": main._result_page()
+					else: main.seasons.table(s)
+				"wait": main._wait_page("Opening a room…")
+				"room":
+					main.menu.show_page("room", "ROOM  QK7TD", "Friends open your link, or pick JOIN WITH A CODE and type QK7TD."); main.menu.row("START THE RACE", func() -> void: pass, true); main.menu.row("SEND THE LINK", func() -> void: pass); main.menu.words("2 here: Sam (you), Alex (host)", Hud.WHITE, 24)
+					for q: Array in [["Computer karts", "Fill up to 8"], ["They are", "Club"], ["Kind", "Sprint"], ["Laps", 3], ["Damage", "On"]]: main.menu.option(q[0], [q[1]], 0, func(_i: int) -> void: pass)
+					main.menu.row("LEAVE", func() -> void: pass); main.menu.focus()
+				"start": main.opt.cars = 7; main.opt.laps = 3; main.opt.kind = 0; main.opt.camera = 0; main.opt.sky = int(OS.get_environment("SKY")); seed(4); main._solo(); await wait(2.4)
+				"drive":
+					if main.state != "race": seed(4); main._solo()
+					main.race._make_ai(main.race.me); while main.race.time < 15.0: await process_frame
+					main.controls._touch = {0: ["wheel", Vector2(150, 300), Vector2(120, 300)], 1: ["gas", Vector2.ZERO, Vector2.ZERO]}; main.controls.gas = 1.0
+				"note": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.puncture[3] = 1.0; main.race.flag_me = 2; main.race.flag_for = 4.0; main.hud.tell("TRACK LIMITS", "Warning 2 of 3. Then five seconds.", 1, 4.0); main.hud.said = "Yellow flag, slow down, no overtaking"; main.hud.said_for = 4.0; await wait(0.4)
+				"buttons": main.controls.touch_steer = Controls.BUTTONS; main.controls.auto_gas = true; main.hud.note_for = 0.0; main.hud.said_for = 0.0; main.race.flag_for = 0.0; main.opt.camera = 0; await wait(0.3); main.controls._view.queue_redraw()
+				"gears": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.gears = true; me.sim.gear = 4; main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; main.controls.own_gears = true; main.controls._gears = true; me.ai = null; main.race.flag_for = 0.0; main.hud.note_for = 0.0; await wait(0.3)
+				"pits": main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; var me: Racer = main.race.me; main.opt.camera = 0; me.jobs = ["tyres", "repairs"]; me.service = 9.0; me.clock = 2.2; me.nuts = 2; me.pit = Racer.SERVICE; await wait(0.05)
+				"trial": main._trial_page()
+				"pause": main.race.me.pit = Racer.TRACK; main.state = "race"; main.controls.driving = true; main._pressed("pause")
+				"result":
+					main.race.clear(); main._solo(); for r: Racer in main.race.racers: r.finished = true; r.time = 180.0 + r.place * 1.7; r.best_lap = 58.2
+					main.race.me.penalty = 5; for i in main.race.order.size(): main.race.order[i].time = 180.0 + i * 1.7
+					main._result_page()
+			await wait(0.1); await shot("%s-%s" % [n, p])
+	quit()

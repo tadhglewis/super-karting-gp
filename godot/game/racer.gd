@@ -1,0 +1,92 @@
+class_name Racer
+extends RefCounted
+## One kart in the race: whose it is, how far it got and what race control thinks of it.
+
+enum { ME, COMPUTER, REMOTE }
+enum { TRACK, LANE, PARKING, SERVICE, LEAVING }
+var id := ""             ## The player's id, or c1, c2...
+var name := ""
+var who := COMPUTER
+var number := 7
+var livery := 0
+var style := 0
+var sim: KartSim
+var view: KartView
+var ai: AiDriver
+var slot := 0
+# How far
+var s := 0.0
+var lat := 0.0
+var lap := 0             ## Laps begun. 0 is before the line
+var done := 0.0          ## Metres in all: what the order is made from
+var place := 1
+var lap_from := 0.0
+var half := false         ## Someone took over the kart in the middle of a lap, so that lap has no time
+var last_lap := 0.0
+var best_lap := 0.0
+var foul := false       ## This lap was cut short, or marshals or the pits had a hand in it: it can't be a best lap
+var last_foul := false
+var sector_times: Array[float] = []
+var finished := false
+var out := false
+var time := 0.0
+# Race control
+var penalty := 0         ## Seconds
+var strikes := 0         ## Track limits
+var off_for := 0.0
+var off_counted := false
+var off_speed := 0.0
+var orange_lap := -1     ## The lap it got the black flag with the orange disc
+var wait := 0.0          ## How long this one sleeps when the lights go out
+var react := -1.0        ## How long I did
+var fresh_hit := 0.0     ## Seconds since someone ran into it
+var hit_by: Racer
+var broke_by: Racer      ## Who bent something on this kart
+var fails_at := 0.0      ## Metres into the race where something breaks by itself. 0 is never
+var dead_for := 0.0      ## Seconds that it stays where it stopped, with an engine that has died
+var told_tyres := false
+var told_stop := -1
+# Pits
+var pit := TRACK
+var feet := Vector2.ZERO      ## Gas and brake while the pits drive the kart
+var rev := 1800.0
+var pit_i := 0
+var box := -1            ## The box it goes to when it came in too late for its own
+var pit_from := 0        ## The frame it came into the pit lane in
+var in_pits := 0.0      ## Seconds it has been driving about where the pits are
+var pit_out := false      ## On the second lane, the way out
+var served := false
+var way: PackedVector2Array      ## The line into or out of the box, and how far and how fast along it
+var way_at := 0.0
+var way_v := 0.0
+var astray := 0.0       ## Seconds next to another part of the track than its own
+var way_max := PackedFloat32Array()     ## The speed for each point of the way
+var way_box := 0.0       ## Metres of it that belong to the box
+var wants_pit := false
+var stops := 0
+var clock := 0.0
+var service := 0.0
+var saved := 0.0
+var from_pose: Transform3D
+var jobs: Array[String] = []
+var nuts := 0
+var next_wets := false   ## The tyres it gets in the box
+# Trouble
+var stuck := 0.0
+var slow_for := 0.0
+var spun := false
+var ghost := 0.0         ## Seconds in which nobody can hit it, after a rescue
+var hurry := 0.0
+# What kind of driver this is, for the computer ones
+var whole_for := 0.0     ## Seconds that it must have the whole physics, because something touched it
+var seen := true         ## A player is near enough to see how it moves
+var short := false       ## Far from everybody: KartSim.glide() moves it
+var trim := 0.0         ## What a computer driver steers against a kart that pulls to one side
+var talent := 0.0        ## Quicker or slower than the level says. A season sets its own, so that a rival stays who they are
+var guard := 0.5         ## How much it covers the inside when someone is close behind
+var calm := 0.5          ## How long it stands someone on its bumper before it makes a mistake
+var pressed := 0.0       ## Seconds someone has been right behind it
+var cover := 0.0         ## The one move it may make to defend, in metres off the line
+var cover_for := 0.0
+var passes := 0          ## Karts I went past
+var slip_time := 0.0

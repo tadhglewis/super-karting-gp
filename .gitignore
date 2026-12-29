@@ -1,0 +1,17 @@
+art/src/
+*.blend1
+.godot/
+*.log
+__pycache__/
+build/
+art/out/
+art/*.json
+!art/kart.json
+!art/driver.json
+art/src2/
+art/sky/
+godot/data/packs.json
+geo/melbourne/road.npz
+/dist/
+.engine/
+node_modules/

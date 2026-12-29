@@ -1,0 +1,1107 @@
+{
+ "how": "One clip per line, named <id>.ogg, mono. Energy runs from 1 (calm) to 5 (shouting). Replace a file and the game uses it.",
+ "who": {
+  "engineer": {
+   "name": "Your engineer",
+   "heard": "On the radio in your helmet, only by you",
+   "age": "about 35",
+   "gender": "man",
+   "accent": "British, plain and natural, the same from the first word to the last",
+   "voice": "Low, calm, close to the microphone. A friend who has done this for years. Dry sense of humour.",
+   "never": "Never a reader, a trailer voice or a cartoon. Never bored: when something goes wrong or right, it is heard at once.",
+   "placeholder": "VoxCPM2 (Apache 2.0), invented voice"
+  },
+  "commentator": {
+   "name": "The track commentator",
+   "heard": "On the loudspeakers round the track, by everybody",
+   "age": "about 50",
+   "gender": "man",
+   "accent": "British",
+   "voice": "Warm, a bit rough, full of life. Close to panic when it gets tight. Words tumble out.",
+   "never": "Never flat at the end of a sentence: the last word is as loud as the first.",
+   "placeholder": "VoxCPM2 (Apache 2.0) from an invented Ming 3.0 clip"
+  }
+ },
+ "lines": [
+  {
+   "id": "hello_a",
+   "event": "hello",
+   "who": "engineer",
+   "when": "First time on the track, sitting in the kart",
+   "text": "Radio check. You with me?",
+   "feeling": "friendly, relaxed, half a smile",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "hello_b",
+   "event": "hello",
+   "who": "engineer",
+   "when": "First time on the track, sitting in the kart",
+   "text": "Morning! Let's have some fun.",
+   "feeling": "warm, cheerful",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "lights_a",
+   "event": "lights",
+   "who": "commentator",
+   "when": "Everyone is on the grid and the red lights are about to come on",
+   "text": "Everybody's on the grid!",
+   "feeling": "excited, building up",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "lights_b",
+   "event": "lights",
+   "who": "commentator",
+   "when": "Everyone is on the grid and the red lights are about to come on",
+   "text": "Here come the lights!",
+   "feeling": "tense and thrilled",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "lights_c",
+   "event": "lights",
+   "who": "engineer",
+   "when": "Everyone is on the grid and the red lights are about to come on",
+   "text": "Watch the lights.",
+   "feeling": "calm, focused, almost a whisper",
+   "pace": "slow",
+   "energy": 2
+  },
+  {
+   "id": "go_a",
+   "event": "go",
+   "who": "commentator",
+   "when": "The red lights go out",
+   "text": "And they're off!",
+   "feeling": "shouting, thrilled, stretches the last word",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "go_b",
+   "event": "go",
+   "who": "commentator",
+   "when": "The red lights go out",
+   "text": "Go, go, go!",
+   "feeling": "shouting over the engines",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "go_c",
+   "event": "go",
+   "who": "commentator",
+   "when": "The red lights go out",
+   "text": "Lights out!",
+   "feeling": "shouting, explosive",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "to_go_10_a",
+   "event": "to_go_10",
+   "who": "engineer",
+   "when": "Ten laps are left",
+   "text": "Ten laps to go.",
+   "feeling": "calm, informing",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "to_go_5_a",
+   "event": "to_go_5",
+   "who": "engineer",
+   "when": "Five laps are left",
+   "text": "Five laps to go.",
+   "feeling": "calm, informing",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "to_go_3_a",
+   "event": "to_go_3",
+   "who": "engineer",
+   "when": "Three laps are left",
+   "text": "Three laps to go.",
+   "feeling": "focused, tightening up",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "to_go_2_a",
+   "event": "to_go_2",
+   "who": "engineer",
+   "when": "Two laps are left",
+   "text": "Two laps to go.",
+   "feeling": "focused, tightening up",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "last_lap_a",
+   "event": "last_lap",
+   "who": "commentator",
+   "when": "You start the last lap",
+   "text": "This is the last lap!",
+   "feeling": "shouting, close to panic",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "last_lap_b",
+   "event": "last_lap",
+   "who": "engineer",
+   "when": "You start the last lap",
+   "text": "Last lap! Give it everything!",
+   "feeling": "urgent, pushing you on",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "last_lap_c",
+   "event": "last_lap",
+   "who": "commentator",
+   "when": "You start the last lap",
+   "text": "Don't look back!",
+   "feeling": "panicked, laughing",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "finish_1_a",
+   "event": "finish_1",
+   "who": "commentator",
+   "when": "You win",
+   "text": "They've won it!",
+   "feeling": "shouting for joy, voice cracking",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "finish_1_b",
+   "event": "finish_1",
+   "who": "engineer",
+   "when": "You win",
+   "text": "Yes! Get in!",
+   "feeling": "shouting for joy into the radio",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "finish_1_c",
+   "event": "finish_1",
+   "who": "engineer",
+   "when": "You win",
+   "text": "You've only gone and won it!",
+   "feeling": "laughing, amazed",
+   "pace": "quick",
+   "energy": 5
+  },
+  {
+   "id": "finish_2_a",
+   "event": "finish_2",
+   "who": "commentator",
+   "when": "You finish second",
+   "text": "Second place! So close!",
+   "feeling": "breathless, thrilled",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "finish_2_b",
+   "event": "finish_2",
+   "who": "engineer",
+   "when": "You finish second",
+   "text": "Second! What a drive!",
+   "feeling": "proud, happy",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "finish_3_a",
+   "event": "finish_3",
+   "who": "commentator",
+   "when": "You finish third",
+   "text": "And that's a podium!",
+   "feeling": "delighted, loud",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "finish_3_b",
+   "event": "finish_3",
+   "who": "engineer",
+   "when": "You finish third",
+   "text": "Third! I'll take that!",
+   "feeling": "pleased, laughing",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "finish_mid_a",
+   "event": "finish_mid",
+   "who": "engineer",
+   "when": "You finish in the middle",
+   "text": "That's the flag. Good job.",
+   "feeling": "warm, winding down",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "finish_mid_b",
+   "event": "finish_mid",
+   "who": "commentator",
+   "when": "You finish in the middle",
+   "text": "Across the line they come!",
+   "feeling": "loud, cheerful",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "finish_last_a",
+   "event": "finish_last",
+   "who": "engineer",
+   "when": "You finish last",
+   "text": "Well, you got your money's worth.",
+   "feeling": "dry, kind, amused",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "finish_last_b",
+   "event": "finish_last",
+   "who": "engineer",
+   "when": "You finish last",
+   "text": "Next time, mate.",
+   "feeling": "kind, gently cheering you up",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "limits_1_a",
+   "event": "limits_1",
+   "who": "engineer",
+   "when": "First warning for leaving the track with all four wheels",
+   "text": "That's one warning.",
+   "feeling": "dry, mild",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "limits_1_b",
+   "event": "limits_1",
+   "who": "engineer",
+   "when": "First warning for leaving the track with all four wheels",
+   "text": "Careful with the white lines.",
+   "feeling": "friendly, a little warning in it",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "limits_2_a",
+   "event": "limits_2",
+   "who": "engineer",
+   "when": "Second warning for track limits",
+   "text": "That's two warnings now.",
+   "feeling": "firmer, a bit annoyed",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "limits_2_b",
+   "event": "limits_2",
+   "who": "engineer",
+   "when": "Second warning for track limits",
+   "text": "Come on, stay on the track!",
+   "feeling": "annoyed, insisting",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "limits_last_a",
+   "event": "limits_last",
+   "who": "engineer",
+   "when": "Last warning for track limits",
+   "text": "Last warning. I mean it.",
+   "feeling": "serious, firm",
+   "pace": "slow",
+   "energy": 3
+  },
+  {
+   "id": "pen_limits_a",
+   "event": "pen_limits",
+   "who": "engineer",
+   "when": "Five seconds for track limits",
+   "text": "Five seconds! For track limits!",
+   "feeling": "exasperated",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "pen_cut_a",
+   "event": "pen_cut",
+   "who": "engineer",
+   "when": "Five seconds for taking a shortcut",
+   "text": "They saw that shortcut!",
+   "feeling": "caught out, half laughing",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "pen_contact_a",
+   "event": "pen_contact",
+   "who": "engineer",
+   "when": "Five seconds for pushing somebody off",
+   "text": "Five seconds! You hit them!",
+   "feeling": "angry, shocked",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "pen_contact_b",
+   "event": "pen_contact",
+   "who": "engineer",
+   "when": "Five seconds for pushing somebody off",
+   "text": "Hey! That was your fault!",
+   "feeling": "angry, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "pen_fairing_a",
+   "event": "pen_fairing",
+   "who": "engineer",
+   "when": "Five seconds for a front bumper that hangs loose",
+   "text": "Your bumper's hanging off!",
+   "feeling": "alarmed, a little amused",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "pen_orange_a",
+   "event": "pen_orange",
+   "who": "engineer",
+   "when": "Ten seconds for ignoring the orange flag",
+   "text": "That flag was for us!",
+   "feeling": "exasperated, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "no_stop_a",
+   "event": "no_stop",
+   "who": "engineer",
+   "when": "Forty seconds because you never made your pit stop",
+   "text": "Oh no. We never stopped.",
+   "feeling": "realising it with dread",
+   "pace": "slow",
+   "energy": 3
+  },
+  {
+   "id": "blue_a",
+   "event": "blue",
+   "who": "engineer",
+   "when": "A faster kart wants to come past",
+   "text": "Blue flag. Let them past.",
+   "feeling": "quick, calm",
+   "pace": "quick",
+   "energy": 2
+  },
+  {
+   "id": "blue_b",
+   "event": "blue",
+   "who": "engineer",
+   "when": "A faster kart wants to come past",
+   "text": "Faster kart behind you.",
+   "feeling": "calm, informing",
+   "pace": "quick",
+   "energy": 2
+  },
+  {
+   "id": "yellow_a",
+   "event": "yellow",
+   "who": "engineer",
+   "when": "There is a kart stopped or facing the wrong way ahead",
+   "text": "Yellow flag! Slow down!",
+   "feeling": "urgent, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "yellow_b",
+   "event": "yellow",
+   "who": "engineer",
+   "when": "There is a kart stopped or facing the wrong way ahead",
+   "text": "Careful! There's a kart stopped ahead!",
+   "feeling": "alarmed",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "orange_a",
+   "event": "orange",
+   "who": "engineer",
+   "when": "Your kart is too damaged and must be repaired",
+   "text": "You're damaged! Come in, come in!",
+   "feeling": "worried, urgent",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "orange_b",
+   "event": "orange",
+   "who": "engineer",
+   "when": "Your kart is too damaged and must be repaired",
+   "text": "Something's broken. Pit now.",
+   "feeling": "serious, tense",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "bumped_a",
+   "event": "bumped",
+   "who": "engineer",
+   "when": "Another kart hits you from behind",
+   "text": "Hey! They just hit you!",
+   "feeling": "outraged",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "bumped_b",
+   "event": "bumped",
+   "who": "engineer",
+   "when": "Another kart hits you from behind",
+   "text": "Oi! Watch it!",
+   "feeling": "outraged, shouting at the other driver",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "spin_a",
+   "event": "spin",
+   "who": "engineer",
+   "when": "You spin",
+   "text": "Whoa, whoa, whoa!",
+   "feeling": "scared, rising",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "spin_b",
+   "event": "spin",
+   "who": "engineer",
+   "when": "You spin",
+   "text": "You're facing the wrong way!",
+   "feeling": "alarmed, half laughing",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "spin_c",
+   "event": "spin",
+   "who": "commentator",
+   "when": "You spin",
+   "text": "Oh, they've spun it!",
+   "feeling": "shocked, thrilled",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "crash_a",
+   "event": "crash",
+   "who": "engineer",
+   "when": "You hit a barrier or another kart hard",
+   "text": "Oh! Are you okay?",
+   "feeling": "shocked, really worried",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "crash_b",
+   "event": "crash",
+   "who": "commentator",
+   "when": "You hit a barrier or another kart hard",
+   "text": "Oh, that's a huge crash!",
+   "feeling": "horrified, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "crash_c",
+   "event": "crash",
+   "who": "engineer",
+   "when": "You hit a barrier or another kart hard",
+   "text": "Ouch! I felt that!",
+   "feeling": "wincing, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "rescue_a",
+   "event": "rescue",
+   "who": "engineer",
+   "when": "The marshals have put you back on the track",
+   "text": "You're back on. Go!",
+   "feeling": "relieved, pushing",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "pit_in_a",
+   "event": "pit_in",
+   "who": "engineer",
+   "when": "You drive into the pit lane",
+   "text": "We're ready for you.",
+   "feeling": "focused, calm",
+   "pace": "quick",
+   "energy": 2
+  },
+  {
+   "id": "pit_in_b",
+   "event": "pit_in",
+   "who": "engineer",
+   "when": "You drive into the pit lane",
+   "text": "Nice and steady.",
+   "feeling": "calm, guiding",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "service_a",
+   "event": "service",
+   "who": "engineer",
+   "when": "The mechanics change your tyres and you press a button in time",
+   "text": "Hit the green! Hit the green!",
+   "feeling": "shouting, hurried, working hard",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "pit_go_a",
+   "event": "pit_go",
+   "who": "engineer",
+   "when": "Your pit stop is done",
+   "text": "Go, go, go!",
+   "feeling": "shouting, urgent",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "pit_go_b",
+   "event": "pit_go",
+   "who": "engineer",
+   "when": "Your pit stop is done",
+   "text": "All done! Go!",
+   "feeling": "shouting, out of breath",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "must_stop_a",
+   "event": "must_stop",
+   "who": "engineer",
+   "when": "You still have to make a pit stop",
+   "text": "We still need to stop.",
+   "feeling": "reminding, calm",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "must_stop_b",
+   "event": "must_stop",
+   "who": "engineer",
+   "when": "You still have to make a pit stop",
+   "text": "Don't forget your pit stop!",
+   "feeling": "insisting, a bit worried",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "tyre_warn_a",
+   "event": "tyre_warn",
+   "who": "engineer",
+   "when": "A tyre is nearly worn through",
+   "text": "That tyre's about to blow!",
+   "feeling": "worried, urgent",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "tyre_warn_b",
+   "event": "tyre_warn",
+   "who": "engineer",
+   "when": "A tyre is nearly worn through",
+   "text": "Easy on that tyre.",
+   "feeling": "uneasy, low",
+   "pace": "slow",
+   "energy": 2
+  },
+  {
+   "id": "tyre_burst_a",
+   "event": "tyre_burst",
+   "who": "engineer",
+   "when": "A tyre bursts",
+   "text": "The tyre's gone! Hold on!",
+   "feeling": "shocked, shouting",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "tyre_burst_b",
+   "event": "tyre_burst",
+   "who": "commentator",
+   "when": "A tyre bursts",
+   "text": "Oh, that's a blowout!",
+   "feeling": "shocked, thrilled",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "tyres_a",
+   "event": "tyres",
+   "who": "engineer",
+   "when": "The rear tyres are nearly worn out",
+   "text": "Your rear tyres are nearly gone.",
+   "feeling": "concerned, plain",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "fastest_a",
+   "event": "fastest",
+   "who": "commentator",
+   "when": "You set the fastest lap of the race",
+   "text": "That's the fastest lap!",
+   "feeling": "amazed, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "fastest_b",
+   "event": "fastest",
+   "who": "engineer",
+   "when": "You set the fastest lap of the race",
+   "text": "Fastest lap! Look at you!",
+   "feeling": "proud, delighted",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "best_a",
+   "event": "best",
+   "who": "engineer",
+   "when": "You beat your own best lap",
+   "text": "That's your best lap yet.",
+   "feeling": "pleased, warm",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "best_b",
+   "event": "best",
+   "who": "engineer",
+   "when": "You beat your own best lap",
+   "text": "Oh, that was quick!",
+   "feeling": "pleasantly surprised",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "lead_a",
+   "event": "lead",
+   "who": "engineer",
+   "when": "You take the lead",
+   "text": "You're in the lead!",
+   "feeling": "thrilled, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "lead_b",
+   "event": "lead",
+   "who": "commentator",
+   "when": "You take the lead",
+   "text": "We have a new leader!",
+   "feeling": "excited, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "fuel_a",
+   "event": "fuel",
+   "who": "engineer",
+   "when": "You are nearly out of fuel",
+   "text": "We're almost out of fuel!",
+   "feeling": "worried, urgent",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "p_2_a",
+   "event": "p_2",
+   "who": "engineer",
+   "when": "You move up to second place",
+   "text": "You're up to second!",
+   "feeling": "excited, one more to go",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "p_3_a",
+   "event": "p_3",
+   "who": "engineer",
+   "when": "You move up to third place",
+   "text": "You're up to third!",
+   "feeling": "pleased, cheering you on",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "p_4_a",
+   "event": "p_4",
+   "who": "engineer",
+   "when": "You move up to fourth place",
+   "text": "You're up to fourth!",
+   "feeling": "pleased, cheering you on",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "p_5_a",
+   "event": "p_5",
+   "who": "engineer",
+   "when": "You move up to fifth place",
+   "text": "You're up to fifth!",
+   "feeling": "pleased, cheering you on",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "p_6_a",
+   "event": "p_6",
+   "who": "engineer",
+   "when": "You move up to sixth place",
+   "text": "You're up to sixth!",
+   "feeling": "pleased, cheering you on",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "p_7_a",
+   "event": "p_7",
+   "who": "engineer",
+   "when": "You move up to seventh place",
+   "text": "That's seventh.",
+   "feeling": "pleased, encouraging",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "p_8_a",
+   "event": "p_8",
+   "who": "engineer",
+   "when": "You move up to eighth place",
+   "text": "That's eighth.",
+   "feeling": "pleased, encouraging",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "p_9_a",
+   "event": "p_9",
+   "who": "engineer",
+   "when": "You move up to ninth place",
+   "text": "That's ninth.",
+   "feeling": "pleased, encouraging",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "p_10_a",
+   "event": "p_10",
+   "who": "engineer",
+   "when": "You move up to tenth place",
+   "text": "That's tenth.",
+   "feeling": "pleased, encouraging",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "p_11_a",
+   "event": "p_11",
+   "who": "engineer",
+   "when": "You move up to eleventh place",
+   "text": "That's eleventh.",
+   "feeling": "pleased, encouraging",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "p_12_a",
+   "event": "p_12",
+   "who": "engineer",
+   "when": "You move up to twelfth place",
+   "text": "That's twelfth.",
+   "feeling": "pleased, encouraging",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "grudge_a",
+   "event": "grudge",
+   "who": "engineer",
+   "when": "You ran into a rival",
+   "text": "Careful. They'll remember that.",
+   "feeling": "dry, a little worried, half amused",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "grudge_b",
+   "event": "grudge",
+   "who": "engineer",
+   "when": "You ran into a rival",
+   "text": "You've made an enemy there.",
+   "feeling": "dry and amused",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "payback_a",
+   "event": "payback",
+   "who": "engineer",
+   "when": "A rival you hit earlier is coming for you",
+   "text": "Watch out! They want you back!",
+   "feeling": "urgent warning, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "payback_b",
+   "event": "payback",
+   "who": "engineer",
+   "when": "A rival you hit earlier is coming for you",
+   "text": "Here they come! Behind you!",
+   "feeling": "urgent warning, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "payback_c",
+   "event": "payback",
+   "who": "commentator",
+   "when": "A rival you hit earlier is coming for you",
+   "text": "Oh, this is personal!",
+   "feeling": "thrilled, shouting",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "even_a",
+   "event": "even",
+   "who": "engineer",
+   "when": "The rival had their revenge and it is settled",
+   "text": "Right. I'd call that even.",
+   "feeling": "relieved, dry",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "even_b",
+   "event": "even",
+   "who": "engineer",
+   "when": "The rival had their revenge and it is settled",
+   "text": "Fair enough. You had that coming.",
+   "feeling": "amused, close to laughing",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "justice_a",
+   "event": "justice",
+   "who": "engineer",
+   "when": "A rival pushed you off and gets a penalty",
+   "text": "Ha! Five seconds for them!",
+   "feeling": "gleeful, loud",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "rival_pits_a",
+   "event": "rival_pits",
+   "who": "engineer",
+   "when": "A damaged rival drives into the pits",
+   "text": "One of them's in the pits.",
+   "feeling": "pleased, bright",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "rival_pits_b",
+   "event": "rival_pits",
+   "who": "commentator",
+   "when": "A damaged rival drives into the pits",
+   "text": "And there's trouble! They're coming in!",
+   "feeling": "excited, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "pass_a",
+   "event": "pass",
+   "who": "engineer",
+   "when": "You passed a rival",
+   "text": "Lovely move!",
+   "feeling": "delighted, loud",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "pass_b",
+   "event": "pass",
+   "who": "engineer",
+   "when": "You passed a rival",
+   "text": "Yes! Got them!",
+   "feeling": "thrilled, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "pass_c",
+   "event": "pass",
+   "who": "commentator",
+   "when": "You passed a rival",
+   "text": "Oh, what a move!",
+   "feeling": "thrilled, shouting",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "cracked_a",
+   "event": "cracked",
+   "who": "engineer",
+   "when": "A rival under your pressure is about to make a mistake",
+   "text": "They're cracking! Get in there!",
+   "feeling": "excited, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "safety_a",
+   "event": "safety",
+   "who": "engineer",
+   "when": "Karts are stopped on the track, and the safety kart comes out",
+   "text": "Safety kart! Safety kart! Slow down!",
+   "feeling": "urgent, loud",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "safety_b",
+   "event": "safety",
+   "who": "commentator",
+   "when": "Karts are stopped on the track, and the safety kart comes out",
+   "text": "And here comes the safety kart!",
+   "feeling": "excited, surprised",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "safety_last_a",
+   "event": "safety_last",
+   "who": "engineer",
+   "when": "The safety kart switches its lamps off: the race goes on in five seconds",
+   "text": "Its lights are off. Get ready!",
+   "feeling": "tense, building up",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "safety_green_a",
+   "event": "safety_green",
+   "who": "engineer",
+   "when": "The safety kart is gone and the race is on again",
+   "text": "Green! Green! Go!",
+   "feeling": "shouting, thrilled",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "safety_green_b",
+   "event": "safety_green",
+   "who": "commentator",
+   "when": "The safety kart is gone and the race is on again",
+   "text": "And we're racing again!",
+   "feeling": "thrilled, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "rain_soon_a",
+   "event": "rain_soon",
+   "who": "engineer",
+   "when": "Rain will come within a minute",
+   "text": "There's rain on the way.",
+   "feeling": "warning, calm",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "rain_a",
+   "event": "rain",
+   "who": "engineer",
+   "when": "It starts to rain",
+   "text": "Here's the rain. Brake early!",
+   "feeling": "urgent, focused",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "rain_over_a",
+   "event": "rain_over",
+   "who": "engineer",
+   "when": "The rain has stopped",
+   "text": "It's stopped. Stay on the dry line.",
+   "feeling": "relieved, guiding",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "wets_a",
+   "event": "wets",
+   "who": "engineer",
+   "when": "It is time to change to rain tyres",
+   "text": "Come in, we've got rain tyres ready.",
+   "feeling": "decided, brisk",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "slicks_a",
+   "event": "slicks",
+   "who": "engineer",
+   "when": "The track is dry enough for normal tyres",
+   "text": "It's dry enough. Come in for slicks.",
+   "feeling": "decided, pleased",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "pit_out_a",
+   "event": "pit_out",
+   "who": "engineer",
+   "when": "You leave the pits and steer again",
+   "text": "She's all yours again.",
+   "feeling": "calm, warm",
+   "pace": "easy",
+   "energy": 2
+  }
+ ]
+}
