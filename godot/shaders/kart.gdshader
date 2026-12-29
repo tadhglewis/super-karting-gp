@@ -16,8 +16,19 @@ uniform float scuff = 0.0;
 uniform float worn = 0.0;
 uniform float twist = 0.0;     // of the front of the frame against the back, radians
 uniform float run = 0.0;       // how far the chain is on its way to the next pair of links
-varying vec4 mat; varying vec3 q; varying flat int kind; varying vec3 tint; varying vec3 qn;
+uniform vec4 dents[6];          // Where it was struck: across, along, how deep, which way it buckled
+varying float harm; varying vec4 mat; varying vec3 q; varying flat int kind; varying vec3 tint; varying vec3 qn;
 void vertex() { mat = CUSTOM0; q = CUSTOM1.xyz; kind = int(COLOR.a * 16.0 + 0.5); tint = COLOR.rgb; qn = NORMAL;
+	harm = 0.0; float rim = max(smoothstep(0.40, 0.52, abs(q.x)), smoothstep(0.60, 0.72, abs(q.z)));
+	if (rim > 0.0 && kind != 10 && kind != 11 && kind != 3 && kind != 4) for (int i = 0; i < 6; i++) if (dents[i].z > 0.0) {
+		vec2 d = q.xz - dents[i].xy; float w = smoothstep(0.36, 0.03, length(d * vec2(1.0, 0.85))) * rim; if (w <= 0.0) continue;
+		vec2 inward = -normalize(dents[i].xy); vec2 along = vec2(-inward.y, inward.x); float l = dot(d, along); float a = dents[i].w; float deep = dents[i].z;
+		float fold = sin(l * 31.0 + q.y * 17.0 + a) + 0.6 * sin(l * 57.0 - q.y * 39.0 + a * 2.7);      // Plastic buckles, it does not flow
+		VERTEX.xz += inward * deep * w * (1.0 + 0.28 * fold); VERTEX.y += deep * w * 0.35 * sin(l * 23.0 + a * 1.7);
+		float tilt = (cos(l * 31.0 + q.y * 17.0 + a) * 31.0 + 0.6 * cos(l * 57.0 - q.y * 39.0 + a * 2.7) * 57.0) * 0.28 * deep * w; NORMAL.xz += along * tilt * 0.55; NORMAL.y += tilt * 0.35;
+		harm = max(harm, w * clamp(deep * 14.0, 0.0, 1.0));
+	}
+	NORMAL = normalize(NORMAL);
 	if (kind == 10) { VERTEX += q * run; q = VERTEX; }
 	else if (distance(VERTEX, q) < 0.002) { float a = twist * clamp((0.447 - q.z) / 1.04, 0.0, 1.25); VERTEX.xy += vec2((q.y - 0.07) * a, -q.x * a); }      // The frame is the only spring a kart has
 }
@@ -32,7 +43,7 @@ float plate(vec2 px, vec2 c, vec2 size, inout vec3 col) {
 void fragment() {
 	vec3 c = tint; float rough = mat.x; float metal = mat.y; float ao = mat.z; float spec = 0.5; float dusty = dirt; vec2 dent = vec2(0.0); vec3 nq = normalize(qn);
 	vec3 n = texture(noise, q.xz * 1.9 + q.y * 1.3).rgb; vec3 fine = texture(noise, q.zy * 6.0 + q.x * 3.0).rgb; float low = smoothstep(0.42, 0.05, q.y); float coat = 0.0; float clean = 0.0;
-	if (kind == 1) {
+	if (kind == 1) { float rubbed = min(scuff + harm * 0.8, 1.0);
 		vec3 d = around(detail, q * 2.3, nq); vec3 d2 = around(detail, q.zxy * 5.7, nq.zxy); vec2 px = vec2(UV.x, UV.y) * 2048.0; vec3 k = texture(kit, UV).rgb; float ink = min(k.r, min(k.g, k.b)); k -= ink;
 		c = one * 0.86 * max(1.0 - k.r - k.g - k.b - ink, 0.0) + two * 0.86 * k.r + three * k.g + vec3(0.80) * k.b + vec3(0.012) * ink;
 		float yellow = 0.0;
@@ -43,9 +54,9 @@ void fragment() {
 		if (px.y > 1118.0 && px.x < 570.0) c = mix(vec3(0.034), c, smoothstep(0.02, 0.12, dot(nq, vec3(0.0, 0.42, -0.91))));     // The driver sees the bare back of the panel
 		if (px.y < 652.0) c = mix(c, vec3(0.034), smoothstep(0.35, 0.65, nq.z));     // Behind the front spoiler: bare black plastic
 		// Plastic that has raced: fine scratches show the white under the ink, the edges and the belly are scraped and grey
-		float near = smoothstep(9.0, 2.0, -VERTEX.z); float rub = 0.10 + scuff; float edge = smoothstep(0.10, 0.045, q.y) * step(0.2, abs(q.z)); float patchy = texture(noise, q.xz * 1.1 + q.y * 0.7).b; float s = smoothstep(0.62 - 0.35 * rub, 1.0 - 0.3 * rub, d.r + 0.25 * edge) * smoothstep(0.50 - 0.4 * rub, 0.75, patchy) * near;
-		c = mix(c, mix(c, vec3(0.62, 0.61, 0.58), 0.55), s * 0.65); float scrape = smoothstep(0.66, 0.84, edge * 0.50 + mix(d2.g, patchy, 0.6) * 0.5 + scuff * 0.35 * d.g); c = mix(c, vec3(0.10, 0.098, 0.093), scrape * 0.8);
-		rough = 0.17 + 0.10 * patchy + 0.35 * s + 0.5 * scrape; { vec2 g = q.xz * 0.45 + q.y * 0.6; float g0 = textureLod(detail, g, 2.5).b; dent = vec2(textureLod(detail, g + vec2(0.012, 0.0), 2.5).b - g0, textureLod(detail, g + vec2(0.0, 0.012), 2.5).b - g0) * (0.35 + 2.2 * scuff); } coat = 1.0 - scrape; clean = yellow;
+		float near = smoothstep(9.0, 2.0, -VERTEX.z); float rub = 0.10 + rubbed; float edge = smoothstep(0.10, 0.045, q.y) * step(0.2, abs(q.z)); float patchy = texture(noise, q.xz * 1.1 + q.y * 0.7).b; float s = smoothstep(0.62 - 0.35 * rub, 1.0 - 0.3 * rub, d.r + 0.25 * edge) * smoothstep(0.50 - 0.4 * rub, 0.75, patchy) * near;
+		c = mix(c, mix(c, vec3(0.62, 0.61, 0.58), 0.55), s * 0.65); float scrape = smoothstep(0.66, 0.84, edge * 0.50 + mix(d2.g, patchy, 0.6) * 0.5 + rubbed * 0.35 * d.g); c = mix(c, vec3(0.10, 0.098, 0.093), scrape * 0.8);
+		rough = 0.17 + 0.10 * patchy + 0.35 * s + 0.5 * scrape; { vec2 g = q.xz * 0.45 + q.y * 0.6; float g0 = textureLod(detail, g, 2.5).b; dent = vec2(textureLod(detail, g + vec2(0.012, 0.0), 2.5).b - g0, textureLod(detail, g + vec2(0.0, 0.012), 2.5).b - g0) * (0.35 + 2.2 * rubbed); } coat = 1.0 - scrape; clean = yellow;
 	}
 	else if (kind == 2) { vec3 d = around(detail, q * 4.0, nq); c = mix(vec3(0.030, 0.030, 0.032), vec3(0.085, 0.083, 0.080), smoothstep(0.35, 0.9, d.r * 0.8 + d.g * 0.35)); rough = 0.46 + 0.3 * d.g; dusty += 0.15; }
 	else if (kind == 3 || kind == 4) {   // Suede: a nap that lies one way here and another there, dark where hands polish it, a seam on the inside

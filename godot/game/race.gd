@@ -642,7 +642,9 @@ func _contacts() -> void:
 				hit.emit(at, into, 4, a == me or b == me)
 				if damage:
 					if not fa: a.sim.hurt(a.sim.basis.inverse() * n, into * 0.62)
+					else: a.sim.dent(a.sim.basis.inverse() * n, into * 0.62)
 					if not fb: b.sim.hurt(b.sim.basis.inverse() * -n, into * 0.62)
+					else: b.sim.dent(b.sim.basis.inverse() * -n, into * 0.62)
 			# Who ran into whom: the one behind who came in faster
 			if into > 2.0 and phase == GREEN:
 				var behind := a if a.done < b.done else b; var front := b if behind == a else a

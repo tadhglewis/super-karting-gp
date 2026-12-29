@@ -34,6 +34,7 @@ var small: Array[Label] = []         ## Revs, water, lap
 var blob: MeshInstance3D
 var _rest: Array[Transform3D] = []
 var _bone: Array[int] = []                       ## Upper arm, forearm, hand and the two bones that twist the forearm, left and then right
+var _dents := 0.0
 var _droop := 0.0
 var _rattle := 0.0
 var _far := false
@@ -163,6 +164,10 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	var fair: Node3D = kart.get_node("fairing"); fair.rotation = Vector3(hang * 0.20 + buzz * (1.0 + 6.0 * hang), hang * 0.10 * s.steering_side, hang * 0.05 * s.steering_side); fair.position = Vector3(0, 0.1 - hang * 0.045, -0.8 + hang * 0.05)
 	fair.transform = _bend(s, -0.8) * fair.transform
 	paint.set_shader_parameter("twist", s.twist); paint.set_shader_parameter("run", fposmod(axle_turned / TAU * 39.0, 1.0))
+	var dents := 0.0
+	for d in s.dents: dents += d.z
+	if dents != _dents:      # Bodywork gives where it was struck
+		_dents = dents; var all := PackedVector4Array(s.dents); all.resize(6); paint.set_shader_parameter("dents", all)
 	paint.set_shader_parameter("scuff", clampf(s.bumper * 0.6 + s.frame * 0.6 + s.steering * 0.3, 0.0, 1.0))
 	if distance > 60.0: _far = true; return
 	_far = false; _driver(s, delta)
