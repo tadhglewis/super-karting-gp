@@ -34,6 +34,10 @@ var laps := 5
 var gears := false       ## Everyone drives the kart with six gears
 var long := false        ## Tyres and fuel run down fast, and you must stop once
 var practice := false
+var session := 0         ## The part of the qualifying that is on, 1 to `parts`. 0 in a race. Everybody drives timed laps, and the best one counts
+var parts := 1
+var until := 0.0         ## Seconds: who crosses the line after this is done
+var stay := 0            ## How many go on to the next part
 var level := 2           ## Of LEVELS
 const LEVELS := ["Rookie", "Easy", "Club", "Quick", "Fast", "Alien"]
 const SKILL := [0.815, 0.865, 0.925, 0.950, 0.972, 0.994]      ## How much of the speed of a corner they dare
@@ -81,7 +85,7 @@ func setup(t: Track, w: World) -> void:
 
 func clear() -> void:
 	for r in racers: r.view.queue_free()
-	racers.clear(); order.clear(); temper.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; free_run = false; touched = Callable(); flag_me = 0; _yellow_told = -9.0; _blue_told = -9.0
+	racers.clear(); order.clear(); temper.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; free_run = false; touched = Callable(); flag_me = 0; session = 0; parts = 1; _yellow_told = -9.0; _blue_told = -9.0
 	world.start_lights(0)
 
 func add(who: int, name: String, number: int, livery: int, style: int, id := "") -> Racer:
@@ -118,7 +122,8 @@ func line_up() -> void:
 	for r in racers:
 		var back := grid_back(r.slot); var side := 1.45 if r.slot % 2 == 0 else -1.45
 		if practice: back = run_up(); side = track.at(track.line, -back) - track.at(track.lane, -back)
-		var s := track.length - back; r.sim.reset(track.place(s, track.at(track.lane, s) + side), track.heading(s)); r.sim.held = true; r.sim.wear_rate = rate(); r.sim.fuel = 6.0 if not long else minf(laps * 0.62 * 0.23 * track.lap * rate(), 7.5)
+		elif session: back = run_up() + r.slot * minf((track.length - 60.0) / maxf(racers.size(), 1.0), 110.0); side = track.at(track.line, -back) - track.at(track.lane, -back)      # Spread out, so that everyone has a clear lap
+		var s := fposmod(-back, track.length); r.sim.reset(track.place(s, track.at(track.lane, s) + side), track.heading(s)); r.sim.held = true; r.sim.wear_rate = rate(); r.sim.fuel = 6.0 if not long else minf(laps * 0.62 * 0.23 * track.lap * rate(), 7.5)
 		r.lap = 0; r.done = -back; r.s = s; r.wait = 0.0; r.react = -1.0
 		if r.who == Racer.COMPUTER: _make_ai(r); r.ai.offset = side + track.at(track.lane, s) - track.at(track.line, s); r.ai.want_offset = r.ai.offset
 		r.sim.new_tyres()
@@ -156,12 +161,15 @@ func _alone(r: Racer, delta: float) -> bool:
 	if r.whole_for > 0.0: r.whole_for -= delta; r.short = false; return false
 	r.short = not r.seen and r != me and r.who == Racer.COMPUTER and r.pit == Racer.TRACK and me != null; return r.short and r.sim.can_glide()
 
+## Nobody races for places: only lap times count.
+func timed() -> bool: return practice or session > 0
+
 ## In a long race a set of tyres lasts a bit more than half of it, however short it is.
 func rate() -> float: return clampf(75.0 / (maxf(laps, 1.0) * track.lap), 1.0, 14.0) if long else 1.0
 
 func go() -> void:
 	world.loose.tidy(); phase = LIGHTS; clock = 0.0; lights_at = LAMP * 5.0 + randf_range(0.7, 1.9); _lamps = 0
-	if practice: lights_out()
+	if timed(): lights_out(); until = 58.0 * track.lap * 1.75
 
 ## How far behind the line a place on the grid is. The front wheels stand just behind it.
 static func grid_back(slot: int) -> float: return 1.9 + floorf(slot / 2.0) * ROW + (ROW * 0.5 if slot % 2 else 0.0)
@@ -173,7 +181,7 @@ func join_late(r: Racer) -> void:
 func lights_out() -> void:
 	if phase != LIGHTS: return
 	phase = GREEN; time = 0.0; clock = 0.0; world.start_lights(0); flag_me = 1; flag_for = 4.0; said.emit("go", {})
-	if judge and damage and laps >= 3 and not practice:
+	if judge and damage and laps >= 3 and not timed():
 		var them := racers.filter(func(r: Racer) -> bool: return r.who == Racer.COMPUTER)
 		if them.size() > 2 and randf() < 0.45: them.pick_random().fails_at = track.length * randf_range(0.7, laps - 1.9)
 	for r in racers:
@@ -252,13 +260,15 @@ func _where(r: Racer) -> void:
 		var line := time - clampf((r.done - (now - 1) * track.length) / maxf(r.sim.speed(), 1.0), 0.0, 1.0 / 60.0)      # When it crossed the line, which is somewhere between this step and the last
 		if r.lap > 0:
 			var t := line - r.lap_from; r.last_lap = t; r.last_foul = r.foul
-			if (r.best_lap == 0.0 or t < r.best_lap) and not (practice and r.foul): r.best_lap = t
+			if (r.best_lap == 0.0 or t < r.best_lap) and not (timed() and r.foul): r.best_lap = t
 		r.foul = false; r.lap = now; r.lap_from = line
 		if r.lap > 1:
 			if record == 0.0 or r.last_lap < record: record = r.last_lap; fastest = r
 			lap_done.emit(r)
-		if not practice and r.lap > laps: _finish(r)
-		elif r == me and r.lap > 1 and not practice:
+		if session and time >= until: _stop(r)
+		elif not timed() and r.lap > laps: _finish(r)
+		elif session and r == me and r.lap > 1 and fastest == me: said.emit("fastest", {})
+		elif r == me and r.lap > 1 and not timed():
 			var left := laps - r.lap + 1
 			if left == 1: said.emit("last_lap", {})
 			elif left in [2, 3, 5, 10]: said.emit("to_go", {n = left})
@@ -273,6 +283,22 @@ func _finish(r: Racer) -> void:
 	r.ai.top = 17.0
 	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("finish", {place = _final(r), of = racers.size()})
 
+## The end of the qualifying for this kart: it rolls home beside the line.
+func _stop(r: Racer) -> void:
+	r.finished = true; r.time = r.lap_from
+	if closing < 0.0: closing = WAIT
+	if r.ai == null: r.ai = AiDriver.new(r.sim, 0.7); r.ai.offset = r.lat - track.at(track.line, r.s)
+	r.ai.want_offset = 2.2 if track.at(track.line, r.s) < 0.0 else -2.2; r.ai.top = 17.0
+	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("timed_out", {place = me.place, of = racers.size()})
+
+## For whoever is still on a lap when you don't want to wait: the time that lap was going to be.
+func guess_times() -> void:
+	for r in racers:
+		if r.finished or r.lap < 1 or r.foul: continue
+		var gone := clampf(r.done / track.length - (r.lap - 1), 0.0, 1.0); var pace := r.best_lap if r.best_lap > 0.0 else record * 1.02; var t := time - r.lap_from + (1.0 - gone) * pace
+		if gone > 0.15 and pace > 0.0 and (r.best_lap == 0.0 or t < r.best_lap): r.best_lap = t
+	_sort()
+
 ## The place it will be once everyone is home: my penalties count, and so does how far the others still have to go.
 func _final(r: Racer) -> int:
 	var mine := r.time + r.penalty; var p := 1
@@ -283,7 +309,8 @@ func _final(r: Racer) -> int:
 	return p
 
 func _sort() -> void:
-	order.sort_custom(func(a: Racer, b: Racer) -> bool:
+	if session: order.sort_custom(func(a: Racer, b: Racer) -> bool: return a.best_lap < b.best_lap if a.best_lap > 0.0 and b.best_lap > 0.0 else (a.best_lap > b.best_lap if a.best_lap + b.best_lap > 0.0 else a.done > b.done))
+	else: order.sort_custom(func(a: Racer, b: Racer) -> bool:
 		if a.out != b.out: return b.out
 		if a.finished != b.finished: return a.finished
 		if a.finished: return a.time + a.penalty < b.time + b.penalty
@@ -293,7 +320,7 @@ func _sort() -> void:
 # --- race control
 
 func _fine(r: Racer, seconds: int, why: String) -> void:
-	if practice: return
+	if timed(): return
 	r.penalty += seconds
 	if r == me: said.emit("penalty", {why = why, n = seconds})
 
@@ -310,8 +337,8 @@ func _rules(r: Racer, delta: float) -> void:
 		# Only counts when it did not cost any time: losing speed on the grass is punishment enough
 		if r.off_for > 0.35 and not r.off_counted and v > track.pace(gears)[r.sim.at] * 0.82 and v > r.off_speed * 0.85 and v > 9.0 and pits.away(r.sim.pos, pits.near(r.sim.pos)) > 3.0:
 			r.off_counted = true; r.foul = true
-			if r == me and practice: said.emit("foul", {})
-			if r == me and not practice:
+			if r == me and timed(): said.emit("foul", {})
+			if r == me and not timed():
 				r.strikes += 1
 				if r.strikes < 3: said.emit("limits", {n = r.strikes})
 				elif r.strikes == 3: flag_me = 10; flag_for = 5.0; said.emit("limits_last", {})
@@ -319,11 +346,11 @@ func _rules(r: Racer, delta: float) -> void:
 	else: r.off_for = 0.0; r.off_counted = false
 	# Broken enough for the black flag with the orange disc: three laps to come in
 	var broken := maxf(maxf(r.sim.steering, r.sim.bent_axle), r.sim.engine)
-	if damage and r == me and not practice:
+	if damage and r == me and not timed():
 		if broken > 0.55:
 			if r.orange_lap < 0: r.orange_lap = r.lap; flag_me = 11; flag_for = 7.0; said.emit("orange", {})
 			elif r.lap > r.orange_lap + 3: r.orange_lap = r.lap; _fine(r, 10, "orange")
-	if r == me and not practice and _frame % 10 == 0:
+	if r == me and not timed() and _frame % 10 == 0:
 		if long and r.stops == 0 and r.told_stop != r.lap and not r.wants_pit and laps - r.lap in [3, 1] and r.s > track.length * 0.45 and r.s < track.length * 0.48: r.told_stop = r.lap; said.emit("must_stop", {n = laps - r.lap + 1})
 		if long and r.sim.wear.has(1.0) == false and maxf(r.sim.wear[2], r.sim.wear[3]) > 0.82 and not r.told_tyres: r.told_tyres = true; said.emit("tyres", {})
 		if r.lap > 1 and time - _blue_told > 14.0:
@@ -678,7 +705,7 @@ func _think(r: Racer, delta: float) -> void:
 		# Keeps the field together a little, so there is someone to race
 		var pull := 0.0
 		var them := rival(r)
-		if them and CATCH[level] > 0.0: var lead := r.done - them.done; pull = clampf(-lead / 70.0, 0.0, 1.0) * CATCH[level] - clampf(lead / 130.0, 0.0, 1.0) * AWAIT[level] - smoothstep(0.0, 14.0, lead) * AWAIT[level] * 0.45     # The ones ahead can be caught, one after the other
+		if them and CATCH[level] > 0.0 and not session: var lead := r.done - them.done; pull = clampf(-lead / 70.0, 0.0, 1.0) * CATCH[level] - clampf(lead / 130.0, 0.0, 1.0) * AWAIT[level] - smoothstep(0.0, 14.0, lead) * AWAIT[level] * 0.45     # The ones ahead can be caught, one after the other
 		a.skill = SKILL[level] + r.talent + pull + (0.065 if r.hurry > 0.0 else 0.0) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
 		if s.puncture[0] + s.puncture[1] > 0.0 or s.steering > 0.7: a.top = minf(a.top, LIMP)
 		var tired := maxf(s.wear[2], s.wear[3])
