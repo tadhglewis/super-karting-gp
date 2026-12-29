@@ -23,7 +23,7 @@ def lights(p,x,y,w,h,n,z,own):
     g=(w-.24*(n-1))/n; H=[hole(x-w/2+g/2+i*(g+.24),y,g,h) for i in range(n)]; slab(p,B4(x-w/2-.16,y-.22,x+w/2+.16,y+h+.34).difference(shapely.union_all(H)),0,z,PALE); [glass(p,q,.02,0,(own+.29*i)%1,(0,1),DARKGREEN,.07) for i,q in enumerate(H)]; p.box(x-w/2-.5,x+w/2+.5,y-.40,y-.18,0,z+.22,PALE); p.box(x-w/2-.5,x+w/2+.5,y+h+.30,y+h+.48,0,z+.16,PALE)
 def tall(p,x,r,own,y=Y,z=.42,spring=11.2,low=2.9):
     """The tall window of the station: a row of three below, a round head above, in one stone frame."""
-    fr=hole(x,y+6.35,2*r,spring-6.35,True,14); slab(p,shapely.union_all([hole(x,y+6.15,2*r+1.0,spring-6.15,False),ring(x,y+spring,0,r+.5,16)]).difference(fr),0,z,CREAM); arch(p,x,y+spring,r+.06,r+.62,z-.02,z+.10,PALE,11); flat(p,fr,.0,CREAM,'trim',.8); g=(2*r-.7)/3
+    fr=hole(x,y+6.35,2*r,spring-6.35,True,14); slab(p,shapely.union_all([hole(x,y+6.15,2*r+.6,spring-6.15,False),ring(x,y+spring,0,r+.3,16)]).difference(fr),0,z,CREAM); arch(p,x,y+spring,r+.06,r+.42,z-.02,z+.10,PALE,11); flat(p,fr,.0,CREAM,'trim',.8); g=(2*r-.7)/3
     for i in range(3):
         c=x+(i-1)*(g+.25); q=hole(c,y+6.8,g-.12,2.5); glass(p,q,.03,0,(own+i*.3)%1,(0,1),DARKGREEN,.08); u=hole(c,y+10.3,g-.12,1.5+(r*.62 if i==1 else r*.18),True,8); glass(p,u,.03,0,(own+i*.3+.15)%1,(0,1),DARKGREEN,.08)
         if i<2: [column(p,c+g/2+.125,.18,y+y0,y+y1,.10,PALE,6) for y0,y1 in ((6.6,9.5),(10.2,12.0))]
@@ -88,7 +88,7 @@ def wing(s0,s1,gables=(),near=True,eave=16.3):
     a,b=at(s1,-33.5),at(s0,-33.5); p,w=pen(a,b); y=Y; n=max(1,round(w/6.1)); bw=w/n
     if not near: p.k=home(p.a+p.d*w/2); p.fine=Pen(near_kit('home',a),p.a,p.d,p.o)
     p.box(0,w,y+4.9,y+5.9,0,.34,CREAM,'trim','ud'); p.box(0,w,y+5.8,y+6.1,0,.6,PALE,'trim','ud'); flat(p,B4(0,y+6,w,y+eave-2.2),0,BRICK,'brick'); flat(p,B4(0,-1.,w,y+5),-.5,(.02,.021,.022),'door')
-    for i in range(n+1): x=np.clip(i*bw,.5,w-.5); p.box(x-.5,x+.5,-1.,y+eave-2.1,-.5,.42,CREAM,'courses'); p.box(x-.62,x+.62,y+eave-3.0,y+eave-2.2,0,.6,PALE); p.box(x-.5,x+.5,y+eave,y+eave+1.4,-.6,.3,CREAM); p.box(x-.6,x+.6,y+eave+1.25,y+eave+1.45,-.7,.4,PALE)
+    for i in range(n+1): x=np.clip(i*bw,.5,w-.5); p.box(x-.5,x+.5,-1.,y+6.1,-.5,.42,CREAM,'courses'); p.box(x-.42,x+.42,y+6.1,y+eave-3.0,-.2,.24,BRICK,'brick'); p.box(x-.5,x+.5,y+10.1,y+10.6,0,.32,PALE); p.box(x-.62,x+.62,y+eave-3.0,y+eave-2.2,0,.6,PALE); p.box(x-.5,x+.5,y+eave,y+eave+1.4,-.6,.3,CREAM); p.box(x-.6,x+.6,y+eave+1.25,y+eave+1.45,-.7,.4,PALE)
     for i in range(n):
         m=(i+.5)*bw; o=(i*.317+s0*.01)%1; glass(p,B4(m-bw/2+.7,y+.5,m+bw/2-.7,y+4.4),-.4,6,o,(2,0),DARKGREEN,.10)
         if any(abs(m-g)<4.5 for g in gables): continue
@@ -180,8 +180,13 @@ for g in WATER['river']:
         e=np.array(h.exterior.segmentize(8.).coords); e=e if h.exterior.is_ccw else e[::-1]
         for a,b_ in zip(e[1:],e[:-1]):
             if max(abs(a[0]),abs(b_[0]))>615 or min(a[1],b_[1])<-615 or np.hypot(*(b_-a))<.3: continue
-            q,w_=pen(a,b_); mid=(a+b_)/2-q.o*2.2; mid=mid if not h.contains(shapely.geometry.Point(mid)) else (a+b_)/2+q.o*2.2; y=float(np.clip(below(*mid)+.12,.55,3.4)); y=4.2 if mid[1]>0 and mid[0]<-300 else y; 
+            q,w_=pen(a,b_); mid=(a+b_)/2-q.o*2.2; mid=mid if not h.contains(shapely.geometry.Point(mid)) else (a+b_)/2+q.o*2.2; y=float(np.clip(below(*mid)+.12,.55,3.4)); 
             if h.contains(shapely.geometry.Point((a+b_)/2-q.o*.5)): continue
+            if mid[1]>0 and mid[0]<-300 and w_>1:      # On the station side a high wall with vaults in it, and a terrace on top
+                q=Pen(q.k,q.a+q.o*5.,q.d,q.o); back=[(a+b_)/2-q.o*z for z in (4,7,10,13)]; y=float(np.clip(max(below(*v) for v in back[:3]),3.4,8.6))+.15; H=[hole(x,1.0,3.2,min(y-4.6,1.9),True,8) for x in ([w_/2] if 4.6<w_<9 else [w_*.27,w_*.73] if w_>=9 else [])] if y>5.6 else []
+                flat(q,B4(-.9,-2.,w_+.9,y).difference(shapely.union_all(H)) if H else B4(-.9,-2.,w_+.9,y),.0,(.15,.14,.125),'courses',.85); q.box(-.9,w_+.9,y-.35,y+.95,-.4,.16,(.21,.195,.17),'stone'); q.up(-.9,w_+.9,-17.,-.4,y,(.27,.265,.25),'stone')
+                for h_ in H: rim(q,h_.exterior.coords[:-1],-1.2,0,(.17,.155,.13)); glass(q,h_,-1.1,6,.4,(2,1),DARKGREEN,.09); x=h_.centroid.x; arch(q,x,1.0+min(y-4.6,1.9),1.6,2.05,0,.10,(.24,.22,.19),9,n=9,kind='stone')
+                continue
             flat(q,B4(-.02,-2.,w_+.02,y),.0,(.15,.14,.125),'courses',.85); q.box(-.02,w_+.02,y-.05,y+.28,-.75,.14,(.36,.34,.30),'stone')
 
 # ---- St Paul's Cathedral: brown sandstone, two spires over the front on Flinders Street and a tall one behind
@@ -263,10 +268,32 @@ def splinters(p,w,y,top):
 def sheets(p,w,y,top):
     r_=np.random.default_rng(int(abs(p.a[0]*3+w*7))); flat(p,B4(0,y-3,w,top),0,(.235,.262,.255),'zinc'); p.box(-.03,w+.03,top-.05,top+.25,-.3,.08,ZIN2,'iron')
     for i in range(int(w*(top-y)/42)): x,yy=r_.uniform(.8,max(w-2.8,.9)),r_.uniform(y+2.5,top-3); a=r_.uniform(-14,14); g=shapely.affinity.rotate(B4(x,yy,x+r_.uniform(1.4,3.2),yy+(r_.uniform(.25,.4) if r_.random()<.65 else r_.uniform(1.4,2.6))),a+(90 if r_.random()<.25 else 0)).intersection(B4(.2,y,w-.2,top-.3)); (slab(p,g.buffer(.08,join_style=2).difference(g),0,.07,ZIN2,'iron'),glass(p,g,.03,0,r_.random(),(0,0),DK,0)) if g.geom_type=='Polygon' and g.area>.2 else None
-def black(p,w,y,top): flat(p,B4(0,y-3,w,top),0,(.028,.030,.032),'zinc'); p.box(-.03,w+.03,top-.3,top+.1,-.3,.2,(.05,.055,.06),'iron')
+def black(p,w,y,top): flat(p,B4(0,y-3,w,top),0,(.085,.105,.115),'zinc'); glass(p,B4(.15,y+.1,w-.15,top-.35),.04,6,.4,(max(1,int(w/1.5)),2),(.045,.05,.055),.09); p.box(-.03,w+.03,top-.3,top+.1,-.3,.35,(.16,.17,.175),'iron')
 for i in (67,65,191,71,72): solid(i,float(land(*Polygon(B[i]['p']).centroid.coords[0]))+min(B[i]['ridge'],21) if i!=191 else 30.5,splinters,ZINC,1.0)
 for i,h in ((68,30.5),(66,19.),(76,24.),(73,28.)): solid(i,h,sheets,ZINC,1.0)
 solid(69,15.6,black,ZIN2,.8)
+# ---- The Forum: a picture palace from 1929 like a Moorish castle, sandy stone, a lit roof over the pavement, a tower with a copper dome on the corner
+FS=(.47,.385,.265); FT=(.56,.47,.335); q_=Polygon(B[62]['p']).buffer(0); fy=float(land(-282,276)); FE=around(q_,1.); ft=fy+21.; k=home((-306,300)); lid(q_,ft-1.2,(.26,.25,.23),k)
+def turret(k,c,y,r,h): lathe(k,c,[(r*.3,y-r*2.2),(r,y-r*.4),(r,y+h*.55),(r*1.25,y+h*.58),(r*1.25,y+h*.64),(r*.95,y+h*.66),(r*.8,y+h*.80),(r*.35,y+h*.93),(.03,y+h)],10,FT,'trim')
+for a,b_ in FE:
+    p,w=pen(a,b_); m_=(a+b_)/2; street=p.o[1]<-.6 or p.o[0]>.8; yy=min(float(land(*(a+p.o*2))),float(land(*(b_+p.o*2))))
+    if not street: flat(p,B4(0,yy-3,w,ft),0,FS,'stucco'); continue
+    flat(p,B4(0,yy-3,w,ft-1.5),0,FS,'stucco'); n=max(2,round(w/8.2)); bw=w/n
+    for i in range(n):
+        m=(i+.5)*bw; glass(p,B4(m-bw/2+.7,yy+.1,m+bw/2-.7,yy+4.),.05,6,(i*.37)%1,(3,0),(.10,.07,.04),.10); H=[hole(m+j*1.25,fy+9.2,.85,2.1,True,8) for j in (-1,0,1)]; slab(p,hole(m,fy+8.9,4.1,2.6,True,3).intersection(B4(m-2.05,fy+8.9,m+2.05,fy+12.6)).difference(shapely.union_all(H)),0,.22,FT); [glass(p,h,.05,0,(i*.3+j*.2)%1,(0,1),DARKGREEN,.06) for j,h in enumerate(H)]; [column(p,m+j*1.25,.32,fy+9.2,fy+11.4,.11,FT,8) for j in (-1.5,-.5,.5,1.5)]
+        p.box(m-2.3,m+2.3,fy+8.4,fy+8.7,0,1.0,FT,'trim','lrud'); p.box(m-2.3,m+2.3,fy+8.7,fy+9.5,.85,1.0,FT,'trim','lru'); [p.box(m+x-.18,m+x+.18,fy+7.5,fy+8.4,0,.75,FT,'trim','lrd') for x in (-1.8,-.6,.6,1.8)]
+        for x in (-2.9,2.9): slab(p,hole(m+x,fy+13.6,1.1,2.2,True,6).difference(hole(m+x,fy+13.9,.6,1.7,True,6)),0,.14,FT); flat(p,hole(m+x,fy+13.9,.6,1.7,True,6),.03,DK,'door')
+        [slab(p.fine,hole(i*bw+(j+.5)*bw/8,ft-4.1,bw/8*.62,1.4,True,5),0,.16,FT) for j in range(8)]
+        p.box(i*bw-.55,i*bw+.55,fy+5.6,ft-1.6,0,.30,FT,'stucco','lr'); turret(k,np.array(p.at(max(i*bw,.6),.35,0))[[0,2]],ft-1.6,.62,4.4)
+    turret(k,np.array(p.at(w-.6,.35,0))[[0,2]],ft-1.6,.62,4.4); p.box(0,w,ft-2.4,ft-1.5,0,.40,FT,'trim','lrud'); [p.box(x-.55,x+.55,ft-1.5,ft-.35,-.3,.25,FS,'stucco','lru') for x in np.arange(.9,w-.5,1.9)]; p.box(0,w,ft-1.6,ft-1.0,-.35,.2,FS,'stucco','lru')
+    room=max(min(float(edge_gap(*m_+0*p.o))-1.2,3.4),1.); p.box(.2,w-.2,yy+4.4,yy+5.3,0,room,(.30,.10,.05),'trim','lru'); p.down(.2,w-.2,0,room,yy+4.4,(.16,.10,.06),'trim',.9); p.box(.2,w-.2,yy+4.35,yy+4.5,room,room+.06,(1.,.80,.45),'iron')
+    for x in np.arange(1.2,w-1,2.1): [p.fine.down(x-.45,x+.45,z,z+.7,yy+4.37,(1.,.82,.5),'iron',1.) for z in np.arange(.4,room-.6,1.3)]
+c=np.array([-281.6,281.6]); d=np.array([.937,.349]); T3=6.2; k=home(c)
+for o in (d,-d,np.array([-d[1],d[0]]),np.array([d[1],-d[0]])):
+    t=np.array([-o[1],o[0]]); q=Pen(k,c+o*T3/2-t*T3/2,t,o); flat(q,B4(0,ft-3,T3,fy+30),0,FS,'stucco'); [q.box(x-.5,x+.5,ft-3,fy+30.4,0,.25,FT,'stucco','lr') for x in (.5,T3-.5)]; q.box(-.1,T3+.1,fy+25.2,fy+25.7,0,.7,FT,'trim','lrud'); [q.box(x-.14,x+.14,fy+24.4,fy+25.2,0,.55,FT,'trim','lrd') for x in np.arange(.5,T3,1.0)]
+    H=[hole(T3/2+j*1.5,fy+26.,1.0,2.0,True,8) for j in (-1,0,1)]; slab(q,B4(1,fy+25.7,T3-1,fy+29.4).difference(shapely.union_all(H)),0,.2,FT); [flat(q,h,.04,DK,'door') for h in H]; q.box(-.2,T3+.2,fy+29.8,fy+30.5,0,.5,FT,'trim','lrud'); lights_(q,T3/2,ft+.2,1.4,1.6,back=None)
+    v=c+(o+t)*T3/2*.96; turret(k,v,fy+30.3,.62,4.2)
+lathe(k,c,[(2.7,fy+30.4),(2.7,fy+31.6),(2.95,fy+31.7),(2.95,fy+32.0),(2.55,fy+32.1)],8,FT,'trim',.4,False); lathe(k,c,[(2.55*np.cos(a),fy+32.1+3.6*np.sin(a)) for a in np.linspace(0,1.5,8)],20,(.13,.29,.27),'copper'); spike(c,fy+35.6,2.4,.25)
 # ---- Hamer Hall: a round house of sandy concrete, its walls in bands with dark slots between them
 Hc=np.array([-430.,-105.]); hr=31.; hy=float(land(-400,-85)); CON_=(.35,.32,.27); SLOT=(.035,.033,.030); k=home(Hc)
 for r0,y0_,y1_,c_ in ((hr-3,-8,3.4,SLOT),(hr+4.2,3.4,4.9,CON_),(hr,4.9,8.6,CON_),(hr-2.6,8.6,10.4,SLOT),(hr,10.4,13.2,CON_),(hr-2.6,13.2,14.6,SLOT),(hr+.5,14.6,17.4,CON_)):
@@ -328,3 +355,4 @@ def poles(m0,m1,step,flags=()):
 walk_=lambda c:float(land(*c))
 poles(118,392,27.)
 poles(440,900,33.,((.62,.05,.22),(.05,.10,.35),(.70,.42,.05),(.06,.30,.30)))
+HIDE+=[dict(p=Polygon(CLEAR_[i]).buffer(0),h=h) for i,h in ((2,11.),(12,14.),(-1,13.)) for CLEAR_ in [W['clear']]]

@@ -75,7 +75,10 @@ kits={}; HOMES=bool(W.get('homes')); from homes import front as home_front,offic
 def near_kit(mat,p):      # What nobody sees from further away
     k=kits.setdefault((mat,'near',int(p[0]//50),int(p[1]//50)),Kit(mat)); k.far=80; return k
 def kit(mat,p): return kits.setdefault((mat,int(p[0]//110),int(p[1]//110)),Kit(mat))
-GAL=[]; stand=[]; CW=[]
+def tower_(x,n,h):
+    """Which of the colours in `high` a tower gets. Most of the tallest ones are glass."""
+    k=int(abs(x)*3+abs(n)*7); return W['high'].index('glass') if h>75 and k%5<3 and 'glass' in W['high'] else k%len(W['high'])
+GAL=[]; stand=[]; CW=[]; HIDE=[]      # HIDE: landmarks that stand in the way of a view, as p and h of a house
 HUE=W.get('hues',HUE); KNOWN=W.get('known',{})      # Houses with a look of their own, by a part of their name: colour, seed of the windows, gallery or not, towers
 def known(name): return next((v for k,v in KNOWN.items() if k in (name or '')),{})
 # --- what the photos say: fronts.json, a list of houses by a point inside each. Anything left out is guessed, as for the houses without photos
@@ -195,7 +198,9 @@ for hi,H_ in enumerate(houses):
     pt=painted(p) if 'colour' not in lk else {}; col=hexed(pt['wall']) if 'wall' in pt else col
     cd=code(lk) if lk else (0,0); trim=hexed(lk['trim']) if 'trim' in lk else None
     if 'colour' in lk: col=hexed(lk['colour'])
-    c=q.mean(0); high=h>TOWER or 'front' in lk; fk=kit('tower' if high else 'facade',c)
+    c=q.mean(0)
+    if W.get('high') and h>34 and 'front' not in lk and (H_['near']>W.get('homes',0) or h>90): tk=W['high'][tower_(*c,h)]; lk={**lk,'front':'glass' if tk=='glass' else ['piers','bands','windows'][int(abs(c[0]))%3],'colour':'#3f5a72' if tk=='glass' else tk}; col=hexed(lk['colour'])      # high: colours of the towers
+    high=h>TOWER or 'front' in lk; fk=kit('tower' if high else 'facade',c)
     if high and 'seed' in lk: seed=lk['seed']
     elif high and 'seed' not in kn: seed=float(rg.uniform(.74,.99) if rg.random()<(.60 if h>95 else .16) else rg.uniform(.01,.70))
     OFF=W.get('offices'); office_=bool(HOMES) and H_['near']<W.get('homes',0) and (lk.get('front')=='office' or bool(OFF) and 'front' not in lk and OFF['least']<h<OFF['most'] and rg.random()<OFF.get('share',1.))      # offices: from how high to how high houses get a stone or brick office front, and which share of them
@@ -501,7 +506,7 @@ for _ in range(2600):
 for v in folk.values(): inst('folk',v)
 print('people',len(stood),'on galleries',up)
 # --- the rest of the town, as shapes in the haze
-z0=LEVEL; fk=Kit('tower' if TOWER<20 else 'facade'); rk=Kit('roof')
+z0=LEVEL; fk=Kit('tower' if TOWER<20 or 'high' in W else 'facade'); rk=Kit('roof')
 for a_,b_,r_,h_ in MOUND:
     g_=np.linspace(-3*r_,3*r_,25); gx,gy=np.meshgrid(a_+g_,b_+g_); X=np.stack([gx,rise(gx,gy)-.9,gy],-1); gz,gn=np.gradient(X[...,1],g_,g_); nn=np.stack([-gn,1+0*gn,gz],-1); nn/=np.linalg.norm(nn,axis=-1)[...,None]; mesh('ground',X,nn,np.stack([gx,gy],-1).reshape(-1,2),grid_ix(25,25,(X[:-1,:-1,1]>LEVEL-.8)&((abs(gx[:-1,:-1])>REACH)|(abs(gy[:-1,:-1])>REACH))),uv2=np.tile([30.,0],(625,1)))
 def shape(x,n,w,l,h,an,col,seed=None,cd=(0,0),z0=None):
@@ -512,7 +517,7 @@ def shape(x,n,w,l,h,an,col,seed=None,cd=(0,0),z0=None):
 an0=np.arctan2(*W['pits']['along'][1][::-1]); CITY=extra('skyline.json')
 for x,n,w,l,h,an,c_,b in CITY:      # The real houses further out
     if CLEAR.contains(Point(x,n)): continue
-    g=(abs(x)*7+abs(n)*3)%97/98+.005; q=[int(c_[i:i+2],16) for i in (1,3,5)]; tall_=W.get('high') if h>34 else None; tk=int(abs(x)*3+abs(n)*7)%len(tall_) if tall_ else 0; blue=h>28 and q[2]>q[0]+3 if not tall_ else tall_[tk]=='glass'; shape(x,n,w,l,h+1,an,(.10+.10*g,.16+.12*g,.22+.13*g) if blue else hexed(tall_[tk] if tall_ else c_),g,high_code(dict(front='glass')) if blue else (0,0),b-WATER['level'])
+    g=(abs(x)*7+abs(n)*3)%97/98+.005; q=[int(c_[i:i+2],16) for i in (1,3,5)]; tall_=W.get('high') if h>34 else None; tk=tower_(x,n,h) if tall_ else 0; blue=h>28 and q[2]>q[0]+3 if not tall_ else tall_[tk]=='glass'; shape(x,n,w,l,h+1,an,(.10+.10*g,.16+.12*g,.22+.13*g) if blue else hexed(tall_[tk] if tall_ else c_),g,high_code(dict(front='glass')) if blue else (0,0),b-WATER['level'])
 for _ in range(0 if CITY else 620):
     a=R.random()*6.283; r=430+R.random()**1.6*900; x,n=r*np.cos(a),r*np.sin(a)
     if 'river' in W and np.array([x,n])@np.array(W['river']['to'])>W['river'].get('bank',W['river']['from']): continue
@@ -580,7 +585,22 @@ for q in W.get('wires',[]):      # The wires of the trolleybuses: two for each w
         last=(now,g_+hi_)
 # --- out with it
 def finish(k):
+    """The thin parts of landmarks (stone.py) and long things like kerbs go into pieces of their own, so that only what is close gets drawn."""
     if not k.k: return
+    ix=np.array(k.i); at=np.array(k.v)[ix].mean(1)[:,[0,2]]; part=np.zeros(len(ix),bool)
+    for a,b in getattr(k,'thin',[]): part[a:b]=True
+    long_=k.mat in ('concrete','steel') and W.get('homes') and not hasattr(k,'far') and np.ptp(at,0).max()>300
+    if (part.any() or long_) and not hasattr(k,'cut'):
+        for sel,size,far_ in ((part,60,150),(~part,150 if long_ else 1e6,getattr(k,'far',None))):
+            if not sel.any(): continue
+            cell=np.floor(at[sel]/size).astype(int); rows=ix[sel]
+            for c in np.unique(cell,axis=0):
+                r=rows[(cell==c).all(1)]; use,new=np.unique(r,return_inverse=True); q=Kit(k.mat); q.cut=True; q.k=len(use); q.i=new.reshape(-1,3)
+                for n in 'vnutc': setattr(q,n,np.array(getattr(k,n),dtype=float)[use])
+                if hasattr(k,'w'): q.w=np.array(k.w)[use]
+                if far_: q.far=far_
+                finish(q)
+        return
     mesh(k.mat,k.v,k.n,k.u,k.i,k.t,uv2=np.array(k.w) if hasattr(k,'w') else None,col=np.array(k.c),shadow=not hasattr(k,'far') and k.mat in('home','hedge','facade','tower','roof','steel','concrete','lace'))
     if hasattr(k,'far'): meshes[-1]['far']=k.far
 for k in [*kits.values(),bn,st,con,lc,lamp_,gl,fk,rk]: finish(k)
@@ -588,7 +608,7 @@ for w in walls: w[:4]=[round(float(v),2) for v in w[:4]]
 lane_=[w for w in walls if near_pit(((w[0]+w[2])/2,(w[1]+w[3])/2))<HW+w[5]-.05 or float(edge_gap((w[0]+w[2])/2,(w[1]+w[3])/2))<w[5]-.05]; print('IN THE WAY',len(lane_),lane_[:4])
 import zstandard; open(D+'/world/world.zst','wb').write(zstandard.ZstdCompressor(level=19).compress(bytes(blob)))
 sys.path.insert(0,HERE); import see
-json.dump(dict(gate=gate_,see=see.seen(meshes,insts,bytes(blob),houses,land,C,LF,(x0,x1,y0,y1),np.array(pit)),feet=[],meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels,size=len(blob)),open(D+'/world/world.json','w'),separators=(',',':'))
+json.dump(dict(gate=gate_,see=see.seen(meshes,insts,bytes(blob),houses+HIDE,land,C,LF,(x0,x1,y0,y1),np.array(pit)),feet=[],meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels,size=len(blob)),open(D+'/world/world.json','w'),separators=(',',':'))
 from collections import Counter
 c=Counter()
 for m in meshes: c[m['mat']]+=m['tris']

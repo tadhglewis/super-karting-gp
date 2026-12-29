@@ -9,6 +9,11 @@ def put(k,P,col,kind,uv,n,sh=1.,own=0.):
     P=A(P,float); n=A(n,float); q=k.k; f=-np.cross(P[1]-P[0],P[2]-P[0])
     if f@n<0: P=P[[0,2,1]]; uv=[uv[0],uv[2],uv[1]]
     N=n if n.ndim==2 else [n/(np.linalg.norm(n)+1e-9)]*3; k.v+=list(P); k.n+=list(N); t=P[1]-P[0]; k.t+=[t/(np.linalg.norm(t)+1e-9)]*3; k.u+=[tuple(u) for u in uv]; k.c+=[(*col,(KIND[kind]+.5)/16)]*3; k.w=getattr(k,'w',[]); k.w+=[(own,sh)]*3; k.i+=[(q,q+2,q+1)]; k.k+=3
+def thin(k,on=True):
+    """From here on the shapes are too flat to be missed from far away (city.py, finish), until the next `thin(k,False)`."""
+    k.thin=getattr(k,'thin',[]); n=len(k.i)
+    if on: k.thin.append([n,None])
+    elif k.thin and k.thin[-1][1] is None: k.thin[-1][1]=n
 def flat(p,g,z,col,kind,sh=1.,own=0.,uv0=(0,0)):
     """A flat shape on the wall, holes and all."""
     out=np.r_[p.o[0],0,p.o[1]]
@@ -18,15 +23,20 @@ def flat(p,g,z,col,kind,sh=1.,own=0.,uv0=(0,0)):
             e=A(t.exterior.coords)[:3]; put(p.k,[p.at(x,z,y) for x,y in e],col,kind,e-uv0,out,sh,own)
 def rim(p,ring,z0,z1,col,kind='trim',inside=True,sh=.75):
     """The edge of a shape, from z0 out to z1. inside: the sides of an opening, which look into it."""
+    if abs(z1-z0)<.75: thin(p.k)
     e=A(ring)[:,:2]; e=e if Polygon(e).exterior.is_ccw else e[::-1]
     for a,b in zip(e,np.roll(e,-1,0)):
         L=np.hypot(*(b-a))
         if L<1e-3: continue
         d=(b-a)/L; n=A([d[1],-d[0]])*(-1 if inside else 1); N=p.d*n[0]; N=[N[0],n[1],N[1]]; s_=sh*(.75 if n[1]<-.5 else 1); q=[p.at(a[0],z0,a[1]),p.at(b[0],z0,b[1]),p.at(b[0],z1,b[1]),p.at(a[0],z1,a[1])]; uv=[(0,z0),(L,z0),(L,z1),(0,z1)]
         put(p.k,[q[0],q[1],q[2]],col,kind,[uv[0],uv[1],uv[2]],N,s_); put(p.k,[q[0],q[2],q[3]],col,kind,[uv[0],uv[2],uv[3]],N,s_)
+    if abs(z1-z0)<.75: thin(p.k,False)
 def slab(p,g,z0,z1,col,kind='trim',sh=1.):
     """A flat shape that stands out from the wall."""
+    slim=abs(z1-z0)<.5 and g.area>0 and 2*g.area/g.length<.42
+    if slim: thin(p.k)
     flat(p,g,z1,col,kind,sh)
+    if slim: thin(p.k,False)
     for h in getattr(g,'geoms',[g]):
         if h.geom_type=='Polygon': rim(p,h.exterior.coords[:-1],z0,z1,col,kind,False,sh*.85); [rim(p,r.coords[:-1],z0,z1,col,kind,True,sh*.7) for r in h.interiors]
 def hole(x,y,w,h,arch=False,n=10):
@@ -57,7 +67,8 @@ def arch(p,x,y,r0,r1,z0,z1,col,joints=0,key=True,kind='trim',n=16):
     if key: w=max(r1*.055,.14); slab(p,Polygon([(x-w*.8,y+r0-.08),(x+w*.8,y+r0-.08),(x+w*1.25,y+r1+.14),(x-w*1.25,y+r1+.14)]),z0,z1+.12,col,kind)
 def lathe(k,c,prof,n,col,kind,turn=0.,smooth=True,sh=1.,arc=None):
     """A round or many-sided body round the point c, from a list of (radius, height) from the bottom up."""
-    a=np.linspace(*(arc or (0,2*np.pi)),n+1)+turn
+    a=np.linspace(*(arc or (0,2*np.pi)),n+1)+turn; slim=max(r for r,_ in prof)<.7 and max(y for _,y in prof)-min(y for _,y in prof)<7
+    if slim: thin(k)
     for (r0,y0),(r1,y1) in zip(prof[:-1],prof[1:]):
         L=np.hypot(r1-r0,y1-y0)
         if L<1e-4: continue
@@ -68,6 +79,7 @@ def lathe(k,c,prof,n,col,kind,turn=0.,smooth=True,sh=1.,arc=None):
                 P=A([q[v] for v in j]); nn=A([ns[v] for v in j]); cr=-np.cross(P[1]-P[0],P[2]-P[0])
                 if np.linalg.norm(cr)<1e-7: continue
                 o=[0,1,2] if cr@N(m)>0 else [0,2,1]; b=k.k; k.v+=list(P[o]); k.n+=list(nn[o]); k.t+=[np.array([-np.sin(m),0,np.cos(m)])]*3; k.u+=[uv[j[v]] for v in o]; k.c+=[(*col,(KIND[kind]+.5)/16)]*3; k.w=getattr(k,'w',[]); k.w+=[(.3,s_)]*3; k.i+=[(b,b+2,b+1)]; k.k+=3
+    if slim: thin(k,False)
 def column(p,x,z,y0,y1,r,col,n=10,kind='trim'):
     h=y1-y0; q=p.at(x,z,0); c=(q[0],q[2]); lathe(p.k,c,[(r*1.35,y0),(r*1.35,y0+r*.5),(r*1.05,y0+r*.9),(r,y0+r*1.1),(r*.86,y1-r*1.6),(r*1.02,y1-r*1.4),(r*.9,y1-r*1.2),(r*1.3,y1-r*.6)],n,col,kind); p.box(x-r*1.4,x+r*1.4,y1-r*.6,y1,z-r*1.4,z+r*1.4,col,'trim','lrd')
 def moulding(p,x0,x1,y,h,out,col,dent=0.,ends=True):
