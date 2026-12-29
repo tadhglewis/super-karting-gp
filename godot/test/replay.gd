@@ -1,5 +1,5 @@
 extends SceneTree
-## A race, its replay and a photo, with pictures: xvfb-run godot --audio-driver Dummy --fixed-fps 60 -s test/replay.gd -- <folder> <what> [touch WxH]
+## A race, its replay and a photo, with pictures: xvfb-run godot --audio-driver Dummy --fixed-fps 60 -s test/replay.gd -- <folder> <what> [WxH] [track]
 ## what: check (no pictures needed, says what is wrong), look, spots, still, photo-plain, photo-blur, photo-square, photo-story, phone (with a size)
 var main: Node
 var out := ""
@@ -13,13 +13,14 @@ func bright() -> float: var i := root.get_texture().get_image(); i.convert(Image
 func wait(secs: float) -> void: for i in int(secs * 60): await process_frame
 func key(code: int) -> void: for down in [true, false]: var e := InputEventKey.new(); e.physical_keycode = code; e.keycode = code; e.pressed = down; Input.parse_input_event(e); await process_frame
 func _go() -> void:
-	var a := OS.get_cmdline_user_args(); out = a[0]; RenderingServer.render_loop_enabled = false
-	if a.size() > 2: var z := a[2].split("x"); root.size = Vector2i(int(z[0]), int(z[1])); root.set_meta("dpr", 1.0)
+	var a := Array(OS.get_cmdline_user_args()); var where := "mooresville"; for id: String in Track.ALL: if id in a: where = id; a.erase(id)
+	out = a[0]; RenderingServer.render_loop_enabled = false
+	if a.size() > 2: var z: PackedStringArray = a[2].split("x"); root.size = Vector2i(int(z[0]), int(z[1])); root.set_meta("dpr", 1.0)
 	main = load("res://game/main.tscn").instantiate(); root.add_child(main); var patience := 0; while main.state == "loading":
 		await process_frame; patience += 1
 		if patience > 900: print("NEVER LOADED"); quit(1); return
 	main.light = false; main.picture.use(2, false); if a.size() > 2: main.controls._use(Controls.TOUCH); main._window()
-	seed(7); main.opt.races = 9; main.opt.cars = 7; main.opt.laps = 3; main.opt.level = 1; main.opt.camera = 1; main._solo(); var race: Race = main.race; var me := race.me; race._make_ai(me); var R: Replay = main.replay; var secs := 60.0 if a[1] == "check" else (14.0 if a[1].begins_with("ph") else 24.0)
+	seed(7); main.opt.races = 9; main.opt.cars = 7; main.opt.laps = 3; main.opt.level = 1; main.opt.camera = 1; main.opt.track = where; await main._solo(); var race: Race = main.race; var me := race.me; race._make_ai(me); var R: Replay = main.replay; var secs := 60.0 if a[1] == "check" else (14.0 if a[1].begins_with("ph") else 24.0)
 	var true_ := {}; var spent := 0
 	while race.phase != Race.GREEN or race.time < secs:
 		await physics_frame; var n := R.tape.count
@@ -45,7 +46,7 @@ func _go() -> void:
 		for c in 6: R.use(c); await wait(0.6); await shot("2-%s" % Replay.CAMERAS[c].to_lower().replace(" ", "-"))
 		R.use(0); R.bar._idle = 9.0; await wait(0.6); await shot("3-only-watching")
 	if a[1] == "spots":
-		R.open("pause"); R.play(false); R.use(0); var i := 0; for q in range(6, 26, 1): R.seek(float(q)); await wait(0.05); R.bar.visible = false; await shot("s%02d" % i); i += 1
+		R.open("pause"); R.play(false); R.use(0); var i := 0; for q in range(4, 24, 4): R.seek(float(q)); await wait(0.05); R.bar.visible = false; await shot("s%02d" % i); i += 1
 	if a[1] == "still":      # Holding still blurs the picture on the screen, and must not make it darker
 		R.open("pause", true); R.photo.moving = 0; R.photo.depth = 0; R.seek(17.0); R.bar.visible = false; await wait(0.2); await shot("still-sharp"); var was := bright(); R.photo.times = 16; R.photo.moving = 1; R.photo.depth = 1; R.bar.visible = false
 		RenderingServer.render_loop_enabled = true; for i in 42: await process_frame
