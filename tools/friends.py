@@ -1,5 +1,5 @@
 """Real browsers racing each other, with the delay of a real connection. First: export.sh Local, the rooms server of Devs Listened on port 9400 with build/local, slow.py 9401 60 and slow.py 9402 90 30.
-python3 friends.py <friends|public|merge|link> <out folder> [address]. With an address, everyone opens that instead. TRACK=1 lets the host of the friends story pick another track, that many further in the row."""
+python3 friends.py <friends|public|merge|link> <out folder> [address]. With an address, everyone opens that instead. TRACK=1 lets the host of the friends story pick another track, that many further in the row, and SKY=2,4 a rainy night."""
 import sys, asyncio, time, os
 from playwright.async_api import async_playwright
 H=os.environ.get('HOST_IP','192.0.2.2')
@@ -25,6 +25,7 @@ async def main():
             for _ in range(n): await g.keyboard.press('ArrowUp',delay=120); await g.wait_for_timeout(120)
         async def same(gs,what,most=4.5):
             ks=await asyncio.gather(*[kw(g) for g in gs]); far=max(((x[3]-y[3])**2+(x[4]-y[4])**2)**.5 for k in ks[1:] for x,y in zip(ks[0]['all'],k['all'])); ts=[k['time'] for k in ks]; check(far<most+30*min(max(ts)-min(ts),0.6) and len({len(k['all']) for k in ks})==1,f"{what}: karts at most {far:.1f} m apart, clocks {ts}, fps {[k['fps'] for k in ks]}")
+            if 'sky' in ks[0] and ks[0]['sky']['kind']: q=[k['sky'] for k in ks]; check(len({(x['kind'],x['hour'],str(x['wets'])) for x in q})==1 and max(x['film'] for x in q)-min(x['film'] for x in q)<0.03,f"{what}: the same weather and tyres, {q}")
             if far>6: say('     ',[(x[0],x[1],'done',[k['all'][i][2] for k in ks],'at',[k['all'][i][3:5] for k in ks]) for i,x in enumerate(ks[0]['all']) if max(((x[3]-k['all'][i][3])**2+(x[4]-k['all'][i][4])**2)**.5 for k in ks)>3])
         green="kw.phase===2&&kw.state==='race'"
         if STORY=='friends':
@@ -33,10 +34,15 @@ async def main():
                 await a.wait_for_timeout(700)
                 for k in ['ArrowDown']*2+['ArrowRight']*int(os.environ['TRACK']): await a.keyboard.press(k,delay=120); await a.wait_for_timeout(150)
                 await a.wait_for_timeout(1500); check(await until(a,"kw.net.track!=='mooresville'&&kw.track===kw.net.track&&kw.state==='menu'",40),'the host has the other track')
+            if os.environ.get('SKY'):        # Weather and time of day, as in "2,4": the last two rows before LEAVE
+                await a.wait_for_timeout(700); await pick_up(a,2 if os.environ.get('TRACK') else 0); sky,hour=map(int,os.environ['SKY'].split(','))
+                for k in ['ArrowDown']*8+['ArrowRight']*sky+['ArrowDown']+['ArrowRight']*hour: await a.keyboard.press(k,delay=120); await a.wait_for_timeout(150)
+                await a.screenshot(path=OUT+'/sky.png'); await pick_up(a,9)
             g=await person('Ben',AT(1)+'&dl-room='+code); await name(g,'Ben'); check(await until(a,"kw.net.here===2"),'Ben came by the link'); await g.wait_for_timeout(500); await a.screenshot(path=OUT+'/room.png')
-            if os.environ.get('TRACK'): check(await until(g,"kw.net&&kw.track===kw.net.track&&kw.state==='menu'",40),'and Ben got it too'); await pick_up(a,2)
+            if os.environ.get('TRACK'): check(await until(g,"kw.net&&kw.track===kw.net.track&&kw.state==='menu'",40),'and Ben got it too'); await pick_up(a,0 if os.environ.get('SKY') else 2)
             await a.keyboard.press('Enter',delay=150); check(all(await asyncio.gather(until(a,green),until(g,green))),'racing'); await a.keyboard.down('ArrowUp'); await g.wait_for_timeout(5000); await same([a,g],'both see the same')
             c=await person('Cat',AT(2)+'&dl-room='+code); await name(c,'Cat'); check(await until(c,green),'a latecomer races'); await c.wait_for_timeout(2500); k=await kw(c); check(k['kmh']>15 and k['net']['auto'],f"in a kart that is going, {k['kmh']} km/h"); await same([a,g,c],'all three see the same')
+            for q,n in ((a,'ada'),(c,'cat')): await q.screenshot(path=f'{OUT}/race-{n}.png')
             await c.keyboard.down('ArrowUp'); check(await until(c,"!kw.net.auto",3),'and takes the wheel'); await c.keyboard.up('ArrowUp')
             await c.reload(); await until(c,"window.kw&&kw.state!=='loading'",40); check(await until(c,green),'page loaded again: straight back in the race'); await c.wait_for_timeout(1500)
             before=(await kw(g))['all']; await a.context.close(); await g.wait_for_timeout(10000); k=await kw(g); q=await kw(c); check(k['net']['host']!=q['net']['host'],'the host left: another one took over'); moved=[(w[0],w[1],round(w[2]-v[2])) for v,w in zip(before,k['all'])]; check(all(w[2]>v[2]+30 for v,w in zip(before,k['all']) if v[1]!=0 and v[0]!='Ada'),f"everyone drives on: {moved}"); await same([g,c],'and both still see the same')
