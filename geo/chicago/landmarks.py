@@ -54,14 +54,6 @@ for x in (m-8.6,m+8.6): p.box(x-1.3,x+1.3,Y-.3,Y+2.,-.1,4.6,LIME,'stone','lru');
 for i,x in enumerate((-6.9,-2.3,2.3,6.9)):      # Flags on slanted poles, without any country's colours
     a_=p.at(m+x,.6,Y+7.6); b_=p.at(m+x,3.6,Y+10.4); beam(p.k,a_,b_,.09,(.55,.55,.52)); q0,q1=np.array(p.at(m+x,1.9,Y+8.75)),np.array(p.at(m+x,3.5,Y+10.25)); q2,q3=q1-[0,2.3,0],q0-[0,2.,0]; col=((.55,.06,.05),(.60,.60,.57),(.08,.16,.34),(.30,.45,.60))[i]
     for sg in (1,-1): put(p.k,[q0+p_ for p_ in (0,)]+[q1,q2],col,'awning',[(0,1),(1,1),(1,0)],(0,0,sg)); put(p.k,[q0,q2,q3],col,'awning',[(0,1),(1,0),(0,0)],(0,0,sg))
-def blob(k,c,r,col,d=(1,0),n=9,m_=6):
-    """A stretched ball: how far it goes along d, up, and across."""
-    d=np.array(d,float); o=np.array([-d[1],d[0]]); P=[[(lambda a,u,s:(c[0]+d[0]*a+o[0]*s,c[1]+u,c[2]+d[1]*a+o[1]*s))(r[0]*np.sin(f)*np.cos(t),r[1]*np.cos(f),r[2]*np.sin(f)*np.sin(t)) for t in np.linspace(0,2*np.pi,n+1)] for f in np.linspace(0,np.pi,m_+1)]
-    for i in range(m_):
-        for j in range(n):
-            q=[np.array(P[a][b]) for a,b in ((i,j),(i,j+1),(i+1,j+1),(i+1,j))]; N=lambda v: tuple((v-np.array(c))/np.array([r[0]**2,r[1]**2,r[0]**2])); 
-            if i: put(k,q[:3],col,'iron',[(0,0),(1,0),(1,1)],np.array([N(v) for v in q[:3]]))
-            if i<m_-1: put(k,[q[0],q[2],q[3]],col,'iron',[(0,0),(1,1),(0,1)],np.array([N(v) for v in (q[0],q[2],q[3])]))
 def lion(x,z,y,turn):
     """A green bronze lion that stands and looks at the street."""
     at=lambda f,u,s: (lambda q:(q[0],q[1],q[2]))(p.at(x+s,z+f,y+u)); k=p.k; o_=p.o; B_=lambda f,u,s,r: blob(k,at(f,u,s),r,BRONZE,o_)

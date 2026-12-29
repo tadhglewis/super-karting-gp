@@ -243,6 +243,49 @@ def office(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
         p.run(0,w,[(0,top-.1),(.08,top),(.08,top+.45),(-.25,top+.47),(-.25,top-.2)],c2)
     else: p.run(0,w,[(0,top-.1),(.16,top),(.16,top+.35),(-.25,top+.37),(-.25,top-.2)],c2)
     if st['roofed']: verandah(p,w,ground,min(gx+3.75,y1-.4),room,st,lk['verandah'],seed)
+def town(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
+    """A house of the old South from about 1820 to 1880: a low ground floor half under the street, stairs up to the front door, windows in even rows with shutters, a cornice."""
+    w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); G=[ground(x) for x in np.linspace(.3,w-.3,7)]; g0=max(G); wall,kd,trim=st['wall'],st['kind'],st['trim']; hi=top-g0; up=1.65 if hi>7.5 and w>3.5 else .45; y0=g0+up; n=max(1,int(round((top-.95-y0)/3.7))); fh=(top-.95-y0)/n; m=max(1,int(round(w/2.95))); s=w/m
+    BL=[(.030,.060,.045),(.035,.036,.040),(.095,.060,.045),(.055,.075,.095),(.20,.19,.17)]; bl=BL[int(rg.integers(len(BL)))]; shut=rg.random()<.62 and s>2.1; base=tint(wall,.72) if rg.random()<.6 else wall; quoin=kd!='brick' and rg.random()<.35; hood=rg.random()<.5; lintel=trim if rg.random()<.7 else tint(wall,.7)
+    p.face(0,w,low,y0-.12,0,base,kd if kd=='brick' else 'courses',(.72,.95)); p.face(0,w,y0-.12,top,0,wall,kd,(1.,.85)); p.run(0,w,[(0,y0-.24),(.07,y0-.22),(.07,y0-.04),(0,y0)],lintel)
+    if rg.random()<.45 and n>1: p.run(0,w,[(0,y0+fh-.10),(.05,y0+fh-.08),(.05,y0+fh+.10),(0,y0+fh+.12)],lintel)
+    hs=max(1,int(round(w/13.))); q=m/hs; doors=set(min(m-1,int((i+(.5 if q>3.5 else .12 if rg.random()<.5 else .88))*q)) for i in range(hs)) if w>3.4 else set(); st2={**st,'panes':1,'trim':lintel}
+    for i in range(m):
+        x=s*(i+.5); ww=min(1.08,s-.9 if shut else s-.7)
+        if ww<.45: continue
+        for f in range(n):
+            if f==0 and i in doors: continue
+            y=y0+fh*f+(.62 if f else .55); h=min(fh*(.58 if f else .62),2.25 if f==0 else 1.95); window(p,x,y,ww,h,st2,(seed*3.3+i*.37+f*.61)%1,frame=.07,out=.05,full=False)
+            if hood: p.box(x-ww/2-.2,x+ww/2+.2,y+h+.14,y+h+.30,0,.17,lintel,'trim','lrud')
+            if shut:
+                for e in (-1,1): c_=x+e*(ww/2+.36); p.box(c_-.27,c_+.27,y-.02,y+h+.06,0,.07,bl,'boards','lr')
+        if up>1 and i not in doors and rg.random()<.8: window(p,x,g0+.28,min(ww,.9),.85,st2,(seed+i*.21)%1,frame=.05,out=.03,full=False)
+    for i in doors:
+        x=s*(i+.5); dh=min(2.25,fh-.8); D=float(min(room-.45,1.45)); p.face(x-.52,x+.52,y0,y0+dh,.03,st['door'],'door',uv0=(0,0)); p.face(x-.52,x+.52,y0+dh+.05,y0+dh+.42,.035,(1.04/6,.37/6,.07),'glass',own=seed,uv0=(0,0))
+        for e in (-1,1): p.box(x+e*.72-.13,x+e*.72+.13,y0,y0+dh+.5,0,.24,trim,'trim','lr')
+        p.box(x-1.0,x+1.0,y0+dh+.5,y0+dh+.78,0,.42,trim,'trim','lrud')
+        if rg.random()<.5: p.quad([p.at(x-1.05,.40,y0+dh+.78),p.at(x+1.05,.40,y0+dh+.78),p.at(x+.02,.40,y0+dh+1.3),p.at(x-.02,.40,y0+dh+1.3)],trim,'trim')
+        if D>.95:      # The landing before the door, and stairs down along the wall
+            sc=(.36,.33,.29) if rg.random()<.6 else (.25,.15,.115); e=1 if x<w/2 else -1; r=max(2,int(round(up/.185))); ru=.29; end=x+e*(.85+r*ru)
+            if end<.1 or end>w-.1: e=-e
+            p.box(x-.85,x+.85,ground(x)-.3,y0,0,D,sc,'stone','lru')
+            for j in range(r):
+                u=x+e*(.85+ru*j); v=u+e*ru; y=y0-up*(j+1)/(r+1); u,v=min(u,v),max(u,v); p.box(u,v,ground(x)-.3,y,0,D,sc,'stone','u'+('r' if e>0 else 'l'))
+            c=(.03,.035,.035); f=p.fine; L=ru*r; y1=y0-up*r/(r+1); xa,xb=x+e*.85,x+e*(.85+L)
+            A_=[(x-e*.85,y0+.92),(xa,y0+.92),(xb,y1+.92)]
+            for (u,yu),(v,yv) in zip(A_[:-1],A_[1:]):
+                P_=[p.at(u,D-.04,yu-.05),p.at(v,D-.04,yv-.05),p.at(v,D-.04,yv),p.at(u,D-.04,yu)]; p.quad(P_ if v>u else [P_[1],P_[0],P_[3],P_[2]],c,'iron'); z=max(2,int(abs(v-u)/.22))
+                for j in range(z+1): t=j/z; xx=u+(v-u)*t; yy=yu+(yv-yu)*t; f.face(xx-.014,xx+.014,yy-.92,yy,D-.05,c,'iron')
+        else: p.box(x-.8,x+.8,ground(x)-.2,min(y0,ground(x)+.4),0,max(D,.3),(.36,.33,.29),'stone','lru')
+    if n>1 and room>1.9 and rg.random()<.30:      # An iron balcony on the first floor
+        i=sorted(doors)[0] if doors else m//2; xa,xb=max(.2,s*(i+.5)-1.6),min(w-.2,s*(i+.5)+1.6); y=y0+fh+.15; c=(.035,.045,.042); p.box(xa,xb,y-.10,y,0,1.0,c,'iron','lrud'); p.box(xa,xb,y+.93,y+.98,.95,1.0,c,'iron','ud'); z=int((xb-xa)/.16)
+        for j in range(z+1): xx=xa+(xb-xa)*j/z; p.fine.face(xx-.014,xx+.014,y,y+.95,.98,c,'iron')
+        for xx in (xa+.3,xb-.3): p.quad([p.at(xx-.03,.02,y-.8),p.at(xx+.03,.02,y-.8),p.at(xx+.03,.85,y-.1),p.at(xx-.03,.85,y-.1)],c,'iron')
+    if quoin:
+        for j in range(int((top-1.-y0)/.42)):
+            L=.55 if j%2 else .36; y=y0+.42*j
+            for u,v in ((0,L),(w-L,w)): p.fine.box(u,v,y+.02,y+.40,0,.05,lintel,'stone','lrud')
+    cornice(p,-.02,w+.02,top+.35,{**st,'trim':trim},1.1 if hi>8 else .8,rg.random()<.75); pipes(p,w,low,top,st,rg)
 def side(k,a,b,d,o,low,top,ground,lk,st,rg,seed,windows=True,over=None):
     """A wall that does not face the street: plain, with a few windows when it stands free."""
     w=float(np.hypot(*(b-a))); p=Pen(k,a,d,o); p.face(0,w,low,top+.1,0,st['wall'],st['kind'],(.75,1.)); g=ground(w/2) if over is None else max(over,ground(w/2))      # over: the roof of the house next door
