@@ -10,6 +10,9 @@ from shapely.ops import unary_union
 from PIL import Image
 IN,OUT=sys.argv[1:3]; W=json.load(open(IN+'/place.json')); os.makedirs(OUT+'/data',exist_ok=True); os.makedirs(OUT+'/art',exist_ok=True); os.makedirs(OUT+'/world',exist_ok=True)
 HZ=np.load(IN+'/ground.npz'); H0=HZ['h'].astype(float); REACH=len(H0)//2; BASE=np.percentile(H0,1) if 'level' not in HZ else float(HZ['level']); H0=H0-BASE; BARE=HZ['bare']-BASE if 'bare' in HZ else None; LAWNS=json.load(open(IN+'/lawns.json')) if os.path.exists(IN+'/lawns.json') else []; B=json.load(open(IN+'/buildings.json')); B=[b for b in B if not any(Point(q).distance(Polygon(b['p']).buffer(0))<.3 for q in W.get('skip',[]))]; polys=[Polygon(b['p']).buffer(0) for b in B];      # `skip`: a corner of each thing the map calls a house but that hangs over the street
+for r_ in W.get('ramps',[]):      # Where two streets only meet by steps: from the height at one end of a line down to that at the other, `left` and `right` metres wide, and back to the land over `soft`
+    y_,x_=np.mgrid[-REACH:REACH,-REACH:REACH]+.5; p_,e_=np.array(r_['line'][0],float),np.array(r_['line'][1],float); w_=np.hypot(*(e_-p_)); d_=(e_-p_)/w_; u_=(x_-p_[0])*d_[0]+(y_-p_[1])*d_[1]; v_=-(x_-p_[0])*d_[1]+(y_-p_[1])*d_[0]; z0_,z1_=[float(np.median(H0[int(q[1]+REACH)-3:int(q[1]+REACH)+4,int(q[0]+REACH)-3:int(q[0]+REACH)+4])) for q in (p_,e_)]
+    t_=np.clip(u_/w_,0,1); k_=.2; t_=np.where(t_<k_,t_*t_/(2*k_),np.where(t_>1-k_,1-k_-(1-t_)**2/(2*k_),t_-k_/2))/(1-k_); S_=lambda q:np.clip(q,0,1)**2*(3-2*np.clip(q,0,1)); m_=S_(1-np.maximum(v_-r_['left'],-v_-r_['right'])/r_['soft'])*S_(1+u_/6)*S_(1-(u_-w_)/12); H0=H0*(1-m_)+(z0_+(z1_-z0_)*t_)*m_; BARE=BARE*(1-m_)+(z0_+(z1_-z0_)*t_)*m_ if BARE is not None else None; print('ramp from',round(z0_,1),'to',round(z1_,1),'in',round(w_),'m')
 U=unary_union([q for q in polys if q.distance(LineString(W['route']+W['route'][:1]))<45]).simplify(.05)
 def at(A,x0,y0,r,p):
     p=np.asarray(p,float); u=(p[...,0]-x0)/r-.5; v=(p[...,1]-y0)/r-.5; h,w=A.shape; u=np.clip(u,0,w-1.001); v=np.clip(v,0,h-1.001); i=u.astype(int);j=v.astype(int);u=u-i;v=v-j
@@ -81,6 +84,9 @@ K=g1(K,1.2,axis=0,mode='wrap'); corners.sort(); print(len(corners),'corners',[(q
 PT=W['pits']; o=np.array(PT['along'][0],float); e=np.array(PT['along'][1],float); r_=np.array([e[1],-e[0]]); A=lambda u,w: o+e*u+r_*w      # u along the straight, w to its right, away from the houses
 pad=36; x0,y0=np.floor((C.min(0)-pad)/10)*10; x1,y1=np.ceil((C.max(0)+pad)/10)*10; x0,y0,x1,y1=[int(q) for q in (x0,y0,x1,y1)]; print('window',x0,y0,x1,y1)
 finer=lambda H,s:gf(at(H,-REACH,-REACH,1.,np.stack(np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5),-1)),s); near=finer(H0,2.5 if BARE is None else 1.5); bare=near if BARE is None else finer(BARE,1.); q_=REACH//2
+if 'level_out' in W:      # The scan's bumps under the wheels, smoothed along the lap over so many metres; the land beside the road moves with it
+    from scipy.ndimage import gaussian_filter1d; from scipy.spatial import cKDTree
+    z_=at(near,x0,y0,1.,C); dz=gaussian_filter1d(z_,W['level_out'],mode='wrap')-z_; gx_,gy_=np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5); dd_,k_=cKDTree(C).query(np.c_[gx_.ravel(),gy_.ravel()],distance_upper_bound=22.); m_=dd_<22; o_=np.zeros(gx_.size); f_=np.clip((dd_[m_]-9)/13,0,1); o_[m_]=dz[k_[m_]]*(1-f_*f_*(3-2*f_)); near=near+gf(o_.reshape(gx_.shape),1.); print('levelled by at most',round(float(abs(dz).max()),2))
 farv=gf(H0 if BARE is None else BARE,3.).reshape(q_,4,q_,4).mean((1,3))
 # ---- the pits, in the open beside the straight: the way in, eight boxes at an angle, a second lane behind them and the way back (as tools/pits.py)
 HALF=2.8; TURN=np.radians(42); BEND=7.; OVER=7.1; STEP=4.4; COUNT=8; ease=lambda t:t*t*(3-2*t)

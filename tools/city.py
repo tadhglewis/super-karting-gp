@@ -14,7 +14,7 @@ part('def bil(','HILLS=')
 def land(x,n):
     x=np.asarray(x,float); n=np.asarray(n,float); a=bil(near,x-x0-.5,n-y0-.5); b=bil(far,(x+REACH)/4-.5,(n+REACH)/4-.5); return np.where((x>x0+.5)&(x<x1-.5)&(n>y0+.5)&(n<y1-.5),a,b)
 def below(x,n):      # The land without the bridges over it
-    z=land(x,n); return z if not BRIDGES else np.where(contains_xy(SPAN8,x,n),bil(BARE,np.asarray(x,float)-x0-.5,np.asarray(n,float)-y0-.5),z)
+    z=land(x,n); return z if not BRIDGES else np.where(contains_xy(SPAN8,x,n),np.minimum(bil(BARE,np.asarray(x,float)-x0-.5,np.asarray(n,float)-y0-.5),z),z)
 part('C=np.array(T','def edge_gap')
 LANE=np.array(T['lane']); RT=cKDTree(C)
 def edge_gap(x,n):
@@ -238,14 +238,15 @@ for H_ in houses:
 if os.path.exists(IN+'/landmarks.py'): exec(compile(open(IN+'/landmarks.py').read(),'landmarks.py','exec'),dict(globals()))
 # --- the land, fine beside the road and coarse behind the houses
 ON=np.array([1.,0]); solid_=unary_union([h['p'].buffer(-.3) for h in houses if h['near']<200]); shp_prepare(solid_)
-for X0 in range(x0,x1,60):
-    for Y0 in range(y0,y1,60):
+GT=W.get('tiles',60); FINE=W.get('fine',[[12,1]])      # tiles: how wide one piece of land is. fine: up to how far from the road its squares are how large, 5 m past the last
+for X0 in range(x0,x1,GT):
+    for Y0 in range(y0,y1,GT):
         V_,NN_,U_,I_=[],[],[],[]; k=0
-        for a in range(X0,min(X0+60,x1),10):
-            for b in range(Y0,min(Y0+60,y1),10):
+        for a in range(X0,min(X0+GT,x1),10):
+            for b in range(Y0,min(Y0+GT,y1),10):
                 c=(a+5,b+5); d=min(float(edge_gap(*c)),near_pit(c)-3)
                 if d>14 and solid_.contains(rect(a,b,a+10,b+10)): continue
-                sz=1 if d<12 else 5; gx,gy=np.meshgrid(np.arange(a,a+10.1,sz),np.arange(b,b+10.1,sz)); g=edge_gap(gx,gy); z=below(gx,gy)-.045*(1-np.clip((g-.3)/.9,0,1))-np.where(g<-1.2,.25,0)-(.01 if sz>1 else 0)
+                sz=next((z for f,z in FINE if d<f),5); gx,gy=np.meshgrid(np.arange(a,a+10.1,sz),np.arange(b,b+10.1,sz)); g=edge_gap(gx,gy); z=below(gx,gy)-.045*(1-np.clip((g-.3)/.9,0,1))-np.where(g<-1.2,.25,0)-(.01*(sz>1)+.04*(sz>5))
                 n_=gx.shape[0]; q=np.stack([g[:-1,:-1],g[1:,:-1],g[1:,1:],g[:-1,1:]],-1).max(-1)>-1.6; ix=grid_ix(n_,n_,q); V_.append(np.stack([gx,z,gy],-1).reshape(-1,3)); NN_.append(normals(gx.astype(float),gy.astype(float)).reshape(-1,3)); U_.append(np.stack([gx,gy],-1).reshape(-1,2)); I_.append(ix+k); k+=n_*n_
         if k: v=np.vstack(V_); mesh('ground',v,np.vstack(NN_),np.vstack(U_),np.vstack(I_),uv2=np.tile([30.,0],(len(v),1)))
 gx,gy=np.meshgrid(np.arange(-REACH,REACH+1,10.),np.arange(-REACH,REACH+1,10.)); inn=(gx>x0)&(gx<x1)&(gy>y0)&(gy<y1); z=land(gx,gy)-np.where(inn,1.,.05); q=np.stack([inn[:-1,:-1],inn[1:,:-1],inn[1:,1:],inn[:-1,1:]],-1).all(-1); mesh('ground',np.stack([gx,z,gy],-1),normals(gx,gy),np.stack([gx,gy],-1).reshape(-1,2),grid_ix(*gx.shape,~q),uv2=np.tile([30.,0],(gx.size,1)))
