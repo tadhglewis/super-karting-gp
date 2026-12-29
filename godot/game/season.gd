@@ -6,7 +6,7 @@ extends RefCounted
 static var file := "user://season.json"      ## The tests use one of their own
 const POINTS := [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
 const FASTEST := 1          ## For the fastest lap of the race
-const PARTS := ["bumper", "steering", "bent_axle", "frame", "engine"]
+const PARTS := ["bumper", "pod_l", "pod_r", "tail", "steering", "bent_axle", "frame", "engine"]
 const UP := 3               ## This place or better in the table moves you up
 
 ## The campaign. `on` is what kind of track it wants, `races` are [laps, endurance, weather]. `level` runs from 0, the easiest rivals there are, to 1, the best.

@@ -615,7 +615,7 @@ func _plan(r: Racer) -> void:
 	var s := r.sim; r.jobs = []; var t := 1.0; var worst := maxf(maxf(s.wear[0], s.wear[1]), maxf(s.wear[2], s.wear[3])); var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
 	r.next_wets = weather.pick(time)
 	if long or worst > 0.4 or flat or r.who == Racer.ME or r.next_wets != s.wets: r.jobs.append("tyres"); t += 4.5
-	var broken := s.bumper + s.steering + s.bent_axle + s.frame + s.engine
+	var broken := s.bumper + (s.pod_l + s.pod_r + s.tail) * 0.5 + s.steering + s.bent_axle + s.frame + s.engine
 	if broken > 0.15 or not s.dents.is_empty(): r.jobs.append("repairs"); t += 1.5 + broken * 1.6
 	var need := (laps - r.lap + 1.5) * 0.23 * track.lap * rate() - s.fuel
 	if long and need > 0.1: r.jobs.append("fuel"); t += minf(0.5 + need * 0.35, 2.5)
@@ -730,7 +730,7 @@ func _breaks(r: Racer, by: Racer, hard: float) -> void:
 func _bad_luck(r: Racer) -> void:
 	if r.fails_at <= 0.0 or r.done < r.fails_at: return
 	r.fails_at = 0.0; if randf() < 0.5: r.sim.engine = maxf(r.sim.engine, 0.62)
-	else: var i := randi_range(2, 3); r.sim.puncture[i] = 1.0
+	else: var i := randi_range(2, 3); r.sim.blow(i)
 
 func _came_in(r: Racer) -> void:
 	if r == me: said.emit("pit_in", {})
