@@ -25,8 +25,12 @@ var sunny: Array[ShaderMaterial] = []      ## Materials that want to know where 
 var kit := {}       ## Meshes others may use
 var _crowd: Node3D          ## The people beside the track, one mesh each
 var _lit_road: ShaderMaterial
-const REACH := 115.0     # How far from the camera trees are real, and pictures beyond
 const CLOSE := 14.0      # How far from a row of tyres its plainer copy takes over
+const REACH := [40.0, 70.0, 115.0, 115.0]     ## How far from the camera trees are real, and pictures beyond, at each graphics setting
+var _trees: Array[ShaderMaterial] = []       ## Everything that has to know that
+var _groves: Array[MultiMeshInstance3D] = []
+var _bits: Array[MultiMeshInstance3D] = []   ## Things and cars that stand about
+var _stacks := []        ## Tyres and blocks: [where they are, whole, plain]
 var _tufts: Array[MultiMeshInstance3D] = []
 
 static func tex(name: String) -> Texture2D: return load("res://art/%s.png" % name)
@@ -102,7 +106,8 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		if count % 12 == 0: await wait.call()
 	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft(), folk = _tree(), sail = _sail(), leaf = _leaf(), bloom = _bloom(), cone = _cone()}
 	var plainer := {tyres = _tyres(true), block = _block(true)}
-	if not light: _real(shapes)
+	if light: mats.tree.set_shader_parameter("reach", 0.0)
+	else: _real(shapes)
 	var things: Node = load("res://models/props.scn").instantiate()
 	for m: Node in things.get_children(): shapes["prop" + String(m.name).substr(1)] = m.mesh
 	things.free(); things = load("res://models/cars.scn").instantiate()
@@ -125,8 +130,10 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["sail", "cone"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if m.kind != "tuft": _pieces[-1] = n
 		if Loose.KINDS.has(m.kind): loose.take(m.kind, mm)
-		if m.kind.begins_with("real"): n.visibility_range_end = REACH + 45.0
+		if m.kind.begins_with("real"): _groves.append(n)
 		if m.kind in ["leaf", "bloom"]: n.visibility_range_end = 95.0
+		if m.kind.begins_with("prop") or m.kind.begins_with("car"): _bits.append(n)
+		if plainer.has(m.kind): _stacks.append([mm, shapes[m.kind], plainer[m.kind]])
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
@@ -210,6 +217,24 @@ func _from(v: Array, uv: Array, ix: Array) -> ArrayMesh:
 	var n := PackedVector3Array(); n.resize(v.size()); n.fill(Vector3.UP); a[Mesh.ARRAY_NORMAL] = n
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-0.6, 0, -0.6), Vector3(1.2, 1.1, 1.2)); return m
 
+## How much there is to draw at a graphics setting, 0 to 3. Phones have a tenth of the time for it that a computer has.
+func detail(level: int, grass: float) -> void:
+	for t in _tufts: t.visible = grass > 0.0; t.visibility_range_end = maxf(grass, 1.0)
+	for t in _groves:      # Up to Medium every tree is on its own, so only the few that are close are worked out at all. Above, whole groups are fewer calls
+		t.visibility_range_end = REACH[level] + 45.0; t.multimesh.visible_instance_count = 0 if level < 2 else -1
+		if level < 2 and t.get_child_count() == 0: _single(t)
+		for one: GeometryInstance3D in t.get_children(): one.visible = level < 2; one.visibility_range_end = REACH[level] + 4.0
+	for t in _bits: t.visibility_range_end = 130.0 if level == 0 else 0.0
+	for m in _trees: m.set_shader_parameter("reach", REACH[level])
+	for m: Array in _stacks: m[0].mesh = m[2 if level == 0 else 1]
+
+func _single(grove: MultiMeshInstance3D) -> void:
+	var all := grove.multimesh; var b := all.buffer; var k := b.size() / maxi(all.instance_count, 1)
+	if k == 0: return      # Without a window there is nothing in it
+	for i in all.instance_count:
+		var mm := MultiMesh.new(); mm.transform_format = all.transform_format; mm.use_custom_data = true; mm.mesh = all.mesh; mm.instance_count = 1; mm.buffer = b.slice(i * k, (i + 1) * k)
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = grove.material_override; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; grove.add_child(n)
+
 ## A stack of three old car tyres, turned on a lathe. The colour says which of the three, for the shader to push them about a little.
 func _tyres(far := false) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rows: Array[Vector3] = []
@@ -247,7 +272,7 @@ func _real(shapes: Dictionary) -> void:
 	var strip: Image = (load("res://art/bark.jpg") as Texture2D).get_image(); if strip.is_compressed(): strip.decompress()
 	strip.convert(Image.FORMAT_RGB8); var layers: Array[Image] = []
 	for i in int(it.bark): var q := strip.get_region(Rect2i(0, i * 512, 512, 512)); q.generate_mipmaps(); layers.append(q)
-	var bark := Texture2DArray.new(); bark.create_from_images(layers); var kinds := {wood = shader("bark", {bark = bark, baked = own("light"), window = track.window, reach = REACH}), leaf = shader("leaves", {sprays = tex("sprays"), reach = REACH})}
+	var bark := Texture2DArray.new(); bark.create_from_images(layers); var kinds := {wood = shader("bark", {bark = bark, baked = own("light"), window = track.window}), leaf = shader("leaves", {sprays = tex("sprays")})}; _trees.assign([kinds.wood, kinds.leaf, mats.tree])
 	var cut := func(r: Array) -> PackedByteArray: return raw.slice(int(r[0]), int(r[0] + r[1]))
 	for k in it.trees.size():
 		var mesh := ArrayMesh.new()

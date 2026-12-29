@@ -5,7 +5,7 @@ extends Control
 
 signal picked(what: String, value: Variant)
 const ROW := 58
-const WIDE := {home = 520.0, settings = 2000.0, season = 760.0, room = 2000.0, result = 620.0, help = 640.0}      ## How wide a page is on a phone on its side, and otherwise 440
+const WIDE := {race = 640.0, home = 520.0, settings = 2000.0, season = 760.0, room = 2000.0, result = 620.0, help = 640.0}      ## How wide a page is on a phone on its side, and otherwise 440
 var main: Node
 var page := ""
 var _col: Flow
@@ -16,6 +16,7 @@ var _up := false           ## Upright
 var _many := false         ## A result of more karts than fit below each other
 var _scroll: ScrollContainer
 var _title: Label
+var _logo: TextureRect          ## In place of the title on the first page
 var _sub: Label
 var _panel: PanelContainer
 var _bold: Font = load("res://fonts/BarlowCondensed-Bold.ttf")
@@ -34,7 +35,7 @@ func _ready() -> void:
 		var q := (_back.get_theme_stylebox(k) as StyleBoxFlat).duplicate(); q.content_margin_left = 6; q.content_margin_right = 6; q.content_margin_bottom = 8; if k == "normal": q.bg_color.a = 0.14
 		_back.add_theme_stylebox_override(k, q)
 	_back.visible = false; top.add_child(_back)
-	_title = _label("", _head, 50, Hud.YELLOW); top.add_child(_title); _sub = _label("", _text, 22, Color(0.86, 0.86, 0.84)); _sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(_sub)
+	_title = _label("", _head, 50, Hud.YELLOW); top.add_child(_title); _logo = TextureRect.new(); _logo.texture = load("res://art/logo.svg"); _logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; _logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT; _logo.mouse_filter = Control.MOUSE_FILTER_IGNORE; top.add_child(_logo); _sub = _label("", _text, 22, Color(0.86, 0.86, 0.84)); _sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(_sub)
 	_scroll = ScrollContainer.new(); _scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; _scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; _scroll.follow_focus = true; v.add_child(_scroll)
 	_col = Flow.new(); _col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _scroll.add_child(_col); _col.minimum_size_changed.connect(_shade); resized.connect(fit); fit()
 
@@ -45,10 +46,12 @@ func fit() -> void:
 	var sb: StyleBoxEmpty = _panel.get_theme_stylebox("panel"); var side := 30.0 if not (_low or _up) else 20.0; var wide := 470.0
 	if _up: wide = minf(size.x, 680.0)
 	elif _many and not _low: wide = 760.0
+	elif page == "race" and not _low: wide = 720.0
 	elif _low: wide = minf(WIDE.get(page, 440.0) + 2 * side, size.x - e.x - e.z)
 	sb.content_margin_left = side + e.x; sb.content_margin_right = side; sb.content_margin_top = (22.0 if not _low else 12.0) + e.y; sb.content_margin_bottom = (20.0 if not _low else 8.0) + e.w
 	if _up: sb.content_margin_top = maxf(e.y, 0.0) + 62.0 * Hud.pt      # Below the button of Devs Listened and the camera
-	_col.cols = 2 if (_low and page in ["home", "settings", "room", "result", "season"]) or (_up and page in ["home", "result", "season"]) or _many else 1; _col.gap = 7.0 if not _low else 6.0; _title.get_parent().custom_minimum_size.y = 58.0 * Hud.pt - sb.content_margin_top + e.y if _low and not _sub.visible else 0.0
+	_col.cols = 2 if (_low and page in ["home", "race", "settings", "room", "result", "season"]) or (_up and page in ["home", "result", "season"]) or _many or (page == "race" and not _up) else 1; _col.gap = 7.0 if not _low else 6.0; _title.get_parent().custom_minimum_size.y = 58.0 * Hud.pt - sb.content_margin_top + e.y if _low and not _sub.visible else 0.0
+	var tall := 92.0 if not (_low or _up) else (62.0 if _low else 112.0); _logo.custom_minimum_size = Vector2(tall * _logo.texture.get_width() / _logo.texture.get_height(), tall)
 	_panel.position = Vector2.ZERO; _panel.custom_minimum_size = Vector2(minf(wide + (e.x if _low else 0.0), size.x), size.y); _panel.size = _panel.custom_minimum_size; _col.queue_sort(); _shade()
 
 ## The dark behind the words: from the left, or from the top as far as they go.
@@ -67,7 +70,7 @@ func row(text: String, run: Callable, main_one := false) -> Button:
 		for c in _back.pressed.get_connections(): _back.pressed.disconnect(c.callable)
 		_back.pressed.connect(func() -> void: main.sound.shot("click", 0.6); run.call()); _back.visible = true; if _focus == null: _focus = _back
 		return _back
-	var b := _button(text, main_one); if main_one and page == "home": b.set_meta("wide", true)
+	var b := _button(text, main_one); if main_one and page in ["home", "race"]: b.set_meta("wide", true)
 	b.pressed.connect(func() -> void: main.sound.shot("click", 0.6); run.call()); b.mouse_entered.connect(func() -> void: if not b.disabled and main.controls.device != Controls.TOUCH: b.grab_focus()); _col.add_child(b)
 	if _focus == null: _focus = b
 	return b
@@ -95,11 +98,18 @@ func words(t: String, c := Color(0.80, 0.80, 0.78), s := 21) -> Label: var l := 
 func space(h := 6) -> void: var c := Control.new(); c.custom_minimum_size.y = h; c.set_meta("wide", true); _col.add_child(c)
 
 func show_page(name: String, title: String, sub := "") -> void:
-	page = name; _many = false; visible = true; _title.text = title; _sub.text = sub; _sub.visible = sub != ""; _focus = null; _back.visible = false; _scroll.scroll_vertical = 0
+	page = name; _many = false; visible = true; _title.text = title; _logo.visible = name == "home"; _title.visible = not _logo.visible; _sub.text = sub; _sub.visible = sub != ""; _focus = null; _back.visible = false; _scroll.scroll_vertical = 0
 	for c in _col.get_children(): _col.remove_child(c); c.queue_free()
 	fit()
 
+## Two columns of rows whose value changes with left and right: up and down go through them in reading order.
+func _chain() -> void:
+	if _col.cols < 2 or page in ["home", "result", "season"]: return
+	var all := _col.get_children().filter(func(c: Node) -> bool: return c is Button and not c.disabled)
+	for i in all.size(): all[i].focus_neighbor_bottom = all[i].get_path_to(all[(i + 1) % all.size()]); all[i].focus_neighbor_top = all[i].get_path_to(all[i - 1])
+
 func focus() -> void:
+	_chain()
 	if _focus: grab.call_deferred(_focus)
 
 func grab(c: Variant) -> void:

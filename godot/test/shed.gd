@@ -32,8 +32,8 @@ func _init() -> void:
 	ok("laps whole %s, stripped bare %s" % tops, tops[1].size() == 3 and tops[1][2] > tops[0][2])
 	# The wire: what another browser makes of it
 	var r := Racer.new(); r.sim = kart(t); r.sim.bumper = 1.0; r.sim.pod_l = 0.7; r.sim.pod_r = 0.98; r.sim.tail = 0.3; r.sim.puncture[2] = 1.0; r.sim.wets = true
-	var n := Net.pack(r, 1000.0); var o := Racer.new(); o.sim = kart(t); var f := FarKart.new(o, t, n, 1000.0); f.sit()
-	ok("over the wire: nose %.2f pods %.2f %.2f rear %.2f" % [o.sim.bumper, o.sim.pod_l, o.sim.pod_r, o.sim.tail], n.size() == FarKart.SIZE and o.sim.bumper >= KartSim.OFF and absf(o.sim.pod_l - 0.7) < 0.08 and o.sim.pod_r >= KartSim.OFF and o.sim.tail < KartSim.LOOSE and o.sim.puncture[2] == 1.0 and o.sim.puncture[3] == 0.0 and o.sim.wets)
+	r.box = 19; var n := Net.pack(r, 1000.0); var o := Racer.new(); o.sim = kart(t); var f := FarKart.new(o, t, n, 1000.0); f.sit()
+	ok("over the wire: nose %.2f pods %.2f %.2f rear %.2f" % [o.sim.bumper, o.sim.pod_l, o.sim.pod_r, o.sim.tail], n.size() == FarKart.SIZE and o.sim.bumper >= KartSim.OFF and absf(o.sim.pod_l - 0.7) < 0.08 and o.sim.pod_r >= KartSim.OFF and o.sim.tail < KartSim.LOOSE and o.sim.puncture[2] == 1.0 and o.sim.puncture[3] == 0.0 and o.sim.wets and o.box == 19)
 	r.sim.pod_l = 0.96; ok("a part that still hangs never arrives as gone", FarKart.level(r.sim.pod_l) == 6 and roundi(0.9699 * 20) / 20.0 < KartSim.OFF)
 	r.sim.repair(); ok("the pits put everything back", r.sim.bumper + r.sim.pod_l + r.sim.pod_r + r.sim.tail == 0.0)
 	print("all fine" if bad == 0 else "%d wrong" % bad); quit(bad)

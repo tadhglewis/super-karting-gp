@@ -139,7 +139,7 @@ func _blob() -> void:
 func with_screen() -> void:
 	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).lod_bias = 8.0
 	# A yellow screen with black digits; the top strip is not seen, its colours go to the six lights over the screen
-	var v := SubViewport.new(); v.size = Vector2i(428, 256); v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(v); var ink := Color(0.05, 0.045, 0.02)
+	var v := SubViewport.new(); v.size = Vector2i(428, 256); v.render_target_update_mode = SubViewport.UPDATE_DISABLED; _dash = v; add_child(v); var ink := Color(0.05, 0.045, 0.02)
 	var box := func(at: Rect2, c: Color) -> ColorRect: var r := ColorRect.new(); r.color = c; r.position = at.position; r.size = at.size; v.add_child(r); return r
 	var say := func(at: Rect2, size: int, side: int, t: String) -> Label:
 		var l := Label.new(); l.add_theme_font_override("font", load("res://fonts/BarlowCondensed-Bold.ttf")); l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", ink); l.position = at.position; l.size = at.size; l.horizontal_alignment = side; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.text = t; v.add_child(l); return l
@@ -152,10 +152,15 @@ func with_screen() -> void:
 	say.call(Rect2(14, 210, 40, 44), 18, HORIZONTAL_ALIGNMENT_LEFT, "RPM"); small.append(say.call(Rect2(46, 210, 92, 44), 38, HORIZONTAL_ALIGNMENT_RIGHT, "0")); say.call(Rect2(152, 210, 50, 44), 18, HORIZONTAL_ALIGNMENT_LEFT, "H2O"); small.append(say.call(Rect2(190, 210, 90, 44), 38, HORIZONTAL_ALIGNMENT_RIGHT, "52°")); say.call(Rect2(296, 210, 50, 44), 18, HORIZONTAL_ALIGNMENT_LEFT, "LAP"); small.append(say.call(Rect2(330, 210, 88, 44), 38, HORIZONTAL_ALIGNMENT_RIGHT, "1"))
 	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_texture = v.get_texture(); m.albedo_color = Color(0.85, 0.85, 0.85); m.cull_mode = BaseMaterial3D.CULL_DISABLED; kart.get_node("steering/screen").material_override = m
 
+var _dash: SubViewport
+var _dash_in := 0.0
 func set_revs(rpm: float) -> void:
+	_dash_in -= get_process_delta_time()
+	if _dash_in > 0.0 or _dash == null: return
+	_dash_in = 0.05; _dash.render_target_update_mode = SubViewport.UPDATE_ONCE      # Twenty times a second is as quick as the real one
 	for i in revs.size(): revs[i].color.a = 1.0 if rpm > i * 16000.0 / 24.0 else 0.10
 	for i in lights.size(): lights[i].color = Color(0.02, 0.02, 0.02) if rpm < 11500.0 + i * 550.0 else (Color(0.1, 1.0, 0.2) if i < 2 else (Color(1.0, 0.75, 0.05) if i < 4 else Color(1.0, 0.08, 0.05)))
-	if not small.is_empty() and Engine.get_process_frames() % 6 == 0: small[0].text = str(int(rpm / 100.0) * 100)
+	if not small.is_empty(): small[0].text = str(int(rpm / 100.0) * 100)
 
 ## The number of the gear takes the place of the water temperature on the small screen.
 var _gear_now := 0

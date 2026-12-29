@@ -483,7 +483,7 @@ func _wait_for_box(r: Racer, delta: float) -> float:
 		var other := _pick_box(r, r.pit_i + 3); if other != k and _load_of(other, r) == 0.0: var v := r.way_v; r.box = other; _way_to_box(r); r.way_v = v; return 99.0
 	return sqrt(2.0 * 3.0 * maxf(to_go, 0.0))
 
-func box_of(r: Racer) -> int: return r.box if r.box >= 0 else r.slot % pits.boxes.size()
+func box_of(r: Racer) -> int: return r.box % pits.boxes.size() if r.box >= 0 else r.slot % pits.boxes.size()
 
 ## Someone who gets to the pits another way than by the way in: across the grass, past a barrier, from anywhere. They are stopped at a box like everyone else.
 ## Nobody is taken in for running a little wide where the lane lies close to the track.

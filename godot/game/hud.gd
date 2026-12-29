@@ -47,9 +47,11 @@ func _ready() -> void: set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);
 
 func tell(text: String, sub := "", kind := 0, secs := 3.6) -> void: note = text; note_sub = sub; note_kind = kind; note_for = secs
 
+var _odd := false
 func _process(delta: float) -> void:
 	note_for -= delta; said_for -= delta; big_for -= delta
-	if visible: queue_redraw()
+	_odd = not _odd
+	if visible and (_odd or controls.device != Controls.TOUCH): queue_redraw()      # On a phone every other picture is enough
 
 static func clock(t: float) -> String:
 	if t <= 0.0: return "–:––.–––"
