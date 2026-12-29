@@ -28,5 +28,18 @@ func _go() -> void:
 	timed.call("contacts", race._contacts); timed.call("sort", race._sort); timed.call("tow", func() -> void: for r: Racer in race.racers: race._tow(r)); timed.call("where", func() -> void: for r: Racer in race.racers: race._where(r)); timed.call("walls", func() -> void: for r: Racer in race.racers: race._walls(r))
 	timed.call("loose", func() -> void: race.world.loose.step(0.0001, race.racers, race.track, func(_a: Vector3, _b: float, _c: bool) -> void: pass, race.me))
 	timed.call("think", func() -> void: for r: Racer in race.racers: if r.ai: race._think(r, 0.0001))
+	timed.call("step", func() -> void: race.step(0.00001))
+	timed.call("rules", func() -> void: for r: Racer in race.racers: race._rules(r, 0.00001))
+	timed.call("trouble", func() -> void: for r: Racer in race.racers: race._trouble(r, 0.00001))
+	timed.call("pits", func() -> void: for r: Racer in race.racers: race._pits(r, 0.00001))
+	print("  short: ", race.racers.filter(func(r: Racer) -> bool: return r.short).size(), " can: ", race.racers.filter(func(r: Racer) -> bool: return r.short and r.sim.can_glide()).size())
 	timed.call("sims", func() -> void: for r: Racer in race.racers: r.sim.advance(0.0001, 2))
+	for what: String in ["everything", "hud", "names", "sounds", "views", "pictures"]:
+		if what == "hud": main.hud.visible = false
+		elif what == "sounds": for o: Array in main.sound._others.values(): for q: AudioStreamPlayer3D in o: q.stop()
+		elif what == "views": for r: Racer in race.racers: r.view.visible = false
+		elif what == "pictures": main.set_process(false)
+		if what == "names": continue
+		var t := Time.get_ticks_usec(); for i in 200: await process_frame
+		print("  without %-10s %.2f ms a frame" % [what, (Time.get_ticks_usec() - t) / 200000.0])
 	quit()

@@ -13,6 +13,7 @@ const LIVERIES := [      # Twelve that nobody mixes up: the first colour covers 
 
 static var _made := {}
 static var _model: PackedScene
+static var _light: PackedScene
 
 var kart: Node3D
 var rig: Skeleton3D
@@ -38,6 +39,16 @@ var _dents := 0.0
 var _droop := 0.0
 var _rattle := 0.0
 var _far := false
+enum { WHOLE, LIGHT, STILL }      ## Every part moves; only wheels, steering and driver move; nothing moves on the kart
+const NEAR := 8.5         ## Metres from the camera within which every part is there
+const TURNS := 28.0       ## and within which its wheels turn and its driver steers
+var detail := WHOLE
+var _joined: MeshInstance3D       ## All the parts in one, for LIGHT and STILL
+var _rolling: MeshInstance3D     ## The wheels and the steering wheel in one, for STILL
+var _parts: Array[Node3D] = []
+var _turn := 0
+var _late := 0.0
+var _said := Vector3(-1, -1, -1)
 var _whole: Array[Mesh] = []
 var _rags: Array[Mesh] = []     ## What is left of a tyre that has blown, front and rear
 var _pedal := Vector2.ZERO    ## Brake and gas, as far as the feet have pressed them
@@ -63,6 +74,12 @@ func setup(livery: int, style: int, number: int) -> void:
 		var w: MeshInstance3D = (f if i < 2 else r).duplicate(); var m := rubber(i < 2); w.material_override = m; tyre_paint.append(m); kart.add_child(w); w.position = spots[i]; wheels.append(w)
 	_whole = [(f as MeshInstance3D).mesh, (r as MeshInstance3D).mesh]; f.free(); r.free()
 	_rags = [(kart.get_node("burst_front") as MeshInstance3D).mesh, (kart.get_node("burst_rear") as MeshInstance3D).mesh]; kart.get_node("burst_front").free(); kart.get_node("burst_rear").free()
+	if _light == null: _light = load("res://models/kart_far.scn")
+	var l: Node3D = _light.instantiate(); _joined = l.get_node("frame"); _rolling = l.get_node("rolling")
+	for n: MeshInstance3D in [_joined, _rolling]: n.owner = null; l.remove_child(n); kart.add_child(n); n.material_override = paint; n.visible = false
+	l.free()
+	for q: String in ["body", "axle", "fairing", "nassau", "stub_l", "stub_r", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r", "chain"]: _parts.append(kart.get_node(q))
+	for q: String in ["stub_l", "stub_r", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r", "chain"]: (kart.get_node(q) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # They lie within the shadow of the frame
 	kart.get_node("steering/screen").material_override = World.plain(Color(0.02, 0.03, 0.025), 0.2); _blob()
 
 ## The driver is a model of its own: folded suit, gloves, boots and helmet, with bones for body, head and arms.
@@ -142,9 +159,22 @@ func show_speed(kmh: float, lap: int, delta: float) -> void:
 	if absf(_shown - float(display.text)) > 0.75 or display.text == "" or _shown < 1.0: display.text = str(roundi(_shown))
 	if small.size() > 2: small[2].text = str(lap)
 
+## As much of the kart as you can see from this far. A bumper that hangs down and a tyre in rags stay visible for longer.
+func _choose(s: KartSim, distance: float) -> void:
+	var d := distance * (0.94 if detail != WHOLE else 1.0) if detail != STILL else distance * 1.04; var torn := s.bumper > 0.35; var rags := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
+	var to := WHOLE if d < (NEAR if not torn else 24.0) else (LIGHT if d < (TURNS if not rags else 70.0) else STILL)
+	if to == detail: return
+	detail = to
+	for n in _parts: n.visible = to == WHOLE
+	_joined.visible = to != WHOLE; _rolling.visible = to == STILL; (kart.get_node("steering") as Node3D).visible = to != STILL
+	for w in wheels: w.visible = to != STILL
+
 func update(s: KartSim, delta: float, distance := 0.0) -> void:
+	if _joined: _choose(s, distance)
 	settle(s.angle, delta)
 	transform = Transform3D(s.basis, s.pos)
+	if detail == STILL:
+		turned = fmod(turned + s.wheel_l * delta, TAU); axle_turned = fmod(axle_turned + s.axle * delta, TAU); _far = true; _damage(s); return
 	var jack := 0.128 * sin(deg_to_rad(s.caster)) * sin(steered)
 	turned = fmod(turned + s.wheel_l * delta, TAU); axle_turned = fmod(axle_turned + s.axle * delta, TAU); _rattle += delta * 60.0
 	for i in 4:
@@ -155,22 +185,30 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
 		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)) * (Basis(Vector3.UP, PI) if side < 0.0 else Basis()), p)
 		var gone := s.puncture[i] > 0.5; if gone != wheels[i].get_meta("gone", false): wheels[i].set_meta("gone", gone); (wheels[i] as MeshInstance3D).mesh = (_rags if gone else _whole)[0 if front else 1]; tyre_paint[i].set_shader_parameter("burst", s.puncture[i])
-		if distance < 30.0:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
+		if detail == WHOLE:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
 			var down: Vector3 = wheels[i].basis.inverse() * Vector3.DOWN; var m := tyre_paint[i]; m.set_shader_parameter("down", Vector2(down.y, down.z)); m.set_shader_parameter("squash", s.squash[i]); m.set_shader_parameter("push", clampf(s.g_force.x * s.load[i] / SIDEWALL, -0.02, 0.02) * -side * -1.0)
-	kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
+	if detail == WHOLE: kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
+	if detail == LIGHT and _turn & 1: _damage(s); _late += delta; _turn += 1; return
 	# Flat on the road however far the kart leans
 	var road := s.track.normal(s.pos.x, s.pos.z); var nose := s.basis.z.slide(road).normalized(); var under := Transform3D(Basis(road.cross(nose), road, nose), Vector3(s.pos.x, s.track.land(s.pos.x, s.pos.z) + 0.022, s.pos.z) + nose * 0.05); blob.transform = Transform3D(s.basis, s.pos).affine_inverse() * under; blob.visible = s.pos.y - s.track.land(s.pos.x, s.pos.z) < 0.5
+	if detail == LIGHT:      # The driver moves on every second picture, and nobody sees the frame twist
+		_damage(s); _late += delta; _turn += 1
+		_driver(s, _late); _late = 0.0
+		return
 	_droop = lerpf(_droop, s.bumper, minf(delta * 8.0, 1.0)); var hang := smoothstep(0.35, 1.0, _droop); var buzz := minf(s.shake, 1.0) * 0.004 * sin(_rattle * 2.1)
 	var fair: Node3D = kart.get_node("fairing"); fair.rotation = Vector3(hang * 0.20 + buzz * (1.0 + 6.0 * hang), hang * 0.10 * s.steering_side, hang * 0.05 * s.steering_side); fair.position = Vector3(0, 0.1 - hang * 0.045, -0.8 + hang * 0.05)
 	fair.transform = _bend(s, -0.8) * fair.transform
-	paint.set_shader_parameter("twist", s.twist); paint.set_shader_parameter("run", fposmod(axle_turned / TAU * 39.0, 1.0))
+	paint.set_shader_parameter("twist", s.twist); paint.set_shader_parameter("run", fposmod(axle_turned / TAU * 39.0, 1.0)); _damage(s)
+	if distance > 60.0: _far = true; return
+	_far = false; _driver(s, delta)
+
+func _damage(s: KartSim) -> void:
 	var dents := 0.0
 	for d in s.dents: dents += d.z
 	if dents != _dents:      # Bodywork gives where it was struck
 		_dents = dents; var all := PackedVector4Array(s.dents); all.resize(6); paint.set_shader_parameter("dents", all)
-	paint.set_shader_parameter("scuff", clampf(s.bumper * 0.6 + s.frame * 0.6 + s.steering * 0.3, 0.0, 1.0))
-	if distance > 60.0: _far = true; return
-	_far = false; _driver(s, delta)
+	var hurt := Vector3(s.bumper, s.frame, s.steering)
+	if hurt != _said: _said = hurt; paint.set_shader_parameter("scuff", clampf(s.bumper * 0.6 + s.frame * 0.6 + s.steering * 0.3, 0.0, 1.0))
 
 func _driver(s: KartSim, delta: float) -> void:
 	var angle := steered * LOCK + s.kick * 0.000015; var turn := Basis(COLUMN, angle); _linkage(s, angle, delta); (kart.get_node("steering") as Node3D).basis = turn
@@ -219,6 +257,7 @@ func _bend(s: KartSim, z: float) -> Transform3D:
 ## Pedals, and the way from the steering wheel to the front wheels: the column turns a plate, the plate pulls the track rods, and they turn the stub axles.
 func _linkage(s: KartSim, angle: float, delta: float) -> void:
 	_pedal = _pedal.lerp(Vector2(s.brake, s.throttle), minf(delta * 22.0, 1.0)); var ends := [Vector3(-0.395, 0.127, -0.593), Vector3(0.395, 0.127, -0.593)]; var plate := Basis(COLUMN_WAY, angle); var front := _bend(s, -0.593)
+	if detail != WHOLE: suit.set_shader_parameter("feet", _pedal * 0.2); return
 	kart.get_node("pitman").transform = front * Transform3D(plate, COLUMN_FOOT); var hang := Vector3(0, -COLUMN_WAY.z, COLUMN_WAY.y) * LEVER
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0; var q := "l" if i == 0 else "r"; var stub: Node3D = kart.get_node("stub_" + q); stub.transform = front * Transform3D(Basis(Vector3.UP, wheel_angle(s, side)), ends[i])

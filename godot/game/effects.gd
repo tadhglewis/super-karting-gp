@@ -68,12 +68,14 @@ func _draw_puffs(delta: float) -> void:
 		if q.get("hot", false) and f < 1.0: b.x = q.vel * 0.028 + Vector3(0, 0.0001, 0)      # As long as it flies while the eye is open
 		_puffs.set_instance_transform(i, Transform3D(b, q.pos)); _puffs.set_instance_color(i, c); _puffs.set_instance_custom_data(i, Color(minf(f, 1.0), q.seed, (2.0 if q.get("hot", false) else 1.0) if q.solid else 0.0, (q.pos.y - q.floor) / maxf(s, 0.01) + 0.5))
 
-func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
-	_draw_puffs(delta); _roll(delta, racers); _slow += 1
+func update(full: float, racers: Array[Racer], eye: Vector3) -> void:
+	_draw_puffs(full); _roll(full, racers); _slow += 1
 	for r in racers:
-		var s := r.sim; var v := s.speed(); var away := s.pos.distance_to(eye)
+		var s := r.sim; var v := s.speed(); var away := s.pos.distance_to(eye); var delta := full
 		if not _kick.has(r): _kick[r] = 0.0; _dirt[r] = [0.0, 0.0, 0.0, 0.0]
 		if away > SEE: _lift(r); continue
+		if away > 26.0:      # Further off, every second picture is enough
+			delta = full * 2.0; if (_slow + r.slot) & 1: continue
 		if (_slow + r.slot) % 6 == 0: _tyres(r, delta * 6.0)
 		var up := track.normal(s.pos.x, s.pos.z) if absf(r.lat) < 7.5 else Vector3.UP; var dirt: Array = _dirt[r]
 		var side_slip := absf(s.vel.dot(s.basis.x)) / maxf(v, 3.0) / 0.115 if r.who == Racer.REMOTE else 0.0
