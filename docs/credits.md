@@ -5,6 +5,7 @@
 | Shape of the track and ground | USGS 3DEP laser scan `NC_Phase4_Iredell_2017`, traced by our own scripts in `geo/` | Public domain |
 | Buildings, roads and the railway around the track (`geo/osm.txt`, `geo/around.json`, `geo/roads.json`) | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and [Overture Maps](https://overturemaps.org) | ODbL 1.0, name them in the game |
 | Shape of New Orleans: ground, roof heights and trees (`geo/new_orleans/`) | USGS 3DEP laser scan `LA_2021GNO_1_C22` | Public domain |
+| Shape of Savannah: ground, roof heights and trees (`geo/savannah/`) | USGS 3DEP laser scan `GA_Statewide_B5_2018` | Public domain |
 | Its houses and streets | [Overture Maps](https://overturemaps.org) 2026-12-16, with data of [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, Microsoft and others | ODbL 1.0, name them in the game |
 | Its fronts, galleries and lanterns | Drawn by our own shaders and `tools/city.py`. They follow the style of the quarter, not photos of the real houses | Ours |
 | Hills up to 3 km away (`geo/hills.npy`) | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), from USGS 3DEP and others | Public domain in this area |

@@ -1,4 +1,4 @@
-"""A city, first step: from the laser scan (geo/ept.py) and the map (Overture, see new_orleans/download.py) to small files the next steps read.
+"""A city, first step: from the laser scan (geo/ept.py) and the map (Overture, see download.py) to small files the next steps read.
 python3 geo/city_scan.py <scan.npy> <folder with building.json, segment.json> <out folder>. Metres east and north of the middle."""
 import sys,json,numpy as np
 from scipy.stats import binned_statistic_2d as bs

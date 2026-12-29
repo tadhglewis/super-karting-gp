@@ -37,7 +37,8 @@ def is_tyres(p):      # Old tyres on the outside of the corners, from the turn-i
         if -9<d<26 and lat*sg<0 and near_pit(p)>4.6: return True
     return False
 rows={'tyres':[],'block':[]}; BAR=[]
-for r in [drive.exterior]+[q for q in drive.interiors if Polygon(q).area>3]:
+isles=[g for q in drive.interiors for z in [Polygon(q).buffer(-W.get('tips',0)).buffer(W.get('tips',0))] for g in (z.geoms if hasattr(z,'geoms') else [z]) if g.area>3]      # `tips`: how much to blunt a corner between road and pits that sticks out
+for r in [drive.exterior]+[g.exterior for g in isles]:
     q=np.array(r.coords); q=along(q,1.02); ty=[is_tyres((q[i]+q[i+1])/2) for i in range(len(q)-1)]
     for i in range(len(q)-1):
         a,b=q[i],q[i+1]; m=(a+b)/2; d=b-a; an=np.arctan2(d[1],d[0]); BAR.append(m); walls.append([round(float(v),2) for v in (*a,*b)]+[0 if ty[i] else 1,.31 if ty[i] else .24])
@@ -63,6 +64,8 @@ def floors(h): n=max(1,int(round((h-.6-4.1)/3.7))+1); k=(h-.6)/(4.1+3.7*(n-1)); 
 kits={}
 def kit(mat,p): return kits.setdefault((mat,int(p[0]//110),int(p[1]//110)),Kit(mat))
 GAL=[]; stand=[]; CW=[]
+HUE=W.get('hues',HUE); KNOWN=W.get('known',{})      # Houses with a look of their own, by a part of their name: colour, seed of the windows, gallery or not, towers
+def known(name): return next((v for k,v in KNOWN.items() if k in (name or '')),{})
 def lace(k,a,b,y,hi,v0=0.): w=np.hypot(*(b-a)); k.quad([[a[0],y,a[1]],[b[0],y,b[1]],[b[0],y+hi,b[1]],[a[0],y+hi,a[1]]],[(0,v0),(w,v0),(w,v0+1),(0,v0+1)])
 def wall_face(k,a,b,base,h,col,seed,uvh=None):
     w=np.hypot(*(b-a)); q=k.k; k.quad([[a[0],base,a[1]],[b[0],base,b[1]],[b[0],base+h,b[1]],[a[0],base+h,a[1]]],[(0,0),(w,0),(w,h),(0,h)],col); k.w=getattr(k,'w',[]); k.w+=[(w,h)]*4
@@ -93,9 +96,8 @@ fronts=0
 for hi,H_ in enumerate(houses):
     p=H_['p']; q=np.array(p.exterior.coords)[:-1]
     if Polygon(q).exterior.is_ccw is False: q=q[::-1]
-    base=float(min(land(q[:,0],q[:,1])))-.15; h=H_['h']; rg=np.random.default_rng(int(abs(q[0,0]*37+q[0,1]*91))); col=HUE[int(rg.integers(len(HUE)))]; col=tuple(np.array(col)*rg.uniform(.85,1.05)); nm=H_['name'] or ''; church='Cathedral' in nm; seed=float(np.clip(rg.random(),.01,.99))
-    if church or 'Cabildo' in nm or 'Presby' in nm: col=(.78,.74,.64)
-    if 'Pontalba' in nm: col,seed=(.50,.23,.17),.95
+    base=float(min(land(q[:,0],q[:,1])))-.15; h=H_['h']; rg=np.random.default_rng(int(abs(q[0,0]*37+q[0,1]*91))); col=HUE[int(rg.integers(len(HUE)))]; col=tuple(np.array(col)*rg.uniform(.85,1.05)); kn=known(H_['name']); church='towers' in kn; seed=float(np.clip(rg.random(),.01,.99))
+    col=tuple(kn.get('col',col)); seed=kn.get('seed',seed)
     c=q.mean(0); fk=kit('facade',c)
     for i in range(len(q)):
         a,b=q[i],q[(i+1)%len(q)]; w=np.hypot(*(b-a))
@@ -109,22 +111,23 @@ for hi,H_ in enumerate(houses):
                 room=min(float(edge_gap(*z)) for z in (a+d*.3,m,b-d*.3)); room=min(room,near_pit(m)-HW-.3)
                 fronts+=1
                 for u,col2 in ((.0,.9),): kit('concrete',m).box([m[0]+o[0]*.09,base+h-.28,m[1]+o[1]*.09],d,w+.1,.34,.22,tuple(np.array(col)*.9+.06),True)
-                if not church and (rg.random()<.78 or 'Pontalba' in nm): gallery(a,b,d,o,base+.15,h,seed,room)
+                if not church and (rg.random()<kn.get('gallery',W.get('gallery',.78))): gallery(a,b,d,o,base+.15,h,seed,room)
     roof_on(p,base+h+.13,base+H_['top'],kit('roof',c),[(.20,.20,.21),(.26,.22,.20),(.17,.18,.20),(.24,.17,.14)][int(rg.integers(4))]) if H_['near']<120 else roof_on(p.simplify(1.5),base+h+.13,base+h+.5,kit('roof',c),(.2,.2,.21))
 print('street fronts',fronts,'galleries',len(GAL))
-# --- the cathedral: a tower in the middle of its front and one at each side, with spires of slate, as high as the scan has them
+# --- churches: towers along the front, with spires of slate, as high as the scan has them. Each tower: side of the front (-1 to 1), width, then its walls and its tip as parts of the full height (walls 0: just above the eaves)
 for H_ in houses:
-    if not H_['name'] or 'Cathedral' not in H_['name']: continue
-    q=np.array(H_['p'].exterior.coords)[:-1]; e=W['front']; e=np.array(e)/np.hypot(*e); s_=q@e; f=s_.max(); t=np.array([-e[1],e[0]]); fr=q[s_>f-4]; u=fr@t; mid=(u.min()+u.max())/2; wide=u.max()-u.min(); base=float(land(*(e*f+t*mid)))-.1; k=kit('facade',e*f+t*mid); sl=kit('roof',e*f+t*mid); cc=kit('concrete',e*f+t*mid); print('cathedral front',round(wide,1),'high',H_['most'])
-    for x,w,hi_,sp in ((0,6.4,H_['most']*.62,H_['most']),(-wide/2+2.7,5.0,H_['h']+3.5,H_['most']*.80),(wide/2-2.7,5.0,H_['h']+3.5,H_['most']*.80)):
+    kn=known(H_['name']); tc=tuple(kn.get('tower',(.80,.76,.66)))
+    if 'towers' not in kn: continue
+    q=np.array(H_['p'].exterior.coords)[:-1]; e=kn['front']; e=np.array(e)/np.hypot(*e); s_=q@e; f=s_.max(); t=np.array([-e[1],e[0]]); fr=q[s_>f-4]; u=fr@t; mid=(u.min()+u.max())/2; wide=u.max()-u.min(); base=float(land(*(e*f+t*mid)))-.1; k=kit('facade',e*f+t*mid); sl=kit('roof',e*f+t*mid); cc=kit('concrete',e*f+t*mid); print(H_['name'],'front',round(wide,1),'high',H_['most'])
+    for x,w,hi_,sp in [(q_[0]*(wide/2-2.7),q_[1],H_['most']*q_[2] if q_[2] else H_['h']+3.5,H_['most']*q_[3]) for q_ in kn['towers']]:
         c=e*(f-w/2+.35)+t*(mid+x); P=[c+e*i*w/2+t*j*w/2 for i,j in ((1,-1),(1,1),(-1,1),(-1,-1))]
         if ((P[1]-P[0])[0]*(P[2]-P[1])[1]-(P[1]-P[0])[1]*(P[2]-P[1])[0])<0: P=P[::-1]
-        for i in range(4): wall_face(k,P[i],P[(i+1)%4],base,hi_,(.80,.76,.66),.31)
+        for i in range(4): wall_face(k,P[i],P[(i+1)%4],base,hi_,tc,.31)
         for y in (hi_-.4,H_['h']+.6): cc.box([c[0],base+y,c[1]],e,w+.5,.45,w+.5,(.74,.70,.62),True)
         n8=8; rr=w*.50; an=np.arange(n8)*np.pi/4+np.arctan2(e[1],e[0])+np.pi/8; y=base+hi_
         for i in range(n8):
             g=lambda j,r_,y_:[c[0]+r_*np.cos(an[j%n8]),y_,c[1]+r_*np.sin(an[j%n8])]; j=i+1
-            wall_face(k,np.array(g(i,rr*.86,0))[[0,2]],np.array(g(j,rr*.86,0))[[0,2]],y,2.6,(.80,.76,.66),.31); sl.quad([g(i,rr,y+2.6),g(j,rr,y+2.6),g(j,.05,base+sp),g(i,.05,base+sp)],col=(.17,.19,.22))
+            wall_face(k,np.array(g(i,rr*.86,0))[[0,2]],np.array(g(j,rr*.86,0))[[0,2]],y,2.6,tc,.31); sl.quad([g(i,rr,y+2.6),g(j,rr,y+2.6),g(j,.05,base+sp),g(i,.05,base+sp)],col=(.17,.19,.22))
         st.box([c[0],base+sp-.2,c[1]],e,.07,1.9,.07,(.6,.5,.25)); st.box([c[0],base+sp+1.0,c[1]],t,.8,.07,.07,(.6,.5,.25),True)
 # --- the land, fine beside the road and coarse behind the houses
 ON=np.array([1.,0]); solid_=unary_union([h['p'].buffer(-.3) for h in houses if h['near']<200])
@@ -165,7 +168,8 @@ for g in (pave.geoms if hasattr(pave,'geoms') else [pave]):
             if np.hypot(*(b-a))>.05: ha,hb=float(land(*a)),float(land(*b)); con.quad([[a[0],ha-.1,a[1]],[b[0],hb-.1,b[1]],[b[0],hb+.13,b[1]],[a[0],ha+.13,a[1]]],col=(.50,.49,.47))
 # --- the square: lawns behind an iron fence, and the lamps of the Quarter
 lc=Kit('lace'); lamp_=Kit('steel'); gl=Kit('lampglass')
-for q in W['grass']:
+for qi,q in enumerate(W['grass']):
+    if qi not in W.get('fences',range(99)): continue
     P=np.array(q,float); 
     for a,b in zip(P,np.roll(P,-1,0)):
         s_=along([a,b],3.)
@@ -203,15 +207,15 @@ for j,sm in enumerate(np.arange(20,LEN,31.)):
     p=C[i]+o*(half+.98)
     if near_pit(p)<5: continue
     a,b=(p-h*2,p+h*2); g=float(land(*p)); 
-    if np.dot([-(b-a)[1],(b-a)[0]],o)>0: a,b=b,a
-    v0=(j*3%8)/8; bn.quad([[a[0],g+.62,a[1]],[b[0],g+.62,b[1]],[b[0],g+1.42,b[1]],[a[0],g+1.42,a[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)]); bn.quad([[b[0],g+.62,b[1]],[a[0],g+.62,a[1]],[a[0],g+1.42,a[1]],[b[0],g+1.42,b[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)])
+    if np.dot([-(b-a)[1],(b-a)[0]],o)<0: a,b=b,a
+    v0=(j*3%8)/8; bn.quad([[a[0],g+.62,a[1]],[b[0],g+.62,b[1]],[b[0],g+1.42,b[1]],[a[0],g+1.42,a[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)]); a,b=a+o*.03,b+o*.03; bn.quad([[b[0],g+.62,b[1]],[a[0],g+.62,a[1]],[a[0],g+1.42,a[1]],[b[0],g+1.42,b[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)])
     for u in (-1.8,0,1.8): z=p+h*u+o*.05; st.box([z[0],g-.05,z[1]],h,.05,1.5,.05,(.5,.5,.52))
 # --- trees where the scan has them
 FIT=json.load(open(HERE+'/../godot/data/trees_fit.json')); SHAPE={0:0,1:1,4:2,7:3,6:4}; cells={}; close={}; cover=[]; tr=json.load(open(IN+'/trees.json'))
 for x,n,h in tr:
     p=Point(x,n); g=min(float(edge_gap(x,n)),near_pit((x,n))-HW)
     if g<1.6 or drive.buffer(1.1).contains(p) or any(ALL[j].distance(p)<.6 for j in TREE.query(p.buffer(1.))): continue
-    k=int(R.choice([4,4,1,0])) if h>8 else int(R.choice([4,7,6])); b=float(land(x,n)); h=min(h,15.)
+    k=int(R.choice([4,4,1,0])) if h>8 else int(R.choice([4,7,6])); b=float(land(x,n)); h=min(h,W.get('tall',15.))
     if g<80: q=(R.random(),R.uniform(.80,1.16),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16; walls.append([x-.05,n,x+.05,n,2,.2]) if g<14 else 0; cover.append((x,n,h))
     cells.setdefault((int(x//130),int(n//130)),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.80,1.12),R.random())))
 for v in cells.values(): inst('tree',v)
@@ -241,10 +245,10 @@ def shape(x,n,w,l,h,an,col):
 an0=np.arctan2(*W['pits']['along'][1][::-1])
 for _ in range(620):
     a=R.random()*6.283; r=430+R.random()**1.6*900; x,n=r*np.cos(a),r*np.sin(a)
-    if np.array([x,n])@np.array(W['river']['to'])>W['river']['from']: continue
+    if 'river' in W and np.array([x,n])@np.array(W['river']['to'])>W['river']['from']: continue
     shape(x,n,R.uniform(10,24),R.uniform(10,30),R.uniform(7,16),an0+R.normal(0,.05),HUE[int(R.integers(len(HUE)))])
-for x,n,w,l,h in W['skyline']: shape(x,n,w,l,h,an0,(.52,.54,.56))
-q=np.array(W['river']['to'],float); f0=W['river']['from']; t=np.array([-q[1],q[0]]); P=[q*f0-t*3000,q*(f0+700)-t*3000,q*(f0+700)+t*3000,q*f0+t*3000]; mesh('water',[[p[0],z0-.35,p[1]] for p in P],[[0,1,0]]*4,[(0,0)]*4,[(0,1,2),(0,2,3)] if (P[1]-P[0])[0]*(P[2]-P[0])[1]-(P[1]-P[0])[1]*(P[2]-P[0])[0]<0 else [(0,2,1),(0,3,2)])
+for x,n,w,l,h in W.get('skyline',[]): shape(x,n,w,l,h,an0,(.52,.54,.56))
+if 'river' in W: q=np.array(W['river']['to'],float); f0=W['river']['from']; t=np.array([-q[1],q[0]]); P=[q*f0-t*3000,q*(f0+700)-t*3000,q*(f0+700)+t*3000,q*f0+t*3000]; mesh('water',[[p[0],z0-.35,p[1]] for p in P],[[0,1,0]]*4,[(0,0)]*4,[(0,1,2),(0,2,3)] if (P[1]-P[0])[0]*(P[2]-P[0])[1]-(P[1]-P[0])[1]*(P[2]-P[0])[0]<0 else [(0,2,1),(0,3,2)])
 # --- out with it
 def finish(k):
     if not k.k: return

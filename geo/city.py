@@ -54,7 +54,7 @@ def curv(Q,sm=2):
 # ---- how wide: what the houses leave, with a wall and a little pavement on each side
 c=clear(C); from scipy.ndimage import percentile_filter
 def soft(v): return g1(percentile_filter(v,30,41,mode='wrap'),9,mode='wrap')
-most=W.get('most',4.7); a,b=[np.clip(soft(np.minimum(c[:,k],9))-1.5,3.45,most) for k in (0,1)]
+most=W.get('most',4.7); a,b=[np.clip(soft(np.minimum(c[:,k],9))-1.5,W.get('least',3.45),most) for k in (0,1)]
 kc,_=curv(C,3)
 print('lap',round(LEN,1),'half width',np.percentile(np.r_[a,b],[0,10,50,100]).round(2),'tightest bend',round(1/abs(kc).max(),1),'houses cut back at',int(((c[:,0]<a+1.5)|(c[:,1]<b+1.5)).sum()),'m of road')
 # ---- racing line, speeds and corners, as geo/build.py does it
@@ -113,7 +113,9 @@ rb=.25; nx,ny=int((x1-x0)/rb),int((y1-y0)/rb); G=np.full((ny,nx),2,'u1'); X,Y=np
 px=lambda P,r=rb:np.round((np.asarray(P,float)-[x0,y0])/r*16-8).astype('i4').reshape(-1,1,2)
 for q in W['grass']: cv2.fillPoly(G,[px(q)],0,shift=4)
 f=np.linspace(0,1,4,endpoint=False); fine=np.concatenate([C+(np.roll(C,-1,0)-C)*z for z in f]); fi=np.concatenate([np.arange(n)+z for z in f]); D,j=cKDTree(fine).query(np.c_[X.ravel(),Y.ravel()],distance_upper_bound=9); ok=np.isfinite(D); jo=np.where(ok,j,0); j0=np.floor(fi[jo]).astype(int)%n; lat=((np.c_[X.ravel(),Y.ravel()]-fine[jo])*N[j0]).sum(1)
-aa,bb=a[j0],b[j0]; kerb=((lat>=aa)&(lat<aa+.95)&(K[j0,0]>.5))|((lat<=-bb)&(lat>-bb-.95)&(K[j0,1]>.5)); g=G.ravel(); g[ok&kerb]=3; g[ok&(lat<aa)&(lat>-bb)]=1; G=g.reshape(ny,nx); print('ground',np.bincount(G.ravel())/G.size)
+aa,bb=a[j0],b[j0]; kerb=((lat>=aa)&(lat<aa+.95)&(K[j0,0]>.5))|((lat<=-bb)&(lat>-bb-.95)&(K[j0,1]>.5)); g=G.ravel(); g[ok&kerb]=3; g[ok&(lat<aa)&(lat>-bb)]=1; G=g.reshape(ny,nx)
+lay=np.zeros_like(G); cv2.polylines(lay,[px(AA),px(BB)],False,1,int(2*(HALF+.4)/rb),shift=4); cv2.fillPoly(lay,[np.concatenate([px(AA[int(first)-6:int(end)]),px(BB[:int(end-first)])[::-1]])],1,shift=4); G[(lay>0)&(G==0)]=2      # Pits are paved, also where they cross a lawn
+print('ground',np.bincount(G.ravel())/G.size)
 # ---- the files
 def pack(name,H): q=np.clip((H+20)*1000,0,65535).astype(int).ravel(); q=((np.diff(q,prepend=0))&0xffff).astype('<u2').view('u1').reshape(-1,2).T; open(f'{OUT}/data/{name}.gz','wb').write(gzip.compress(q.tobytes(),9,mtime=0))
 pack('near',near); pack('far',farv); open(OUT+'/data/ground.gz','wb').write(gzip.compress(G.tobytes(),9,mtime=0))
