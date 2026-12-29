@@ -26,7 +26,7 @@ func _go() -> void:
 	main._time_trial(); race._make_ai(race.me); race.me.ai.skill = 0.86; var shown := 0
 	for f in 60 * 150:
 		await physics_frame
-		if main.ghost.visible: shown += 1
+		if main.ghost.showing: shown += 1
 		if out and race.me.lap == 1 and not race.me.has_meta("late"): race.me.set_meta("late", 1); race.me.lap_from -= 0.42      # So that there is something to see ahead
 		if out and race.me.lap == 1 and f % 3 == 0 and int(race.time * 20) % 160 < 3 and main.ghost.visible: await shot("%s/%03d.jpg" % [out, int(race.time)])
 		if race.me.lap == 2: break
