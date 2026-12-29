@@ -50,6 +50,8 @@ var cable := -Vector2.ONE
 var tram := -Vector2.ONE
 ## How much of the haze there is here: 1 as everywhere, less where the far towers should keep their colours
 var haze := 1.0
+## The water is a slow river with clay in it (shaders/river.gdshader)
+var brown := false
 var _tick := 0.001        ## Metres in one step of the stored heights
 var _gw := 1160
 var _gh := 1140
@@ -102,7 +104,7 @@ func _init(which := FIRST) -> void:
 	if it.has("bricks"): bricks = Vector2(it.bricks[0], it.bricks[1])
 	if it.has("cable"): cable = Vector2(it.cable[0], it.cable[1])
 	if it.has("tram"): tram = Vector2(it.tram[0], it.tram[1])
-	haze = it.get("haze", 1.0)
+	haze = it.get("haze", 1.0); brown = it.get("brown", false)
 	_tick = it.get("tick", 0.001); _near = _read(path("data/near.gz"), _nw * _nh); _wide = float(it.far[1]); _nf = roundi(_wide * 0.5); _far = _read(path("data/far.gz"), _nf * _nf)
 	_ground = FileAccess.get_file_as_bytes(path("data/ground.gz")).decompress(_gw * _gh, FileAccess.COMPRESSION_GZIP)
 	for i in n:
