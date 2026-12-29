@@ -100,7 +100,7 @@ func _write(b: PackedByteArray, o: int, r: Racer) -> void:
 	b.encode_u8(o + 49, _b(s.bumper * 255.0)); b.encode_u8(o + 50, _b(s.steering * 255.0)); b.encode_u8(o + 51, _b(s.bent_axle * 255.0)); b.encode_u8(o + 52, _b(s.engine * 255.0))
 	b.encode_u8(o + 53, burst | (16 if s.steering_side > 0.0 else 0) | (32 if s.held else 0) | (64 if r.view.visible else 0) | (128 if s.wets else 0)); b.encode_s16(o + 66, _w(s.kick)); b.encode_u8(o + 68, clampi(r.place, 0, 255))
 	b.encode_u8(o + 69, r.pit | (8 if "tyres" in r.jobs else 0) | (16 if not r.jobs.is_empty() else 0) | (32 if r.pit_out else 0) | (64 if r.finished else 0) | (128 if r.out else 0))
-	b.encode_float(o + 70, r.done); b.encode_u16(o + 74, clampi(int(r.clock * 100.0), 0, 65535)); b.encode_u16(o + 76, clampi(int(r.service * 100.0), 0, 65535)); b.encode_u16(o + 78, under); b.encode_u8(o + 80, clampi(r.lap, 0, 255)); b.encode_u8(o + 81, clampi(r.penalty, 0, 255))
+	b.encode_float(o + 70, r.done); b.encode_u16(o + 74, clampi(int(r.clock * 100.0), 0, 65535)); b.encode_u16(o + 76, clampi(int(r.service * 100.0), 0, 65535)); b.encode_u16(o + 78, under); b.encode_u8(o + 80, clampi(r.lap, 0, 255)); b.encode_u8(o + 81, clampi(r.penalty, 0, 255)); b.encode_u16(o + 82, FarKart.level(s.pod_l) | FarKart.level(s.pod_r) << 3 | FarKart.level(s.tail) << 6 | s.gear << 9)
 
 func _where(k: Dictionary, f: int) -> Vector3:
 	f = clampi(f, k.first, count - 1); var b: PackedByteArray = k.parts[f / PART - k.part]; var o := f % PART * SIZE; return Vector3(b.decode_float(o), b.decode_float(o + 4), b.decode_float(o + 8))
@@ -128,7 +128,7 @@ func put(k: Dictionary, t: float) -> bool:
 	s.bumper = b.decode_u8(o + 49) / 255.0; s.steering = b.decode_u8(o + 50) / 255.0; s.bent_axle = b.decode_u8(o + 51) / 255.0; s.engine = b.decode_u8(o + 52) / 255.0; s.steering_side = 1.0 if bits & 16 else -1.0; s.held = bits & 32 != 0; s.wets = bits & 128 != 0; s.kick = lerpf(b.decode_s16(o + 66), c.decode_s16(n + 66), u)
 	var how := b.decode_u8(o + 69); r.place = b.decode_u8(o + 68); r.pit = how & 7; r.jobs = []; if how & 8: r.jobs.append("tyres")
 	if how & 16 and not how & 8: r.jobs.append("fuel")
-	r.pit_out = how & 32 != 0; r.finished = how & 64 != 0; r.out = how & 128 != 0; r.done = lerpf(b.decode_float(o + 70), c.decode_float(n + 70), u); r.clock = lerpf(b.decode_u16(o + 74), c.decode_u16(n + 74), u) / 100.0; r.service = b.decode_u16(o + 76) / 100.0; r.lap = b.decode_u8(o + 80); r.penalty = b.decode_u8(o + 81)
+	r.pit_out = how & 32 != 0; r.finished = how & 64 != 0; r.out = how & 128 != 0; r.done = lerpf(b.decode_float(o + 70), c.decode_float(n + 70), u); r.clock = lerpf(b.decode_u16(o + 74), c.decode_u16(n + 74), u) / 100.0; r.service = b.decode_u16(o + 76) / 100.0; r.lap = b.decode_u8(o + 80); r.penalty = b.decode_u8(o + 81); var hangs := b.decode_u16(o + 82); s.pod_l = (hangs & 7) / 7.0; s.pod_r = (hangs >> 3 & 7) / 7.0; s.tail = (hangs >> 6 & 7) / 7.0; s.gear = clampi(hangs >> 9 & 7, 1, 6)
 	s.at = s.track.nearest(s.pos.x, s.pos.z, s.at); var here := s.track.locate(s.pos, s.at); r.s = fposmod(here.x, s.track.length); r.lat = here.y
 	var dents: Array[Vector4] = []; for d: Array in k.dents: if d[0] <= f: dents = d[1]
 	s.dents = dents; return bits & 64 != 0

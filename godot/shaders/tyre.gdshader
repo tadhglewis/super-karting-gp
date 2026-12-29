@@ -25,7 +25,7 @@ void vertex() { p = VERTEX; mat = CUSTOM0; tint = COLOR.rgb; rubber = abs(COLOR.
 		float near = smoothstep(radius * 0.45, radius * 0.95, d); VERTEX.x += sign(p.x) * squash * 0.9 * near * (1.0 - smoothstep(0.85, 1.0, wall)) * smoothstep(0.0, 0.3, wall) + push * wall * foot * foot;
 	}
 	if (burst > 0.5) {     // The rags are a model of their own. What reaches the ground is pressed flat and dragged along
-		float r = length(p.yz); float d = dot(p.yz, down); float over = max(d - (radius - 0.022 - squash) + 0.002, 0.0) * smoothstep(0.070, 0.078, r); VERTEX.yz -= down * over; VERTEX.x += sign(p.x) * over * 0.4;
+		float r = length(p.yz); float d = dot(p.yz, down); float over = max(d - (radius - 0.028 - squash) + 0.002, 0.0) * smoothstep(0.070, 0.078, r); VERTEX.yz -= down * over; VERTEX.x += sign(p.x) * over * 0.4;
 	}
 }
 vec4 look(sampler2D t, vec2 u, vec2 dx, vec2 dy, vec2 size) { return textureGrad(t, u * size, dx * size, dy * size); }

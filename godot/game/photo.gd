@@ -128,11 +128,11 @@ class Sign:
 		var m := 26.0 * unit; var y := size.y - m; var a := int(34 * unit); var b := int(24 * unit); var w := _bold.get_string_size(text, 0, -1, b).x
 		for k in [0, 1]:
 			var c := Color(0, 0, 0, 0.45) if k == 0 else Hud.WHITE; var o := Vector2.ONE * (1.6 * unit if k == 0 else 0.0)
-			draw_string(_head, Vector2(m, y) + o, "KERB WEIGHT", 0, -1, a, c if k == 0 else Hud.YELLOW); draw_string(_bold, Vector2(size.x - m - w, y) + o, text, 0, -1, b, c)
+			draw_string(_head, Vector2(m, y) + o, "SUPER KARTING GP", 0, -1, a, c if k == 0 else Hud.YELLOW); draw_string(_bold, Vector2(size.x - m - w, y) + o, text, 0, -1, b, c)
 
 ## On the web the page shows the picture, with buttons to save and to share it. There you can also hold it with a finger or right-click it, which works even where a page may not save files. Elsewhere it goes into a folder.
 func _give(im: Image) -> void:
-	var name_ := "kerb-weight-%s.jpg" % Time.get_datetime_string_from_system().replace(":", "").replace("T", "-")
+	var name_ := "super-karting-gp-%s.jpg" % Time.get_datetime_string_from_system().replace(":", "").replace("T", "-")
 	if not OS.has_feature("web"):
 		DirAccess.make_dir_recursive_absolute("user://photos"); file = "user://photos/" + name_; im.save_jpg(file, 0.93); replay.bar.tell("Saved to " + ProjectSettings.globalize_path(file)); return
 	JavaScriptBridge.eval(PAGE, true); JavaScriptBridge.eval("kwPhoto(%s,%s)" % [JSON.stringify(Marshalls.raw_to_base64(im.save_jpg_to_buffer(0.93))), JSON.stringify(name_)], true)

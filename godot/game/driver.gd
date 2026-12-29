@@ -16,7 +16,7 @@ var care := 1.0            ## How much of the grip in the rain it trusts
 var _wobble := randf() * 100.0
 var _i := 0.0
 
-func _init(s: KartSim, k := 0.96) -> void: sim = s; track = s.track; skill = k
+func _init(s: KartSim, k := 0.96) -> void: sim = s; track = s.track; skill = k; s.by_itself = true
 
 func drive(delta: float) -> void:
 	var v := sim.speed(); var here := track.locate(sim.pos, sim.at); _wobble += delta
@@ -31,10 +31,10 @@ func drive(delta: float) -> void:
 	var goal := track.place(s, lat); steer_to(goal, delta)
 	var want := hold_speed
 	if not hold:
-		want = 99.0
+		want = 99.0; var pace := track.pace(sim.gears)
 		for d: float in [1.0, 4.0]:
-			var side := absf(offset) * 0.012
-			want = minf(want, (track.at(track.speed, here.x + d + v * 0.05) if g >= 0.999 else sky.speed(here.x + d + v * 0.05, g)) * (skill - side + 0.008 * sin(_wobble * 0.7)))
+			var side := absf(offset) * (0.012 if not sim.gears else 0.022)
+			want = minf(want, (track.at(pace, here.x + d + v * 0.05) if g >= 0.999 else sky.speed(here.x + d + v * 0.05, g)) * (skill - side + 0.008 * sin(_wobble * 0.7)))
 		want = minf(want, top)
 	speed_to(want, delta)
 

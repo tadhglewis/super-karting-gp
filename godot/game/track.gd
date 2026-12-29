@@ -49,6 +49,22 @@ var _x0 := -215.0
 var _y0 := -80.0
 var _cells := {}
 
+var _quick := PackedFloat32Array()
+## What the racing line allows. The kart with gears takes corners like the other one, but pulls and brakes much harder in between.
+func pace(gears: bool) -> PackedFloat32Array:
+	if not gears: return speed
+	if _quick.size() == n: return _quick
+	var bend := PackedFloat32Array(); var v := PackedFloat32Array()
+	for i in n:
+		var a := _on_line(i - 4); var b := _on_line(i); var c := _on_line(i + 4); var k := absf((b - a).angle_to(c - b)) / maxf((a.distance_to(b) + b.distance_to(c)) * 0.5, 0.1)
+		bend.append(k); v.append(minf(maxf(sqrt(19.2 / maxf(k, 0.0001)), speed[i]), 39.0))
+	for turn in 3:
+		for q in range(2 * n - 1, -1, -1): var i := q % n; var j := (i + 1) % n; var side := minf(1.0, pow(v[j] * v[j] * bend[j] / 19.2, 2.0)); v[i] = minf(v[i], sqrt(v[j] * v[j] + 2.0 * 10.0 * sqrt(1.0 - side * 0.92) * step))
+		for q in 2 * n: var i := q % n; var j := (i - 1 + n) % n; v[i] = minf(v[i], sqrt(v[j] * v[j] + 2.0 * maxf(minf(9.0, 33000.0 / maxf(v[j], 4.0) / 178.0) - 0.0021 * v[j] * v[j], 0.0) * step))
+	_quick = v; return _quick
+
+func _on_line(i: int) -> Vector2: i = posmod(i, n); var p := points[i] + lefts[i] * line[i]; return Vector2(p.x, p.z)
+
 static func file(which: String, path: String) -> String: return "res://" + path if which == FIRST else "res://tracks/%s/%s" % [which, path]
 ## Can it be raced here? True for one that still has to be fetched too: main.use_track does that.
 static func here(which: String) -> bool: return loaded(which) or (ALL.has(which) and packs().has(which))

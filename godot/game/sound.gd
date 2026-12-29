@@ -57,19 +57,18 @@ func forget() -> void:
 	_others = {}; _flat = {}
 
 func begin() -> void:
-	forget(); _hushed = true; hush(false)
-	for r in race.racers:
-		if r == race.me: continue
+	forget(); _hushed = true; hush(false); _near_in = 0.0
+	for r in _nearest():
 		var set: Array[AudioStreamPlayer3D] = []
 		for n: String in ["engine_4200_on", "engine_10200_on"]:
-			var p := AudioStreamPlayer3D.new(); p.stream = loop(n); p.unit_size = 3.0; p.max_db = 0.0; p.max_distance = 90.0; p.volume_db = -80.0; p.attenuation_filter_cutoff_hz = 20500.0; r.view.add_child(p); p.play(randf()); set.append(p)
-		var q := AudioStreamPlayer3D.new(); q.stream = loop("squeal"); q.unit_size = 3.0; q.max_db = 0.0; q.max_distance = 45.0; q.volume_db = -80.0; r.view.add_child(q); q.play(randf()); set.append(q); _others[r] = set
+			var p := AudioStreamPlayer3D.new(); p.stream = loop(n); p.unit_size = 3.0; p.max_db = 0.0; p.max_distance = 90.0; p.volume_db = -80.0; p.attenuation_filter_cutoff_hz = 20500.0; add_child(p); p.play(randf()); set.append(p)
+		var q := AudioStreamPlayer3D.new(); q.stream = loop("squeal"); q.unit_size = 3.0; q.max_db = 0.0; q.max_distance = 45.0; q.volume_db = -80.0; add_child(q); q.play(randf()); set.append(q); _others[r] = set
 
 func update(delta: float, inside: bool) -> void:
 	_speak(delta)
 	if _hushed or race.me == null: return
 	_duck = move_toward(_duck, 0.42 if _voice.playing else 1.0, delta * 3.0)
-	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, s.throttle if s.rpm < KartSim.RPM_MAX else 0.3, delta * 9.0); _drift = lerpf(_drift, randf_range(-1.0, 1.0), minf(delta * 5.0, 1.0)); _rev = lerpf(_rev, s.revs(), 1.0 - exp(-delta * 16.0)); var rpm := _rev * DEEP * (1.0 + 0.012 * _drift)      # No engine holds one exact note
+	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, 0.0 if s.shifting > 0.0 else (s.throttle if s.rpm < s.most_revs() else 0.3), delta * (9.0 if not s.gears else 26.0)); _drift = lerpf(_drift, randf_range(-1.0, 1.0), minf(delta * 5.0, 1.0)); _rev = lerpf(_rev, s.revs(), 1.0 - exp(-delta * (16.0 if not s.gears else 38.0))); var rpm := _rev * DEEP * (1.0 + 0.012 * _drift)      # No engine holds one exact note
 	if s.engine > 0.4: rpm *= 1.0 - 0.06 * s.engine * maxf(0.0, sin(race.time * 31.0) * sin(race.time * 7.3))
 	var fast := clampf(v / 30.0, 0.0, 1.0); var loud := _duck * volume * (0.62 if inside else 0.52) * (0.62 + 0.45 * clampf(rpm / DEEP / KartSim.RPM_MAX, 0.0, 1.0))     # It gets louder as it revs, and everything else as it gets faster
 	for i in REV.size():
@@ -97,6 +96,7 @@ func update(delta: float, inside: bool) -> void:
 		var flat := q.sim.puncture[0] + q.sim.puncture[1] + q.sim.puncture[2] + q.sim.puncture[3]
 		if flat > float(_flat.get(q, 0.0)): var near := 1.0 if q == race.me else clampf(14.0 / maxf(q.sim.pos.distance_to(s.pos), 1.0), 0.0, 0.8); if near > 0.12: shot("bang", near, randf_range(0.94, 1.06))
 		_flat[q] = flat
+	_follow(delta)
 	# All the others together stay well below your own engine, however many are around you
 	var sum := 0.0
 	for r: Racer in _others: sum += pow(clampf(3.0 / maxf(r.sim.pos.distance_to(s.pos), 1.5), 0.0, 1.0), 2.0)
@@ -106,6 +106,26 @@ func update(delta: float, inside: bool) -> void:
 		var way := r.sim.pos - s.pos; q *= 1.0 + clampf((s.vel - r.sim.vel).dot(way.normalized()) / 343.0, -0.16, 0.16) * smoothstep(2.0, 8.0, way.length())      # Higher as they come, lower as they go
 		o[0].pitch_scale = clampf(q / 4200.0, 0.4, 2.2); o[1].pitch_scale = clampf(q / 10200.0, 0.4, 1.5); o[0].volume_db = db(theirs * sqrt(1.0 - hi) * on); o[1].volume_db = db(theirs * sqrt(hi) * on)
 		var skid := clampf(maxf(maxf(r.sim.slip[1], r.sim.slip[2]), r.sim.slip[3]) - 0.85, 0.0, 1.0) * clampf(r.sim.speed() / 9.0, 0.0, 1.0) if r.pit == Racer.TRACK else 0.0; o[2].volume_db = lerpf(o[2].volume_db, db(theirs * 0.7 * skid), 0.3); o[2].pitch_scale = 0.84 + 0.006 * r.sim.speed()
+
+## Only the karts nearest to you are heard: more than that is one hum anyway, and every voice costs.
+const HEARD := 6
+var _near_in := 0.0
+func _nearest() -> Array[Racer]:
+	var all: Array = []; var out: Array[Racer] = []; var me := race.me
+	for r in race.racers: if r != me: all.append([r.sim.pos.distance_squared_to(me.sim.pos if me else Vector3.ZERO) * (0.8 if _others.has(r) else 1.0), r.slot, r])
+	all.sort()
+	for q: Array in all.slice(0, HEARD): out.append(q[2])
+	return out
+
+func _follow(delta: float) -> void:
+	_near_in -= delta
+	if _near_in <= 0.0 and race.racers.size() > HEARD + 1:
+		_near_in = 0.25; var now := _nearest(); var free := _others.keys().filter(func(r: Racer) -> bool: return r not in now)
+		for r in now:
+			if _others.has(r) or free.is_empty(): continue
+			var was: Racer = free.pop_back(); _others[r] = _others[was]; _others.erase(was)
+			for p: AudioStreamPlayer3D in _others[r]: p.volume_db = -80.0
+	for r: Racer in _others: for p: AudioStreamPlayer3D in _others[r]: p.position = r.sim.pos
 
 func _level(n: String, loud: float, pitch: float) -> void: _loops[n].volume_db = lerpf(_loops[n].volume_db, db(loud * volume), 0.35); _loops[n].pitch_scale = pitch
 

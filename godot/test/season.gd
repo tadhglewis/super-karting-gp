@@ -13,6 +13,7 @@ func _init() -> void:
 	s.results.append({order = order(s, [x, "", y]), fast = ""}); var t := Season.table(s)
 	check(t[0].name == x and t[0].points == 15 and t[1].name == "" and t[1].points == 13, "15 for a win, 12 and one for the fastest lap"); check(Season.grid(s)[-1] == x and Season.grid(s)[-2] == "", "the leader starts last")
 	s.results = [{order = order(s, [x, y]), fast = "-"}, {order = order(s, [y, x]), fast = "-"}]; t = Season.table(s); check(t[0].points == t[1].points and t[0].name == y, "the same points: the last race decides")
+	s.quali = 1; check(Season.quali_left(s) == 1, "qualifying is still to come"); a.qualify(s, order(s, [y, "", x])); check(Season.quali_left(s) == 0 and Season.grid(s)[1] == "", "the grid is what the qualifying gave"); s.results.append({order = order(s, [x, y]), fast = "-"}); check(Season.quali_left(s) == 1 and not Season.qualified(s), "and the next race has its own"); s.results.pop_back()
 	a.save(); var b := Season.new(); check(same(b.cup, a.cup) and Season.place(b.cup) == Season.place(a.cup), "saved and read again")
 	var f := FileAccess.open(Season.file, FileAccess.WRITE); f.store_string("{\"cup\": {\"rounds\": 3}, \"career\": 5"); f.close(); b = Season.new(); check(b.cup.is_empty() and b.career.stage == 0, "a broken file starts over")
 	f = FileAccess.open(Season.file, FileAccess.WRITE); f.store_string("{\"cup\": {\"rounds\": 3}, \"career\": {\"series\": {\"field\": [\"Nobody\"]}}}"); f.close(); b = Season.new(); check(b.cup.is_empty() and b.career.series.is_empty() and b.career.has("best"), "so does a season that makes no sense")
@@ -49,11 +50,11 @@ func _club() -> void:
 	print("  ", Season.table(s)); check(int(a.career.best) == int(Season.place(s) <= Season.UP), "the next stage opens for the top three"); check((0 in a.prizes()) == (Season.place(s) <= Season.UP) and s.prizes.size() == a.prizes().size(), "and the prize comes with it"); var b := Season.new(); check(same(b.career, a.career), "the campaign is saved")
 
 func _street(k: int) -> void:
-	DirAccess.remove_absolute(Season.file); var a := Season.new(); a.start_stage(2); var s: Dictionary = a.career.series; check(s.rounds.size() == 3 and s.rounds.all(func(q: Dictionary) -> bool: return q.track in Track.STREET) and s.field.size() == 11, "three street races, twelve karts"); check(s.rounds[-1].track == "new_orleans" and s.rounds[-1].long, "it ends with the long one in New Orleans")
+	DirAccess.remove_absolute(Season.file); var a := Season.new(); a.start_stage(2); var s: Dictionary = a.career.series; check(s.rounds[-1].hour == 4 and s.rounds[0].hour != 4, "the last race of the Street series is at night"); check(s.rounds.size() == 3 and s.rounds.all(func(q: Dictionary) -> bool: return q.track in Track.STREET) and s.field.size() == 11, "three street races, twelve karts"); check(s.rounds[-1].track == "new_orleans" and s.rounds[-1].long, "it ends with the long one in New Orleans")
 	for i in k: s.results.append({order = Season.grid(s), fast = "-"})
 	var tr := Track.new(s.rounds[k].track); var w := World.new(); root.add_child(w); w.track = tr; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(tr.path("world/world.json"))); w.walls = it.walls; w.boxes = it.boxes
 	for p: Array in it.pit: w.pit.append(Vector3(p[0], tr.land(p[0], -p[1]), -p[1]))
-	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(tr, w); r.laps = s.rounds[k].laps; r.long = s.rounds[k].long; r.level = 2; r.damage = true; var saves := 0; var seen := {}
+	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(tr, w); r.laps = s.rounds[k].laps; r.long = s.rounds[k].long; r.level = 4; r.damage = true; var saves := 0; var seen := {}
 	for n: String in Season.grid(s): r.add(Racer.ME if n == "" else Racer.COMPUTER, n if n else "You", 5, 1, 1)
 	r.line_up(); a.begin(s, r); r._make_ai(r.me); r.go(); var was := {}
 	for f in 60 * 60 * 25:

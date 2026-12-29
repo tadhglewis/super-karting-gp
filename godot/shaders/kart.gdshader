@@ -1,5 +1,5 @@
 shader_type spatial;
-// Everything on the kart and, until it has its own, the driver. COLOR: colour and what it is made of. CUSTOM0: roughness, metal, shade. CUSTOM1: place on the kart before it moves.
+// Everything on the kart and, until it has its own, the driver. COLOR: colour and what it is made of. CUSTOM0: roughness, metal, shade, which loose part it belongs to. CUSTOM1: place on the kart before it moves.
 // The bodywork reads the sticker sheet of tools/stickers.py: masks that take the colours of the livery.
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -20,8 +20,10 @@ uniform float worn = 0.0;
 uniform float twist = 0.0;     // of the front of the frame against the back, radians
 uniform float run = 0.0;       // how far the chain is on its way to the next pair of links
 uniform vec4 dents[6];          // Where it was struck: across, along, how deep, which way it buckled
+uniform vec4 loose_turn[5];     // Bodywork that has come loose, in the order of LOOSE in tools/bake_kart.gd: how it is turned, a quaternion. All zero is not at all
+uniform vec4 loose_move[5];     // and how far it is moved. w is 1 when it has come off
 varying float harm; varying vec4 mat; varying vec3 q; varying flat int kind; varying vec3 tint; varying vec3 qn;
-void vertex() { mat = CUSTOM0; q = CUSTOM1.xyz; kind = int(COLOR.a * 16.0 + 0.5); tint = COLOR.rgb; qn = NORMAL;
+void vertex() { mat = CUSTOM0; q = CUSTOM1.xyz; kind = int(COLOR.a * 16.0 + 0.5); tint = COLOR.rgb; qn = NORMAL; vec3 whole = VERTEX;
 	harm = 0.0; float rim = max(smoothstep(0.40, 0.52, abs(q.x)), smoothstep(0.60, 0.72, abs(q.z)));
 	if (rim > 0.0 && kind != 10 && kind != 11 && kind != 3 && kind != 4) for (int i = 0; i < 6; i++) if (dents[i].z > 0.0) {
 		vec2 d = q.xz - dents[i].xy; float w = smoothstep(0.36, 0.03, length(d * vec2(1.0, 0.85))) * rim; if (w <= 0.0) continue;
@@ -34,6 +36,12 @@ void vertex() { mat = CUSTOM0; q = CUSTOM1.xyz; kind = int(COLOR.a * 16.0 + 0.5)
 	NORMAL = normalize(NORMAL);
 	if (kind == 10) { VERTEX += q * run; q = VERTEX; }
 	else if (distance(VERTEX, q) < 0.002) { float a = twist * clamp((0.447 - q.z) / 1.04, 0.0, 1.25); VERTEX.xy += vec2((q.y - 0.07) * a, -q.x * a); }      // The frame is the only spring a kart has
+	int part = int(mat.w * 255.0 + 0.5) - 1;
+	if (part >= 0 && part < 5) {
+		vec4 t = loose_turn[part]; vec3 k = q + VERTEX - whole;
+		VERTEX += 2.0 * cross(t.xyz, cross(t.xyz, k) + t.w * k) + loose_move[part].xyz; NORMAL += 2.0 * cross(t.xyz, cross(t.xyz, NORMAL) + t.w * NORMAL);
+		if (loose_move[part].w > 0.5) VERTEX = vec3(0.0);
+	}
 }
 // A texture laid on from the three sides, so that nothing needs its own unwrapping
 vec3 around(sampler2D t, vec3 p, vec3 n) { vec3 w = pow(abs(n) + 0.001, vec3(6.0)); w /= w.x + w.y + w.z; return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z; }

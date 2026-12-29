@@ -15,10 +15,14 @@ var back := false                ## Looking behind
 var driving := false:            ## The touch controls only show while you drive
 	set(on): driving = on; if not on: _touch.clear()
 # Settings
-var help := 1                    ## 0 none, 1 some, 2 a lot
+var help := 1                    ## 0 simulator, 1 realistic, 2 arcade
 var sense := 1.0                 ## Steering strength
 var touch_steer := SLIDE
 var auto_gas := false
+var own_gears := false           ## You change the gears yourself, on a kart that has them
+var _gears := false              ## This kart has them, and they wait for you
+var _wish := 0                   ## The gear change you asked for, and how long it still counts
+var _wish_for := 0.0
 var swap := false                ## Pedals on the left
 var rumble := true
 var pad := -1
@@ -37,6 +41,7 @@ var _ease := 1.0
 var _was_slip := 0.0
 var _weight := 600.0      ## On the rear axle, evened out
 var _drive := 1.0
+var _feed := 1.0
 var _ramp := 0.0
 var _asked := 0.0         ## What you ask for, after the keys were made smooth
 var _turned := 0.0        ## Seconds the steering has been well over
@@ -73,6 +78,8 @@ func _input(e: InputEvent) -> void:
 				KEY_C, KEY_V: pressed.emit("camera")
 				KEY_R, KEY_BACKSPACE: pressed.emit("rescue")
 				KEY_T: pressed.emit("again")
+				KEY_E, KEY_X: _ask_gear(1)
+				KEY_Q, KEY_Z: _ask_gear(-1)
 				KEY_SPACE, KEY_ENTER, KEY_KP_ENTER: pressed.emit("tap")
 				KEY_ESCAPE, KEY_P: pressed.emit("pause"); get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadButton and e.pressed:
@@ -82,6 +89,8 @@ func _input(e: InputEvent) -> void:
 				JOY_BUTTON_Y: pressed.emit("camera")
 				JOY_BUTTON_BACK, JOY_BUTTON_X: pressed.emit("rescue" if e.button_index == JOY_BUTTON_BACK else "tap")
 				JOY_BUTTON_A: pressed.emit("tap")
+				JOY_BUTTON_RIGHT_SHOULDER: _ask_gear(1)
+				JOY_BUTTON_LEFT_SHOULDER: _ask_gear(-1)
 				JOY_BUTTON_START: pressed.emit("pause"); get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadMotion and absf(e.axis_value) > 0.35: pad = e.device; _use(PAD)
 	elif e is InputEventScreenTouch:
@@ -96,6 +105,10 @@ func _input(e: InputEvent) -> void:
 		elif t[0] in ["left", "right"]: t[0] = "left" if e.position.x < (_shape.left as Rect2).end.x + 6 else "right"
 		t[2] = e.position
 
+## One gear up or down. If the kart is still too fast for the lower one, it goes in as soon as it can.
+func _ask_gear(way: int) -> void:
+	if _gears: _wish = clampi(_wish + way, -2, 2) if signi(_wish) == way and _wish_for > 0.0 else way; _wish_for = 0.45
+
 ## The pedal under a thumb. Everything in the lower corner belongs to one of them, so you never have to look: split halfway between the two.
 func _pedal_at(p: Vector2) -> String:
 	if not _shape.has("brake"): return ""
@@ -106,6 +119,7 @@ func _pedal_at(p: Vector2) -> String:
 
 func _finger(i: int, p: Vector2) -> void:
 	if _shape.is_empty(): _paint_shapes(_view.size)
+	for k: String in ["up", "down"]: if _shape.has(k) and (_shape[k] as Rect2).grow(4.0 * Hud.pt).has_point(p): _touch[i] = [k, p, p]; _ask_gear(1 if k == "up" else -1); return
 	var pedal := _pedal_at(p); if pedal: _touch[i] = [pedal, p, p]; pressed.emit("tap"); return
 	for k: String in ["pause", "camera", "rescue", "left", "right"]:
 		if _shape.has(k) and (_shape[k] as Rect2).grow(16 if k in ["gas", "brake", "left", "right"] else 6).has_point(p):
@@ -123,13 +137,17 @@ static func curve(x: float) -> float: return signf(x) * pow(absf(x), 1.5)
 
 ## Reads everything, and helps the steering as much as the player asked for.
 func read(delta: float, s: KartSim) -> void:
-	var want := 0.0; var g := 0.0; var b := 0.0; var digital := false; back = false
+	var want := 0.0; var g := 0.0; var b := 0.0; var digital := false; back = false; _gears = s.gears and own_gears; s.by_itself = not _gears
+	if _wish != 0:
+		_wish_for -= delta
+		if _wish_for <= 0.0 or not _gears: _wish = 0
+		elif s.shift(signi(_wish)): _wish -= signi(_wish)
 	if device == PAD and pad >= 0:
 		var x := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X); x = signf(x) * clampf((absf(x) - 0.10) / 0.86, 0.0, 1.0); want = -curve(x)
 		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT): want = 1.0; digital = true
 		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT): want = -1.0; digital = true
 		g = maxf(_trigger(JOY_AXIS_TRIGGER_RIGHT), 1.0 if Input.is_joy_button_pressed(pad, JOY_BUTTON_A) else 0.0); b = maxf(_trigger(JOY_AXIS_TRIGGER_LEFT), 0.8 if Input.is_joy_button_pressed(pad, JOY_BUTTON_B) else 0.0)
-		back = Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) or Input.is_joy_button_pressed(pad, JOY_BUTTON_LEFT_SHOULDER)
+		back = Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_STICK) or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN) or not _gears and (Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) or Input.is_joy_button_pressed(pad, JOY_BUTTON_LEFT_SHOULDER))
 	elif device == TOUCH:
 		for f: Array in _touch.values():
 			match f[0]:
@@ -178,10 +196,20 @@ func read(delta: float, s: KartSim) -> void:
 		# A good foot: as hard as the rear tyres hold, less what the bend takes of their grip, and a little off the moment they start to lock. Steady, so that it never pumps
 		var now := rear; var rise := now - _was_slip; _was_slip = now; _weight = lerpf(_weight, s.load[2] + s.load[3], 1.0 - exp(-delta * 7.0)); var bend := minf(absf(s.goal if not is_nan(s.goal) else 0.0) * v / maxf(s.bite, 4.0), 0.94)
 		var most := clampf(_weight * 2.05 * KartSim.RADIUS_R / 260.0, 0.35, 1.0) * maxf(sqrt(1.0 - bend * bend), 0.40) * clampf(1.0 + (1.0 - now) * 0.16 - rise * 0.55, 0.45, 1.12); _ease = lerpf(_ease, most, 1.0 - exp(-delta * (34.0 if most < _ease else 14.0))); out_b = minf(out_b, _ease)
+	if help == 2 and not s.held: var late := _too_fast(s); gas = minf(gas, 1.0 - late); out_b = maxf(out_b, minf(late * 0.75, _ease))      # Arcade brakes along with you
 	# Keep the brake on once you stand still, and you push the kart back
 	_still = _still + delta if b > 0.3 and g < 0.1 and (v < 0.5 or s.backing) and not s.held else 0.0; s.backing = _still > 0.45
 	s.steer = steer; s.throttle = gas if out_b < 0.05 or help == 0 else 0.0; s.brake = out_b
 	_drive = lerpf(_drive, lerpf(1.0, 0.45, clampf((_loose - 1.05) / 0.6, 0.0, 1.0)), 1.0 - exp(-delta * 9.0)); if help > 0: s.throttle *= _drive
+	# With 48 hp, full gas in the middle of a corner only pushes it wide. The help feeds it in as you straighten up
+	if help > 0 and s.gears and v > 7.0 and not is_nan(s.goal): _feed = lerpf(_feed, lerpf(1.0, 0.30, clampf((absf(s.goal) * v / maxf(s.bite, 4.0) - 0.50) / 0.40, 0.0, 1.0)), 1.0 - exp(-delta * 10.0)); s.throttle *= _feed
+
+## 0 to 1: how much too fast you come up to a corner, if you brake as late as a good driver would.
+func _too_fast(s: KartSim) -> float:
+	var v := s.speed(); if v < 9.0 or s.ground[2] == Track.GRASS or s.forward().dot(s.track.heads[s.at]) < 0.6: return 0.0
+	var worst := 0.0; var from := s.at * s.track.step
+	for k in 10: var room := k * 6.0; worst = maxf(worst, sqrt(maxf(v * v - 2.0 * 7.0 * room, 0.0)) - s.track.at(s.track.speed, from + room) * 0.94)
+	return clampf(worst / 2.5, 0.0, 1.0)
 
 func _trigger(a: JoyAxis) -> float: return clampf((Input.get_joy_axis(pad, a) - 0.04) / 0.92, 0.0, 1.0)
 static func _key(list: Array) -> bool: return list.any(func(k: Key) -> bool: return Input.is_physical_key_pressed(k))
@@ -203,7 +231,7 @@ func ask_tilt() -> void:
 func centre_tilt() -> void: _tilt_from += _tilt; _tilt = 0.0
 
 func hint(what: String) -> String:
-	var k: Dictionary = {camera = ["C", "Y", ""], rescue = ["R", "View", ""], tap = ["Space", "A", "Tap"], pause = ["Esc", "Menu", ""], gas = ["W or ↑", "RT", "GO"], brake = ["S or ↓", "LT", "STOP"], back = ["Shift", "RB", ""]}
+	var k: Dictionary = {camera = ["C", "Y", ""], rescue = ["R", "View", ""], tap = ["Space", "A", "Tap"], pause = ["Esc", "Menu", ""], gas = ["W or ↑", "RT", "GO"], brake = ["S or ↓", "LT", "STOP"], back = ["Shift", "RB" if not _gears else "Right stick", ""], up = ["E", "RB", ""], down = ["Q", "LB", ""]}
 	return k[what][device]
 
 # --- what a touchscreen shows
@@ -228,6 +256,9 @@ func _paint_shapes(z: Vector2) -> float:
 	var l := Hud.safe.x + 3.0 * u; var r := z.x - Hud.safe.z - 3.0 * u; var low := z.y - Hud.safe.w - 3.0 * u; var gw := 18.0 * u; var gh := 30.0 * u; var bw := 21.0 * u; var bh := 25.0 * u; var right := not swap
 	if auto_gas: _shape.brake = Rect2(r - 24 * u if right else l, low - 28 * u, 24 * u, 28 * u)
 	else: _shape.gas = Rect2(r - gw if right else l, low - gh, gw, gh); _shape.brake = Rect2(r - gw - bw - 3 * u if right else l + gw + 3 * u, low - bh, bw, bh)
+	if _gears:      # Above the pedals: up on the gas side, down on the brake side. The gas goes on by itself while the thumb is there
+		var top := low - gh - 7.0 * u if not auto_gas else low - 35.0 * u; var gx: float = (_shape.gas as Rect2).position.x if not auto_gas else r - 21 * u if right else l + 3 * u; var side := -20.0 * u if right else 20.0 * u
+		_shape.up = Rect2(gx + gw * 0.5 - 8.5 * u, top - 13 * u, 17 * u, 13 * u); _shape.down = Rect2(gx + gw * 0.5 - 8.5 * u + side, top - 13 * u, 17 * u, 13 * u)
 	if touch_steer == BUTTONS: var x := l if right else r - 39 * u; _shape.left = Rect2(x, low - 23 * u, 18 * u, 23 * u); _shape.right = Rect2(x + 21 * u, low - 23 * u, 18 * u, 23 * u)
 	# The three small ones: beside the map, or under it when the phone is upright. Devs Listened has its own button in the middle of the top, so nothing of ours goes there
 	var m := Hud.map_size(); var names := ["rescue", "camera", "pause"]
@@ -249,6 +280,7 @@ func _paint() -> void:
 		_view.draw_style_box(sb, r); var c := r.get_center(); var w := Color(1, 1, 1, 0.92); if small: u = 3.7 * Hud.pt
 		match k:
 			"left", "right": var d := -1.0 if k == "left" else 1.0; _view.draw_colored_polygon(PackedVector2Array([c + Vector2(d * 5 * u, 0), c + Vector2(-d * 3 * u, -6 * u), c + Vector2(-d * 3 * u, 6 * u)]), w)
+			"up", "down": var d := -1.0 if k == "up" else 1.0; _view.draw_polyline(PackedVector2Array([c + Vector2(-3.6 * u, -d * 1.6 * u), c + Vector2(0, d * 1.8 * u), c + Vector2(3.6 * u, -d * 1.6 * u)]), w, 1.1 * u, true)
 			"pause": for d: float in [-1.4, 1.4]: _view.draw_rect(Rect2(c + Vector2(d * u - 0.6 * u, -2.2 * u), Vector2(1.2 * u, 4.4 * u)), w)
 			"camera":     # An eye
 				var lid := PackedVector2Array(); for i in 25: var t := i / 24.0 * TAU; lid.append(c + Vector2(cos(t) * 3.4, sin(t) * 1.9 * absf(sin(t))) * u)

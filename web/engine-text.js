@@ -8,7 +8,7 @@
   window.fetch = async (what, ...more) => {
     const name = String(what?.url ?? what).split('?')[0]; const engine = name.endsWith('index.wasm')
     if (!engine && !name.endsWith('.pck')) return get(what, ...more)
-    const parts = await Promise.all((engine ? ['engine.txt'] : name.endsWith('phone.pck') ? PHONE : GAME).map((n) => get(n, ...more)))      // A file can be 32 MB at most, so the game comes in parts
+    const parts = await Promise.all((engine ? ['engine.txt'] : /track-[^/]*\.pck$/.test(name) ? [name.replace(/\.pck$/, '.txt')] : name.endsWith('phone.pck') ? PHONE : GAME).map((n) => get(n, ...more)))      // A file can be 32 MB at most, so the game comes in parts
     const bad = parts.find((p) => !p.ok); if (bad) return bad
     let at = 0, from = parts[0].body.getReader()
     const body = new ReadableStream({ async pull(out) { for (;;) { const { done, value } = await from.read(); if (!done) return out.enqueue(value); if (++at === parts.length) return out.close(); from = parts[at].body.getReader() } } })

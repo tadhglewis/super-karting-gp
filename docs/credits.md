@@ -8,7 +8,7 @@ The code and everything marked "Ours" are under the [MIT licence](../LICENSE). E
 |---|---|---|---|
 | Map: buildings, roads, railway | `geo/osm.txt`, `geo/around.json`, `geo/roads.json`, `buildings.json` and `streets.json` in the folders of `geo/`, and the shapes made from them in `godot/data/`, `godot/world/` and `godot/tracks/` | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Microsoft (building footprints) and [Overture Maps Foundation](https://overturemaps.org) (release 2026-12-16). Cut to the area, simplified, turned into metres, and given heights from the laser scans | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 | Some of the building footprints of New Orleans and Savannah | In the same files | Esri Community Maps contributors, through [Overture Maps](https://docs.overturemaps.org/attribution). Changed as above | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Letters: Barlow Condensed | `godot/fonts/`, `web/loading-font.txt` | Copyright 2017 The Barlow Project Authors, [github.com/jpt/barlow](https://github.com/jpt/barlow) | SIL Open Font License 1.1 ([text](../godot/fonts/OFL.txt)) |
+| Letters: Barlow Condensed | `godot/fonts/`, the logo (`tools/logo.py`) | Copyright 2017 The Barlow Project Authors, [github.com/jpt/barlow](https://github.com/jpt/barlow) | SIL Open Font License 1.1 ([text](../godot/fonts/OFL.txt)) |
 | Engine: Godot 4.8 | The web builds on the `site` branch, not this one | Copyright 2014-present [Godot Engine contributors](https://godotengine.org), 2007-2014 Juan Linietsky and Ariel Manzur. It contains [other people's work](https://github.com/godotengine/godot/blob/master/COPYRIGHT.txt) too | MIT ([text](licences/Godot.txt)) |
 | Godot's logo | `index.png` on the `site` branch | Andrea Calabró | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
@@ -40,7 +40,8 @@ CC0 asks for no credit. We name the people because they earned it.
 | Fronts, galleries and lanterns in the cities | Drawn by our own shaders and `tools/city.py`. No photo is in the game. Where houses look like the real ones, we only looked at photos on [Wikimedia Commons](https://commons.wikimedia.org) for things like the number of storeys and the colours. `fronts.json` in the folder of a city names the photos |
 | Engine, tyres and all other sounds | Computed by `tools/sounds.py` |
 | Sponsors, kart brands and driver names | Made up. Any likeness to a real one is chance |
-| The voices of the engineer and the commentator | Computer voices of invented people, imitating nobody. Made by `tools/voice.py` with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache 2.0); the commentator starts from a clip made with [Ming 3.0](https://huggingface.co/inclusionAI) (MIT). Older versions in the history were made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). None of these models is in this repository |
+| The voices of the engineer and the commentator | Computer voices, made by `tools/voice.py` with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache 2.0). The engineer's comes from a written description. The commentator's starts from a clip made with [Ming 3.0](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B) (MIT) |
+| Older voices, only in the history of this repository | Stock voices: "Reuben" and "Alfie" of [Phonon](https://huggingface.co/gradium/phonon-31m-en) by Gradium, and one of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (both Apache 2.0) |
 
 ## Real places
 

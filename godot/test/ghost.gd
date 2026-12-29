@@ -8,7 +8,7 @@ func _go() -> void:
 	var out: String = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args() else ""; var kept := FileAccess.get_file_as_string(Ghost.KEPT); DirAccess.remove_absolute(ProjectSettings.globalize_path(Ghost.KEPT))
 	if out: RenderingServer.render_loop_enabled = false
 	main = load("res://game/main.tscn").instantiate(); root.add_child(main); while main.state == "loading": await process_frame
-	main.opt.races = 9; main.opt.ghost = 1; main.opt.camera = 1; main.opt.name = "Sam"; var race: Race = main.race; var trail: Array = []; print("starts %.0f m before the line" % race.run_up())
+	main.opt.races = 9; main.opt.ghost = 1; main.opt.camera = 1; main.opt.name = "Sam"; main.opt.gears = int(OS.get_environment("GEARS") == "1"); main._apply(); var race: Race = main.race; var trail: Array = []; print("starts %.0f m before the line" % race.run_up())
 	main._time_trial(); race._make_ai(race.me); race.me.ai.skill = 0.90
 	while race.me.lap < 2:
 		await physics_frame

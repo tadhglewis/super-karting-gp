@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/../godot"; G=${GODOT:-godot}; o=$(mktemp -d); command -v "$G" > /dev/null || { echo "No Godot: set GODOT"; exit 1; }
 "$G" --headless --import > "$o/import" 2>&1
 one() { n=$1; shift; timeout 170 "$G" --headless -s "$@" > "$o/$n" 2>&1 || echo "FAIL  did not finish" >> "$o/$n"; }
-one race test/race.gd -- 3 0 1 8 &
+one race test/race.gd -- 3 0 2 8 &
 for k in friends host drop many; do one "room-$k" test/net/rooms.gd -- $k & done; wait
 for k in public sleep alone cheat; do one "room-$k" test/net/rooms.gd -- $k & done; one bump test/net/bump.gd -- behind & wait
 grep -q "cost" "$o/race" || echo "FAIL  the race did not end" >> "$o/race"; if grep -H "FAIL\|SCRIPT ERROR\|Parse Error" "$o"/*; then echo "Everything they said is in $o"; exit 1; fi

@@ -24,7 +24,8 @@ func _init(root: Node, room: FakeRoom, who: String, delay: float, jitter := 0.00
 	race.ended.connect(func() -> void: net.over()); net.race_on.connect(_begin); net.set_process(false)
 
 func _begin(grid: Array, is_late: bool) -> void:
-	race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.seed_ = net.seed_; race.level = int(net.cfg.level); race.damage = net.cfg.damage; in_race = true; late = is_late
+	race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.seed_ = net.seed_; race.level = [1, 2, 4][int(net.cfg.level)]; race.damage = net.cfg.damage; in_race = true; late = is_late
+	if net.part: race.session = 1; race.parts = 1; race.stay = grid.size(); race.laps = 999; race.long = false
 	for g: Dictionary in grid: race.add(Racer.ME if g.id == link.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id))
 	race.line_up()
 	if net.has_method("begin"): net.begin(is_late)
