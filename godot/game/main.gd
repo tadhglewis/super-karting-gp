@@ -65,6 +65,7 @@ func _ready() -> void:
 		if q: _tests = true; light = q in ["plain", "blind"] or (light and not "full" in q)
 		if "watch" in q: _show_race = true
 		if "level" in q: opt.quality = int(q.substr(q.find("level") + 5, 1))
+		if "karts" in q: opt.cars = int(q.substr(q.find("karts") + 5, 2))
 		if "quick" in q: Engine.max_physics_steps_per_frame = 200; Engine.time_scale = 3.0; Engine.physics_ticks_per_second = 180      # A whole race in a third of the time, on a slow computer too
 	track = Track.new(opt.track if Track.here(opt.track) else Track.FIRST); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
