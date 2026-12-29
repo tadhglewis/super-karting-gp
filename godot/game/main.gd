@@ -167,7 +167,7 @@ func use_track(id: String) -> bool:
 	if id == track.id: return true
 	if not Track.here(id): return false
 	var was := state; state = "moving"; _loading(); for i in 2: await get_tree().process_frame
-	sound.hush(true); sound.quiet(); race.clear(); effects.clear_marks(); hud.visible = false; cam.reparent(self); world.queue_free(); await get_tree().process_frame
+	sound.hush(true); sound.quiet(); sound.forget(); race.clear(); effects.clear_marks(); hud.visible = false; cam.reparent(self); world.queue_free(); await get_tree().process_frame
 	track = Track.new(id); _progress(0.12); await get_tree().process_frame; var steps := [0]
 	world = World.new(); add_child(world); world.eye = picture.view; await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.5 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
 	race.setup(track, world); effects.track = track; ghost.setup(track); picture.world = world; cam.reparent(picture.view); cam.current = true; _stand(); _quality(); await _prepare(0.65)
@@ -241,7 +241,7 @@ func _trial_says(mine: Ghost.Lap) -> String:
 	if rival: return "%s did %s here. %s" % [rival.name if rival.name else "Your friend", Hud.clock(rival.time), "You never set a lap." if mine == null else ("Your best is %s." % Hud.clock(mine.time) if mine.time > rival.time else "You already have %s." % Hud.clock(mine.time))]
 	return "Your best is %s." % Hud.clock(mine.time) if mine else "Set a lap, and next time you race yourself."
 
-func _time_trial() -> void: _trial = true; _start_alone()
+func _time_trial() -> void: _trial = true; await _start_alone()
 
 func _send_lap() -> void:
 	if not opt.name: _ask({title = "Your name", text = "Your friend sees it over your ghost.", fields = [{name = "name", label = "Name", value = "", max = 16}], ok = "Go on"}, func(a: Dictionary) -> void: opt.name = a.name; save(); _send_lap()); return
@@ -381,7 +381,7 @@ func _code() -> void:
 
 # --- a race
 
-func _solo() -> void: _trial = false; _start_alone()
+func _solo() -> void: _trial = false; await _start_alone()
 ## A race of a season that has been counted cannot be driven again.
 func _again() -> void:
 	if not season.racing(): _start_alone()

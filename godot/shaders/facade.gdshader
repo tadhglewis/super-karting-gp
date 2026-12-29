@@ -14,8 +14,8 @@ void fragment() {
 	float tall = at < 0.5 ? 2.95 : 2.55; float low = at < 0.5 ? 0.18 : 0.22; float shop = at < 0.5 ? step(0.62, hash(vec2(seed * 91.0, 3.0))) : 0.0; float half_ = mix(0.52, bw * 0.40, shop);
 	vec3 c = own.rgb; float r = 0.9;
 	// Plaster that has come off here and there, or brick with pale joints
-	vec2 q = p / vec2(0.215, 0.075); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q); vec2 fw = px / vec2(0.215, 0.075); float see = 1.0 - smoothstep(0.35, 0.9, max(fw.x, fw.y)); float joint = 1.0 - slab(f.x, 0.05, 0.95, fw.x * 0.5) * slab(f.y, 0.12, 0.88, fw.y * 0.5); vec3 brick = vec3(0.40, 0.17, 0.115) * (0.72 + 0.6 * hash(floor(q))) * mix(1.0, 1.0, see); brick = mix(brick, vec3(0.46, 0.42, 0.36), mix(0.22, joint * 0.85, see));
-	float bare = seed > 0.8 ? 1.0 : smoothstep(0.72, 0.76, n.g * 0.7 + fine.r * 0.3 + 0.10 * smoothstep(1.5, 0.0, p.y)); c = mix(c * (0.80 + 0.35 * fine.g), seed > 0.8 ? brick * own.rgb * 2.6 : brick, bare);
+	vec2 q = p / vec2(0.215, 0.075); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q); vec2 fw = px / vec2(0.215, 0.075); float see = 1.0 - smoothstep(0.35, 0.9, max(fw.x, fw.y)); float joint = 1.0 - slab(f.x, 0.05, 0.95, fw.x * 0.5) * slab(f.y, 0.12, 0.88, fw.y * 0.5); vec3 brick = vec3(0.33, 0.165, 0.12) * (0.72 + 0.6 * hash(floor(q))) * mix(1.0, 1.0, see); brick = mix(brick, vec3(0.46, 0.42, 0.36), mix(0.22, joint * 0.85, see));
+	float bare = seed > 0.8 ? 1.0 : smoothstep(0.72, 0.76, n.g * 0.7 + fine.r * 0.3 + 0.10 * smoothstep(1.5, 0.0, p.y)); c = mix(c * (0.80 + 0.35 * fine.g), seed > 0.8 ? brick * (0.75 + 0.8 * dot(own.rgb, vec3(0.33))) : brick, bare);
 	c *= 0.72 + 0.45 * n.r; c = mix(c, c * vec3(0.52, 0.50, 0.44), smoothstep(0.9, 0.0, p.y + n.b * 0.8 - 0.4) * 0.7); c *= 1.0 - 0.35 * smoothstep(0.6, 0.0, h - p.y - 0.35 + (n.b - 0.5)) ;
 	// The band between two floors
 	float band = at > 0.5 ? slab(up, -0.02, 0.16, px.y) : 0.0; c = mix(c, own.rgb * 0.95 + 0.05, band * 0.7);

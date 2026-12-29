@@ -53,5 +53,6 @@ void fragment() {
 	vec2 b = baked_at(w); sun = b.r; ALBEDO = c * mix(0.86, 1.0, b.g);
 	float smooth_ = clamp(laid + s1 * 0.5 + tar * 0.6, 0.0, 1.0); ROUGHNESS = mix(0.92, 0.76, smooth_) + 0.12 * (0.5 - stone) + dust * 0.1; SPECULAR = 0.26; AO = b.g;
 	NORMAL_MAP = vec3(mix(a.rg, a2.rg, 0.25), 1.0); NORMAL_MAP_DEPTH = mix(1.25, 0.20, far) * (1.0 - 0.55 * smooth_);
+	EMISSION = ALBEDO * bounce * (1.0 - sun);
 }
 #include "res://shaders/lit.gdshaderinc"
