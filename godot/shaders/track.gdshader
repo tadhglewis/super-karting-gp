@@ -21,15 +21,15 @@ void fragment() {
 	c = mix(c, vec3(0.040, 0.040, 0.043), clamp(laid, 0.0, 0.86));
 	float marbles = smoothstep(1.6, 2.6, abs(x)) * step(0.80, fine.b) * UV2.y; c *= 1.0 - 0.35 * marbles;
 	// Joins between two lanes of asphalt
-	c *= 1.0 - 0.35 * band(UV.x + (mid.g - 0.5) * 0.06, 0.12, 0.022);
+	c *= 1.0 - 0.35 * band(UV.x + (mid.g - 0.5) * 0.02, 0.12, 0.022);
 	// White lines, worn where tyres run over them
 	float s = UV.y; float edge = max(band(COLOR.r * 8.0, 0.13, 0.11), band(COLOR.g * 8.0, 0.13, 0.11)); vec3 paint = vec3(0.72); float white = edge;
 	if (s > length_m - 78.0) {
-		float back = length_m - s; float lanes = band(UV.x, 0.30, 0.09) + band(UV.x, 2.30, 0.09) + band(UV.x, -0.30, 0.09) + band(UV.x, -2.30, 0.09);
+		float back = length_m - s; float q = UV.x - (COLOR.b - 0.5) * 8.0; float lanes = band(q, 0.30, 0.09) + band(q, 2.30, 0.09) + band(q, -0.30, 0.09) + band(q, -2.30, 0.09);
 		white = max(white, lanes * step(back, 76.0));
 		// Grid boxes, eight rows of two
-		float row = fract((back - 2.0) / 7.0 + (UV.x > 0.0 ? 0.0 : 0.5)) * 7.0; float in_lane = step(0.55, abs(UV.x)) * step(abs(UV.x), 2.05);
-		if (back > 1.5 && back < 60.0) white = max(white, in_lane * band(row, 0.6, 0.10) + band(abs(UV.x), 0.62, 0.08) * step(0.6, row) * step(row, 1.7) + band(abs(UV.x), 1.98, 0.08) * step(0.6, row) * step(row, 1.7));
+		float row = fract((back - 2.0) / 7.0 + (q > 0.0 ? 0.0 : 0.5)) * 7.0; float in_lane = step(0.55, abs(q)) * step(abs(q), 2.05);
+		if (back > 1.5 && back < 60.0) white = max(white, in_lane * band(row, 0.6, 0.10) + band(abs(q), 0.62, 0.08) * step(0.6, row) * step(row, 1.7) + band(abs(q), 1.98, 0.08) * step(0.6, row) * step(row, 1.7));
 		float yellow = band(back, 25.0, 0.16) * step(abs(UV.x), 4.0); if (yellow > white) { white = yellow; paint = vec3(0.75, 0.52, 0.05); }
 	}
 	if (s < 1.0 || s > length_m - 1.0) { float q = s < 1.0 ? s : s - length_m; white = max(white, band(q, 0.0, 0.34)); }

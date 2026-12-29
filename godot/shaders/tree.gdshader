@@ -14,5 +14,5 @@ void vertex() {   // Stands upright and faces whoever looks
 }
 void fragment() {
 	vec4 t = texture(trees, at); if (t.a < 0.42) discard;
-	ALBEDO = t.rgb * tint * (0.55 + 0.75 * lift) * vec3(1.45, 1.55, 1.15); ROUGHNESS = 1.0;
+	ALBEDO = t.rgb * tint * (0.40 + 0.60 * lift) * vec3(0.72, 0.80, 0.56); ROUGHNESS = 1.0; EMISSION = ALBEDO * vec3(0.30, 0.34, 0.22);
 }

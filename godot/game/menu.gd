@@ -1,0 +1,78 @@
+class_name Menu
+extends Control
+## The menus: one column of big rows on the left, over the live picture. Works the same with arrow keys, a controller, a mouse and a thumb.
+
+signal picked(what: String, value: Variant)
+const ROW := 58
+var main: Node
+var page := ""
+var _col: VBoxContainer
+var _scroll: ScrollContainer
+var _title: Label
+var _sub: Label
+var _panel: PanelContainer
+var _bold: Font = load("res://fonts/BarlowCondensed-Bold.ttf")
+var _head: Font = load("res://fonts/BarlowCondensed-ExtraBoldItalic.ttf")
+var _text: Font = load("res://fonts/BarlowCondensed-SemiBold.ttf")
+var _focus: Control
+var _where := {}
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel = PanelContainer.new(); var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.035, 0.04, 0.72); sb.content_margin_left = 30; sb.content_margin_right = 30; sb.content_margin_top = 22; sb.content_margin_bottom = 20; _panel.add_theme_stylebox_override("panel", sb); add_child(_panel)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); _panel.add_child(v)
+	_title = _label("", _head, 50, Hud.YELLOW); v.add_child(_title); _sub = _label("", _text, 22, Color(0.86, 0.86, 0.84)); _sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(_sub)
+	_scroll = ScrollContainer.new(); _scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; _scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; _scroll.follow_focus = true; v.add_child(_scroll)
+	_col = VBoxContainer.new(); _col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _col.add_theme_constant_override("separation", 7); _scroll.add_child(_col); resized.connect(_fit); _fit()
+
+func _fit() -> void: _panel.position = Vector2.ZERO; _panel.custom_minimum_size = Vector2(minf(470.0, size.x), size.y); _panel.size = _panel.custom_minimum_size
+
+func _label(t: String, f: Font, s: int, c: Color) -> Label:
+	var l := Label.new(); l.text = t; l.add_theme_font_override("font", f); l.add_theme_font_size_override("font_size", s); l.add_theme_color_override("font_color", c); return l
+
+func _style(c: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(6); s.content_margin_left = 16; s.content_margin_right = 14; return s
+
+func row(text: String, run: Callable, main_one := false) -> Button:
+	var b := Button.new(); b.text = text; b.custom_minimum_size.y = ROW; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_override("font", _bold); b.add_theme_font_size_override("font_size", 30); b.clip_text = true
+	b.add_theme_stylebox_override("normal", _style(Color(0.15, 0.17, 0.19, 0.92) if not main_one else Color(0.80, 0.10, 0.06, 0.95))); b.add_theme_stylebox_override("hover", _style(Color(0.26, 0.29, 0.32, 0.95) if not main_one else Color(0.92, 0.16, 0.10))); b.add_theme_stylebox_override("focus", _style(Hud.YELLOW)); b.add_theme_stylebox_override("pressed", _style(Hud.YELLOW)); b.add_theme_stylebox_override("disabled", _style(Color(0.1, 0.11, 0.12, 0.7)))
+	b.add_theme_color_override("font_focus_color", Hud.INK); b.add_theme_color_override("font_pressed_color", Hud.INK); b.add_theme_color_override("font_hover_color", Color.WHITE); b.add_theme_color_override("font_color", Hud.WHITE); b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.4)); b.add_theme_color_override("font_hover_pressed_color", Hud.INK)
+	b.pressed.connect(func() -> void: main.sound.shot("click", 0.6); run.call()); b.mouse_entered.connect(func() -> void: if not b.disabled and main.controls.device != Controls.TOUCH: b.grab_focus()); _col.add_child(b)
+	if _focus == null: _focus = b
+	return b
+
+## A row with a value that goes left and right. The last bit of its name says what it does.
+func option(text: String, values: Array, now: int, set: Callable) -> Button:
+	var b := row(text, func() -> void: pass); var v := _label("", _bold, 28, Hud.WHITE); v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); v.offset_right = -14; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(v)
+	var at := [clampi(now, 0, values.size() - 1)]; var show := func() -> void: v.text = "‹ %s ›" % str(values[at[0]])
+	var move := func(d: int) -> void: at[0] = posmod(at[0] + d, values.size()); show.call(); main.sound.shot("click", 0.45, 1.2); set.call(at[0])
+	b.focus_entered.connect(func() -> void: v.add_theme_color_override("font_color", Hud.INK)); b.focus_exited.connect(func() -> void: v.add_theme_color_override("font_color", Hud.WHITE))
+	b.gui_input.connect(func(e: InputEvent) -> void:
+		if e.is_action_pressed("ui_left", true): move.call(-1); b.accept_event()
+		elif e.is_action_pressed("ui_right", true): move.call(1); b.accept_event()
+		elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed: _where[b] = e.position.x)
+	b.pressed.connect(func() -> void: var x: float = _where.get(b, 9999.0); _where.erase(b); var w := v.get_theme_font("font").get_string_size(v.text, 0, -1, 28).x; move.call(-1 if x > b.size.x - w - 14 and x < b.size.x - w * 0.5 - 14 else 1))
+	show.call(); return b
+
+func words(t: String, c := Color(0.80, 0.80, 0.78), s := 21) -> Label: var l := _label(t, _text, s, c); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 380; _col.add_child(l); return l
+func space(h := 6) -> void: var c := Control.new(); c.custom_minimum_size.y = h; _col.add_child(c)
+
+func show_page(name: String, title: String, sub := "") -> void:
+	page = name; visible = true; _title.text = title; _sub.text = sub; _sub.visible = sub != ""; _focus = null; _scroll.scroll_vertical = 0
+	for c in _col.get_children(): _col.remove_child(c); c.queue_free()
+
+func focus() -> void:
+	if _focus: _focus.grab_focus.call_deferred()
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not visible: return
+	if e.is_action_pressed("ui_cancel"): picked.emit("back", page); get_viewport().set_input_as_handled()
+	elif get_viewport().gui_get_focus_owner() == null and (e.is_action_pressed("ui_down") or e.is_action_pressed("ui_up") or e.is_action_pressed("ui_accept")): focus()
+
+## Results, on the right side of the picture.
+func table(race: Race) -> void:
+	for i in race.order.size():
+		var r := race.order[i]; var mine := r == race.me; var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", _style(Hud.YELLOW if mine else Color(0.13, 0.15, 0.17, 0.92))); var h := HBoxContainer.new(); p.add_child(h); var c := Hud.INK if mine else Hud.WHITE
+		var a := _label(str(i + 1), _head, 26, c); a.custom_minimum_size = Vector2(30, 34); h.add_child(a); var n := _label(r.name, _text, 22, c); n.size_flags_horizontal = Control.SIZE_EXPAND_FILL; n.clip_text = true; h.add_child(n)
+		var t := "did not finish" if r.out else (Hud.clock(r.time + r.penalty) if i == 0 else "+%.2f" % (r.time + r.penalty - race.order[0].time - race.order[0].penalty)); if r.penalty > 0 and not r.out: t += "  (+%ds)" % r.penalty
+		h.add_child(_label(t, _text, 21, c)); _col.add_child(p)

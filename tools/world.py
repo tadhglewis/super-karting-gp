@@ -1,0 +1,294 @@
+"""Builds everything that stands still, from the scan. python3 world.py <godot dir>. Writes world/world.bin and world.json."""
+import sys, json, numpy as np
+from scipy.interpolate import splprep, splev
+D=sys.argv[1]; R=np.random.default_rng(4)
+T=json.load(open(D+'/data/track.json')); N=T['n']; LEN=T['length']
+near=np.fromfile(D+'/data/near.u16','<u2').reshape(570,580)*0.001-20; far=np.fromfile(D+'/data/far.u16','<u2').reshape(200,200)*0.001-20
+ground=np.fromfile(D+'/data/ground.bin','u1').reshape(1140,1160)
+def bil(g,u,v):
+    h,w=g.shape; u=np.clip(u,0,w-1.001); v=np.clip(v,0,h-1.001); i=u.astype(int); j=v.astype(int); u=u-i; v=v-j
+    return (g[j,i]*(1-u)+g[j,i+1]*u)*(1-v)+(g[j+1,i]*(1-u)+g[j+1,i+1]*u)*v
+def land(x,n):
+    x=np.asarray(x,float); n=np.asarray(n,float); a=bil(near,(x+215)*2-.5,(n+80)*2-.5); b=bil(far,(x+400)/4-.5,(n+400)/4-.5)
+    return np.where((x>-214.7)&(x<74.7)&(n>-79.7)&(n<204.7),a,b)
+C=np.array(T['c']).reshape(-1,2); L=np.array(T['l']); RR=np.array(T['r']); line=np.array(T['line']); V=np.array(T['v']); K=np.array(T['curv']); KL=np.array(T['kl']); KR=np.array(T['kr'])
+d=np.roll(C,-1,0)-np.roll(C,1,0); H=d/np.linalg.norm(d,axis=1)[:,None]; LF=np.stack([-H[:,1],H[:,0]],1)
+acc=np.hypot(V*V*K,V*np.gradient(V)); work=np.clip(acc/20,0,1); work=np.convolve(np.r_[work[-6:],work,work[:6]],np.ones(13)/13,'valid')
+def edge_gap(x,n):
+    """Metres from the edge of the track, below 0 on it."""
+    p=np.stack([np.ravel(x),np.ravel(n)],1); out=np.empty(len(p))
+    for k in range(0,len(p),4000):
+        q=p[k:k+4000]; dd=((q[:,None]-C[None])**2).sum(2); i=dd.argmin(1); lat=((q-C[i])*LF[i]).sum(1); out[k:k+4000]=np.where(np.sqrt(dd[np.arange(len(q)),i])>12,np.sqrt(dd[np.arange(len(q)),i])-5,np.where(lat>0,lat-L[i],-lat-RR[i]))
+    return out.reshape(np.shape(x))
+# The grid is dead straight, whatever the edges beside it do
+sm=np.arange(N)*LEN/N; back=np.minimum(LEN-sm,1e9); g0=(back<100); gb=(back<78)&(back>4); cg=C[gb].mean(0); ax=np.linalg.svd(C[gb]-cg)[2][0]; a0=cg; lane=np.zeros(N)
+def shift(px,pn,lx,ln): return (ax[0]*(a0[1]-pn)-ax[1]*(a0[0]-px))/(ax[0]*ln-ax[1]*lx)
+lane=np.where(g0,shift(C[:,0],C[:,1],LF[:,0],LF[:,1]),0)
+lane=lane*np.clip((100-back)/15,0,1); print('lane shift',lane.min(),lane.max()); T['lane']=[round(float(v),3) for v in lane]; json.dump(T,open(D+'/data/track.json','w'))
+meshes=[]; insts=[]; blob=bytearray(); walls=[]
+def put(a,t):
+    global blob; b=np.asarray(a,t).tobytes(); o=len(blob); blob+=b; return [o,len(b)]
+def mesh(mat,v,n,uv,ix,tan=None,uv2=None,col=None,shadow=False):
+    """Positions as x, height, north."""
+    v=np.asarray(v,np.float32).reshape(-1,3); n=np.asarray(n,np.float32).reshape(-1,3); ix=np.asarray(ix,np.int32).reshape(-1,3)
+    if tan is None: tan=np.tile([1,0,0],(len(v),1))
+    tan=np.asarray(tan,np.float32).reshape(-1,3)
+    f=np.array([1,1,-1],np.float32)
+    m=dict(mat=mat,shadow=shadow,v=put(v*f,'<f4'),n=put(n*f,'<f4'),t=put(np.c_[tan*f,np.ones(len(v))],'<f4'),uv=put(np.asarray(uv,np.float32),'<f4'),i=put(ix,'<i4'),tris=len(ix))
+    if uv2 is not None: m['uv2']=put(uv2,'<f4')
+    if col is not None: m['col']=put(col,'<f4')
+    meshes.append(m)
+def normals(x,n):
+    e=.5; hx=(land(x+e,n)-land(x-e,n))/(2*e); hn=(land(x,n+e)-land(x,n-e))/(2*e); q=np.stack([-hx,np.ones_like(hx),-hn],-1); return q/np.linalg.norm(q,axis=-1,keepdims=True)
+def grid_ix(w,h,keep=None):
+    a=np.arange(w*h).reshape(h,w); q=np.stack([a[:-1,:-1],a[1:,:-1],a[1:,1:],a[:-1,1:]],-1)   # south-west, north-west, north-east, south-east
+    if keep is not None: q=q[keep]
+    q=q.reshape(-1,4); return np.concatenate([q[:,[0,1,2]],q[:,[0,2,3]]])
+# --- the land
+xs=np.arange(-215,76); ns=np.arange(-80,206)
+X,Y=np.meshgrid(xs,ns); g=edge_gap(X,Y); drop=0.07*(1-np.clip((g-.3)/1.1,0,1)); drop=np.where(g<-1.2,0.25,drop); Z=land(X,Y)-drop
+rim=np.minimum.reduce([X+215,75-X,Y+80,205-Y]); Z=np.where(rim==0,Z-.5,Z); NN=normals(X.astype(float),Y.astype(float))
+for a in range(0,290,58):
+    for b in range(0,285,57):
+        s=np.s_[b:b+58,a:a+59]; x,y,z=X[s],Y[s],Z[s]; h,w=x.shape; inside=g[s]
+        c=np.stack([inside[:-1,:-1],inside[1:,:-1],inside[1:,1:],inside[:-1,1:]],-1).max(-1)>-1.6
+        mesh('ground',np.stack([x,z,y],-1),NN[s],np.stack([x,y],-1).reshape(-1,2),grid_ix(w,h,c))
+xf=np.arange(-400,401,8.); Xf,Yf=np.meshgrid(xf,xf); Zf=land(Xf,Yf); inner=(Xf>-215)&(Xf<75)&(Yf>-80)&(Yf<205); Zf=np.where(inner,Zf-1.2,Zf)
+q=np.stack([inner[:-1,:-1],inner[1:,:-1],inner[1:,1:],inner[:-1,1:]],-1).all(-1)
+mesh('far',np.stack([Xf,Zf,Yf],-1),normals(Xf,Yf),np.stack([Xf,Yf],-1).reshape(-1,2),grid_ix(101,101,~q))
+# --- the track, half a metre at a time
+M=N*2; s=np.arange(M+1)/2.; tck,_=splprep([np.r_[C[:,0],C[0,0]],np.r_[C[:,1],C[0,1]]],u=np.arange(N+1),s=0,per=1); px,pn=splev(s%N,tck); tx,tn=splev(s%N,tck,der=1); q=np.hypot(tx,tn); hx,hn=tx/q,tn/q; lx,ln=-hn,hx
+def at(a): return np.interp(s,np.arange(N+1),np.r_[a,a[0]])
+l,r,li,wk=at(L),at(RR),at(line),at(work); K2=14
+f=np.linspace(-1,1,K2-2); lat=np.concatenate([(-r-.30)[:,None],np.where(f<0,f*r[:,None],f*l[:,None]),(l+.30)[:,None]],1)
+x=px[:,None]+lx[:,None]*lat; y=pn[:,None]+ln[:,None]*lat; z=land(x,y)+.004; z[:,0]-=.14; z[:,-1]-=.14
+nn=normals(x,y); al=np.broadcast_to((s*LEN/N)[:,None],x.shape)
+col=np.stack([(l[:,None]-lat)/8,(r[:,None]+lat)/8,np.broadcast_to((np.where((N-s)*LEN/N<84,shift(px,pn,lx,ln),0)/8+.5)[:,None],lat.shape),np.ones_like(lat)],-1); u2=np.stack([lat-li[:,None],np.broadcast_to(wk[:,None],lat.shape)],-1)
+for a in range(0,M,160):
+    e=min(a+160,M); c=np.s_[a:e+1]; w=K2; h=e-a+1
+    ix=grid_ix(w,h)[:, [0,2,1]] ; 
+    mesh('track',np.stack([x[c],z[c],y[c]],-1),nn[c],np.stack([lat[c],al[c]],-1).reshape(-1,2),ix[:,[0,2,1]][:,::-1] if False else ix,uv2=u2[c].reshape(-1,2),col=col[c].reshape(-1,4))
+# --- kerbs, the same shape the physics uses
+prof=np.array([0,.12,.30,.50,.75,.95,1.0]); hi=np.interp(prof,[0,.12,.3,.5,.75,.95,1.0],[0.004,.009,.020,.028,.029,.010,-.12])
+for sgn,kk,half in ((1,at(KL),l),(-1,at(KR),r)):
+    on=kk>.4; i=0
+    while i<M:
+        if not on[i]: i+=1; continue
+        j=i
+        while j<M and on[j]: j+=1
+        c=np.arange(i,j+1); la=sgn*(half[c][:,None]+prof); x=px[c][:,None]+lx[c][:,None]*la; y=pn[c][:,None]+ln[c][:,None]*la
+        end=np.minimum(1,np.minimum(np.arange(len(c)),np.arange(len(c))[::-1])/3)[:,None]; z=land(x,y)+hi*np.where(hi>0,end,1)
+        n1=normals(x,y); sl=np.gradient(hi,prof)*sgn; n1=n1-np.stack([lx[c][:,None]*sl,np.zeros_like(la),ln[c][:,None]*sl],-1)*.9; n1/=np.linalg.norm(n1,axis=-1,keepdims=True)
+        ix=grid_ix(len(prof),len(c)); ix=ix[:,[0,2,1]] if sgn>0 else ix
+        mesh('kerb',np.stack([x,z,y],-1),n1,np.stack([np.broadcast_to(prof,la.shape),np.broadcast_to((s[c]*LEN/N)[:,None],la.shape)],-1).reshape(-1,2),ix); i=j
+# --- helpers for things that stand
+class Kit:
+    def __init__(s,mat): s.mat=mat; s.v=[];s.n=[];s.u=[];s.t=[];s.c=[];s.i=[];s.k=0
+    def quad(s,p,uv=None,col=(1,1,1)):
+        """Four corners, against the clock seen from the front."""
+        p=np.asarray(p,float); a=p[1]-p[0]; b=p[3]-p[0]; n=np.cross(a,b); w=np.array([n[0],n[1],n[2]]); w=-w/ (np.linalg.norm(w)+1e-9)
+        if uv is None: A,B=np.linalg.norm(a),np.linalg.norm(b); uv=[(0,B),(A,B),(A,0),(0,0)]
+        s.v+=list(p); s.n+=[w]*4; s.t+=[a/(np.linalg.norm(a)+1e-9)]*4; s.u+=uv; s.c+=[tuple(col)+(1,)]*4; k=s.k; s.i+=[(k,k+2,k+1),(k,k+3,k+2)]; s.k+=4
+    def box(s,c,ax,sx,sy,sz,col=(1,1,1),bottom=False):
+        """Middle of the floor, direction of the long side on the ground, then length, height and width."""
+        ax=np.array([ax[0],0,ax[1]],float); ax/=np.linalg.norm(ax); o=np.array([-ax[2],0,ax[0]]); up=np.array([0,1.,0]); c=np.asarray(c,float)
+        def P(a,b,h): return c+ax*a*sx/2+o*b*sz/2+up*h*sy
+        s.quad([P(-1,-1,0),P(1,-1,0),P(1,-1,1),P(-1,-1,1)],col=col); s.quad([P(1,1,0),P(-1,1,0),P(-1,1,1),P(1,1,1)],col=col)
+        s.quad([P(1,-1,0),P(1,1,0),P(1,1,1),P(1,-1,1)],col=col); s.quad([P(-1,1,0),P(-1,-1,0),P(-1,-1,1),P(-1,1,1)],col=col); s.quad([P(-1,-1,1),P(1,-1,1),P(1,1,1),P(-1,1,1)],col=col)
+        if bottom: s.quad([P(-1,1,0),P(1,1,0),P(1,-1,0),P(-1,-1,0)],col=col)
+    def done(s,shadow=True):
+        if s.k: mesh(s.mat,s.v,s.n,s.u,s.i,s.t,col=np.array(s.c),shadow=shadow)
+def inst(kind,rows): 
+    if len(rows): insts.append(dict(kind=kind,count=len(rows),b=put(np.array(rows),'<f4'),at=[float(np.mean([r[3] for r in rows])),float(np.mean([r[11] for r in rows]))]))
+def xf(x,n,h,ang=0,sc=1,tail=()):
+    """Row for a MultiMesh. Angle against the clock from east, seen from above."""
+    c,t=np.cos(ang)*sc,np.sin(ang)*sc; return [c,0,t,x,0,sc,0,h,-t,0,c,-n]+list(tail)
+def along(P,step):
+    P=np.array(P,float); out=[]
+    seg=np.r_[0,np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))]; k=max(int(round(seg[-1]/step)),1); u=np.linspace(0,seg[-1],k+1)
+    return np.stack([np.interp(u,seg,P[:,0]),np.interp(u,seg,P[:,1])],1)
+def smooth(P):
+    P=np.array(P,float)
+    if len(P)<4: return P
+    tck,_=splprep(P.T,s=0,k=3); return np.stack(splev(np.linspace(0,1,len(P)*6),tck),1)
+B={1:[(-97,188),(-90,189),(-82,188),(-76,183),(-66,170),(-55,155),(-41,145)],2:[(-127,160),(-117,167),(-110,175),(-100,181),(-92,183),(-83,180),(-72,168),(-65,158),(-61,145),(-60,131),(-64,122)],3:[(-83,101),(-70,110),(-55,122),(-40,137),(-33,142),(-25,142),(-10,136),(12,129)],4:[(8,136),(15,136),(27,132),(34,127),(38,120),(35,114)],5:[(-55,96),(-45,106),(-32,114),(-20,113),(3,107)],6:[(-116,112),(-125,103),(-138,91),(-147,78),(-152,65),(-159,52)],7:[(-124,59),(-126,53),(-123,43)],8:[(-97,18),(-90,17),(-82,18),(-76,23),(-69,31)],9:[(-161,10),(-150,5),(-140,1),(-125,-3)],10:[(-41,34),(-52,13),(-65,-9)],11:[(-4,92),(-7,84),(-19,70)],12:[(16,87),(27,105)],14:[(-26,0),(-45,-30),(-58,-53)],15:[(-122,-27),(-117,-31),(-115,-37)],16:[(-114,-53),(-105,-61),(-95,-66),(-85,-67),(-73,-64)],17:[(-116,-55),(-108,-63),(-100,-70),(-88,-76),(-78,-76)],18:[(-198,60),(-206,40),(-210,21)],19:[(22,47),(1,23)]}
+TYRES={5,6,7,9,16,18,3,8,15}
+boards=[]
+for k,P in B.items():
+    P=smooth(P); t=k in TYRES; q=along(P,.60 if t else 1.02); gp=edge_gap(q[:,0],q[:,1]); ok=gp>.9; run=[]; rows=[]
+    for i in range(len(q)-1):
+        if not (ok[i] and ok[i+1]): continue
+        walls.append([round(float(v),2) for v in (*q[i],*q[i+1])]+[0 if t else 1,.31 if t else .24]); m=(q[i]+q[i+1])/2; dirn=q[i+1]-q[i]; an=np.arctan2(dirn[1],dirn[0])
+        if t:
+            red=(i//4)%2; tint=.8+.3*R.random()
+            rows.append(xf(*(m+R.normal(0,.012,2)),land(*m)-.02,R.random()*6.3,1,(1 if k in (5,6,9) else 0,red,tint,R.random())))
+        else: rows.append(xf(*m,land(*m)-.01,an,1,(0,i%2,.85+.25*R.random(),R.random())))
+    for a in range(0,len(rows),40): inst('tyres' if t else 'block',rows[a:a+40])
+    if k in (1,3,5,6,9,10,14,16,18):
+        q=along(P,4.6)
+        for i in range(len(q)-1):
+            if i%2==0: boards.append((q[i],q[i+1]))
+# --- boards of made-up sponsors, behind the barriers, facing the track
+bn=Kit('banner'); st=Kit('steel')
+def board(a,b,k,lift=.95,high=1.0,back=.75):
+    a=np.array(a,float); b=np.array(b,float); d=(b-a)/np.linalg.norm(b-a); m=(a+b)/2; o=np.array([-d[1],d[0]]); 
+    if edge_gap(*(m+o*1.))<edge_gap(*(m-o*1.)): o=-o
+    a,b=m-d*2+o*back,m+d*2+o*back
+    if min(edge_gap(*a),edge_gap(*b))<1.2: return
+    if np.dot([-d[1],d[0]],o)<0: a,b=b,a       # o points away from the track: the picture reads left to right from the other side
+    ha,hb=land(*a),land(*b); A=[a[0],ha+lift,a[1]]; BB=[b[0],hb+lift,b[1]]; up=np.array([0,high,0]); v0=k%8/8; v1=v0+1/8
+    bn.quad([A,BB,BB+up,A+up],[(0,v1),(1,v1),(1,v0),(0,v0)]); of=np.array([o[0],0,o[1]])*.03
+    st.quad([BB+of,A+of,A+up+of,BB+up+of],col=(.5,.5,.52))
+    for t in (.06,.5,.94):
+        p=a*(1-t)+b*t+o*.06; st.box([p[0],land(*p)-.1,p[1]],d,.05,lift+high+.1,.05,(.6,.6,.62))
+for i,(a,b) in enumerate(boards): board(a,b,i*3+i//8)
+# --- pit wall, and the wall by the paddock
+cw=Kit('concrete')
+for P in ([(35,105),(28,98),(8,60),(-20,14)],):
+    q=along(smooth(P),2.0)
+    for i in range(len(q)-1):
+        m=(q[i]+q[i+1])/2
+        if edge_gap(*m)<.8: continue
+        dd=q[i+1]-q[i]; cw.box([m[0],land(*m)-.1,m[1]],dd,np.linalg.norm(dd)+.02,.92,.18,(.9,.9,.88)); walls.append([round(float(v),2) for v in (*q[i],*q[i+1])]+[2,.10])
+cw.done()
+# --- fences
+fk=Kit('fence')
+for P,wl in (([(-210,20),(-207,45),(-197,75),(-180,107),(-160,116),(-140,140),(-125,162),(-108,190),(-85,200),(-60,190)],1),([(-210,20),(-190,0),(-160,-12),(-140,-40),(-122,-70),(-90,-79),(-62,-79)],1),([(40,128),(44,112),(38,98)],1)):
+    q=along(P,2.5)
+    for i in range(len(q)-1):
+        a,b=q[i],q[i+1]
+        if min(edge_gap(*a),edge_gap(*b))<1.5: continue
+        ha,hb=land(*a),land(*b); u=i*2.5; fk.quad([[a[0],ha,a[1]],[b[0],hb,b[1]],[b[0],hb+1.8,b[1]],[a[0],ha+1.8,a[1]]],[(u,0),(u+2.5,0),(u+2.5,1.8),(u,1.8)]); st.box([a[0],ha-.1,a[1]],b-a,.055,1.95,.055,(.62,.63,.64))
+        walls.append([round(float(v),2) for v in (*a,*b)]+[3,.05])
+fk.done(False)
+# --- buildings
+iron=Kit('iron'); shut=Kit('shutter'); con=Kit('concrete'); glass=Kit('glass'); roof=Kit('iron')
+def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,floors=1):
+    P=np.array(P,float); c=P.mean(0)
+    # Longest side first, against the clock
+    a=np.arctan2(*(P-c).T[::-1]); P=P[np.argsort(a)]; e=[np.linalg.norm(P[(i+1)%4]-P[i]) for i in range(4)]
+    if e[0]<e[1]: P=np.roll(P,-1,0)
+    base=min(land(*p) for p in P)-.1; H=h+.1
+    for i in range(4):
+        a,b=P[i],P[(i+1)%4]; w=np.linalg.norm(b-a); d=(b-a)/w; o=np.array([d[1],-d[0]]); walls.append([round(float(v),2) for v in (*a,*b)]+[2,.05])
+        iron.quad([[a[0],base,a[1]],[b[0],base,b[1]],[b[0],base+H,b[1]],[a[0],base+H,a[1]]],col=colour)
+        q=[a+o*.03,b+o*.03]; con.quad([[q[0][0],base,q[0][1]],[q[1][0],base,q[1][1]],[q[1][0],base+.55,q[1][1]],[q[0][0],base+.55,q[0][1]]],col=(.55,.55,.54))
+        q=[a+o*.12,b+o*.12]; iron.quad([[q[0][0],base+H-.35,q[0][1]],[q[1][0],base+H-.35,q[1][1]],[q[1][0],base+H+.12,q[1][1]],[q[0][0],base+H+.12,q[0][1]]],col=trim)
+        if doors and i%2==0:
+            n=int(w//doors[0])
+            for k in range(n):
+                m=a+d*(w*(k+.5)/n); p0=m-d*doors[1]/2+o*.05; p1=m+d*doors[1]/2+o*.05; y0=base+.1; y1=y0+doors[2]
+                shut.quad([[p0[0],y0,p0[1]],[p1[0],y0,p1[1]],[p1[0],y1,p1[1]],[p0[0],y1,p0[1]]],col=[(.72,.73,.74),(.62,.10,.08),(.72,.73,.74),(.12,.16,.22)][k%4])
+        if glazed:
+            for fl in range(floors):
+                y0=base+1.1+fl*3.1; y1=y0+1.5; n=max(int(w//1.6),1)
+                for k in range(n):
+                    m=a+d*(w*(k+.5)/n); ww=w/n*.42; p0=m-d*ww+o*.05; p1=m+d*ww+o*.05
+                    glass.quad([[p0[0],y0,p0[1]],[p1[0],y0,p1[1]],[p1[0],y1,p1[1]],[p0[0],y1,p0[1]]])
+    # A low gable along the length
+    a,b,c2,d2=[np.array([p[0],base+H,p[1]]) for p in P]; r=min(e)*.10; m0=(b+c2)/2+[0,r,0]; m1=(d2+a)/2+[0,r,0]
+    over=.35; 
+    iron.quad([a,b,m0,m1],col=(.52,.54,.56)); iron.quad([c2,d2,m1,m0],col=(.52,.54,.56))
+    for t in ((b,c2,m0),(d2,a,m1)): iron.quad([t[0],t[1],t[2],t[2]],col=colour)
+house([(-11,7),(0,1),(-48,-77),(-58,-71)],4.0,(4.2,3.4,3.0)); house([(50,88),(57,84),(10,5),(2,10)],3.6,(4.0,3.2,2.8),(.86,.84,.78),(.45,.06,.05))
+house([(-2,43),(3,39),(-8,22),(-14,26)],3.4,None,(.88,.88,.86),(.08,.09,.11),True); house([(-15.5,24.5),(-11.5,28),(-7.8,22.8),(-12,19.6)],7.0,None,(.86,.86,.85),(.62,.08,.06),True,2)
+house([(54,30),(64,25),(46,-8),(35,-2)],7.2,(6,4.2,4.0),(.60,.64,.68)); 
+# Awnings in the paddock
+cl=Kit('cloth')
+for i,(x0,n0) in enumerate([(20,38),(24.5,46),(29,54),(12,28),(7,18),(33.5,62.5),(38,70),(-24,-26),(-29,-35),(-34,-44)]):
+    c=np.array([x0,n0],float)
+    if edge_gap(*c)<5: continue
+    ax=np.array([.5,.866]); o=np.array([-ax[1],ax[0]]); h=land(*c); W=1.75; col=[(.75,.06,.05),(.08,.16,.40),(.85,.85,.83),(.06,.06,.07),(.90,.62,.06)][i%5]; q=[c-ax*W-o*W,c+ax*W-o*W,c+ax*W+o*W,c-ax*W+o*W]; top=np.array([c[0],h+3.3,c[1]])
+    for k in range(4):
+        a,b=q[k],q[(k+1)%4]; A=np.array([a[0],h+2.35,a[1]]); BB=np.array([b[0],h+2.35,b[1]]); nrm=(1,1,1); cl.quad([A,BB,top,top],col=col); cl.quad([A-[0,.28,0],BB-[0,.28,0],BB,A],col=col); st.box([a[0],h-.05,a[1]],ax,.045,2.4,.045,(.75,.75,.76))
+        cl.quad([BB,A,top,top],col=np.array(col)*.45)
+for k in (iron,shut,con,glass,cl): k.done()
+# --- paint in the pit lane
+pn=Kit('paint'); PIT=np.array([(-36,131),(-20,131),(0,127),(18,122),(30,115),(36,108),(36,98),(29,84),(18,64),(10,48),(1,28),(-6,15),(-14,10),(-24,8),(-32,-2),(-45,-22),(-58,-42),(-68,-53),(-80,-59),(-92,-57)],float)
+pit=along(smooth(PIT),1.0)
+def strip(a,b,w,col=(1,1,1)):
+    a=np.array(a,float); b=np.array(b,float); k=max(int(np.linalg.norm(b-a)),1); d=(b-a)/np.linalg.norm(b-a); o=np.array([-d[1],d[0]])*w/2
+    for i in range(k):
+        p,q=a+(b-a)*i/k,a+(b-a)*(i+1)/k; f=lambda t:[t[0],float(land(*t))+.016,t[1]]; pn.quad([f(p-o),f(q-o),f(q+o),f(p+o)],col=col)
+dp=np.gradient(pit,axis=0); dp/=np.linalg.norm(dp,axis=1)[:,None]; op=np.stack([-dp[:,1],dp[:,0]],1); gp=edge_gap(pit[:,0],pit[:,1])
+for i in range(len(pit)-1):
+    for sd in (-1,1):
+        a,b=pit[i]+op[i]*sd*1.9,pit[i+1]+op[i+1]*sd*1.9
+        if min(edge_gap(*a),edge_gap(*b))>.3: strip(a,b,.09)
+# Boxes on the left of the lane as karts drive it, by the garages
+boxes=[]; ps=np.arange(len(pit)); start=int(np.argmin(np.hypot(pit[:,0]-29,pit[:,1]-84)))
+for k in range(8):
+    i=start+3+k*3; p=pit[i]; o=op[i]; c=p+o*3.0; dd=dp[i]; boxes.append([float(c[0]),float(c[1]),float(np.arctan2(dd[1],dd[0]))])
+    a,b=c-dd*1.35-o*.95,c+dd*1.35-o*.95; e,f_=c+dd*1.35+o*.95,c-dd*1.35+o*.95; col=(1,.72,.05)
+    for q0,q1 in ((b,e),(f_,a),(e,f_)): strip(q0,q1,.08,col)
+pn.done(False)
+# --- start lights over the line, panels that show the flags, and lamps
+def spot(sm,side,out):
+    i=int(sm%LEN/LEN*N)%N; w=(L[i] if side>0 else RR[i])+out; p=C[i]+LF[i]*side*w; return p,H[i],LF[i]*side
+p1,h0,_=spot(4,1,1.6); p2,_,_=spot(4,-1,1.6); b0=max(land(*p1),land(*p2))
+for p in (p1,p2):
+    st.box([p[0],land(*p)-.1,p[1]],h0,.18,5.0,.18,(.25,.26,.28))
+m=(p1+p2)/2; w=np.linalg.norm(p1-p2); dk=(.10,.11,.12)
+st.box([m[0],b0+3.95,m[1]],p2-p1,w,.95,.30,dk,True)
+f3=lambda q,h:[q[0],h,q[1]]; a,b=m-LF[int(4)]*0,m
+face=-h0*.17; u=(p2-p1)/w     # drivers come from behind the line, so the front looks back along the track
+lft,rgt=m-u*(w/2-.1)+face,m+u*(w/2-.1)+face
+if h0[0]*u[1]-h0[1]*u[0]>0: lft,rgt=rgt,lft; u=-u
+lamps=[]
+for k in range(5):
+    q=m+face*1.15+u*((k-2)*.62-0); lamps.append([float(q[0]),float(b0+4.42),float(q[1])])
+for sd in (-1,1):
+    c=m+face*1.05+u*sd*(w/2-2.1); aa,bb=c-u*1.75,c+u*1.75; bn.quad([f3(aa,b0+4.0),f3(bb,b0+4.0),f3(bb,b0+4.875),f3(aa,b0+4.875)],[(0,3/8),(1,3/8),(1,2/8),(0,2/8)])
+panels=[]
+for sm in range(35,int(LEN)-10,100):
+    best=None
+    for ds in (0,8,-8,16,-16):
+        for side in (1,-1):
+            for o in (2.0,2.8,4):
+                p,h,_=spot(sm+ds,side,o); e=float(edge_gap(*p)); 
+                if e>1.6 and (best is None): best=(p,h,sm+ds,side)
+    if best is None: continue
+    p,h,sm2,side=best; g=float(land(*p)); st.box([p[0],g-.1,p[1]],h,.08,1.75,.08,(.3,.3,.32)); st.box([p[0]+h[0]*.05,g+1.55,p[1]+h[1]*.05],h,.10,.95,1.05,(.05,.05,.06),True)
+    panels.append([float(p[0]-h[0]*.01),g+2.02,float(p[1]-h[1]*.01),float(h[0]),float(h[1]),float(sm2%LEN)])
+poles=[(-98,149),(-138,96),(-88,65),(-166,37),(-42,33),(-1,98),(-76,-24),(13,81),(13,64),(-121,6),(-55,129)]
+for p in poles:
+    if edge_gap(*p)<.8: continue
+    g=float(land(*p)); st.box([p[0],g-.1,p[1]],(1,0),.22,11.,.22,(.55,.56,.57)); st.box([p[0],g+10.8,p[1]],(1,0),2.4,.10,.10,(.5,.5,.52),True)
+    for o in (-.9,-.3,.3,.9): st.box([p[0]+o,g+10.9,p[1]],(1,0),.42,.34,.14,(.35,.36,.38),True)
+    walls.append([p[0]-.12,p[1],p[0]+.12,p[1],2,.12])
+bn.done(); st.done()
+# --- water: flat, a little under its shore
+wm=(ground==5); jj,ii=np.nonzero(wm)
+if len(ii): 
+    lev=float(np.percentile(near[(jj//2).clip(0,569),(ii//2).clip(0,579)],40)); x0,x1=-215+ii.min()/4-2,-215+ii.max()/4+60; n0,n1=-80+jj.min()/4-2,-80+jj.max()/4+60; print('water',lev,x0,x1,n0,n1)
+    mesh('water',[[x0,lev+.05,n0],[x0,lev+.05,n1],[x1,lev+.05,n1],[x1,lev+.05,n0]],[[0,1,0]]*4,[(0,0)]*4,[(0,1,2),(0,2,3)])
+# --- trees
+tr=np.array(json.load(open(D+'/data/trees.json'))['trees']); tr=tr[tr[:,3]>2.5]; keep=[]
+gx=edge_gap(tr[:,0],tr[:,1]); tr=tr[gx>2.5]
+ang=R.random(900)*6.283; rad=R.uniform(385,470,900); ring=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),0*ang,R.uniform(14,24,900)],1); ring[:,2]=land(ring[:,0],ring[:,1])
+tr=np.concatenate([tr,ring]); cells={}
+for x,n,b,h in tr:
+    k=R.choice([0,1,2,3,4],p=[.17,.17,.17,.14,.35]) if h>9 else R.choice([4,5,7]); cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h*1.04,(k,R.uniform(.86,1.12),R.uniform(.75,1.15),R.random())))
+for v in cells.values(): inst('tree',v)
+# --- grass that stands up beside the track
+cells={}; cnt=0
+for i in range(N):
+    for side in (1,-1):
+        w=(L[i] if side>0 else RR[i])+(1.0 if (KL if side>0 else KR)[i]>.4 else .05)
+        for _ in range(13):
+            o=w+R.exponential(1.7)+.12; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
+            jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4)
+            if not(0<=jy<1140 and 0<=ix_<1160) or ground[jy,ix_]!=0: continue
+            q=C-p; dd=np.einsum('ij,ij->i',q,q).argmin(); la=((p-C[dd])*LF[dd]).sum()
+            if -RR[dd]-.05<la<L[dd]+.05: continue
+            cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.05,R.random()*6.3,R.uniform(.55,1.2),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
+for v in cells.values(): inst('tuft',v)
+import gzip
+open(D+'/world/world.gz','wb').write(gzip.compress(bytes(blob),9,mtime=0))
+json.dump(dict(meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels),open(D+'/world/world.json','w'))
+from collections import Counter
+c=Counter(); 
+for m in meshes: c[m['mat']]+=m['tris']
+print(dict(c)); c=Counter()
+for m in insts: c[m['kind']]+=m['count']
+print(dict(c),'walls',len(walls),'panels',len(panels),'pit',len(pit),'bytes',len(blob),'tufts',cnt)

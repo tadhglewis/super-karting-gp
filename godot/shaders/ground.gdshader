@@ -14,7 +14,7 @@ void fragment() {
 	vec2 p = w.xz;
 	vec3 big = texture(noise, p * 0.006).rgb; vec3 mid = texture(noise, p * 0.047).rgb;
 	vec3 m = far_away ? vec3(0.0, 0.55, 0.78) : texture(land, vec2((p.x + 215.0) / 290.0, (-p.y + 80.0) / 285.0)).rgb;
-	if (far_away) m.g = smoothstep(0.42, 0.6, big.r) * 0.8;
+	if (far_away) m.g = smoothstep(0.40, 0.75, big.r) * 0.42;
 	float d = length(w - CAMERA_POSITION_WORLD);
 	// Mown in stripes, dry where the scan says the grass is thin, and never the same twice
 	vec3 g = texture(grass, p * 0.43).rgb; g = mix(g, texture(grass, p.yx * 0.071).rgb, smoothstep(8.0, 60.0, d) * 0.65);
@@ -32,6 +32,7 @@ void fragment() {
 		vec3 t = vec3(0.150, 0.150, 0.155) * (0.55 + 0.9 * a.b) * (0.80 + 0.45 * mid.r) * (0.7 + m.b * 0.95);
 		c = mix(c, t, paved); r = mix(r, 0.80, paved); n = mix(n, vec3(a.rg, 1.0), paved);
 	}
+	float lum = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(vec3(lum) * vec3(1.05, 1.0, 0.72), c, mix(0.62, 1.0, paved)) * mix(vec3(0.70, 0.70, 0.74), vec3(1.0), paved);
 	ALBEDO = c; ROUGHNESS = r; SPECULAR = mix(0.12, 0.4, paved);
 	NORMAL_MAP = n; NORMAL_MAP_DEPTH = mix(1.0, 0.25, smoothstep(6.0, 45.0, d));
 }

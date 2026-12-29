@@ -23,6 +23,7 @@ var kerb_r := PackedFloat32Array()
 var line := PackedFloat32Array()     ## The racing line, metres to the left of the middle
 var speed := PackedFloat32Array()    ## What the line allows, m/s
 var curve := PackedFloat32Array()    ## 1/m, positive to the left
+var lane := PackedFloat32Array()     ## Where the middle between the two start lanes is
 var corners: Array = []
 
 var _near := PackedFloat32Array()
@@ -40,7 +41,7 @@ func _init() -> void:
 	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/track.json"))
 	n = int(it.n); length = it.length; step = length / n
 	half_l = PackedFloat32Array(it.l); half_r = PackedFloat32Array(it.r); kerb_l = PackedFloat32Array(it.kl); kerb_r = PackedFloat32Array(it.kr)
-	line = PackedFloat32Array(it.line); speed = PackedFloat32Array(it.v); curve = PackedFloat32Array(it.curv)
+	line = PackedFloat32Array(it.line); speed = PackedFloat32Array(it.v); curve = PackedFloat32Array(it.curv); lane = PackedFloat32Array(it.lane)
 	for c: Array in it.corners: corners.append({at = int(c[0]), left = c[1] > 0, angle = c[2], from = int(c[3]), to = int(c[4])})
 	for i in n: points.append(Vector3(it.c[i * 2], it.z[i], -it.c[i * 2 + 1]))
 	for i in n:

@@ -1,0 +1,101 @@
+class_name Sound
+extends Node
+## Engines, tyres, knocks, and the voice of race control.
+
+signal speaking(text: String, secs: float)
+const REV := [3000.0, 6000.0, 9500.0, 13500.0]
+var race: Race
+var volume := 0.8
+var voice_on := true
+var _on: Array[AudioStreamPlayer] = []
+var _off: Array[AudioStreamPlayer] = []
+var _loops := {}
+var _others := {}
+var _lines := {}
+var _voice: AudioStreamPlayer
+var _queue: Array = []
+var _wait := 0.0
+var _last := {}
+var _shots: Array[AudioStreamPlayer] = []
+var _k := 0
+var _load := 0.0
+var _hushed := false
+
+static func loop(name: String) -> AudioStreamWAV:
+	var w: AudioStreamWAV = load("res://sound/%s.wav" % name); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = int(w.get_length() * w.mix_rate); return w
+
+func _ready() -> void:
+	for r: float in REV:
+		_on.append(_player(loop("engine_%d_on" % r))); _off.append(_player(loop("engine_%d_off" % r)) if r > 3000.0 else null)
+	for n: String in ["wind", "squeal", "rub", "grass", "kerb"]: _loops[n] = _player(loop(n))
+	_voice = _player(null); _lines = JSON.parse_string(FileAccess.get_file_as_string("res://voice/lines.json"))
+	for i in 5: _shots.append(_player(null))
+
+func _player(s: AudioStream) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new(); p.stream = s; p.volume_db = -80.0; add_child(p); return p
+
+static func db(x: float) -> float: return linear_to_db(maxf(x, 0.0001))
+
+func hush(quiet: bool) -> void:
+	if quiet == _hushed: return
+	_hushed = quiet
+	for p: AudioStreamPlayer in _on + _off + _loops.values(): if p: p.stop() if quiet else p.play()
+	for o: Array in _others.values(): for q: AudioStreamPlayer3D in o: q.stop() if quiet else q.play()
+
+func begin() -> void:
+	_hushed = true; hush(false)
+	for o: Array in _others.values(): for q: AudioStreamPlayer3D in o: q.queue_free()
+	_others = {}
+	for r in race.racers:
+		if r == race.me: continue
+		var set: Array[AudioStreamPlayer3D] = []
+		for n: String in ["engine_6000_on", "engine_13500_on"]:
+			var p := AudioStreamPlayer3D.new(); p.stream = loop(n); p.unit_size = 5.0; p.max_distance = 90.0; p.volume_db = -80.0; p.attenuation_filter_cutoff_hz = 20500.0; r.view.add_child(p); p.play(randf()); set.append(p)
+		_others[r] = set
+
+func update(delta: float, inside: bool) -> void:
+	_speak(delta)
+	if _hushed or race.me == null: return
+	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, s.throttle if s.rpm < KartSim.RPM_MAX else 0.3, delta * 9.0); var rpm := s.rpm
+	if s.engine > 0.4: rpm *= 1.0 - 0.06 * s.engine * maxf(0.0, sin(race.time * 31.0) * sin(race.time * 7.3))
+	var loud := volume * (0.34 if inside else 0.27)
+	for i in REV.size():
+		# Two neighbours overlap, each played faster or slower to fit
+		var low: float = REV[i - 1] if i > 0 else 0.0; var high: float = REV[i + 1] if i < REV.size() - 1 else 99999.0; var w := 0.0
+		if rpm <= REV[i]: w = 1.0 if i == 0 else clampf((rpm - low) / (REV[i] - low), 0.0, 1.0)
+		else: w = 1.0 if i == REV.size() - 1 else clampf((high - rpm) / (high - REV[i]), 0.0, 1.0)
+		w = sqrt(w); var pitch := clampf(rpm / REV[i], 0.35, 2.4)
+		_on[i].pitch_scale = pitch; _on[i].volume_db = db(w * loud * (sqrt(_load) if _off[i] else 0.6 + 0.4 * _load))
+		if _off[i]: _off[i].pitch_scale = pitch; _off[i].volume_db = db(w * loud * 0.62 * sqrt(1.0 - _load))
+	var slide := 0.0; var grass := 0.0
+	for i in 4:
+		if s.load[i] <= 0.0: continue
+		if s.ground[i] in [Track.ASPHALT, Track.KERB, Track.PAVED]: slide = maxf(slide, clampf((s.slip[i] - 0.95) * 0.9, 0.0, 1.0) * clampf(v / 9.0, 0.0, 1.0))
+		else: grass += 0.25
+	_level("squeal", slide * 0.20, 0.86 + v * 0.007); _level("rub", clampf(v / 28.0, 0.0, 1.0) * 0.10 + slide * 0.06, 0.7 + v * 0.02); _level("wind", pow(clampf(v / 32.0, 0.0, 1.0), 2.0) * (0.22 if inside else 0.10), 0.8 + v * 0.012)
+	_level("grass", grass * clampf(v / 12.0, 0.0, 1.0) * 0.40, 0.7 + v * 0.02); _level("kerb", s.kerb * clampf(v / 10.0, 0.0, 1.0) * 0.45, clampf(v / 14.0, 0.4, 2.4))
+	for r: Racer in _others:
+		var o: Array = _others[r]; var q := r.sim.rpm; var hi := clampf((q - 6500.0) / 5000.0, 0.0, 1.0); var on := 0.55 + 0.45 * r.sim.throttle
+		o[0].pitch_scale = clampf(q / 6000.0, 0.4, 2.2); o[1].pitch_scale = clampf(q / 13500.0, 0.4, 1.5); o[0].volume_db = db(volume * 0.9 * sqrt(1.0 - hi) * on); o[1].volume_db = db(volume * 0.9 * sqrt(hi) * on)
+
+func _level(n: String, loud: float, pitch: float) -> void: _loops[n].volume_db = lerpf(_loops[n].volume_db, db(loud * volume), 0.35); _loops[n].pitch_scale = pitch
+
+func shot(n: String, loud := 1.0, pitch := 1.0) -> void:
+	var p := _shots[_k % _shots.size()]; _k += 1; p.stream = load("res://sound/%s.wav" % n); p.volume_db = db(loud * volume); p.pitch_scale = pitch; p.play()
+
+## Race control says something. Urgent lines push away what waits; the rest only comes when it is quiet.
+func say(key: String, urgent := false) -> void:
+	if not _lines.has(key): return
+	var list: Array = _lines[key]; var i := randi() % list.size()
+	if list.size() > 1 and _last.get(key) == i: i = (i + 1) % list.size()
+	if urgent: _queue.clear()
+	elif _queue.size() >= 2: return
+	_last[key] = i; _queue.append(list[i])
+
+func quiet() -> void: _queue.clear(); _voice.stop(); _wait = 0.0
+
+func _speak(delta: float) -> void:
+	_wait -= delta
+	if _wait > 0.0 or _queue.is_empty(): return
+	var l: Array = _queue.pop_front(); _wait = l[1] + 0.35; speaking.emit(l[2], l[1] + 0.6)
+	if voice_on: _voice.stream = load("res://voice/%s.ogg" % l[0]); _voice.volume_db = db(volume * 1.0); _voice.play()

@@ -1,0 +1,11 @@
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+varying vec4 c; varying vec3 p;
+void vertex() { c = INSTANCE_CUSTOM; p = VERTEX; }
+void fragment() {
+	vec3 n = texture(noise, vec2(p.x * 0.5 + c.w * 7.0, p.y * 0.9 + p.z)).rgb; vec3 a = mix(vec3(0.74, 0.73, 0.70), vec3(0.62, 0.028, 0.020), c.y);
+	float scuff = smoothstep(0.55, 0.8, texture(noise, vec2(p.x * 0.35 + c.w * 3.0, p.y * 3.0)).b) * smoothstep(0.5, 0.2, p.y);
+	a *= 0.78 + 0.35 * n.r; a = mix(a, vec3(0.05), scuff * 0.7); a = mix(a, vec3(0.20, 0.16, 0.11), 0.5 * smoothstep(0.12, 0.0, p.y) * n.g); a *= 0.45 + 0.55 * smoothstep(0.0, 0.03, 0.49 - abs(p.x));
+	ALBEDO = a * c.z; ROUGHNESS = 0.48 + 0.3 * n.g;
+}

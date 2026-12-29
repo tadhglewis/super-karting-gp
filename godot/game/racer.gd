@@ -1,0 +1,62 @@
+class_name Racer
+extends RefCounted
+## One kart in the race: whose it is, how far it got and what race control thinks of it.
+
+enum { ME, COMPUTER, REMOTE }
+enum { TRACK, LANE, PARKING, SERVICE, LEAVING }
+var id := ""             ## The player's id, or c1, c2...
+var name := ""
+var who := COMPUTER
+var number := 7
+var livery := 0
+var style := 0
+var sim: KartSim
+var view: KartView
+var ai: AiDriver
+var slot := 0
+# How far
+var s := 0.0
+var lat := 0.0
+var lap := 0             ## Laps begun. 0 is before the line
+var done := 0.0          ## Metres in all: what the order is made from
+var place := 1
+var lap_from := 0.0
+var last_lap := 0.0
+var best_lap := 0.0
+var sector_times: Array[float] = []
+var finished := false
+var out := false
+var time := 0.0
+# Race control
+var penalty := 0         ## Seconds
+var strikes := 0         ## Track limits
+var off_for := 0.0
+var off_counted := false
+var off_speed := 0.0
+var orange_lap := -1     ## The lap it got the black flag with the orange disc
+var start_done := 0.0
+var bad_start := false
+var fresh_hit := 0.0     ## Seconds since someone ran into it
+var hit_by: Racer
+var told_tyres := false
+var told_stop := -1
+# Pits
+var pit := TRACK
+var pit_i := 0
+var wants_pit := false
+var stops := 0
+var clock := 0.0
+var service := 0.0
+var saved := 0.0
+var from_pose: Transform3D
+var jobs: Array[String] = []
+var nuts := 0
+# Trouble
+var stuck := 0.0
+var slow_for := 0.0
+var spun := false
+var ghost := 0.0         ## Seconds in which nobody can hit it, after a rescue
+var hurry := 0.0
+var slip_time := 0.0
+
+func stops_here(pits: PitLane, box: int) -> bool: return pit_i >= pits.box_at[box] - 8 and pit_i < pits.box_at[box]

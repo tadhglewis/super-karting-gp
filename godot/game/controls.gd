@@ -1,0 +1,186 @@
+class_name Controls
+extends CanvasLayer
+## Steering, gas and brake from a keyboard, a controller or a touchscreen. It notices which one you use, and you can change over at any time.
+
+signal used(device: int)
+signal pressed(what: String)     ## camera, rescue, pause, tap (for the wheel nuts), pit
+
+enum { KEYS, PAD, TOUCH }
+enum { SLIDE, BUTTONS, TILT }
+var device := KEYS
+var steer := 0.0                 ## 1 is left, as in the simulation
+var gas := 0.0
+var brake := 0.0
+var back := false                ## Looking behind
+var driving := false             ## The touch controls only show while you drive
+# Settings
+var help := 1                    ## 0 none, 1 some, 2 a lot
+var sense := 1.0                 ## Steering strength
+var touch_steer := SLIDE
+var auto_gas := false
+var swap := false                ## Pedals on the left
+var rumble := true
+var pad := -1
+var _touch := {}                 ## Finger to [what, where it started]
+var _view: Control
+var _tilt := 0.0
+var _tilt_from := 0.0
+var _tilt_ready := false
+var _tilt_hear: JavaScriptObject
+var _shape := {}
+var _soft := 0.0
+
+func _ready() -> void:
+	layer = 5; _view = Control.new(); _view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _view.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_view); _view.draw.connect(_paint); _view.visible = false
+	Input.joy_connection_changed.connect(func(id: int, on: bool) -> void:
+		if on and device != TOUCH: _use(PAD); pad = id
+		elif not on and id == pad: pad = -1; if device == PAD: _use(KEYS); if driving: pressed.emit("pause"))
+	if DisplayServer.is_touchscreen_available() and (OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile")): device = TOUCH
+
+func _use(d: int) -> void:
+	if d == device: return
+	device = d; used.emit(d)
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		_use(KEYS)
+		if driving:
+			match e.physical_keycode:
+				KEY_C, KEY_V: pressed.emit("camera")
+				KEY_R, KEY_BACKSPACE: pressed.emit("rescue")
+				KEY_SPACE, KEY_ENTER, KEY_KP_ENTER: pressed.emit("tap")
+				KEY_ESCAPE, KEY_P: pressed.emit("pause"); get_viewport().set_input_as_handled()
+	elif e is InputEventJoypadButton and e.pressed:
+		pad = e.device; _use(PAD)
+		if driving:
+			match e.button_index:
+				JOY_BUTTON_Y: pressed.emit("camera")
+				JOY_BUTTON_BACK, JOY_BUTTON_X: pressed.emit("rescue" if e.button_index == JOY_BUTTON_BACK else "tap")
+				JOY_BUTTON_A: pressed.emit("tap")
+				JOY_BUTTON_START: pressed.emit("pause"); get_viewport().set_input_as_handled()
+	elif e is InputEventJoypadMotion and absf(e.axis_value) > 0.35: pad = e.device; _use(PAD)
+	elif e is InputEventScreenTouch:
+		_use(TOUCH)
+		if not driving: return
+		if e.pressed: _finger(e.index, e.position)
+		else: _touch.erase(e.index)
+	elif e is InputEventScreenDrag and _touch.has(e.index):
+		var t: Array = _touch[e.index]
+		if t[0] in ["gas", "brake"]:       # A thumb can roll from one pedal to the other
+			for k: String in ["gas", "brake"]: if _shape.has(k) and (_shape[k] as Rect2).grow(26).has_point(e.position): t[0] = k
+		elif t[0] in ["left", "right"]: t[0] = "left" if e.position.x < (_shape.left as Rect2).end.x + 6 else "right"
+		t[2] = e.position
+
+func _finger(i: int, p: Vector2) -> void:
+	for k: String in ["pause", "camera", "rescue", "gas", "brake", "left", "right"]:
+		if _shape.has(k) and (_shape[k] as Rect2).grow(16 if k in ["gas", "brake", "left", "right"] else 6).has_point(p):
+			if k in ["pause", "camera", "rescue"]: pressed.emit(k); return
+			_touch[i] = [k, p, p]; pressed.emit("tap"); return
+	pressed.emit("tap")
+	var half := _view.size.x * 0.5
+	if touch_steer == SLIDE and ((p.x > half) if swap else (p.x < half)): _touch[i] = ["wheel", p, p]
+	else: _touch[i] = ["none", p, p]
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT: _touch.clear()
+
+static func curve(x: float) -> float: return signf(x) * pow(absf(x), 1.5)
+
+## Reads everything, and helps the steering as much as the player asked for.
+func read(delta: float, s: KartSim) -> void:
+	var want := 0.0; var g := 0.0; var b := 0.0; var digital := false; back = false
+	if device == PAD and pad >= 0:
+		var x := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X); x = signf(x) * clampf((absf(x) - 0.10) / 0.86, 0.0, 1.0); want = -curve(x)
+		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT): want = 1.0; digital = true
+		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT): want = -1.0; digital = true
+		g = maxf(_trigger(JOY_AXIS_TRIGGER_RIGHT), 1.0 if Input.is_joy_button_pressed(pad, JOY_BUTTON_A) else 0.0); b = maxf(_trigger(JOY_AXIS_TRIGGER_LEFT), 0.8 if Input.is_joy_button_pressed(pad, JOY_BUTTON_B) else 0.0)
+		back = Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) or Input.is_joy_button_pressed(pad, JOY_BUTTON_LEFT_SHOULDER)
+	elif device == TOUCH:
+		for f: Array in _touch.values():
+			match f[0]:
+				"gas": g = 1.0
+				"brake": b = 0.85
+				"left": want += 1.0; digital = true
+				"right": want -= 1.0; digital = true
+				"wheel": want = -clampf((f[2].x - f[1].x) / (_view.size.y * 0.20), -1.0, 1.0); want = signf(want) * pow(absf(want), 1.25)
+		if touch_steer == TILT: want = -signf(_tilt) * pow(clampf((absf(_tilt) - 1.5) / 24.0, 0.0, 1.0), 1.2)
+		if auto_gas and b == 0.0: g = 1.0
+	else:
+		if _key([KEY_LEFT, KEY_A]): want += 1.0
+		if _key([KEY_RIGHT, KEY_D]): want -= 1.0
+		if _key([KEY_UP, KEY_W]): g = 1.0
+		if _key([KEY_DOWN, KEY_S]): b = 0.9
+		back = _key([KEY_B, KEY_SHIFT]); digital = true
+	_view.visible = driving and device == TOUCH
+	if _view.visible: _view.queue_redraw()
+	# Full lock at speed would only slide the front tyres, so the wheel turns no further than the tyres can use
+	var v := s.speed(); var need := atan(1.04 * 23.0 / maxf(v * v, 12.0)) * (1.0 + v * v * 0.0011) + 0.075; var most := clampf(need / 0.40, 0.12, 1.0)
+	if help == 0: most = lerpf(1.0, most, 0.5)
+	want = clampf(want * sense, -1.0, 1.0) * most
+	if help > 0 and v > 5.0:     # Catches the back when it steps out
+		var slide := atan2(s.vel.dot(s.basis.x), maxf(s.vel.dot(-s.basis.z), 2.0)); var edge := 0.10 if help == 1 else 0.05
+		if absf(slide) > edge: want -= (slide - signf(slide) * edge) * (1.1 if help == 1 else 1.7)
+		want -= (s.spin.y - want * 0.40 / 1.04 * v / (1.0 + v * v * 0.0011)) * 0.02 * help
+	want = clampf(want, -1.0, 1.0)
+	var rate := (3.4 if absf(want) > absf(steer) and want * steer >= 0.0 else 5.5) if digital else 14.0
+	rate *= lerpf(1.0, 0.62, clampf(v / 30.0, 0.0, 1.0)) if digital else 1.0
+	steer = move_toward(steer, want, rate * delta)
+	gas = move_toward(gas, g, delta * (7.0 if digital or device == TOUCH else 30.0)); brake = move_toward(brake, b, delta * (6.0 if digital or device == TOUCH else 30.0))
+	var out_b := brake
+	if help > 0:    # Eases off before the rear tyres lock or spin
+		var rear := maxf(s.slip[2], s.slip[3])
+		if rear > 1.1 and out_b > 0.0: out_b *= clampf(2.0 - rear * 0.9, 0.25 if help == 1 else 0.15, 1.0)
+	s.steer = steer; s.throttle = gas if out_b < 0.05 or help == 0 else 0.0; s.brake = out_b
+	if help > 0 and maxf(s.slip[2], s.slip[3]) > 1.4 and v < 20.0: s.throttle *= 0.6
+
+func _trigger(a: JoyAxis) -> float: return clampf((Input.get_joy_axis(pad, a) - 0.04) / 0.92, 0.0, 1.0)
+static func _key(list: Array) -> bool: return list.any(func(k: Key) -> bool: return Input.is_physical_key_pressed(k))
+
+func shake(weak: float, strong: float, secs: float) -> void:
+	if not rumble: return
+	if device == PAD and pad >= 0:
+		if OS.has_feature("web"): JavaScriptBridge.eval("navigator.getGamepads()[%d]?.vibrationActuator?.playEffect?.('dual-rumble',{duration:%d,weakMagnitude:%.2f,strongMagnitude:%.2f})?.catch?.(()=>{})" % [pad, int(secs * 1000), clampf(weak, 0, 1), clampf(strong, 0, 1)])
+		else: Input.start_joy_vibration(pad, clampf(weak, 0, 1), clampf(strong, 0, 1), secs)
+	elif device == TOUCH and strong > 0.5: Input.vibrate_handheld(int(secs * 200))
+
+## Tilt needs a permission on iPhones, which can only be asked for straight from a tap.
+func ask_tilt() -> void:
+	if not OS.has_feature("web") or _tilt_hear: return
+	_tilt_hear = JavaScriptBridge.create_callback(func(a: Array) -> void: _tilt = lerpf(_tilt, float(a[0]) - _tilt_from, 0.5); _tilt_ready = true)
+	JavaScriptBridge.get_interface("window").kartTilt = _tilt_hear
+	JavaScriptBridge.eval("(()=>{const go=()=>addEventListener('deviceorientation',e=>{const a=(screen.orientation?.angle??window.orientation??0);window.kartTilt(a===90?e.beta:a===270||a===-90?-e.beta:e.gamma)});const D=window.DeviceOrientationEvent;D?.requestPermission?D.requestPermission().then(r=>r==='granted'&&go()).catch(()=>{}):go()})()")
+
+func centre_tilt() -> void: _tilt_from += _tilt; _tilt = 0.0
+
+func hint(what: String) -> String:
+	var k: Dictionary = {camera = ["C", "Y", ""], rescue = ["R", "View", ""], tap = ["Space", "A", "Tap"], pause = ["Esc", "Menu", ""], gas = ["W or ↑", "RT", "GO"], brake = ["S or ↓", "LT", "STOP"], back = ["Shift", "RB", ""]}
+	return k[what][device]
+
+# --- what a touchscreen shows
+
+func _paint() -> void:
+	var z := _view.size; var u := minf(z.y, z.x * 0.62) / 100.0; var safe := 3.0 * u; _shape = {}
+	var gw := 19.0 * u; var gh := 34.0 * u; var bw := 23.0 * u; var bh := 22.0 * u; var right := not swap
+	if auto_gas: _shape.brake = Rect2(z.x - safe - 28 * u if right else safe, z.y - 34 * u - safe, 28 * u, 34 * u)
+	else:
+		_shape.gas = Rect2(z.x - gw - safe if right else safe, z.y - gh - safe, gw, gh); _shape.brake = Rect2(z.x - gw - bw - safe - 3 * u if right else safe + gw + 3 * u, z.y - bh - safe, bw, bh)
+	if touch_steer == BUTTONS:
+		var x := safe if right else z.x - safe - 43 * u; _shape.left = Rect2(x, z.y - 27 * u - safe, 20 * u, 27 * u); _shape.right = Rect2(x + 23 * u, z.y - 27 * u - safe, 20 * u, 27 * u)
+	_shape.pause = Rect2(z.x * 0.5 - 6 * u, safe * 0.6, 12 * u, 9 * u); _shape.camera = Rect2(z.x * 0.5 + 8 * u, safe * 0.6, 12 * u, 9 * u); _shape.rescue = Rect2(z.x * 0.5 - 20 * u, safe * 0.6, 12 * u, 9 * u)
+	var on := {}
+	for f: Array in _touch.values(): on[f[0]] = f
+	var font: Font = load("res://fonts/BarlowCondensed-Bold.ttf")
+	for k: String in _shape:
+		var r: Rect2 = _shape[k]; var small := k in ["pause", "camera", "rescue"]; var sb := StyleBoxFlat.new(); sb.set_corner_radius_all(int((2.0 if small else 3.5) * u)); sb.bg_color = Color(0.05, 0.06, 0.07, 0.34); sb.border_color = Color(1, 1, 1, 0.45); sb.set_border_width_all(maxi(int(0.35 * u), 1))
+		if on.has(k): sb.bg_color = Color(0.95, 0.72, 0.05, 0.75) if k != "brake" else Color(0.85, 0.10, 0.06, 0.75)
+		_view.draw_style_box(sb, r); var c := r.get_center(); var w := Color(1, 1, 1, 0.92)
+		match k:
+			"left", "right": var d := -1.0 if k == "left" else 1.0; _view.draw_colored_polygon(PackedVector2Array([c + Vector2(d * 5 * u, 0), c + Vector2(-d * 3 * u, -6 * u), c + Vector2(-d * 3 * u, 6 * u)]), w)
+			"pause": for d: float in [-1.4, 1.4]: _view.draw_rect(Rect2(c + Vector2(d * u - 0.6 * u, -2.2 * u), Vector2(1.2 * u, 4.4 * u)), w)
+			_:
+				var t: String = {gas = "GO", brake = "STOP", camera = "VIEW", rescue = "RESET"}[k]; var fs := int((4.0 if small else 6.6) * u); var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs); _view.draw_string(font, c + Vector2(-tw.x * 0.5, fs * 0.35), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, w)
+	if touch_steer == SLIDE:
+		var f: Variant = on.get("wheel"); var span := z.y * 0.20; var at: Vector2 = f[1] if f else Vector2((z.x * 0.22) if right else (z.x * 0.78), z.y - 24 * u)
+		_view.draw_line(at - Vector2(span, 0), at + Vector2(span, 0), Color(1, 1, 1, 0.35), 0.8 * u, true)
+		for d: float in [-1.0, 1.0]: _view.draw_polyline(PackedVector2Array([at + Vector2(d * (span - 3 * u), -3 * u), at + Vector2(d * span, 0), at + Vector2(d * (span - 3 * u), 3 * u)]), Color(1, 1, 1, 0.5), 0.8 * u, true)
+		var x := clampf((f[2].x - f[1].x) if f else 0.0, -span, span); _view.draw_circle(at + Vector2(x, 0), 6.5 * u, Color(0.95, 0.72, 0.05, 0.85) if f else Color(1, 1, 1, 0.35))

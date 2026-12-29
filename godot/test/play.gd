@@ -1,0 +1,30 @@
+extends SceneTree
+## Plays the game itself and takes pictures. godot -s test/play.gd -- <folder> <what>
+var main: Node
+var out := ""
+func _init() -> void: _go.call_deferred()
+func shot(n: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	for i in 3: await process_frame
+	await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s/%s.png" % [out, n]); RenderingServer.render_loop_enabled = false   # needs --fixed-fps 60
+func wait(secs: float) -> void: for i in int(secs * 60): await process_frame
+func _go() -> void:
+	var a := OS.get_cmdline_user_args(); out = a[0]; RenderingServer.render_loop_enabled = false; main = load("res://game/main.tscn").instantiate(); root.add_child(main); 
+	var patience := 0
+	while main.state == "loading":
+		await process_frame; patience += 1
+		if patience > 900: print("NEVER LOADED"); quit(1); return
+	if a.size() > 2: main.light = false
+	main.world.sun.shadow_enabled = true; root.scaling_3d_scale = 1.0
+	await wait(0.3)
+	if "menu" in a[1]: await shot("k1"); main._race_page(); await shot("k2"); main._garage_page(); await shot("k3"); main._settings_page(); await shot("k4")
+	if "race" in a[1]:
+		main.opt.cars = 7; main.opt.laps = 3; main.opt.camera = 0; main._solo(); await wait(2.6); await shot("k1")
+		var me: Racer = main.race.me; main.race._make_ai(me)    # Lets a computer drive my kart
+		me.ai.hold = true; me.ai.hold_lat = 1.3 if me.slot % 2 == 0 else -1.3; me.ai.hold_speed = 12.5
+		while main.race.phase != Race.GREEN: await process_frame
+		await wait(1.2); await shot("k2"); main.opt.camera = 1; await wait(14); await shot("k3"); main.opt.camera = 0; await wait(6); await shot("k4")
+	if "screen" in a[1]:
+		main._solo(); await wait(2.0); RenderingServer.render_loop_enabled = true; for i in 4: await process_frame
+		var v: SubViewport = main.race.me.view.find_children("*", "SubViewport", true, false)[0]; v.get_texture().get_image().save_png(out + "/v.png"); await shot("k1"); main.opt.camera = 1; await shot("k2")
+	quit()

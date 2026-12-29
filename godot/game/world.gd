@@ -1,0 +1,158 @@
+class_name World
+extends Node3D
+## Puts up everything that stands still. The shapes come ready-made from tools/world.py, so this only hands them to the graphics card, a few at a time.
+
+const SUN_FROM := Vector3(-0.52, 0.80, 0.42)   ## Afternoon, from the south-west
+
+var track: Track
+var walls: Array = []        ## [x1, north1, x2, north2, kind, half thickness]. Kinds: 0 tyres, 1 plastic, 2 hard, 3 fence
+var boxes: Array = []        ## Pit boxes: x, north, direction
+var pit := PackedVector3Array()
+var panels: Array = []       ## Flag panels: where along the track, and their material
+var lamps: Array[MeshInstance3D] = []
+var sun: DirectionalLight3D
+var env: Environment
+var light := false           ## The plain look for slow machines
+var mats := {}
+var _lamp_off: StandardMaterial3D
+var _lamp_on: StandardMaterial3D
+var _tufts: Array[MultiMeshInstance3D] = []
+
+static func tex(name: String) -> Texture2D: return load("res://art/%s.png" % name)
+
+func shader(name: String, set := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % name)
+	for k: String in set: m.set_shader_parameter(k, set[k])
+	return m
+
+static func plain(c: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = rough; m.metallic = metal; m.vertex_color_use_as_albedo = true; return m
+
+func _materials() -> void:
+	var noise := tex("noise"); var land := tex("land"); var asphalt := tex("asphalt")
+	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise}
+	mats.ground = shader("ground", soil); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
+	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, length_m = track.length})
+	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise})
+	mats.fence = shader("fence"); mats.water = shader("water", {noise = noise})
+	mats.tree = shader("tree", {trees = tex("trees")})
+	mats.iron = shader("pack", {pack = tex("iron"), noise = noise, scale = 0.36, colour = Color(0.86, 0.86, 0.85), rough = 0.5, metal = 0.1, dirt = 0.25})
+	mats.shutter = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.32, colour = Color(0.9, 0.9, 0.9), rough = 0.45, dirt = 0.3})
+	mats.concrete = shader("pack", {pack = tex("concrete"), noise = noise, scale = 0.5, colour = Color(0.72, 0.71, 0.68), rough = 0.85, dirt = 0.5})
+	mats.cloth = shader("pack", {pack = tex("cloth"), noise = noise, scale = 1.6, rough = 0.9, dirt = 0.2, depth = 0.4}); 
+	mats.steel = plain(Color.WHITE, 0.42, 0.6)
+	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
+	mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
+	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
+	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.tuft = shader("tuft")
+
+func build(t: Track, simple: bool, wait: Callable) -> void:
+	track = t; light = simple; _materials()
+	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/world.json"))
+	var size := 0
+	for m: Dictionary in it.meshes: size = maxi(size, int(m.i[0] + m.i[1]))
+	for m: Dictionary in it.insts: size = maxi(size, int(m.b[0] + m.b[1]))
+	var raw := FileAccess.get_file_as_bytes("res://world/world.gz").decompress(size, FileAccess.COMPRESSION_GZIP)
+	walls = it.walls; boxes = it.boxes
+	for p: Array in it.pit: pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
+	_sky(); await wait.call()
+	var cut := func(r: Array) -> PackedByteArray: return raw.slice(int(r[0]), int(r[0] + r[1]))
+	var count := 0
+	for m: Dictionary in it.meshes:
+		var a := []; a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = _v3(cut.call(m.v)); a[Mesh.ARRAY_NORMAL] = _v3(cut.call(m.n)); a[Mesh.ARRAY_TANGENT] = cut.call(m.t).to_float32_array()
+		a[Mesh.ARRAY_TEX_UV] = _v2(cut.call(m.uv)); a[Mesh.ARRAY_INDEX] = cut.call(m.i).to_int32_array()
+		if m.has("uv2"): a[Mesh.ARRAY_TEX_UV2] = _v2(cut.call(m.uv2))
+		if m.has("col"): a[Mesh.ARRAY_COLOR] = _col(cut.call(m.col))
+		var mesh := ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); mesh.surface_set_material(0, mats[m.mat])
+		var n := MeshInstance3D.new(); n.mesh = mesh; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
+		count += 1
+		if count % 12 == 0: await wait.call()
+	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft()}
+	for m: Dictionary in it.insts:
+		if light and m.kind == "tuft": continue
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = cut.call(m.b).to_float32_array()
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats[m.kind]; add_child(n)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
+		count += 1
+		if count % 12 == 0: await wait.call()
+	_lights(it)
+
+static func _v3(b: PackedByteArray) -> PackedVector3Array: return b.to_vector3_array()
+static func _v2(b: PackedByteArray) -> PackedVector2Array: return b.to_vector2_array()
+static func _col(b: PackedByteArray) -> PackedColorArray: return b.to_color_array()
+
+func _sky() -> void:
+	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(SUN_FROM, Vector3.ZERO); sun.light_color = Color(1.0, 0.945, 0.85); sun.light_energy = 2.1; sun.light_angular_distance = 0.5
+	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if light else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 40.0 if light else 80.0; sun.directional_shadow_split_1 = 0.16; sun.directional_shadow_fade_start = 0.8; sun.shadow_bias = 0.03; sun.shadow_normal_bias = 1.2; sun.shadow_blur = 1.0
+	env = Environment.new(); var sky := Sky.new(); sky.radiance_size = Sky.RADIANCE_SIZE_64 if light else Sky.RADIANCE_SIZE_128
+	sky.sky_material = shader("sky", {photo = load("res://art/sky.png"), turn = _turn()}); env.background_mode = Environment.BG_SKY; env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.95; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.0; env.tonemap_agx_white = 5.0; env.tonemap_agx_contrast = 1.3
+	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.66, 0.74, 0.84); env.fog_density = 0.38; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
+	env.adjustment_enabled = not light; env.adjustment_brightness = 1.13; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.08
+	var w := WorldEnvironment.new(); w.environment = env; add_child(w)
+
+## The photo's sun is at 0.595 across. Turns the sky until it stands where the shadows say it is.
+func _turn() -> float: return 0.595 - (atan2(SUN_FROM.x, -SUN_FROM.z) / TAU + 0.5)
+
+func _tree() -> ArrayMesh: return _from([Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0)], [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)], [0, 2, 1, 0, 3, 2])
+
+func _from(v: Array, uv: Array, ix: Array) -> ArrayMesh:
+	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = PackedVector3Array(v); a[Mesh.ARRAY_TEX_UV] = PackedVector2Array(uv); a[Mesh.ARRAY_INDEX] = PackedInt32Array(ix)
+	var n := PackedVector3Array(); n.resize(v.size()); n.fill(Vector3.UP); a[Mesh.ARRAY_NORMAL] = n
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-0.6, 0, -0.6), Vector3(1.2, 1.1, 1.2)); return m
+
+## A stack of three tyres, turned on a lathe.
+func _tyres() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rows: Array[Vector2] = []
+	for k in 3:
+		var y := k * 0.205
+		for p: Vector2 in [Vector2(0.245, 0.0), Vector2(0.300, 0.035), Vector2(0.305, 0.17), Vector2(0.245, 0.205)]: rows.append(p + Vector2(0, y))
+	rows.append(Vector2(0.175, 0.60)); rows.append(Vector2(0.165, 0.45))
+	var sides := 12
+	for i in sides + 1:
+		for j in rows.size(): st.set_uv(Vector2(float(i) / sides, float(j))); st.set_color(Color(rows[j].x, rows[j].y, 0)); st.add_vertex(Vector3(cos(TAU * i / sides) * rows[j].x, rows[j].y, sin(TAU * i / sides) * rows[j].x))
+	for i in sides: for j in rows.size() - 1:
+		var a := i * rows.size() + j; var b := a + rows.size()
+		for q: int in [a, a + 1, b, b, a + 1, b + 1]: st.add_index(q)
+	st.generate_normals(); return st.commit()
+
+## A plastic barrier block, a metre long, with rounded shoulders and a groove.
+func _block() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)
+	var side: Array[Vector2] = [Vector2(0.23, 0.0), Vector2(0.24, 0.10), Vector2(0.215, 0.16), Vector2(0.215, 0.24), Vector2(0.235, 0.30), Vector2(0.225, 0.50), Vector2(0.18, 0.56)]
+	var ring: Array[Vector2] = []; ring.append_array(side)
+	for i in range(side.size() - 1, -1, -1): ring.append(Vector2(-side[i].x, side[i].y))
+	for i in ring.size() - 1:
+		var p := ring[i]; var q := ring[i + 1]
+		var v := [Vector3(-0.49, p.y, p.x), Vector3(0.49, p.y, p.x), Vector3(0.49, q.y, q.x), Vector3(-0.49, q.y, q.x)]
+		for k: int in [0, 2, 1, 0, 3, 2]: st.set_uv(Vector2(v[k].x, v[k].y)); st.add_vertex(v[k])
+	for s: float in [-1.0, 1.0]:
+		for i in range(1, ring.size() - 1):
+			for r: Vector2 in ([ring[0], ring[i], ring[i + 1]] if s < 0.0 else [ring[0], ring[i + 1], ring[i]]): st.set_uv(Vector2(s * 0.5, r.y)); st.add_vertex(Vector3(s * 0.49, r.y, r.x))
+	st.generate_normals(); return st.commit()
+
+func _tuft() -> ArrayMesh:
+	var r := RandomNumberGenerator.new(); r.seed = 7; var v := []; var uv := []; var ix := []
+	for i in 15:
+		var a := r.randf() * TAU; var o := Vector3(r.randfn(0, 0.13), 0, r.randfn(0, 0.13)); var s := Vector3(cos(a), 0, sin(a)); var h := r.randf_range(0.07, 0.17); var bend := Vector3(-s.z, 0, s.x) * r.randf_range(0.01, 0.07); var w := 0.0045; var k := v.size(); var t := r.randf()
+		v.append_array([o - s * w, o + s * w, o + Vector3(0, h * 0.6, 0) + bend * 0.4 - s * w * 0.7, o + Vector3(0, h * 0.6, 0) + bend * 0.4 + s * w * 0.7, o + Vector3(0, h, 0) + bend])
+		uv.append_array([Vector2(t, 0), Vector2(t, 0), Vector2(t, 0.6), Vector2(t, 0.6), Vector2(t, 1)]); ix.append_array([k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4])
+	return _from(v, uv, ix)
+
+func _lights(it: Dictionary) -> void:
+	_lamp_off = plain(Color(0.10, 0.012, 0.01), 0.25); _lamp_on = plain(Color(1, 0.05, 0.03), 0.3); _lamp_on.emission_enabled = true; _lamp_on.emission = Color(1, 0.06, 0.03); _lamp_on.emission_energy_multiplier = 5.0
+	var disc := CylinderMesh.new(); disc.top_radius = 0.20; disc.bottom_radius = 0.20; disc.height = 0.05; disc.radial_segments = 24; disc.rings = 1
+	var dir := Vector3(it.lamps_dir[0], 0, -it.lamps_dir[1])
+	for p: Array in it.lamps:
+		var n := MeshInstance3D.new(); n.mesh = disc; n.material_override = _lamp_off; add_child(n); n.position = Vector3(p[0], p[1], -p[2]); n.basis = Basis.looking_at(dir) * Basis(Vector3.RIGHT, PI / 2); lamps.append(n)
+	var quad := QuadMesh.new(); quad.size = Vector2(0.96, 0.86)
+	for p: Array in it.panels:
+		var m := shader("panel"); var n := MeshInstance3D.new(); n.mesh = quad; n.material_override = m; add_child(n); n.position = Vector3(p[0], p[1], -p[2]); var h := Vector3(p[3], 0, -p[4]); n.basis = Basis.looking_at(h); panels.append({s = p[5], mat = m})
+	panels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.s < b.s)
+
+func start_lights(count: int) -> void:
+	for i in 5: lamps[i].material_override = _lamp_on if i < count else _lamp_off

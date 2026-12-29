@@ -1,0 +1,118 @@
+class_name KartView
+extends Node3D
+## What a kart looks like: takes the state of a KartSim, and turns wheels, bends the frame, moves the driver's arms and hangs the broken fairing.
+
+const WHEEL := Vector3(0, 0.555, -0.205)
+const COLUMN := Vector3(0, 0.76822, 0.64018)   ## Up out of the steering wheel, towards the driver
+const EYE := Vector3(0, 0.8228, 0.2716)
+const LIVERIES := [[Color(0.80, 0.04, 0.03), Color(0.92, 0.92, 0.90), Color(0.03, 0.03, 0.035)], [Color(0.02, 0.16, 0.62), Color(0.95, 0.80, 0.05), Color(0.02, 0.03, 0.08)], [Color(0.95, 0.40, 0.02), Color(0.05, 0.05, 0.06), Color(0.93, 0.93, 0.90)], [Color(0.03, 0.42, 0.20), Color(0.93, 0.93, 0.88), Color(0.02, 0.06, 0.04)],
+	[Color(0.93, 0.93, 0.92), Color(0.05, 0.38, 0.80), Color(0.04, 0.05, 0.10)], [Color(0.05, 0.05, 0.06), Color(0.55, 0.90, 0.05), Color(0.30, 0.30, 0.32)], [Color(0.62, 0.05, 0.42), Color(0.98, 0.75, 0.15), Color(0.10, 0.02, 0.08)], [Color(0.10, 0.62, 0.68), Color(0.95, 0.95, 0.93), Color(0.90, 0.20, 0.10)],
+	[Color(0.95, 0.76, 0.04), Color(0.05, 0.05, 0.06), Color(0.75, 0.04, 0.03)], [Color(0.33, 0.35, 0.38), Color(0.90, 0.06, 0.05), Color(0.03, 0.03, 0.03)], [Color(0.40, 0.70, 0.92), Color(0.93, 0.35, 0.55), Color(0.95, 0.95, 0.95)], [Color(0.36, 0.02, 0.03), Color(0.85, 0.70, 0.40), Color(0.05, 0.02, 0.02)]]
+
+static var _made := {}
+static var _model: PackedScene
+
+var kart: Node3D
+var rig: Skeleton3D
+var paint: ShaderMaterial
+var tyre_paint: Array[ShaderMaterial] = []
+var wheels: Array[Node3D] = []
+var spots := [Vector3(-0.5, 0.127, -0.593), Vector3(0.5, 0.127, -0.593), Vector3(-0.5925, 0.1395, 0.447), Vector3(0.5925, 0.1395, 0.447)]
+var turned := 0.0
+var axle_turned := 0.0
+var lean := Vector2.ZERO      ## How the driver leans: sideways and forward
+var look := 0.0
+var bare_head := false        ## Seen through the helmet: do not draw it
+var display: Label
+var revs: Array[ColorRect] = []
+var blob: MeshInstance3D
+var _rest: Array[Transform3D] = []
+var _droop := 0.0
+var _rattle := 0.0
+var _far := false
+
+func setup(livery: int, style: int, number: int) -> void:
+	if _model == null: _model = load("res://models/kart_fast.scn")
+	kart = _model.instantiate(); add_child(kart); rig = kart.get_node("rig"); kart.position.y = -KartSim.height()
+	for b in rig.get_bone_count(): _rest.append(rig.get_bone_global_rest(b))
+	var scr: Node3D = kart.get_node("screen"); scr.owner = null; kart.remove_child(scr); kart.get_node("steering").add_child(scr); scr.position = -WHEEL + COLUMN * 0.006
+	paint = material(); colour(livery, style, number)
+	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).material_override = paint; (n as MeshInstance3D).lod_bias = 0.7
+	var f: Node3D = kart.get_node("wheel_front"); var r: Node3D = kart.get_node("wheel_rear")
+	for i in 4:
+		var w: MeshInstance3D = (f if i < 2 else r).duplicate(); var m := material(); m.set_shader_parameter("dirt", 0.25); w.material_override = m; tyre_paint.append(m); kart.add_child(w); w.position = spots[i]; wheels.append(w)
+	f.free(); r.free()
+	kart.get_node("steering/screen").material_override = World.plain(Color(0.02, 0.03, 0.025), 0.2); _blob()
+
+static func material() -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/kart.gdshader"); m.set_shader_parameter("noise", World.tex("noise")); m.set_shader_parameter("cloth", World.tex("cloth")); m.set_shader_parameter("numbers", World.tex("numbers")); return m
+
+func colour(livery: int, style: int, number: int) -> void:
+	var c: Array = LIVERIES[livery % LIVERIES.size()]
+	paint.set_shader_parameter("one", c[0]); paint.set_shader_parameter("two", c[1]); paint.set_shader_parameter("three", c[2]); paint.set_shader_parameter("style", style % 5); paint.set_shader_parameter("number", number % 100)
+
+func _blob() -> void:
+	blob = MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2(1.9, 2.5); blob.mesh = q; var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(0, 0, 0, 0.62)
+	if not _made.has("blob"):
+		var im := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64: for x in 64:
+			var p := Vector2(absf(x - 31.5) / 31.5, absf(y - 31.5) / 31.5); var d := (p - Vector2(0.45, 0.52)).max(Vector2.ZERO).length(); im.set_pixel(x, y, Color(1, 1, 1, pow(clampf(1.0 - d / 0.46, 0.0, 1.0), 2.0)))
+		im.generate_mipmaps(); _made.blob = ImageTexture.create_from_image(im)
+	m.albedo_texture = _made.blob; m.render_priority = -1; blob.material_override = m; blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(blob)
+
+## A small screen on the steering wheel that works: revs, last lap, speed.
+func with_screen() -> void:
+	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).lod_bias = 8.0
+	var v := SubViewport.new(); v.size = Vector2i(300, 100); v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(v)
+	var back := ColorRect.new(); back.color = Color(0.55, 0.66, 0.60); back.size = Vector2(300, 100); v.add_child(back)
+	for i in 10:
+		var c := ColorRect.new(); c.position = Vector2(8 + i * 28.6, 6); c.size = Vector2(26, 14); v.add_child(c); revs.append(c)
+	display = Label.new(); display.add_theme_font_override("font", load("res://fonts/BarlowCondensed-Bold.ttf")); display.add_theme_font_size_override("font_size", 62); display.add_theme_color_override("font_color", Color(0.03, 0.05, 0.05)); display.size = Vector2(300, 84); display.position = Vector2(0, 18); display.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; display.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; v.add_child(display)
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_texture = v.get_texture(); m.cull_mode = BaseMaterial3D.CULL_DISABLED; kart.get_node("steering/screen").material_override = m
+
+func set_revs(rpm: float) -> void:
+	for i in revs.size():
+		var on := rpm > 7000.0 + i * 900.0; revs[i].color = (Color(0.05, 0.8, 0.1) if i < 5 else (Color(0.95, 0.6, 0.0) if i < 8 else Color(0.95, 0.05, 0.02))) if on else Color(0.40, 0.48, 0.44)
+
+func update(s: KartSim, delta: float, distance := 0.0) -> void:
+	transform = Transform3D(s.basis, s.pos)
+	var jack := 0.128 * sin(deg_to_rad(s.caster)) * sin(s.angle)
+	turned = fmod(turned + s.wheel_l * delta, TAU); axle_turned = fmod(axle_turned + s.axle * delta, TAU); _rattle += delta * 60.0
+	for i in 4:
+		var front := i < 2; var side := -1.0 if i % 2 == 0 else 1.0; var half := (s.width_f if front else s.width_r) * 0.5; var p: Vector3 = spots[i]; p.x = side * half
+		if front: p.y += (s.twist * half - jack) * -side
+		p.y -= s.squash[i] * 0.3 - 0.0
+		if s.puncture[i] > 0.5: p.y -= 0.02
+		var b := Basis(Vector3.UP, s.angle if front else 0.0)
+		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
+		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
+		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)), p)
+		tyre_paint[i].set_shader_parameter("worn", s.wear[i])
+	kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
+	blob.position = Vector3(0, -KartSim.height() + 0.022, 0.05); blob.visible = s.pos.y - s.track.land(s.pos.x, s.pos.z) < 0.5
+	_droop = lerpf(_droop, s.bumper, minf(delta * 8.0, 1.0)); var hang := smoothstep(0.35, 1.0, _droop); var buzz := s.shake * 0.010 * sin(_rattle * 2.1)
+	var fair: Node3D = kart.get_node("fairing"); fair.rotation = Vector3(hang * 0.20 + buzz * (1.0 + 6.0 * hang), hang * 0.10 * s.steering_side, hang * 0.05 * s.steering_side); fair.position = Vector3(0, 0.1 - hang * 0.045, -0.8 + hang * 0.05)
+	paint.set_shader_parameter("scuff", clampf(s.bumper * 0.6 + s.frame * 0.6 + s.steering * 0.3, 0.0, 1.0))
+	if distance > 60.0: _far = true; return
+	_far = false; _driver(s, delta)
+
+func _driver(s: KartSim, delta: float) -> void:
+	kart.get_node("stub_l").rotation.y = s.angle; kart.get_node("stub_r").rotation.y = s.angle
+	var turn := Basis(COLUMN, s.angle * 2.4 + s.kick * 0.00004); (kart.get_node("steering") as Node3D).basis = turn
+	# A driver leans out of the corner and gets thrown about by the bumps
+	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, s.angle * 0.9, minf(delta * 5.0, 1.0))
+	var o := _rest[0].origin; var jolt := s.shake * 0.006 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.BACK, lean.x) * Basis(Vector3.RIGHT, lean.y + jolt), Vector3.ZERO); b.origin = o - b.basis * o
+	rig.set_bone_global_pose(0, b * _rest[0])
+	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
+	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for a in 2:
+		var u := 2 + a * 3; var s0 := _rest[u].origin; var e0 := _rest[u + 1].origin; var h0 := _rest[u + 2].origin
+		var sh := b * s0; var hand := WHEEL + turn * (h0 - WHEEL); var l1 := s0.distance_to(e0); var l2 := e0.distance_to(h0)
+		var to := hand - sh; var d := clampf(to.length(), absf(l1 - l2) + 0.005, l1 + l2 - 0.003); var dir := to.normalized(); var x := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d); var y := sqrt(maxf(l1 * l1 - x * x, 0.0))
+		var pole := (Vector3(-0.8 if a == 0 else 0.8, -0.75, 0.1)); pole = (pole - dir * pole.dot(dir)).normalized(); var e := sh + dir * x + pole * y
+		rig.set_bone_global_pose(u, Transform3D(Basis(Quaternion((e0 - s0).normalized(), (e - sh).normalized())) * _rest[u].basis, sh))
+		rig.set_bone_global_pose(u + 1, Transform3D(Basis(Quaternion((h0 - e0).normalized(), (hand - e).normalized())) * _rest[u + 1].basis, e))
+		rig.set_bone_global_pose(u + 2, Transform3D(turn * _rest[u + 2].basis, hand))
+
+## Where the eyes are, in the world. The neck evens out some of the shaking, as a real one does.
+func eye() -> Vector3: return global_transform * (kart.position + rig.get_bone_global_pose(1) * _rest[1].affine_inverse() * EYE)
