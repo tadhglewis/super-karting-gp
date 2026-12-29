@@ -26,7 +26,7 @@ func once(kind: String, lag: float, n: int) -> Array:
 	var tr := TestPlayer.track; var s0 := 60.0; var va := 20.0 if kind != "behind" else 23.0; var vb := 20.0 if kind != "behind" else 18.0
 	var sa := s0 - (9.0 + n * 0.3 if kind == "behind" else (6.0 + n * 0.4 if kind == "brake" else 0.0)); var lat := tr.at(tr.line, s0)
 	for q: Array in [[a, sa, va, 0.0 if kind != "side" else 2.4], [b, s0, vb, 0.0]]:
-		var m: Racer = q[0].race.me; m.sim.reset(tr.place(q[1], lat + q[3]), tr.heading(q[1])); m.sim.vel = m.sim.forward() * float(q[2]); m.sim.axle = q[2] / KartSim.RADIUS_R; m.sim.rpm = 11000.0; m.s = fposmod(q[1], tr.length); m.done = m.s; m.pit = Racer.TRACK; m.ghost = 0.0
+		var m: Racer = q[0].race.me; m.sim.reset(tr.place(q[1], lat + q[3]), tr.heading(q[1])); m.sim.vel = m.sim.forward() * float(q[2]); m.sim.axle = q[2] / KartSim.RADIUS_R; m.sim.rpm = 11000.0; m.s = fposmod(q[1], tr.length); m.done = m.s; m.pit = Racer.TRACK; m.ghost = 0.0; m.wait = 0.0; m.sim.held = false
 	var felt := {a: 0.0, b: 0.0}
 	for f in 170:
 		if f < 29: for p: TestPlayer in ps: for k: FarKart in p.net._far.values(): k.k = []      # They were moved by hand, which nobody would believe
