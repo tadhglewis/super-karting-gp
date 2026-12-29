@@ -4,12 +4,12 @@
 -514.8,
 203.1
 ],
-"wall": "brick",
-"colour": "#8c5a45",
+"wall": "plaster",
+"colour": "#cda868",
 "floors": 3,
 "ground": "shop",
 "paint": "none",
-"trim": "#d8c9a8",
+"trim": "#dcc08a",
 "parapet": true,
 "sash": 1
 },
@@ -314,7 +314,7 @@
 -556,
 183
 ],
-"front": "piers",
+"front": "own",
 "colour": "#c9bea4",
 "trim": "#c9c0ac"
 }

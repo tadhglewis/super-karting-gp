@@ -190,7 +190,7 @@ for g in WATER['river']:
             flat(q,B4(-.02,-2.,w_+.02,y),.0,(.15,.14,.125),'courses',.85); q.box(-.02,w_+.02,y-.05,y+.28,-.75,.14,(.36,.34,.30),'stone')
 
 # ---- St Paul's Cathedral: brown sandstone, two spires over the front on Flinders Street and a tall one behind
-SS=(.165,.138,.108); ST=(.275,.238,.185); SR=(.190,.112,.080); SLATE=(.13,.14,.15); DK=(.018,.018,.020); cd_=np.array([.943,.334]); cq=np.array([-cd_[1],cd_[0]]); cy_=float(land(-452,216))-1
+SS=(.158,.139,.116); ST=(.272,.242,.198); SR=(.190,.112,.080); SLATE=(.13,.14,.15); DK=(.018,.018,.020); cd_=np.array([.943,.334]); cq=np.array([-cd_[1],cd_[0]]); cy_=float(land(-452,216))-1
 def lights_(p,x,y,w,h,z=0,frame=.35,mull=0,own=.3,back=-.45):
     o=lancet(x,y,w,h); slab(p,lancet(x,y-.25,w+2*frame,h+.25).difference(o),z-.05,z+.14,ST,'stone'); flat(p,o,z+.03,DK,'door') if back is None else glass(p,o,z+.03,0,own,(0,0),DK,0)
     for i in range(mull): q=x-w/2+w*(i+1)/(mull+1); slab(p.fine if mull>2 else p,B4(q-.11,y,q+.11,y+h+w).intersection(o),z,z+.11,ST,'stone')
@@ -234,11 +234,40 @@ p.box(-.0,12.4,cy_+10.4,cy_+10.8,0,.4,ST,'stone')
 from shapely import voronoi_polygons,MultiPoint
 def around(p,least=.6): e=np.array(p.simplify(least).exterior.coords)[:-1]; e=e if Polygon(e).exterior.is_ccw else e[::-1]; return [(a,b) for a,b in zip(e,np.roll(e,-1,0)) if np.hypot(*(b-a))>.4]
 def lid(p,y,col,k): [put(k,[(x,y,n) for x,n in list(t.exterior.coords)[:3]],col,'roof',[(x,n) for x,n in list(t.exterior.coords)[:3]],(0,1,0)) for t in shapely.constrained_delaunay_triangles(p).geoms]
-TS=(.205,.168,.130); TT=(.285,.240,.188); SHUT=unary_union(ALL) if len(ALL) else Polygon()
+TS=(.212,.182,.152); TT=(.290,.254,.212); SHUT=unary_union(ALL) if len(ALL) else Polygon()
 def gothic(p,w,y,top):
-    n=max(2,round(w/3.7)); bw=w/n; fl=(top-y-5.2)/5; flat(p,B4(0,y-3,w,top),0,TS,'stone'); mid=n//2 if n>4 else -9
+    if w<60: return stone_front(p,w,y,top)
+    part=lambda x: Pen(home(np.array(p.at(x,0,0))[[0,2]]),p.a+p.d*x,p.d,p.o)      # The long side. From the street end: a turret, a bay, the gable, a tower, and then plain bays
+    stone_front(part(0),w-29,y,top,False); stone_front(part(w-9),9,y,top,False); q=part(w-19); flat(q,B4(0,y-3,10,top+.5),.45,TS,'stone'); fl=(top-y-5.2)/5
+    for x in (0,10): q.box(x-.45,x+.45,y-3,top+2.2,0,.95,TS,'stone','lru'); pinnacle(q.k,np.array(q.at(x,.5,0))[[0,2]],top+2,.6,4.6,TT)
+    g=Polygon([(-.2,top+.3),(10.2,top+.3),(10.2,top+1.),(5,top+10.2),(-.2,top+1.)]); slab(q,g,-1.4,.5,TS,'stone'); slab(q,g.difference(g.buffer(-.42,join_style=2)),.45,.8,TT,'stone'); pinnacle(q.k,np.array(q.at(5,.2,0))[[0,2]],top+9.6,.32,2.6,TT)
+    c=shapely.geometry.Point(5,top+2.9); slab(q,c.buffer(1.95).difference(c.buffer(1.4)),.45,.85,TT,'stone'); flat(q,c.buffer(1.4),.52,DK,'door'); [slab(q,shapely.geometry.Point(5+.85*np.cos(t),top+2.9+.85*np.sin(t)).buffer(.46,quad_segs=3).difference(shapely.geometry.Point(5+.85*np.cos(t),top+2.9+.85*np.sin(t)).buffer(.33,quad_segs=3)),.5,.68,TT,'stone') for t in np.arange(6)*np.pi/3]
+    for f in range(5):
+        yy=y+5.2+f*fl
+        for x in (2.4,5,7.6):
+            hd=lancet(x,yy+.7,1.25,fl-2.1); slab(q,lancet(x,yy+.5,1.75,fl-1.95).difference(hd),.45,.70,TT,'stone'); glass(q,hd,.48,0,(x*.13+f*.21)%1,(0,1),DK,.06)
+        if f in (1,3): q.box(.5,9.5,yy-.25,yy+.15,.45,.85,TT,'stone','lrud'); [slab(q.fine,lancet(x,yy-1.0,.55,.35).difference(lancet(x,yy-1.0,.30,.35)),.45,.62,TT,'stone') for x in np.arange(1.1,9.3,.8)]
+        elif f: q.box(.5,9.5,yy-.1,yy+.1,.45,.66,TT,'stone','ud')
+    [glass(q,B4(x-.75,y+.9,x+.75,y+3.9),.48,0,(x*.17)%1,(1,1),DK,.07) for x in (1.8,5,8.2)]
+    ta=p.a+p.d*(w-24)-p.o*4.3; T4=10.
+    for o in (p.o,-p.o,p.d,-p.d):      # The tower: a square house above the roofs with pairs of windows, a parapet and a low roof
+        d=np.array([-o[1],o[0]]); r=Pen(home(ta),ta+o*T4/2-d*T4/2,d,o); flat(r,B4(0,y-3 if o is p.o else top-2,T4,top+8.5),0,TS,'stone')
+        for x in (0,T4): r.box(x-.5,x+.5,y-3 if o is p.o else top-2,top+9.6,-.2,.42,TS,'stone','lru')
+        for yy in (top+.2,top+5.0): r.box(0,T4,yy,yy+.35,0,.34,TT,'stone','ud')
+        for x in (2.6,4.2,5.8,7.4): hd=lancet(x,top+1.5,.95,1.9); slab(r,lancet(x,top+1.3,1.4,1.95).difference(hd),0,.18,TT,'stone'); glass(r,hd,.03,0,(x*.3)%1,(0,1),DK,.05)
+        r.box(-.4,T4+.4,top+8.2,top+9.0,0,.5,TT,'stone','lrud'); [r.box(x-.42,x+.42,top+9.,top+9.8,-.3,.35,TS,'stone','lru') for x in np.arange(1.,T4,1.6)]; [slab(r.fine,lancet(x,top+6.1,.6,.9),0,.16,TT,'stone') for x in np.arange(1.2,T4-.8,.95)]
+        if o is p.o:
+            for f in range(5): [(slab(r,hole(x,y+6+f*fl,1.5,fl-1.7).difference(hole(x,y+6.2+f*fl,1.05,fl-2.1)),0,.16,TT,'stone'),glass(r,hole(x,y+6.2+f*fl,1.05,fl-2.1),.03,0,(x*.2+f*.3)%1,(0,1),DK,.05)) for x in (2.9,5.,7.1)]; r.box(0,T4,y+4.9+f*fl,y+5.2+f*fl,0,.2,TT,'stone','ud')
+            [glass(r,B4(x-.7,y+.9,x+.7,y+3.9),.03,0,(x*.17)%1,(1,1),DK,.07) for x in (2.6,7.4)]
+    lathe(home(ta),ta,[(T4*.68,top+9.),(.2,top+14.)],4,SLATE,'tile',np.arctan2(p.d[1],p.d[0])+np.pi/4,False)
+    v=p.a+p.d*(w-.2)+p.o*.2; lathe(home(v),v,[(.4,y+7.5),(1.25,y+9.6),(1.25,top+1.6),(1.5,top+1.7),(1.5,top+2.3),(1.15,top+2.4),(.05,top+8.2)],8,TS,'stone',.3,False)
+    wd=16.6; e0,e1=p.a-p.o*.8,p.a+p.d*w-p.o*.8; m0,m1=p.a-p.o*wd/2,p.a+p.d*w-p.o*wd/2; f0,f1=p.a-p.o*(wd-.8),p.a+p.d*w-p.o*(wd-.8); rk_=home((m0+m1)/2)      # The slate roof
+    for (a,b,c_,d_),n_ in (((e0,e1,m1,m0),p.o),((f0,f1,m1,m0),-p.o)): Q=[(a[0],top+.5,a[1]),(b[0],top+.5,b[1]),(c_[0],top+6.4,c_[1]),(d_[0],top+6.4,d_[1])]; put(rk_,Q[:3],SLATE,'tile',[(0,0),(w,0),(w,9.5)],(n_[0],1.,n_[1])); put(rk_,[Q[0],Q[2],Q[3]],SLATE,'tile',[(0,0),(w,9.5),(0,9.5)],(n_[0],1.,n_[1]))
+    for a,b,c_,n_ in ((e0,f0,m0,-p.d),(e1,f1,m1,p.d)): put(rk_,[(a[0],top+.4,a[1]),(b[0],top+.4,b[1]),(c_[0],top+6.4,c_[1])],TS,'stone',[(0,0),(15,0),(7.5,6)],(n_[0],0.,n_[1]))
+def stone_front(p,w,y,top,gable=True):
+    n=max(2,round(w/3.7)); bw=w/n; fl=(top-y-5.2)/5; flat(p,B4(0,y-3,w,top),0,TS,'stone'); mid=n//2 if n>4 and gable else -9
     for i in range(n):
-        m=(i+.5)*bw; big=abs(i-mid)<=0; o=lancet(m,y-.2,bw*.60,2.5,k=.8); slab(p,lancet(m,y-.2,bw*.60+.7,2.5,k=.8).difference(o),0,.22,TT,'stone'); glass(p,o,.04,0,(i*.37)%1,(1,1),DK,.08)
+        m=(i+.5)*bw; big=abs(i-mid)<=0; o=lancet(m,y-.2,bw*.60,2.5,k=.8) if big or gable and i%2==0 else B4(m-bw*.27,y+.8,m+bw*.27,y+3.9); slab(p,o.buffer(.28,join_style=2).difference(o),0,.22,TT,'stone'); glass(p,o,.04,0,(i*.37)%1,(1,1),DK,.08)
         for f in range(5):
             yy=y+5.2+f*fl; ww=bw*.25
             for j in ((-1,1) if not big else (-1,0,1)): x=m+j*bw*(.19 if not big else .28); h=hole(x,yy+.9,ww,fl-1.7) if f in(0,3) and not big else lancet(x,yy+.9,ww*.95,fl-1.95); slab(p,(hole(x,yy+.75,ww+.3,fl-1.40) if f in(0,3) and not big else lancet(x,yy+.75,ww+.3,fl-1.8)).difference(h),0,.15,TT,'stone'); glass(p,h,.03,0,(i*.31+f*.17+j*.1)%1,(0,1),DK,.05)
@@ -253,10 +282,10 @@ def solid(i,top,fn,col,least=.6,down=3.):
         p,w=pen(a,b_); m=(a+b_)/2+p.o*.6; d_=float(edge_gap(*m)); yy=float(min(land(*(a+p.o)),land(*(b_+p.o)))); seen_=d_<75 and not SHUT.contains(shapely.geometry.Point(m)); fn(p,w,yy,top) if seen_ else flat(p,B4(0,yy-down,w,top),0,col,'stucco' if fn is not gothic else 'stone')
 solid(51,41.5,gothic,TS,1.2)
 # ---- Fed Square: walls of small triangles in sandstone, zinc and green glass that make great splinters, over a dark ground floor
-SANDP=(.40,.305,.245); ZINC=(.200,.215,.225); ZIN2=(.120,.130,.138); GLS=(.050,.085,.078)
+SANDP=(.345,.275,.228); ZINC=(.165,.178,.188); ZIN2=(.092,.100,.108); GLS=(.050,.085,.078)
 def splinters(p,w,y,top):
     r_=np.random.default_rng(int(abs(p.a[0]*13+p.a[1]*7+w*11))); y0_=y+4.4; hh=top-y0_; n=max(4,int(w*hh/9)); X=np.c_[r_.uniform(-3,w+3,n),r_.uniform(-3,hh+3,n)]; t=r_.uniform(.35,.75); M_=np.array([[1,.55*t],[-.35*t,.62]]); V=voronoi_polygons(MultiPoint(X@M_)); inv=np.linalg.inv(M_); full=B4(0,0,w,hh); G={}
-    seeds=np.c_[r_.uniform(0,w,max(4,n//4)),r_.uniform(0,hh,max(4,n//4))]; kind=r_.choice([0,0,1,1,1,2],len(seeds)); kind[r_.random(len(seeds))<.07]=3
+    seeds=np.c_[r_.uniform(0,w,max(4,n//4)),r_.uniform(0,hh,max(4,n//4))]; kind=r_.choice([0,0,0,1,2,2],len(seeds)); kind[r_.random(len(seeds))<.07]=3
     for g in V.geoms: z=shapely.transform(g,lambda v:v@inv).intersection(full); c=z.centroid; (G.setdefault(int(kind[np.argmin(np.hypot(seeds[:,0]-c.x,(seeds[:,1]-c.y)*1.4))]),[]).append(z) if z.area>.01 else None)
     for t_,L2 in G.items():
         for z in getattr(u:=unary_union(L2).simplify(.25),'geoms',[u]):
@@ -266,7 +295,7 @@ def splinters(p,w,y,top):
     flat(p,B4(0,y-3,w,y0_),-1.6,(.03,.032,.034),'door'); p.quad([p.at(0,-1.6,y0_),p.at(w,-1.6,y0_),p.at(w,.1,y0_),p.at(0,.1,y0_)],(.07,.075,.08),'iron',shade=(.5,)*4); p.box(-.05,w+.05,top-.05,top+.35,-.4,.2,ZIN2,'iron')
     for x in np.arange(1.2,w-3,4.2): glass(p,B4(x,y-.2,x+3.8,y+3.8),-1.5,6,(x*.11)%1,(2,0),(.03,.035,.035),.08)
 def sheets(p,w,y,top):
-    r_=np.random.default_rng(int(abs(p.a[0]*3+w*7))); flat(p,B4(0,y-3,w,top),0,(.235,.262,.255),'zinc'); p.box(-.03,w+.03,top-.05,top+.25,-.3,.08,ZIN2,'iron')
+    r_=np.random.default_rng(int(abs(p.a[0]*3+w*7))); flat(p,B4(0,y-3,w,top),0,(.150,.164,.166),'zinc'); p.box(-.03,w+.03,top-.05,top+.25,-.3,.08,ZIN2,'iron')
     for i in range(int(w*(top-y)/42)): x,yy=r_.uniform(.8,max(w-2.8,.9)),r_.uniform(y+2.5,top-3); a=r_.uniform(-14,14); g=shapely.affinity.rotate(B4(x,yy,x+r_.uniform(1.4,3.2),yy+(r_.uniform(.25,.4) if r_.random()<.65 else r_.uniform(1.4,2.6))),a+(90 if r_.random()<.25 else 0)).intersection(B4(.2,y,w-.2,top-.3)); (slab(p,g.buffer(.08,join_style=2).difference(g),0,.07,ZIN2,'iron'),glass(p,g,.03,0,r_.random(),(0,0),DK,0)) if g.geom_type=='Polygon' and g.area>.2 else None
 for i in (67,65,191,71,72): solid(i,float(land(*Polygon(B[i]['p']).centroid.coords[0]))+min(B[i]['ridge'],21) if i!=191 else 30.5,splinters,ZINC,1.0)
 for i,h in ((68,30.5),(66,19.),(76,24.),(73,28.)): solid(i,h,sheets,ZINC,1.0)
@@ -385,4 +414,32 @@ for at_,s0,s1 in ((at,-74.,-9.),(at6,2.,100.)):
     for q in (-3.45,3.33): strip(at_,s0,s1,q,q+.12,(.62,.40,.06),.075,'awning')
     for q in (-7.2,7.1): strip(at_,s0,s1,q,q+.12,(.62,.62,.60),.075,'awning',6.,.6)
     for q in (-11.,10.7): strip(at_,s0,s1,q,q+.3,(.40,.39,.37),.16)
+# ---- Opposite the station: the row that runs down the north side of Flinders Street
+def tall(s0,s1,d1,h,front,col,seed=.3,d0=16.,foot='#4a443c'):
+    c=at((s0+s1)/2,(d0+d1)/2); y=gl_(*c); block(c,e_,s1-s0,d1-d0,y,y+h,front,col,seed,4.); k=home(at((s0+s1)/2,d0)); p=Pen(k,at(s0,d0),e_,-u_)
+    flat(p,B4(0,y,s1-s0,y+5.),.06,hexed(foot),'stucco'); n=max(1,round((s1-s0)/4.5)); w=(s1-s0)/n
+    for i in range(n): glass(p,B4(i*w+.35,y+1.4,(i+1)*w-.35,y+3.9),.09,0,(i*.37+seed)%1,(1,1),DK,.08)
+    p.box(.2,s1-s0-.2,y+4.3,y+4.7,0,2.6,(.10,.105,.11),'stucco','lrud'); p.box(-.05,s1-s0+.05,y+h-.5,y+h+.7,-.3,.35,tuple(v*.92 for v in hexed(col)),'stucco','lrud')
+CR=hexed('#dccb9c'); cu=at(-76,37); yu=gl_(*cu); hu=yu+42      # The cream flats behind the corner pub: blank slabs with windows in the slots between them
+block(cu,e_,30,42,yu,hu,'windows','#bfb088',.35,4.); pu=Pen(home(at(-61,37)),at(-61,16),u_,e_)
+for a,b in ((0,11.5),(16.5,27.),(32.,42.)): pu.box(a,b,yu,hu+1.2,-.2,5.5,CR,'stucco','lru')
+for a,b in ((-30.,-17.),(-11.,5.5)): q=Pen(home(at(-70,16)),at(-61+a,16),e_,-u_); q.box(0,b-a,yu,hu+1.2,-.2,.7,CR,'stucco','lru')
+PIP=hexed('#d6c6a0')      # Next to them an ornate house of red brick and cream, and then the rest of the row
+tall(-105.,-92.5,34,17.5,'windows','#8a4a36',.2); q=Pen(home(at(-99,16)),at(-105,16),e_,-u_); yv=gl_(*at(-99,16))
+for x in (0.,4.1,8.4,12.5): q.box(x-.35,x+.35,yv+5,yv+18.6,0,.5,PIP,'stucco','lru')
+for y in (5.,9.2,13.4,17.2): q.box(0,12.5,yv+y,yv+y+.45,0,.6,PIP,'stucco','ud')
+for x in (2.1,6.25,10.4): slab(q,Polygon([(x-1.9,yv+18.2),(x+1.9,yv+18.2),(x+1.2,yv+19.6),(x,yv+(22.6 if x==6.25 else 20.6)),(x-1.2,yv+19.6)]),-.4,.4,PIP,'stucco')
+for i,(a,b,d1,h,f,c) in enumerate(((-119,-105,44,39,'windows','#8f4434'),(-131,-119,40,19,'windows','#c8a45c'),(-147,-131,48,26,'piers','#a99c86'),(-160,-147,42,16,'windows','#b98a72'),(-178,-160,50,33,'windows','#c9c2b0'),(-196,-178,46,52,'glass','#8fb0ac'),(-214,-196,44,24,'windows','#8d7f6a'),(-236,-214,50,37,'piers','#b7a98a'),(-262,-236,46,29,'bands','#cbc6ba'),(-284,-262,44,45,'windows','#6d625a'),(-312,-284,52,34,'windows','#b9ab8c'),(-345,-312,50,58,'glass','#5f7f94'),(-380,-345,50,30,'windows','#94705c'),(-420,-380,50,41,'bands','#a9a294'))): tall(a,b,d1,h,f,c,(i*.23)%.9+.05)
+for s0,d0_,w,h,f,c in ((-560,-6,40,62,'glass','#7f9cab'),(-600,30,36,88,'windows','#a7a093'),(-545,36,34,44,'piers','#b9ab8c'),(-590,-46,44,74,'glass','#5d7d90'),(-530,-70,40,36,'windows','#9a8f80')): c_=at(s0,d0_); block(c_,e_,30,w,gl_(*c_)-2,h,f,c,.4)      # What closes the street far away
+# The square at the corner: cobbles in the colours of the sandstone, in slanted fields
+cob=np.random.default_rng(5); FR_=Polygon([at(9,-13.5),at(62,-13.5),at(62,-40),at(24,-44),at(12,-30)]); TON=((.36,.275,.215),(.32,.235,.185),(.39,.315,.25),(.285,.215,.175),(.35,.28,.235))
+fld=[g for g in voronoi_polygons(MultiPoint([tuple(at(s,d)) for s,d in zip(cob.uniform(5,66,900),cob.uniform(-48,-10,900))])).geoms]
+ROAD_=LineString(np.vstack([C,C[:1]])).buffer(9.)
+for g in fld:
+    g=g.buffer(-.03,join_style=2).intersection(FR_).difference(ROAD_)
+    for g in getattr(g,'geoms',[g]):
+        if g.area<.3: continue
+        col=TON[int(cob.integers(5))]; c=g.centroid; k=kit('home',np.array([c.x,c.y]))
+        for t in shapely.constrained_delaunay_triangles(g.segmentize(4.)).geoms:
+            T=np.array(t.exterior.coords)[:3]; put(k,[(x,float(land(x,n))+.045,n) for x,n in T],col,'stucco',[tuple(v) for v in T],(0,1,0))
 HIDE+=[dict(p=Polygon(CLEAR_[i]).buffer(0),h=h) for i,h in ((2,11.),(12,14.),(-1,13.)) for CLEAR_ in [W['clear']]]
