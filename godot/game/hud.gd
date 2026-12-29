@@ -80,11 +80,21 @@ func _draw() -> void:
 	if not race.practice and z.y > 420 and not (touch and busy and not up): _names(m, m + 62, touch)
 	if race.phase != Race.OVER: _tags(k, me); _behind(k, z, me, up); _to_pits(z, k, me)
 	_minimap(Rect2(z.x - map.x - m, m, map.x, map.y), 13.0 if not touch else 9.0)
+	if race.weather and not race.weather.dry(): _sky(Rect2(z.x - map.x - m - 60, m, 54, 50) if not up else Rect2(z.x - m - 54, m + map.y + 6, 54, 50), me)
 	if not touch: _kart(Vector2(z.x - m - 44, z.y - 78), me)
 	elif race.long or _trouble(me.sim): _kart(Vector2(z.x - m - 44, m + map.y + 84) if not up else Vector2(m + 46, m + (207 if not race.practice else 119)), me, up)
 	if not inside and not busy: _speed(Vector2(z.x * 0.5, z.y - (26.0 if not up else 116.0 * _c)), me)
 	_messages(z, me, touch, up)
 	if busy: _nuts(z, me, touch, up)
+
+## A cloud, how hard it rains, and how wet the racing line is.
+func _sky(r: Rect2, me: Racer) -> void:
+	var w := race.weather; _box(r, GLASS); var c := r.position + Vector2(r.size.x * 0.5, 17); var grey := Color(WHITE, 0.92) if w.cloud > 0.6 else Color(WHITE, 0.7)
+	if w.cloud < 0.6: draw_circle(c + Vector2(8, -5), 6.0, YELLOW)
+	for q: Vector3 in [Vector3(-7, 1, 5), Vector3(-1, -3, 7), Vector3(7, 1, 5)]: draw_circle(c + Vector2(q.x, q.y), q.z, grey)
+	draw_rect(Rect2(c + Vector2(-7, 1), Vector2(14, 5)), grey)
+	for i in ceili(w.rain * 4.0): draw_line(c + Vector2(-7 + i * 4.6, 8), c + Vector2(-9 + i * 4.6, 14), Color(0.55, 0.78, 1.0), 1.8, true)
+	var wet := w.line > 0.33; _put(_bold, r.position + Vector2(r.size.x * 0.5, 45), "WET" if wet else ("DAMP" if w.line > 0.08 else "DRY"), 15, Color(1.0, 0.62, 0.40) if wet != me.sim.wets and absf(w.line - 0.33) > 0.1 else WHITE, 1)      # Orange: the wrong tyres for it
 
 ## Whether the little kart has something to say.
 func _trouble(s: KartSim) -> bool:
@@ -209,6 +219,7 @@ func _kart(c: Vector2, me: Racer, up := false) -> void:
 		var col := Color(WHITE, 0.62) if bad < 0.05 else Color(YELLOW, 0.95).lerp(RED.lightened(0.12), clampf(bad * 1.3 - 0.3, 0, 1)); if s.temp[i] < 42.0 and bad < 0.05: col = Color(0.55, 0.78, 1.0, 0.75)      # Cold
 		if flat or s.strain[i] > KartSim.WARN: col.a = beat
 		_box(Rect2(p, Vector2(w, h)), Color(0.02, 0.02, 0.02, 0.55), 3); var left := 0.12 if flat else 1.0 - worn; _box(Rect2(p + Vector2(0, h * (1.0 - left)), Vector2(w, h * left)), col, 3)
+		if s.wets: for j in 3: draw_line(p + Vector2(1, 6 + j * 5), p + Vector2(w - 1, 3 + j * 5), Color(0, 0, 0, 0.75), 1.3)      # Grooves
 		if bad > worst + 0.05 and bad > 0.25: worst = bad; words = ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][i] + (" FLAT" if flat else (" GOING" if s.strain[i] > KartSim.WARN else (" HOT" if hot >= (worn - 0.45) * 1.9 else " WORN")))
 	for q: Array in [[s.bumper, "NOSE LOOSE"], [s.steering, "STEERING BENT"], [s.bent_axle, "AXLE BENT"], [s.engine, "ENGINE HURT"]]: if q[0] > 0.25 and q[0] > worst: worst = q[0]; words = q[1]
 	if words and not (up and note_for > 0.0): var w := _text.get_string_size(words, 0, -1, 15).x + 16; var at := c + Vector2(-52 - w if not up else -46.0, 6 if not up else 76); _box(Rect2(at + Vector2(0, -16), Vector2(w, 23)), GLASS); _put(_text, at + Vector2(8, 1), words, 15, WHITE)

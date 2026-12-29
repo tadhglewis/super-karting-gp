@@ -24,7 +24,7 @@ var _was := Vector3.ZERO
 
 func setup(w: World, masts: Array) -> void:
 	world = w; _sky = w.env.sky.sky_material
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = w._tree(); mm.instance_count = 380 if w.light else 1100; var rng := RandomNumberGenerator.new(); rng.seed = 3
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = w._tree(); mm.instance_count = 380 if w.light else 1500; var rng := RandomNumberGenerator.new(); rng.seed = 3
 	for i in mm.instance_count: mm.set_instance_transform(i, Transform3D()); mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf()))
 	_drops = w.shader("rain"); _rain = MultiMeshInstance3D.new(); _rain.multimesh = mm; _rain.material_override = _drops; _rain.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 400, 1800)); _rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_rain)
 	_floods(masts); look(0, null)
@@ -58,10 +58,11 @@ func update(delta: float, cam: Camera3D) -> void:
 	var h := HOURS[hour]; var c := 0.0; var rain := 0.0; var film := 0.0; var line := 0.0; var env := world.env
 	if weather and not weather.dry(): c = weather.cloud; rain = weather.rain; film = weather.film; line = weather.line
 	var night := 1.0 if hour == 4 else 0.0; var g := _grey()
-	world.sun.light_energy = lerpf(h.power, h.power * (0.92 if night > 0.5 else 0.03), c); world.sun.shadow_opacity = h.opacity * (1.0 - 0.45 * c * (1.0 - night))      # Floodlights don't care about clouds
-	RenderingServer.global_shader_parameter_set("wet", Vector4(line, film, rain, smoothstep(0.02, 0.35, film))); RenderingServer.global_shader_parameter_set("day", Vector4(1.0 if hour == 0 else 0.0, night, c, 0.0))
+	world.sun.light_energy = lerpf(h.power, h.power * (0.92 if night > 0.5 else 0.0), c); world.sun.shadow_opacity = h.opacity * (1.0 - 0.45 * c * (1.0 - night))      # Floodlights don't care about clouds
+	RenderingServer.global_shader_parameter_set("sky_wet", Vector4(line, film, rain, smoothstep(0.02, 0.35, film))); RenderingServer.global_shader_parameter_set("sky_day", Vector4(1.0 if hour == 0 else 0.0, night, c, 0.0))
 	RenderingServer.global_shader_parameter_set("daylight", (h.lit as Vector3).lerp((h.lit as Vector3) * (1.0 if night > 0.5 else 0.62), c))
 	var grey := Color(g.x, g.y, g.z) * 0.80; env.fog_light_color = (h.fog as Color).lerp(grey, c); env.fog_density = lerpf(h.thick, 0.62, c * 0.5) + 0.22 * rain * (1.0 - night); env.fog_depth_end = lerpf(900.0, 420.0, rain); env.fog_sun_scatter = 0.25 * (1.0 - c) * (1.0 - night)
+	env.tonemap_exposure = h.exposure * (1.0 + (0.22 if night < 0.5 else 0.30) * c)      # The eye opens up when it gets dark
 	var to := roundi(c * STEPS)
 	if to != _step: _step = to; _sky.set_shader_parameter("covered", float(to) / STEPS)
 	if cam and _rain.visible: var p := cam.global_position; if delta > 0.0: var v := (p - _was) / delta; _drops.set_shader_parameter("going", v if v.length() < 60.0 else Vector3.ZERO)

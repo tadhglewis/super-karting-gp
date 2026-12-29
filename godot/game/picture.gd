@@ -70,6 +70,7 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 	for r in kinds: r.view.visible = true; r.view.update(r.sim, 0.016)
 	if own: kinds[1].sim.puncture[2] = 1.0; kinds[1].sim.wear[3] = 0.9; kinds[1].sim.bumper = 0.6; world.start_lights(5)
 	for f in race.world.panels: f.mat.set_shader_parameter("flag", 3)
+	world.air.warm(true)
 	var spots := 16; view.size = Vector2i(384, 216)      # The programs are the same for a small picture
 	for i in spots:
 		var s := t.length * i / spots; var p := t.place(s, 0.0) + Vector3(0, 1.6, 0); cam.global_position = p; cam.look_at(t.place(s + 14.0, (3.0 if i % 2 else -3.0)) + Vector3(0, 1.0, 0)); cam.fov = 95.0
@@ -79,7 +80,7 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 		effects.puff(at, Vector3.UP, 0.4, 1.0, 1.0, Color(0.8, 0.8, 0.8, 0.4)); effects.sparks(at, 8.0); effects.shards(at, 8.0, kinds)
 		if i == 2: effects._loose(at, k.sim, Vector3.RIGHT)
 		effects.update(0.016, kinds, p); effects.dots.visible = true; await step.call(float(i) / spots)
-	cam.global_transform = was; resize()
+	cam.global_transform = was; world.air.warm(false); resize()
 	if not own: return
 	for f in race.world.panels: f.mat.set_shader_parameter("flag", 0)
 	effects.clear_marks(); effects.dots.visible = false; world.start_lights(0); race.clear()

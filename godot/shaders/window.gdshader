@@ -1,5 +1,6 @@
 shader_type spatial;
 // Glass with a room behind it. UV: metres in the window. COLOR: two numbers of its own, and its height over 4
+#include "res://shaders/day.gdshaderinc"
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 eye; varying flat vec2 own;
 void vertex() { vec3 v = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz - VERTEX; vec3 b = cross(NORMAL, vec3(0.0, 1.0, 0.0)); eye = vec3(-dot(v, b), v.y, dot(v, NORMAL)); own = COLOR.rg; }
@@ -14,6 +15,6 @@ void fragment() {
 	vec3 light = c * (0.05 + 0.10 * (1.0 - deep)) ; light += c * lit * vec3(1.0, 0.82, 0.58) * 0.42;
 	if (k == t.y && r.y > 0.0) { vec2 q = abs(vec2(mod(h.x, 2.0) - 1.0, mod(-h.z, 1.5) - 0.75)); light += lit * step(q.x, 0.55) * step(q.y, 0.09) * vec3(1.0, 0.88, 0.68) * 1.6; }
 	float blind = own.y > 0.55 ? smoothstep(0.0, 0.02, UV.y - COLOR.b * 4.0 * (1.35 - own.y)) : 0.0; light = mix(light, vec3(0.34, 0.32, 0.28) * (0.35 + 0.35 * smoothstep(0.2, 0.8, abs(fract(UV.y * 22.0) - 0.5) * 2.0)), blind * 0.9);
-	float grime = texture(noise, UV * 0.4 + own).r; ALBEDO = vec3(0.02) + vec3(0.05, 0.045, 0.035) * smoothstep(0.5, 0.9, grime); EMISSION = light * 0.75; ROUGHNESS = 0.05 + 0.10 * grime; SPECULAR = 0.75;
+	float grime = texture(noise, UV * 0.4 + own).r; ALBEDO = vec3(0.02) + vec3(0.05, 0.045, 0.035) * smoothstep(0.5, 0.9, grime); EMISSION = mix(light * 0.75, light * (0.10 + 0.75 * lit), sky_day.y); ROUGHNESS = 0.05 + 0.10 * grime; SPECULAR = 0.75;
 	NORMAL_MAP = vec3(0.5 + (texture(noise, UV * 0.11 + own).rg - 0.5) * 0.035, 1.0); NORMAL_MAP_DEPTH = 1.0;
 }

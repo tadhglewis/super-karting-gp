@@ -14,5 +14,5 @@ void vertex() {
 void fragment() {
 	float x = abs(at.x); float streak = texture(noise, vec2(at.x * 0.33 + k.b * 7.0, at.y * 0.012)).g; float fine = texture(noise, vec2(at.x * 0.9 + k.b * 3.0, at.y * 0.35)).b;
 	float a = k.r * (1.0 - smoothstep(0.80, 1.0, x)) * (0.72 + 0.28 * smoothstep(0.35, 0.85, x)) * mix(0.35 + 1.15 * streak, 1.0, smoothstep(8.0, 40.0, far) * 0.7) * (0.70 + 0.6 * fine);
-	ALBEDO = mix(vec3(0.010, 0.010, 0.011), vec3(0.120, 0.094, 0.060), k.g); ALBEDO *= daylight; ALPHA = clamp(a, 0.0, 0.93) * (1.0 - 0.8 * smoothstep(0.1, 0.6, wet.y)) * (1.0 - smoothstep(90.0, 150.0, far));
+	ALBEDO = mix(vec3(0.010, 0.010, 0.011), vec3(0.120, 0.094, 0.060), k.g); ALBEDO *= daylight; ALPHA = clamp(a, 0.0, 0.93) * (1.0 - 0.8 * smoothstep(0.1, 0.6, sky_wet.y)) * (1.0 - smoothstep(90.0, 150.0, far));
 }

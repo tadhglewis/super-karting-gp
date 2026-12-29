@@ -15,7 +15,7 @@ uniform float web = 0.0;     // The web renderer takes the sky's light for sRGB 
 void sky() {
 	vec3 d = EYEDIR; float a = atan(d.x, -d.z) / TAU;
 	vec3 c = texture(photo, vec2(a + 0.5 + turn, clamp(acos(clamp(d.y, -1.0, 1.0)) / PI, 0.0, 0.53) * 2048.0 / 1100.0)).rgb; c = c * c * c * 8.0 * gain;
-	float over = AT_CUBEMAP_PASS ? covered : day.z;
+	float over = AT_CUBEMAP_PASS ? covered : sky_day.z;
 	if (over > 0.002) { vec3 o = texture(clouds, vec2(a + 0.5 + turn2, clamp(acos(clamp(d.y, -1.0, 1.0)) / PI, 0.0, 0.53) * 2048.0 / 1100.0)).rgb; o = o * o * o * 8.0; c = mix(c, o * grey, over); }
 	if (AT_CUBEMAP_PASS) {
 		vec3 ground = mix(vec3(gain * lit), grey, over); float trees = 0.085 + 0.030 * sin(a * 61.0) + 0.018 * sin(a * 173.0 + 1.0);

@@ -30,11 +30,11 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
 environment/defaults/default_clear_color=Color(0.03, 0.035, 0.04, 1)
 
 [shader_globals]
-wet={
+sky_wet={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
-day={
+sky_day={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 1)
 }

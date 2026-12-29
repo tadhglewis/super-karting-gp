@@ -55,13 +55,13 @@ void fragment() {
 	vec2 b = baked_at(w); sun = b.r; ALBEDO = c * mix(0.86, 1.0, b.g);
 	float smooth_ = clamp(laid + s1 * 0.5 + tar * 0.6, 0.0, 1.0); ROUGHNESS = mix(0.92, 0.76, smooth_) + 0.12 * (0.5 - stone) + dust * 0.1; SPECULAR = 0.26; AO = b.g;
 	NORMAL_MAP = vec3(mix(a.rg, a2.rg, 0.25), 1.0); NORMAL_MAP_DEPTH = mix(1.25, 0.20, far) * (1.0 - 0.55 * smooth_);
-	if (wet.y > 0.004) {     // Wet stones are dark, a film of water shines, and the karts sweep a line dry
-		float on_line = smoothstep(2.1, 0.7, abs(x + (mid.g - 0.5) * 1.1 + (fine.b - 0.5) * 0.5)); float water = mix(wet.y, wet.x, on_line); float low = clamp(mid.b * 0.75 + (0.62 - scan) * 0.7 + (fine.r - 0.5) * 0.25, 0.0, 1.0);
-		float damp = smoothstep(0.0, 0.16, water + (low - 0.5) * 0.10 * step(0.004, water)); float film = smoothstep(0.12, 0.75, water + (low - 0.45) * 0.35); float pool = puddle(w, water, low) * mix(1.0, 0.55, on_line * (1.0 - wet.x));
-		ALBEDO *= mix(1.0, 0.46, damp) * mix(1.0, 0.72, pool); ROUGHNESS = mix(mix(ROUGHNESS, 0.50 - 0.22 * film, damp), 0.045, pool); SPECULAR = mix(SPECULAR, mix(0.36, 0.55, pool), max(damp, pool)); AO = mix(AO, 1.0, 0.4 * pool);
+	if (sky_wet.y > 0.004) {     // Wet stones are dark, a film of water shines, and the karts sweep a line dry
+		float on_line = smoothstep(2.1, 0.7, abs(x + (mid.g - 0.5) * 1.1 + (fine.b - 0.5) * 0.5)); float water = mix(sky_wet.y, sky_wet.x, on_line); float low = clamp(mid.b * 0.75 + (0.62 - scan) * 0.7 + (fine.r - 0.5) * 0.25, 0.0, 1.0);
+		float damp = smoothstep(0.0, 0.16, water + (low - 0.5) * 0.10 * step(0.004, water)); float film = smoothstep(0.12, 0.75, water + (low - 0.45) * 0.35); float pool = puddle(w, water, low) * mix(1.0, 0.55, on_line * (1.0 - sky_wet.x));
+		ALBEDO *= mix(1.0, 0.46, damp) * mix(1.0, 0.72, pool); ROUGHNESS = mix(mix(ROUGHNESS, 0.50 - 0.22 * film, damp), 0.045, pool); SPECULAR = mix(SPECULAR, mix(0.24, 0.52, pool), max(damp, pool)); AO = mix(AO, 1.0, 0.4 * pool);
 		float still = max(film * 0.72, pool); NORMAL_MAP_DEPTH *= 1.0 - 0.94 * still;
-		if (wet.z > 0.02 && d < 22.0) { vec2 r = (rings(p * 5.0, 0.0) + rings(p.yx * 7.3 + 3.1, 9.0).yx) * smoothstep(22.0, 7.0, d) * smoothstep(0.15, 0.6, max(film, pool)); NORMAL_MAP = vec3(mix(NORMAL_MAP.rg, vec2(0.5), still) + r * 0.32, 1.0); NORMAL_MAP_DEPTH = max(NORMAL_MAP_DEPTH, 0.55 * still); }
-		if (day.y > 0.5) {      // Floodlights draw long streaks on a wet road
+		if (sky_wet.z > 0.02 && d < 22.0) { vec2 r = (rings(p * 5.0, 0.0) + rings(p.yx * 7.3 + 3.1, 9.0).yx) * smoothstep(22.0, 7.0, d) * smoothstep(0.15, 0.6, max(film, pool)); NORMAL_MAP = vec3(mix(NORMAL_MAP.rg, vec2(0.5), still) + r * 0.32, 1.0); NORMAL_MAP_DEPTH = max(NORMAL_MAP_DEPTH, 0.55 * still); }
+		if (sky_day.y > 0.5) {      // Floodlights draw long streaks on a wet road
 			vec3 to = (w - CAMERA_POSITION_WORLD) / d; vec3 n = normalize(vec3((tiny.r - 0.5) * 0.10 + (fine.g - 0.5) * 0.05, 1.0, (tiny.b - 0.5) * 0.10 + (fine.r - 0.5) * 0.05) * vec3(1.0 - 0.7 * pool, 1.0, 1.0 - 0.7 * pool)); vec3 back = reflect(to, n); float shine = 0.0; float edge_ = pow(1.0 - clamp(-to.y, 0.0, 1.0), 4.0);
 			for (int i = 0; i < 12; i++) { vec3 l = heads[i].xyz - w; float far_ = length(l); l /= far_; vec2 flat_ = normalize(l.xz); vec2 off = back.xz - flat_ * dot(back.xz, flat_); float up_ = back.y - l.y; float ahead = step(0.0, dot(back.xz, flat_)); shine += heads[i].w * ahead * exp(-dot(off, off) * mix(900.0, 3500.0, pool)) * exp(-up_ * up_ * mix(9.0, 90.0, pool)) / (1.0 + far_ * far_ * 0.0008); }
 			EMISSION = vec3(0.85, 0.92, 1.0) * shine * (0.05 + 0.95 * edge_) * mix(0.10, 0.55, max(pool, film)) * damp;

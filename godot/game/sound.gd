@@ -33,7 +33,7 @@ static func loop(name: String) -> AudioStreamWAV:
 func _ready() -> void:
 	for r: float in REV:
 		_on.append(_player(loop("engine_%d_on" % r))); _off.append(_player(loop("engine_%d_off" % r)) if r > 2400.0 else null)
-	for n: String in ["wind", "squeal", "rub", "grass", "kerb", "flap", "rim"]: _loops[n] = _player(loop(n))
+	for n: String in ["wind", "squeal", "rub", "grass", "kerb", "flap", "rim", "rain", "spray"]: _loops[n] = _player(loop(n))
 	_voice = _player(null); _script()
 	for i in 5: _shots.append(_player(null))
 
@@ -82,8 +82,9 @@ func update(delta: float, inside: bool) -> void:
 		if s.load[i] <= 0.0: continue
 		if s.ground[i] in [Track.ASPHALT, Track.KERB, Track.PAVED]: slide = maxf(slide, (0.30 * smoothstep(0.62, 1.0, s.slip[i]) + 0.70 * smoothstep(0.95, 1.9, s.slip[i])) * clampf(v / 9.0, 0.0, 1.0) * clampf(s.load[i] / 300.0, 0.3, 1.0))
 		else: grass += 0.25
-	_level("squeal", slide * (0.32 + 0.16 * s.hang), 0.80 + v * 0.006 + slide * 0.08); _level("rub", fast * fast * 0.17 + slide * 0.07, 0.7 + v * 0.02); _level("wind", pow(clampf(v / 30.0, 0.0, 1.0), 2.0) * (0.34 if inside else 0.15) * (1.0 - 0.72 * s.tow), 0.75 + v * 0.017 - 0.12 * s.tow)
+	_level("squeal", slide * (0.32 + 0.16 * s.hang) * (1.0 - 0.85 * s.water), 0.80 + v * 0.006 + slide * 0.08); _level("rub", fast * fast * 0.17 + slide * 0.07, 0.7 + v * 0.02); _level("wind", pow(clampf(v / 30.0, 0.0, 1.0), 2.0) * (0.34 if inside else 0.15) * (1.0 - 0.72 * s.tow), 0.75 + v * 0.017 - 0.12 * s.tow)
 	_level("grass", grass * clampf(v / 12.0, 0.0, 1.0) * 0.40, 0.7 + v * 0.02); _level("kerb", s.kerb * s.kerb * clampf(v / 10.0, 0.0, 1.0) * 0.85, clampf(v / 9.0, 0.4, 3.2))
+	var wet := s.water * clampf(v / 22.0, 0.0, 1.0); _level("rain", race.weather.rain * (0.30 if inside else 0.20), 1.0); _level("spray", wet * 0.34, 0.75 + v * 0.014)
 	# A tyre that comes apart flaps once a turn; a burst one lets the rim grind over the road
 	var loose := 0.0; var bare := 0.0
 	for i in 4: loose = maxf(loose, clampf((s.strain[i] - KartSim.WARN) * 2.5 + 0.35, 0.0, 1.0) if s.strain[i] > KartSim.WARN else s.puncture[i] * 0.55); bare = maxf(bare, s.puncture[i] * (1.0 if s.load[i] > 0.0 else 0.25))
