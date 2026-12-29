@@ -38,6 +38,8 @@ var _last_page := "home"
 var _sheet_tell: JavaScriptObject
 var _sheet_done: Callable
 var _end_cam := 0.0
+var _next: Label              ## When the next public race starts
+var _by_myself := true        ## This race is mine alone
 var _notice := ""
 var _tests := false
 var _debug_word := ""
@@ -72,8 +74,8 @@ func _ready() -> void:
 	for i in 3: await get_tree().process_frame
 	_load.get_parent().queue_free(); home(); sound.hush(true)
 	var room := str(JavaScriptBridge.eval("window.Sheet?window.Sheet.invited():''")) if OS.has_feature("web") else ""
-	if room and room != "null": _invited(room)
-	elif _show_race: _solo(); race._make_ai(race.me)
+	if _show_race: _solo(); race._make_ai(race.me)
+	elif DevsListened.available(): _meet(room if room != "null" else "")
 
 func _loading() -> void:
 	var c := CanvasLayer.new(); c.layer = 20; add_child(c); _load = ColorRect.new(); _load.color = Hud.YELLOW; _load.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); c.add_child(_load)
@@ -121,9 +123,10 @@ func _window() -> void:
 	var css := get_window().size.y / maxf(DisplayServer.screen_get_scale(), 1.0); get_window().content_scale_factor = clampf(620.0 / maxf(css, 200.0), 1.0, 1.45) if css < 560.0 else 1.0
 
 func _wire() -> void:
-	controls.pressed.connect(_pressed); race.said.connect(_heard); race.hit.connect(_hit); race.lamp.connect(func(_on: int) -> void: sound.shot("beep", 0.55, 0.8)); race.lap_done.connect(_lap); race.ended.connect(func() -> void: if net.on: net.over())
+	controls.pressed.connect(_pressed); race.said.connect(_heard); race.hit.connect(_hit); race.lamp.connect(func(_on: int) -> void: sound.shot("beep", 0.55, 0.8)); race.lap_done.connect(_lap); race.ended.connect(func() -> void: if net.on: net.over() elif state == "result": _result_page())
 	sound.speaking.connect(func(t: String, secs: float) -> void: hud.said = t; hud.said_for = secs); menu.picked.connect(_picked)
-	net.changed.connect(func() -> void: if state == "menu" and net.on and menu.page in ["room", "wait"]: _room_page(false)); net.problem.connect(_problem); net.race_on.connect(_net_race); net.race_over.connect(func() -> void: pass)
+	net.changed.connect(_net_changed); net.problem.connect(_problem); net.race_on.connect(_net_race); net.news.connect(func(what: String, more: String) -> void: if state in ["race", "paused"]: hud.tell(what, more, 0, 3.0))
+	net.race_over.connect(func() -> void: if state == "result": _result_page() elif state == "paused": _resume())
 	if OS.has_feature("web"): _sheet_tell = JavaScriptBridge.create_callback(func(a: Array) -> void: _sheet(str(a[0]))); JavaScriptBridge.eval("window.Sheet&&(window.kartSheet=0)"); var s := JavaScriptBridge.get_interface("Sheet"); if s: s.listen(_sheet_tell)
 
 # --- the showroom behind the menus
@@ -190,23 +193,35 @@ func _help_page() -> void:
 
 func _wait_page(t: String) -> void: menu.show_page("wait", "ONE MOMENT", t); menu.row("BACK", func() -> void: net.leave(); home()); menu.focus()
 
+func _room_says() -> String:
+	if not net.open_to_all: return "A race is on. You are in the next one." if net.busy() else "Friends open your link, or pick JOIN WITH A CODE and type %s." % net.code()
+	return "Next race in %d" % ceili(net.next_in()) if net.next_in() > 0.0 else "Your race is about to start."
+
+const GRIDS := [0, 4, 6, 8]
 func _room_page(first := true) -> void:
-	var at := get_viewport().gui_get_focus_owner(); var i := at.get_index() if at and at.get_parent() == menu._col else -1; var mine: bool = net.host()
-	menu.show_page("room", "PUBLIC RACE" if net.open_to_all else "ROOM  " + net.code(), "Anyone can join. Computer drivers fill the grid." if net.open_to_all else "Friends open your link, or pick JOIN WITH A CODE and type %s." % net.code())
-	if mine: menu.row("START THE RACE", net.start, true)
-	else: menu.words("Waiting for the host to start.", Hud.YELLOW, 24)
-	if not net.open_to_all: menu.row("SEND THE LINK", func() -> void: JavaScriptBridge.eval("Sheet.share(%s,%s)" % [JSON.stringify(net.code()), JSON.stringify(DevsListened.link)]))
-	var c := net.cfg.duplicate(); var kind := 1 if c.long else 0
+	var at := get_viewport().gui_get_focus_owner(); var i := at.get_index() if at and at.get_parent() == menu._col and not first else -1; var mine: bool = net.host() and not net.open_to_all; var c := net.cfg.duplicate(); var kind := 1 if c.long else 0; var full := int(c.cars)
+	menu.show_page("room", "PUBLIC RACE" if net.open_to_all else "ROOM  " + net.code(), _room_says())
+	if mine and not net.busy(): menu.row("START THE RACE", net.start, true)
+	elif not net.open_to_all and not net.busy(): menu.words("Waiting for the host to start.", Hud.YELLOW, 24)
+	menu.row("SEND THE LINK", func() -> void: JavaScriptBridge.eval("Sheet.share(%s,%s)" % [JSON.stringify(net.code()), JSON.stringify(DevsListened.link)]))
+	var names := net.here().map(func(p: Dictionary) -> String: return str(p.name) + (" (you)" if p.isMe else (" (away)" if p.get("away", false) else (" (host)" if p.isHost and not net.open_to_all else ""))))
+	menu.words("%s %s" % ["Just you so far:" if names.size() < 2 else "%d here:" % names.size(), ", ".join(names)], Hud.WHITE, 24)
 	if mine:
-		menu.option("Kind", ["Sprint", "Endurance"], kind, func(k: int) -> void: c.long = k == 1; net.set_cfg(c)); menu.option("Laps", LAPS, maxi(LAPS.find(int(c.laps)), 0), func(k: int) -> void: c.laps = LAPS[k]; net.set_cfg(c)); menu.option("Karts on the grid", ["Only us"] + range(2, 9), 0 if int(c.cars) < 2 else int(c.cars) - 1, func(k: int) -> void: c.cars = 0 if k == 0 else k + 1; net.set_cfg(c)); menu.option("Computers are", LEVELS, int(c.level), func(k: int) -> void: c.level = k; net.set_cfg(c)); menu.option("Damage", ["Off", "On"], int(c.damage), func(k: int) -> void: c.damage = k == 1; net.set_cfg(c))
-	else: menu.words("%s, %d laps, computers: %s" % [["Sprint", "Endurance"][kind], int(c.laps), LEVELS[int(c.level)]])
-	for p: Dictionary in net.here(): menu.words(("★ " if p.isHost else "    ") + str(p.name) + ("  (you)" if p.isMe else ""), Hud.WHITE, 25)
+		menu.option("Computer karts", ["None"] + GRIDS.slice(1).map(func(n: int) -> String: return "Fill up to %d" % n), maxi(GRIDS.find(full), 0), func(k: int) -> void: c.cars = GRIDS[k]; net.set_cfg(c)); menu.option("They are", LEVELS, int(c.level), func(k: int) -> void: c.level = k; net.set_cfg(c))
+		menu.option("Kind", ["Sprint", "Endurance"], kind, func(k: int) -> void: c.long = k == 1; net.set_cfg(c)); menu.option("Laps", LAPS, maxi(LAPS.find(int(c.laps)), 0), func(k: int) -> void: c.laps = LAPS[k]; net.set_cfg(c)); menu.option("Damage", ["Off", "On"], int(c.damage), func(k: int) -> void: c.damage = k == 1; net.set_cfg(c))
+	else: menu.words("%s, %d laps, %s" % [["Sprint", "Endurance"][kind], int(c.laps), "no computer karts" if full < 2 else "computer karts fill up to %d" % full])
 	menu.row("LEAVE", func() -> void: net.leave(); home())
 	if i >= 0 and i < menu._col.get_child_count() and menu._col.get_child(i) is Button: menu.grab.call_deferred(menu._col.get_child(i))
 	else: menu.focus()
 
+## Someone came or went, or the host changed something. A room can also open by itself: from an invite, from the site's menu, or after the page was loaded again.
+func _net_changed() -> void:
+	if not net.on: return
+	if state != "menu" and _by_myself: _to_room()
+	elif state == "menu" and menu.page in ["room", "wait", "home"]: _room_page(menu.page != "room")
+
 func _pause_page() -> void:
-	menu.show_page("pause", "PAUSED" if not net.on else "MENU", "" if not net.on else "The race goes on without you."); menu.row("CARRY ON", _resume, true)
+	menu.show_page("pause", "PAUSED" if not net.on else "MENU", "" if not net.on else "The race goes on. Your kart drives itself meanwhile."); menu.row("CARRY ON", _resume, true)
 	if not net.on: menu.row("START AGAIN", _solo)
 	if race.long or race.me.orange_lap >= 0: menu.words("The pit lane is on the left before the last corner.")
 	menu.row("SETTINGS", _settings_page); menu.row("LEAVE THE RACE", _out); menu.focus()
@@ -215,7 +230,8 @@ func _result_page() -> void:
 	state = "result"; controls.driving = false; hud.visible = false; var me := race.me
 	menu.show_page("result", "YOU WON!" if me.place == 1 else ("P%d" % me.place), _story())
 	menu.table(race); menu.space(4)
-	if net.on: menu.row("BACK TO THE ROOM", _to_room, true)
+	if net.on and race.phase != Race.OVER: menu.words("The others are still racing.", Hud.YELLOW, 24)
+	elif net.on: _next = menu.words("", Hud.YELLOW, 24); _next.visible = net.open_to_all; menu.row("BACK TO THE ROOM", _to_room, true)
 	else:
 		menu.row("RACE AGAIN" if me.place == 1 else "GET THEM BACK", _solo, true)
 		if me.place == 1 and opt.level < 2: menu.row("FASTER RIVALS", func() -> void: opt.level += 1; save(); _solo())
@@ -243,7 +259,7 @@ func _out() -> void:
 func _to_room() -> void: net.done(); race.clear(); state = "menu"; show_kart.visible = true; sound.hush(true); effects.dots.visible = false; _room_page()
 
 func _problem(why: String) -> void:
-	_notice = {full = "That room is full.", offline = "Can't reach the server. Playing alone always works.", removed = "You were taken out of the room.", ended = "The room has closed.", moved = "You are playing in another window."}.get(why, "That didn't work." if why != "not-found" else "There is no room with that code."); home()
+	_notice = {full = "That room is full.", offline = "Can't reach the server. Playing alone always works.", removed = "You were taken out of the room.", idle = "Nobody was driving your kart, so it left the race.", ended = "The room has closed.", moved = "You are playing in another window."}.get(why, "That didn't work." if why != "not-found" else "There is no room with that code."); home()
 
 # --- names and codes are typed on the page
 
@@ -257,6 +273,12 @@ func _sheet(answer: String) -> void:
 	if answer and f.is_valid(): f.call(JSON.parse_string(answer))
 
 func _look_now() -> Dictionary: return {name = opt.name, number = opt.number, livery = opt.livery, style = opt.style}
+## With an invite, or a room from before the page was loaded again, this goes straight there. It also makes "Play with friends" in the site's menu work.
+func _meet(room: String) -> void:
+	var go := func() -> void: net.look = _look_now(); if room: _wait_page("Joining room %s…" % room)
+	if not room or opt.name or JavaScriptBridge.eval("DevsListened.name"): go.call(); net.welcome(); return
+	_ask({title = "Your friends are racing", text = "Room " + room, fields = [{name = "name", label = "Your name", value = "", max = 16}], ok = "Join them"}, func(a: Dictionary) -> void: opt.name = a.name; save(); go.call(); net.welcome())
+
 func _alone() -> bool:
 	if DevsListened.available() or not OS.has_feature("web"): return false
 	_notice = "Playing together works once the game is on Devs Listened. This copy is just for you."; home(); return true
@@ -268,12 +290,11 @@ func _name_then(go_on: Callable) -> void:
 func _code() -> void:
 	if _alone(): return
 	_ask({title = "Join a friend", fields = [{name = "code", label = "Their code, or the link", max = 300, caps = true}, {name = "name", label = "Your name", value = opt.name, max = 16}], ok = "Join"}, func(a: Dictionary) -> void: opt.name = a.name; save(); net.look = _look_now(); _wait_page("Joining room %s…" % a.code); net.enter(a.code))
-func _invited(room: String) -> void: _ask({title = "Your friends are racing", text = "Room " + room, fields = [{name = "name", label = "Your name", value = opt.name, max = 16}], ok = "Join them"}, func(a: Dictionary) -> void: opt.name = a.name; save(); net.look = _look_now(); _wait_page("Joining room %s…" % room); net.enter())
 
 # --- a race
 
 func _solo() -> void:
-	race.clear(); race.judge = true; race.practice = opt.kind == 2; race.long = opt.kind == 1; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage
+	_by_myself = true; race.clear(); race.judge = true; race.practice = opt.kind == 2; race.long = opt.kind == 1; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage
 	var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
 	for i in n + 1:
 		if i == mine: race.add(Racer.ME, opt.name if opt.name else "You", opt.number, opt.livery, opt.style)
@@ -281,20 +302,16 @@ func _solo() -> void:
 	_begin(false)
 
 func _net_race(grid: Array, late: bool) -> void:
-	race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.level = int(net.cfg.level); race.damage = net.cfg.damage
-	var worn := []      # Two players with the same colours: the later one on the grid gets the next free ones, the same on every screen
-	for g: Dictionary in grid:
-		var l := int(g.livery) % 12
-		while l in worn and worn.size() < 12: l = (l + 1) % 12
-		worn.append(l); g.livery = l
+	_by_myself = false; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.level = int(net.cfg.level); race.damage = net.cfg.damage
 	for g: Dictionary in grid: race.add(Racer.ME if g.id == DevsListened.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id))
 	_begin(late)
 
 func _begin(late: bool) -> void:
 	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; race.line_up(); effects.clear_marks(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
 	var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
+	if not _by_myself: net.begin(late); _basis = s.basis; _place = race.me.place; _began_at = _place if late else _began_at
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)
-	if late: race.join_late(race.me); race.phase = Race.LIGHTS; _count = 0.0
+	if late: pass
 	elif race.practice: hud.tell("PRACTICE", "Your best lap so far: %s" % Hud.clock(opt.best), 0, 4.0)
 	else: sound.say("lights", true); hud.tell("%s, %d LAP%s" % [["SPRINT", "ENDURANCE"][int(race.long)], race.laps, "S" if race.laps > 1 else ""], "Go when the red lights go out", 0, 5.5)
 	if opt.camera == 0: race.me.view.bare_head = true
@@ -302,13 +319,16 @@ func _begin(late: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if state not in ["race", "result"] and not (state == "paused" and net.on): return
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos))
-	if net.on: net.tick(delta)
+	if net.on:
+		net.tick(delta)
+		if race.me and state != "result": net.hands_off(delta, controls, state == "paused")
+		if race.me == null: return
 	elif race.phase == Race.WAITING:
 		_count -= delta
 		if _count <= 0.0: race.go()
 	var me := race.me
 	if me.ai == null and state == "race": controls.read(delta, me.sim)
-	elif state == "paused": me.sim.throttle = 0.0; me.sim.brake = 0.4; me.sim.steer = 0.0
+	elif me.ai == null and state == "paused": me.sim.throttle = 0.0; me.sim.brake = 0.4; me.sim.steer = 0.0
 	race.step(delta)
 	if _learn < 6 and not me.finished and state == "race" and Engine.get_physics_frames() % 12 == 0 and hud.note_for < 0.4: _teach()
 	if me.finished and not _done_once and me.sim.speed() > 0.0 and state == "race": _done_once = true; opt.races += 1; opt.wins += int(me.place == 1 and not race.practice); opt.last = me.place; save()
@@ -330,6 +350,8 @@ func _process(delta: float) -> void:
 	if state == "loading": return
 	if _tests and Engine.get_process_frames() % 10 == 0: _debug()
 	if "quick" in _debug_word and race.me and race.time > 50.0: _debug_word = "watched"; race.me.sim.hurt(Vector3(1, 0, 0.1), 7.0)
+	if net.on and state == "menu" and menu.page == "room": menu._sub.text = _room_says()
+	if net.on and state == "result" and net.open_to_all and is_instance_valid(_next): _next.text = _room_says()
 	if state == "menu": _show_cam(delta); sound.update(delta, false); return
 	var f := Engine.get_physics_interpolation_fraction(); var moving := not (state == "paused" and not net.on); var me := race.me
 	if moving:
@@ -343,7 +365,7 @@ func _process(delta: float) -> void:
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.
 func _debug() -> void:
 	var me := race.me; var it := {state = state, page = menu.page, fps = roundf(picture.fps), look = picture.label(), ease = picture.ease, light = light, device = controls.device, msaa = picture.view.msaa_3d, scale = snappedf(float(picture.view.size.x) / get_window().size.x, 0.01), physics = snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1), process = snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}
-	if net.on: it.net = {code = net.code(), host = net.host(), run = net.run, racing = net.racing, here = net.here().size()}
+	if net.on: it.net = {code = net.code(), host = net.host(), run = net.run, racing = net.racing, here = net.here().size(), auto = net.auto, next = roundf(net.next_in())}
 	if me: it.merge({kmh = roundf(me.sim.speed() * 3.6), steer = snappedf(me.sim.steer, 0.01), gas = me.sim.throttle, brake = snappedf(me.sim.brake, 0.01), s = roundf(me.s), lat = snappedf(me.lat, 0.1), place = me.place, lap = me.lap, phase = race.phase, time = snappedf(race.time, 0.1), pit = me.pit, penalty = me.penalty, camera = opt.camera, all = race.racers.map(func(r: Racer) -> Array: return [r.name, r.who, roundf(r.done), roundf(r.sim.pos.x * 10) / 10, roundf(r.sim.pos.z * 10) / 10, r.finished, r.place])})
 	JavaScriptBridge.eval("window.kw=" + JSON.stringify(it))
 
@@ -437,7 +459,7 @@ func _pressed(what: String) -> void:
 			if race.me.pit == Racer.SERVICE and race.me.nuts < 4 and "tyres" in race.me.jobs: var good := Hud.in_green(race.me.clock); race.nut(good); sound.shot("good" if good else "bad", 0.8); if good: sound.shot("gun", 0.7)
 	if what == "pause": _pause_page()
 
-func _resume() -> void: state = "race"; hud.visible = true; menu.visible = false; get_viewport().gui_release_focus(); controls._touch.clear(); sound.hush(false)
+func _resume() -> void: state = "race"; hud.visible = true; menu.visible = false; get_viewport().gui_release_focus(); controls._touch.clear(); sound.hush(false); if net.on and net.auto: hud.tell("DRIVING ITSELF", "Press the gas to take the wheel", 0, 4.0)
 
 func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 	if hard > 4.5: world.react(where, 2)

@@ -61,7 +61,7 @@ func _ready() -> void:
 	if dl == null: dl = get_node("/root/DevsListened")
 	dl.opened.connect(_opened)
 	dl.ended.connect(func(why: String) -> void:
-		if on: on = false; racing = false; if why != "left": problem.emit(why))
+		on = false; racing = false; if why != "left": problem.emit(why))
 	dl.player_joined.connect(func(_p: Dictionary) -> void: changed.emit())
 	dl.player_left.connect(func(p: Dictionary, _w: String) -> void: _gone(p); changed.emit())
 	dl.host_changed.connect(_host_changed)
@@ -79,7 +79,11 @@ func busy() -> bool: var s: Dictionary = dl.shared; return on and int(s.get("run
 ## Seconds until the next public race. 0 when there is none planned.
 func next_in() -> float: return maxf((float(dl.shared.get("next", 0.0)) - now()) / 1000.0, 0.0) if on and open_to_all and not busy() else 0.0
 
-func _options() -> Dictionary: return {maxPlayers = SEATS, name = look.name, runHidden = true}
+func _options() -> Dictionary:
+	var o := {maxPlayers = SEATS, runHidden = true}; if look.get("name"): o.name = look.name      # Without one, the name they have on the site
+	return o
+## Once, when the game starts: joins the room of an invite, or the one from before the page was loaded again.
+func welcome() -> void: dl.with_friends(_options())
 func open(all: bool) -> void:
 	open_to_all = all; var o := _options()
 	if all: cfg = {laps = 3, long = false, level = 1, damage = true, cars = SEATS}
@@ -136,16 +140,21 @@ func _is_host(id: String) -> bool: return here().any(func(p: Dictionary) -> bool
 
 # --- seats
 
-func _entry(p: Dictionary) -> Dictionary:
+## Two karts never look the same: whoever comes later gets the next free colours.
+static func _colours(like: int, grid: Array) -> int:
+	while grid.any(func(g: Dictionary) -> bool: return int(g.livery) == like): like = (like + 1) % 12
+	return like
+
+func _entry(p: Dictionary, grid: Array) -> Dictionary:
 	var l: Variant = p.get("look"); var d: Dictionary = l if l is Dictionary else {}
-	return {id = p.id, name = str(p.name).left(20), number = clampi(int(d.get("number", 7)), 0, 99), livery = clampi(int(d.get("livery", 0)), 0, 11), style = clampi(int(d.get("style", 0)), 0, 4)}
+	return {id = p.id, name = str(p.name).left(20), number = clampi(int(d.get("number", 7)), 0, 99), livery = _colours(clampi(int(d.get("livery", 0)), 0, 11), grid), style = clampi(int(d.get("style", 0)), 0, 4)}
 
 ## The host starts: everyone who is here, in a random order among the computer drivers.
 func start() -> void:
 	if not host() or busy(): return
-	var grid := []; for p: Dictionary in here(): if not p.get("away", false) and grid.size() < SEATS: grid.append(_entry(p))
+	var grid := []; for p: Dictionary in here(): if not p.get("away", false) and grid.size() < SEATS: grid.append(_entry(p, grid))
 	var names := Race.NAMES.duplicate(); names.shuffle(); var k := 0
-	while grid.size() < mini(int(cfg.cars), SEATS): grid.append({id = "c%d" % k, name = names[k], number = randi_range(2, 98), livery = (k * 5 + 3) % 12, style = k % 5}); k += 1
+	while grid.size() < mini(int(cfg.cars), SEATS): grid.append({id = "c%d" % k, name = names[k], number = randi_range(2, 98), livery = _colours((k * 5 + 3) % 12, grid), style = k % 5}); k += 1
 	grid.shuffle(); var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, go = go, lights = go + randf_range(4450.0, 5650.0), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
 
 func _shared() -> void:
@@ -231,7 +240,7 @@ func _seats() -> void:
 			if not r.finished and f and (away or now() - f.heard > SILENT) and now() - f.heard > SILENT * 0.5:
 				var grid: Array = s.grid.duplicate(true); grid[i].was = p.id; grid[i].id = "c9%d" % i; grid[i].erase("car"); grid[i].erase("back"); dl.share({grid = grid}); return
 		elif i < 0 and not away and p.has("look") and int(p.get("s", 0)) == 1:
-			var grid: Array = s.grid.duplicate(true); var at := -1; var e := _entry(p)
+			var grid: Array = s.grid.duplicate(true); var at := -1; var e := _entry(p, grid)
 			for q in grid.size(): if grid[q].get("was", "") == p.id: at = q; e.back = true
 			if at < 0: at = _free_seat(grid)
 			if at >= 0: e.car = _car(race.racers[at]); grid[at] = e; dl.share({grid = grid}); return

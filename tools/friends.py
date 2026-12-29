@@ -1,38 +1,50 @@
-"""Three browsers in one room: friends with computer karts, a latecomer, and the host leaving. python3 friends.py <out>"""
-import sys, asyncio, time, json
+"""Real browsers racing each other, with the delay of a real connection. First: export.sh Local, the rooms server of Devs Listened on port 9400 with build/local, slow.py 9401 60 and slow.py 9402 90 30.
+python3 friends.py <friends|public|merge> <out folder> [address]. With an address, everyone opens that instead."""
+import sys, asyncio, time, os
 from playwright.async_api import async_playwright
-import os
-for k in ('no_proxy','NO_PROXY'): os.environ[k]=os.environ.get(k,'')+',192.0.2.2'   # This machine's own address
-OUT=sys.argv[1]; U='http://192.0.2.2:9400/?kw-debug=blind'
-A=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--ignore-gpu-blocklist','--unsafely-treat-insecure-origin-as-secure=http://192.0.2.2:9400','--disable-renderer-backgrounding','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows']
-t0=time.time()
+H=os.environ.get('HOST_IP','192.0.2.2')
+for k in ('no_proxy','NO_PROXY'): os.environ[k]=os.environ.get(k,'')+','+H   # This machine's own address
+STORY,OUT=sys.argv[1:3]; FIXED=sys.argv[3] if len(sys.argv)>3 else ''; AT=lambda n: FIXED+'?kw-debug=blind' if FIXED else f'http://{H}:9400/?kw-debug=blind&dl-site=http://{H}:9400&dl-server=ws://{H}:{9400+n}'
+A=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--ignore-gpu-blocklist','--mute-audio','--unsafely-treat-insecure-origin-as-secure='+','.join(f'http://{H}:{9400+n}' for n in range(3)),'--disable-renderer-backgrounding','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows']
+t0=time.time(); bad=[]
 def say(*a): print(f'[{time.time()-t0:.0f}]',*a,flush=True)
+def check(ok,what): say('ok   ' if ok else 'FAIL ',what); ok or bad.append(what)
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(executable_path='/opt/pw-browsers/chromium',args=A)
+        b=await p.chromium.launch(executable_path=os.environ.get('CHROMIUM','/opt/pw-browsers/chromium'),args=A); kw=lambda g: g.evaluate('window.kw')
         async def person(n,url):
-            c=await b.new_context(viewport=dict(width=320,height=180)); g=await c.new_page(); g.on('pageerror',lambda e: say(n,'PAGE ERROR',str(e)[:200])); g.on('console',lambda m: say(n,m.type,m.text[:250]) if m.type=='error' else None); await g.goto(url); return g
+            c=await b.new_context(viewport=dict(width=320,height=180)); g=await c.new_page(); g.on('pageerror',lambda e: check(False,f'{n} PAGE ERROR {str(e)[:200]}')); g.on('console',lambda m: say(n,m.text[:250]) if m.type=='error' else None); await g.goto(url); await until(g,"window.kw&&kw.state!=='loading'",40); return g
         async def until(g,js,secs=20):
-            try: await g.wait_for_function(js,timeout=secs*1000); return True
-            except Exception: say('NEVER',js,await g.evaluate('JSON.stringify(window.kw)')); return False
+            try: await g.wait_for_function(js,timeout=secs*1000,polling=100); return True
+            except Exception: say('NEVER',js,str(await kw(g))[:700]); return False
         async def name(g,n): await g.wait_for_selector('#sheet input'); await g.fill('#sheet input',n); await g.click('#sheet button.main')
-        kw=lambda g: g.evaluate('window.kw')
-        a,b1=await asyncio.gather(person('A',U),asyncio.sleep(0)); await until(a,"window.kw?.state==='menu'"); await a.wait_for_timeout(500)
-        await a.keyboard.press('ArrowDown',delay=300); await a.wait_for_timeout(500); await a.keyboard.press('Enter',delay=300); await name(a,'Ada'); await until(a,"kw.net?.code&&kw.page==='room'"); code=(await kw(a))['net']['code']; say('room',code)
-        bb=await person('B',U+'&dl-room='+code); await until(bb,"window.kw?.state==='menu'"); await name(bb,'Ben'); await until(bb,"kw.net?.code"); await until(a,"kw.net.here===2"); say('both in'); await a.screenshot(path=OUT+'/room.png')
-        await a.keyboard.press('Enter',delay=300); await asyncio.gather(until(a,"kw.phase===2"),until(bb,"kw.phase===2")); say('racing')
-        await a.keyboard.down('ArrowUp'); await bb.wait_for_timeout(6000); ka,kb=await kw(a),await kw(bb)
-        for q,w in zip(ka['all'],kb['all']): say(q,w)
-        c=await person('C',U+'&dl-room='+code); await until(c,"window.kw?.state==='menu'"); await name(c,'Cat'); ok=await until(c,"kw.state==='race'"); say('latecomer races',ok); await c.wait_for_timeout(3000); say('C sees',[(r[0],r[1],r[2]) for r in (await kw(c))['all']])
-        await a.wait_for_timeout(10); before=[r for r in (await kw(bb))['all']]; await a.context.close(); say('host A left'); await bb.wait_for_timeout(14000); k=await kw(bb); kc=await kw(c); say('B host',k['net'],'C host',kc['net'])
-        for q,w in zip(before,k['all']): say(q[0],q[1],q[2],'->',w[0],w[1],w[2])
-        await bb.screenshot(path=OUT+'/b.png'); await b.close()
-async def public():
-    async with async_playwright() as p:
-        b=await p.chromium.launch(executable_path='/opt/pw-browsers/chromium',args=A); gs=[]
-        for n in ('Ada','Ben'):
-            c=await b.new_context(viewport=dict(width=320,height=180)); g=await c.new_page(); gs.append(g); g.on('pageerror',lambda e: say('PAGE ERROR',str(e)[:200])); await g.goto(U); await g.wait_for_function("window.kw?.state==='menu'"); await g.wait_for_timeout(500)
-            for _ in range(3): await g.keyboard.press('ArrowDown',delay=200); await g.wait_for_timeout(200)
-            await g.keyboard.press('Enter',delay=200); await g.wait_for_selector('#sheet input'); await g.fill('#sheet input',n); await g.click('#sheet button.main'); await g.wait_for_function("kw.net?.code&&kw.page==='room'",timeout=15000); say(n,(await g.evaluate('kw.net')))
-        await b.close()
-asyncio.run(asyncio.wait_for(public() if len(sys.argv)>2 else main(),112))
+        async def pick(g,downs):
+            for _ in range(downs): await g.keyboard.press('ArrowDown',delay=120); await g.wait_for_timeout(120)
+            await g.keyboard.press('Enter',delay=120)
+        async def same(gs,what,most=4.5):
+            ks=await asyncio.gather(*[kw(g) for g in gs]); far=max(((x[3]-y[3])**2+(x[4]-y[4])**2)**.5 for k in ks[1:] for x,y in zip(ks[0]['all'],k['all'])); ts=[k['time'] for k in ks]; check(far<most+30*min(max(ts)-min(ts),0.6) and len({len(k['all']) for k in ks})==1,f"{what}: karts at most {far:.1f} m apart, clocks {ts}, fps {[k['fps'] for k in ks]}")
+        green="kw.phase===2&&kw.state==='race'"
+        if STORY=='friends':
+            a=await person('Ada',AT(0)); await pick(a,2); await name(a,'Ada'); check(await until(a,"kw.net?.code&&kw.page==='room'"),'a room'); code=(await kw(a))['net']['code']
+            g=await person('Ben',AT(1)+'&dl-room='+code); await name(g,'Ben'); check(await until(a,"kw.net.here===2"),'Ben came by the link'); await g.wait_for_timeout(500); await a.screenshot(path=OUT+'/room.png')
+            await a.keyboard.press('Enter',delay=150); check(all(await asyncio.gather(until(a,green),until(g,green))),'racing'); await a.keyboard.down('ArrowUp'); await g.wait_for_timeout(5000); await same([a,g],'both see the same')
+            c=await person('Cat',AT(2)+'&dl-room='+code); await name(c,'Cat'); check(await until(c,green),'a latecomer races'); await c.wait_for_timeout(2500); k=await kw(c); check(k['kmh']>15 and k['net']['auto'],f"in a kart that is going, {k['kmh']} km/h"); await same([a,g,c],'all three see the same')
+            await c.keyboard.down('ArrowUp'); check(await until(c,"!kw.net.auto",3),'and takes the wheel'); await c.keyboard.up('ArrowUp')
+            await c.reload(); await until(c,"window.kw&&kw.state!=='loading'",40); check(await until(c,green),'page loaded again: straight back in the race'); await c.wait_for_timeout(1500)
+            before=(await kw(g))['all']; await a.context.close(); await g.wait_for_timeout(7000); k=await kw(g); q=await kw(c); check(k['net']['host']!=q['net']['host'],'the host left: another one took over'); check(all(w[2]>v[2]+30 for v,w in zip(before,k['all']) if v[1]!=0 and v[0]!='Ada'),f"everyone drives on: {[round(w[2]-v[2]) for v,w in zip(before,k['all'])]}"); await same([g,c],'and both still see the same')
+            await g.keyboard.press('Escape',delay=100); await g.wait_for_timeout(3000); k=await kw(g); check(k['net']['auto'] and k['kmh']>10,'menu open: the kart drives itself')
+        elif STORY=='merge':     # Two people press PUBLIC RACE in the same moment, so both open a room. After that race they are together. Takes four minutes
+            a,g=await asyncio.gather(person('Ada',AT(0)),person('Ben',AT(1))); await asyncio.gather(pick(a,4),pick(g,4)); await asyncio.gather(name(a,'Ada'),name(g,'Ben')); check(all(await asyncio.gather(until(a,green),until(g,green))),'racing'); ka,kg=await kw(a),await kw(g); say('rooms',ka['net']['code'],kg['net']['code'])
+            for i in range(110):
+                for q in (a,g): await q.keyboard.press(['ArrowLeft','ArrowRight','ArrowUp'][i%3],delay=300)
+                await a.wait_for_timeout(1400); ka,kg=await kw(a),await kw(g)
+                if i%15==0: say(ka['state'],ka.get('time'),kg['state'],kg.get('time'),ka['net']['next'])
+                if ka['net']['run']>0 and ka['net']['code']==kg['net']['code'] and ka['state']==kg['state']=='race' and ka['phase']==2: break
+            check(ka['net']['code']==kg['net']['code'] and ka['net']['here']==2,f"together in {ka['net']} {kg['net']}")
+        else:
+            a=await person('Ada',AT(0)); await pick(a,4); await name(a,'Ada'); check(await until(a,green,14),'alone in a public race, with %d karts'%len((await kw(a))['all'])); await a.wait_for_timeout(4000)
+            g,c=await asyncio.gather(person('Ben',AT(1)),person('Cat',AT(2)))
+            for q,n in ((g,'Ben'),(c,'Cat')): await pick(q,4); await name(q,n); check(await until(q,green,8),n+' races at once')
+            await c.wait_for_timeout(3000); codes={(await kw(q))['net']['code'] for q in (a,g,c)}; check(len(codes)==1,f'all in one room {codes}'); await same([a,g,c],'all see the same'); await c.screenshot(path=OUT+'/public.png')
+        await b.close(); say('DONE',f'with {len(bad)} FAIL' if bad else 'ok')
+asyncio.run(asyncio.wait_for(main(),280 if STORY=='merge' else 115))
