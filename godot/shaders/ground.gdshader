@@ -17,9 +17,9 @@ void fragment() {
 	if (far_away) m.g = smoothstep(0.40, 0.75, big.r) * 0.42;
 	float d = length(w - CAMERA_POSITION_WORLD); float far = smoothstep(6.0, 50.0, d);
 	// Mown in stripes, dry where the scan says the grass is thin, clover in the wet spots, and never the same twice
-	vec3 g = texture(grass, p * 0.5).rgb; g = mix(g, texture(grass, p.yx * 0.093 + 0.4).rgb, 0.25 + 0.45 * far);
+	vec3 g = texture(grass, p * 0.5).rgb; g = mix(g, texture(grass, p.yx * 0.093 + 0.4, 5.0 - 5.0 * far).rgb, 0.25 + 0.45 * far);     // Close up only its colour: its leaves would be five times too large
 	float gm = dot(g, vec3(0.33)); g *= clamp(1.0 + (gm - 0.27) * 3.4 * (1.0 - 0.6 * far), 0.35, 1.9);
-	vec3 dry = mix(texture(grass2, p * 0.41).rgb, texture(grass2, p.yx * 0.11).rgb, 0.4);
+	vec3 dry = mix(texture(grass2, p * 0.41).rgb, texture(grass2, p.yx * 0.11, 5.0 - 5.0 * far).rgb, 0.4);
 	float worn = clamp((0.80 - m.b) * 2.0 + (mid.g - 0.5) * 1.5 + (big.g - 0.5) * 1.1 + (small.g - 0.5) * 0.5, 0.0, 1.0);
 	g *= mix(vec3(0.80, 0.88, 0.75), vec3(1.16, 1.08, 1.0), smoothstep(0.25, 0.75, big.b * 0.6 + mid.r * 0.4));
 	g = mix(g, g * vec3(0.62, 0.86, 0.60), smoothstep(0.60, 0.72, mid.b * 0.7 + small.r * 0.3) * 0.8);

@@ -421,6 +421,8 @@ FIT=json.load(open(D+'/data/trees_fit.json')); gx=edge_gap(tr[:,0],tr[:,1]); tr=
 ang=R.random(900)*6.283; rad=R.uniform(385,470,900); ring=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),0*ang,R.uniform(14,24,900)],1); ring[:,2]=land(ring[:,0],ring[:,1])
 m_=3600; ang=R.random(m_)*6.283; rad=480+2300*R.random(m_)**1.5      # The woods go on over the real hills, fading into the haze
 fx,fn=-70+rad*np.cos(ang),60+rad*np.sin(ang); far_=np.stack([fx,fn,land(fx,fn)-1,R.uniform(17,29,m_)],1)
+wave=lambda a,b:.5+.5*np.sin(a*.021+2*np.sin(b*.013))*np.cos(b*.017+1.7*np.sin(a*.011))      # Old woods stand high, young ones low
+ring[:,3]=9+17*wave(ring[:,0],ring[:,1])+R.uniform(-2,4,len(ring)); far_[:,3]=11+20*wave(fx*.4,fn*.4)+R.uniform(-2,5,m_)
 tr=np.concatenate([tr,ring,far_]); cells={}; close={}; gx=edge_gap(tr[:,0],tr[:,1]); tm=np.array([0,6,12,24])
 NEAR=80.; SHAPE={0:(0,1.),1:(1,1.),4:(2,1.),7:(3,1.),6:(4,1.)}      # which cut-out belongs to which real tree
 ti=-1
@@ -487,13 +489,15 @@ stood=[]
 def behind(p,q,most=5.5):     # Nobody stands out on the grass: a barrier is right in front of them, towards the track
     a,b=W4[:,:2],W4[:,2:]; r=q-p; e=b-a; k=r[0]*e[:,1]-r[1]*e[:,0]+1e-9; w=a-p; t=(w[:,0]*e[:,1]-w[:,1]*e[:,0])/k; u=(w[:,0]*r[1]-w[:,1]*r[0])/k
     return bool(((t>0)&(t<1)&(u>0)&(u<1)&(t*np.hypot(*r)<most)).any())
+def safe(p):     # and that goes for every piece of track nearby, not only the nearest
+    d=np.hypot(*(C-p).T); return all(behind(p,C[j],1e3) for j in np.nonzero(d<17)[0][::3])
 def person(p,k,ht=1.): folk.setdefault((int(p[0]//90),int(p[1]//90)),[]).append(xf(p[0],p[1],float(land(*p))-.02,0,ht,(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random())))
 for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[(LEN*f,s_,F.integers(5,14)) for f in np.linspace(.12,.88,11) for s_ in(1,-1)]:
     i=int(sm%LEN/LEN*N)%N
     for _ in range(int(n)):
-        for _ in range(40):
+        for _ in range(110):
             j=(i+int(F.normal(0,14)/LEN*N))%N; o=(L[j] if side>0 else RR[j])+6+F.exponential(3.0); p=C[j]+LF[j]*side*o
-            if free(p,5.5,22) and behind(p,C[j]) and np.hypot(tr[:,0]-p[0],tr[:,1]-p[1]).min()>2.0 and all(np.hypot(*(p-q))>.85 for q,_ in stood):
+            if free(p,5.5,22) and behind(p,C[j]) and safe(p) and np.hypot(tr[:,0]-p[0],tr[:,1]-p[1]).min()>2.0 and all(np.hypot(*(p-q))>.85 for q,_ in stood):
                 close_={k for q,k in stood if np.hypot(*(p-q))<9}; pick=[k for k in(0,1,2,3,4,6,7,8,10,11,12,13,14,15) if k not in close_] or [int(F.integers(0,4))]; k=int(F.choice(pick)); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); break
 crew=0
 for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,19.2),(31.3,63.7),(35.8,71.2)]):      # Mechanics and families by the tents
@@ -550,13 +554,13 @@ cells={}; cnt=0
 for i in range(N):
     for side in (1,-1):
         w=(L[i] if side>0 else RR[i])+(1.0 if (KL if side>0 else KR)[i]>.4 else .05)
-        for _ in range(100):
+        for _ in range(165):
             o=w+R.exponential(4.2)+.03; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
             jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4)
             if not(0<=jy<1140 and 0<=ix_<1160) or ground[jy,ix_]!=0: continue
             q=C-p; dd=np.einsum('ij,ij->i',q,q).argmin(); la=((p-C[dd])*LF[dd]).sum()
             if -RR[dd]-.05<la<L[dd]+.05: continue
-            cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.022,R.random()*6.3,min(.42+R.exponential(.24),1.7),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
+            cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.022,R.random()*6.3,min(.30+R.exponential(.13),.95),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
 # Long grass where the mower does not reach: along tyres, blocks, fences and posts
 Q=np.random.default_rng(31); long_=0
 def grassy(p):
@@ -568,7 +572,7 @@ for x1,n1,x2,n2,k,t in walls:
         p=a+(b-a)*Q.random()+o*(t+abs(Q.normal(0,.10))+.02)*(1 if Q.random()<.5 else -1)
         if not grassy(p): continue
         i=int(np.hypot(C[:,0]-p[0],C[:,1]-p[1]).argmin()); 
-        if edge_gap(np.array([p[0]]),np.array([p[1]]))[0]<16: cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.03,Q.random()*6.3,Q.uniform(1.0,2.3),(Q.random(),Q.random(),Q.uniform(.8,1.1),0))); long_+=1
+        if edge_gap(np.array([p[0]]),np.array([p[1]]))[0]<16: cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.03,Q.random()*6.3,Q.uniform(.75,1.5),(Q.random(),Q.random(),Q.uniform(.8,1.1),0))); long_+=1
 for v in cells.values(): inst('tuft',v)
 # Leaves in drifts, scraps of paper and tear-offs, dandelions and daisies in patches
 leaf={}; bloom={}; TX=tr[(tr[:,3]>3)&(np.abs(edge_gap(tr[:,0],tr[:,1]))<60)]
