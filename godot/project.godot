@@ -62,3 +62,10 @@ general/default_playback_type.web=1
 
 [editor_plugins]
 enabled=PackedStringArray("res://addons/devslistened/plugin.cfg")
+
+[shader_globals]
+
+night={
+"type": "float",
+"value": 0.0
+}

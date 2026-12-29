@@ -64,7 +64,7 @@ func save() -> void:
 
 # --- putting one together
 
-static var rains := false         ## Whether it may rain in a season. Off until rain can be seen as well as felt
+static var rains := true          ## Whether it may rain in a season
 static var switches := false      ## The game can go to another track than the first
 static func tracks(kind := "") -> Array: return Track.ALL.keys().filter(func(id: String) -> bool: return Track.here(id) and (switches or id == Track.FIRST) and (kind == "" or (id in STREETS) == (kind == "street")))
 static func open(stage: int) -> bool: return not tracks(STAGES[stage].on).is_empty()

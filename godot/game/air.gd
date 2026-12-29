@@ -34,16 +34,14 @@ func warm(on: bool) -> void: _rain.visible = on or (weather != null and not weat
 
 ## Sets the hour, and the weather to follow. Without weather it is dry.
 func look(what: int, sky: Weather) -> void:
-	hour = clampi(what, 0, HOURS.size() - 1); weather = sky; var h := HOURS[hour]; var from: Vector3 = h.from; var sun := world.sun; var env := world.env; from = from.normalized()
-	sun.look_at_from_position(from, Vector3.ZERO); sun.light_color = h.colour; env.ambient_light_energy = h.ambient; env.tonemap_exposure = h.exposure
+	hour = clampi(what, 0, HOURS.size() - 1); weather = sky; var h := HOURS[hour]; var from: Vector3 = h.from; var sun := world.sun; var env := world.env; if hour == 4 and not world.street.is_empty(): from = Vector3(-0.20, 1.0, 0.16)
+	from = from.normalized(); _mirror(from)
+	sun.look_at_from_position(from, Vector3.ZERO); sun.light_color = h.colour if hour != 4 or world.street.is_empty() else Color(1.0, 0.80, 0.58); env.ambient_light_energy = h.ambient; env.tonemap_exposure = h.exposure
 	var way := atan2(from.x, -from.z) / TAU + 0.5; _sky.set_shader_parameter("photo", load("res://art/%s.png" % h.photo)); _sky.set_shader_parameter("clouds", load("res://art/sky_rain.png")); _sky.set_shader_parameter("turn", h.at - way); _sky.set_shader_parameter("turn2", 0.254 - way); _sky.set_shader_parameter("gain", h.gain); _sky.set_shader_parameter("sun_at", from)
 	_sky.set_shader_parameter("lit", 1.0 if hour != 4 else 1.6); _sky.set_shader_parameter("grey", _grey()); _sky.set_shader_parameter("haze_cold", h.cold); _sky.set_shader_parameter("haze_warm", h.warm)
 	var wet: PackedVector4Array = PackedVector4Array(); wet.resize(12)
 	if sky: for i in mini(sky.pools.size(), 12): wet[i] = sky.pools[i]
 	for m: String in ["track", "ground"]: world.mats[m].set_shader_parameter("pools", wet)
-	var heads := PackedVector4Array(); heads.resize(12)
-	for i in mini(_heads.size(), 12): heads[i] = Vector4(_heads[i].x, _heads[i].y, _heads[i].z, 1.0)
-	world.mats.track.set_shader_parameter("heads", heads)
 	for m: ShaderMaterial in world.sunny: m.set_shader_parameter("sun_at", from); m.set_shader_parameter("sun_way", from)
 	_step = -1; warm(false); update(0.0, null)
 
@@ -59,20 +57,29 @@ func update(delta: float, cam: Camera3D) -> void:
 	if weather and not weather.dry(): c = weather.cloud; rain = weather.rain; film = weather.film; line = weather.line
 	var night := 1.0 if hour == 4 else 0.0; var g := _grey()
 	world.sun.light_energy = lerpf(h.power, h.power * (0.92 if night > 0.5 else 0.0), c); world.sun.shadow_opacity = h.opacity * (1.0 - 0.45 * c * (1.0 - night))      # Floodlights don't care about clouds
-	RenderingServer.global_shader_parameter_set("sky_wet", Vector4(line, film, rain, smoothstep(0.02, 0.35, film))); RenderingServer.global_shader_parameter_set("sky_day", Vector4(1.0 if hour == 0 else 0.0, night, c, 0.0))
+	RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("sky_wet", Vector4(line, film, rain, smoothstep(0.02, 0.35, film))); RenderingServer.global_shader_parameter_set("sky_day", Vector4(1.0 if hour == 0 else 0.0, night, c, 0.0))
 	RenderingServer.global_shader_parameter_set("daylight", (h.lit as Vector3).lerp((h.lit as Vector3) * (1.0 if night > 0.5 else 0.62), c))
 	var grey := Color(g.x, g.y, g.z) * 0.80; env.fog_light_color = (h.fog as Color).lerp(grey, c); env.fog_density = lerpf(h.thick, 0.62, c * 0.5) + 0.22 * rain * (1.0 - night); env.fog_depth_end = lerpf(900.0, 420.0, rain); env.fog_sun_scatter = 0.25 * (1.0 - c) * (1.0 - night)
 	env.tonemap_exposure = h.exposure * (1.0 + (0.22 if night < 0.5 else 0.30) * c)      # The eye opens up when it gets dark
 	var to := roundi(c * STEPS)
 	if to != _step: _step = to; _sky.set_shader_parameter("covered", float(to) / STEPS)
 	if cam and _rain.visible: var p := cam.global_position; if delta > 0.0: var v := (p - _was) / delta; _drops.set_shader_parameter("going", v if v.length() < 60.0 else Vector3.ZERO)
-	if cam: _was = cam.global_position
+	if cam: _was = cam.global_position; _wait -= delta; if night > 0.5 and _wait <= 0.0: _wait = 0.4; _mirror(_was)
+
+## The twelve lamps nearest to the camera, for their streaks on a wet road.
+var _wait := 0.0
+func _mirror(at: Vector3) -> void:
+	var near := _heads.duplicate(); near.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(at) < b.distance_squared_to(at)); var heads := PackedVector4Array(); heads.resize(12)
+	for i in mini(near.size(), 12): heads[i] = Vector4(near[i].x, near[i].y, near[i].z, 1.0)
+	world.mats.track.set_shader_parameter("heads", heads); world.mats.track.set_shader_parameter("lamp_tone", Vector3(0.85, 0.92, 1.0) if world.street.is_empty() else Vector3(1.5, 0.92, 0.42))
 
 ## How much light the masts throw where, as a small picture for the shaders, and a glare at each. Without masts of its own a track gets lamps along the road.
 func _floods(masts: Array) -> void:
 	var t := world.track; var box := t.window; var size := Vector2i(ceili(box.z / 2.5), ceili(box.w / 2.5)); var img := Image.create(size.x, size.y, false, Image.FORMAT_L8); var at: Array[Vector3] = []; var reach := 46.0
+	for p in world.street: at.append(p)
+	if not at.is_empty(): reach = 15.0
 	for p: Array in masts: at.append(Vector3(p[0], t.land(p[0], -p[1]) + p[2], -p[1]))
-	_heads = at.duplicate()
+	_heads = at.duplicate(); var town := not world.street.is_empty()
 	if at.is_empty():
 		reach = 26.0
 		for i in int(t.length / 30.0): at.append(t.place(i * 30.0, 0.0) + Vector3(0, 7, 0))
@@ -84,15 +91,15 @@ func _floods(masts: Array) -> void:
 	# The road itself is never quite dark: that is what the lamps are aimed at
 	for i in range(0, t.n, 3):
 		var x := int((t.points[i].x - box.x) / 2.5); var y := int((-t.points[i].z - box.y) / 2.5)
-		for a in range(-3, 4): for b in range(-3, 4): var q := Vector2i(x + a, y + b); if q.x > 0 and q.y > 0 and q.x < size.x - 1 and q.y < size.y - 1: sum[q.y * size.x + q.x] = maxf(sum[q.y * size.x + q.x], 0.36 * smoothstep(4.6, 1.5, Vector2(a, b).length()))
+		for a in range(-3, 4): for b in range(-3, 4): var q := Vector2i(x + a, y + b); if q.x > 0 and q.y > 0 and q.x < size.x - 1 and q.y < size.y - 1: sum[q.y * size.x + q.x] = maxf(sum[q.y * size.x + q.x], (0.36 if world.street.is_empty() else 0.40) * smoothstep(4.6, 1.5, Vector2(a, b).length()))
 	var bytes := PackedByteArray(); bytes.resize(sum.size())
 	for i in sum.size(): bytes[i] = int(255.0 * minf(1.0 - exp(-sum[i] * 1.5), 1.0))
 	for x in size.x: bytes[x] = 0; bytes[(size.y - 1) * size.x + x] = 0
 	for y in size.y: bytes[y * size.x] = 0; bytes[y * size.x + size.x - 1] = 0
 	img.set_data(size.x, size.y, false, Image.FORMAT_L8, bytes); _picture = ImageTexture.create_from_image(img)
 	RenderingServer.global_shader_parameter_set("flood", _picture); RenderingServer.global_shader_parameter_set("flood_box", Vector4(box.x, box.y, size.x * 2.5, size.y * 2.5))
-	var card := QuadMesh.new(); card.size = Vector2(7.0, 7.0); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = card; mm.instance_count = masts.size()
-	for i in masts.size(): mm.set_instance_transform(i, Transform3D(Basis(), at[i]))
-	_lamps = MultiMeshInstance3D.new(); _lamps.multimesh = mm; _lamps.material_override = world.shader("glow", {on = 1.0, tone = Vector3(1.6, 1.7, 1.85)}); _lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_lamps)
+	var card := QuadMesh.new(); card.size = Vector2(7.0, 7.0) if not town else Vector2(2.6, 2.6); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = card; mm.instance_count = _heads.size()
+	for i in _heads.size(): mm.set_instance_transform(i, Transform3D(Basis(), _heads[i]))
+	_lamps = MultiMeshInstance3D.new(); _lamps.multimesh = mm; _lamps.material_override = world.shader("glow", {on = 1.0, tone = Vector3(1.6, 1.7, 1.85) if not town else Vector3(1.7, 1.05, 0.48)}); _lamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_lamps)
 var _picture: ImageTexture
 var _heads: Array[Vector3] = []

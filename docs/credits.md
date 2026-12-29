@@ -4,6 +4,9 @@
 |---|---|---|
 | Shape of the track and ground | USGS 3DEP laser scan `NC_Phase4_Iredell_2017`, traced by our own scripts in `geo/` | Public domain |
 | Buildings, roads and the railway around the track (`geo/osm.txt`, `geo/around.json`, `geo/roads.json`) | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and [Overture Maps](https://overturemaps.org) | ODbL 1.0, name them in the game |
+| Shape of New Orleans: ground, roof heights and trees (`geo/new_orleans/`) | USGS 3DEP laser scan `LA_2021GNO_1_C22` | Public domain |
+| Its houses and streets | [Overture Maps](https://overturemaps.org) 2026-12-16, with data of [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, Microsoft and others | ODbL 1.0, name them in the game |
+| Its fronts, galleries and lanterns | Drawn by our own shaders and `tools/city.py`. They follow the style of the quarter, not photos of the real houses | Ours |
 | Hills up to 3 km away (`geo/hills.npy`) | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), from USGS 3DEP and others | Public domain in this area |
 | Asphalt, grass, leaves, concrete, iron, shutter, cloth, trees, sky: `asphalt_pit_lane`, `sparse_grass`, `leafy_grass`, `forest_leaves_03`, `painted_concrete`, `corrugated_iron_02`, `painted_metal_shutter`, `denim_fabric_03`, `fir_tree_01`, `jacaranda_tree`, `tree_small_02`, `kloppenheim_06_puresky` | [Poly Haven](https://polyhaven.com) | CC0 |
 | The other skies (`tools/skies.py`): `industrial_sunset_puresky` (morning), `kloofendal_48d_partly_cloudy_puresky` (midday), `belfast_sunset_puresky`, `kloppenheim_02_puresky` (night), `mud_road_puresky` (rain) | [Poly Haven](https://polyhaven.com) | CC0 |
