@@ -13,9 +13,9 @@ pack('corrugated_iron_02','iron.png',1.,512); pack('painted_metal_shutter','shut
 def grass(name,tint,sat,out):
     d=rd(f'src2/{name}/d.jpg' if os.path.exists(f'src2/{name}') else f'src/{name}/d.jpg'); g=d.mean(-1,keepdims=True); d=g+(d-g)*sat; d=d/wrap(d,200)*np.array(tint); sv(d,out)
 grass('leafy_grass',(.30,.345,.165),.75,'grass.png'); grass('grass_ground',(.40,.36,.215),.9,'grass2.png'); grass('forest_leaves_03',(.27,.20,.12),.9,'leaves.png'); n=rd('src/sparse_grass/n.jpg'); sv(n,'grass_n.png')
-# the sky: 8 bits hold up to 6 times white, as a cube root
-a=cv2.imread('src/kloofendal_48d_partly_cloudy_puresky_4k.hdr',-1)[...,::-1]; h,w=a.shape[:2]; l=a.mean(-1); y,x=np.unravel_index(np.argmax(cv2.GaussianBlur(l,(0,0),6)),l.shape); print('sun at',x/w,y/h,l.max())
-a=cv2.resize(a,(4096,2048),interpolation=cv2.INTER_AREA)[:1100]; Image.fromarray(np.clip(np.cbrt(np.clip(a/6,0,1))*255+np.random.default_rng(1).uniform(-.5,.5,a.shape[:2]+(1,))+.5,0,255).astype('u1')).save(O+'sky.png')
+# the sky: 8 bits hold up to 8 times white, as a cube root
+a=cv2.imread('src/kloofendal_overcast_puresky_4k.hdr',-1)[...,::-1]; h,w=a.shape[:2]; l=a.mean(-1); y,x=np.unravel_index(np.argmax(cv2.GaussianBlur(l,(0,0),6)),l.shape); print('sun at',x/w,y/h,l.max())
+a=cv2.resize(a,(4096,2048),interpolation=cv2.INTER_AREA)[:1100]; Image.fromarray(np.clip(np.cbrt(np.clip(a/8,0,1))*255+np.random.default_rng(1).uniform(-.5,.5,a.shape[:2]+(1,))+.5,0,255).astype('u1')).save(O+'sky.png')
 # trees: 8 pictures in one
 T=['out/pine_a_0','out/pine_a_1','out/pine_b_0','out/pine_c_0','out/jacaranda_tree_0','out/tree_small_02_0','out/fir_tree_01_0','out/tree_small_02_1']; A=np.zeros((1024,2048,4),'f4')
 for i,t in enumerate(T):

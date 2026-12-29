@@ -1,13 +1,15 @@
 shader_type sky;
+// A photographed sky, true to its brightness. What shiny things and shadows see below the horizon is the land: a dark line of trees, grass and asphalt.
 uniform sampler2D photo : filter_linear, repeat_enable;
 uniform float turn = 0.0;
-uniform vec3 haze : source_color = vec3(0.70, 0.78, 0.87);
+uniform float gain = 1.0;
 void sky() {
-	vec3 d = EYEDIR;
-	float u = atan(d.x, -d.z) / TAU + 0.5 + turn;
-	float v = clamp(acos(clamp(d.y, -1.0, 1.0)) / PI, 0.0, 0.525) * 2048.0 / 1100.0;
-	vec3 c = textureLod(photo, vec2(u, v), 0.0).rgb; c = c * c * c * 6.0; float lum = dot(c, vec3(0.25, 0.6, 0.15)); c = mix(vec3(lum) * vec3(0.96, 1.0, 1.05), c, 0.46) * (AT_CUBEMAP_PASS ? mix(2.6, 0.62, smoothstep(0.35, 2.2, lum)) : 2.1 / (1.0 + lum * 0.62)) + vec3(0.02, 0.035, 0.05);
-	// The eye sees the photo's own exposure, only the light on the scene is lifted
-	COLOR = mix(c, haze, smoothstep(0.32, -0.02, d.y) * 0.62);
-	if (d.y < -0.02) COLOR = vec3(0.34, 0.40, 0.36);
+	vec3 d = EYEDIR; float a = atan(d.x, -d.z) / TAU;
+	vec3 c = texture(photo, vec2(a + 0.5 + turn, clamp(acos(clamp(d.y, -1.0, 1.0)) / PI, 0.0, 0.53) * 2048.0 / 1100.0)).rgb; c = c * c * c * 8.0 * gain;
+	if (AT_CUBEMAP_PASS) {
+		float trees = 0.085 + 0.030 * sin(a * 61.0) + 0.018 * sin(a * 173.0 + 1.0);
+		vec3 land = mix(vec3(0.075, 0.095, 0.045), vec3(0.150, 0.148, 0.145), smoothstep(-0.05, -0.30, d.y)) * 1.1 * gain;
+		c = mix(c, vec3(0.055, 0.070, 0.045) * gain, smoothstep(trees + 0.012, trees - 0.012, d.y)); c = mix(c, land, smoothstep(0.004, -0.012, d.y));
+	} else c = mix(c, vec3(0.95, 1.02, 1.12) * gain, smoothstep(0.16, 0.0, d.y) * 0.4) * 0.62;     // The camera is set for the land, a filter holds the sky back
+	COLOR = c;
 }

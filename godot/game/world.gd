@@ -84,19 +84,19 @@ static func _v2(b: PackedByteArray) -> PackedVector2Array: return b.to_vector2_a
 static func _col(b: PackedByteArray) -> PackedColorArray: return b.to_color_array()
 
 func _sky() -> void:
-	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(SUN_FROM, Vector3.ZERO); sun.light_color = Color(1.0, 0.945, 0.85); sun.light_energy = 2.1; sun.light_angular_distance = 0.5
+	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(SUN_FROM, Vector3.ZERO); sun.light_color = Color(1.0, 0.955, 0.88); sun.light_energy = 1.35; sun.light_angular_distance = 3.0     # Behind thin cloud: soft shadows
 	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if light else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 40.0 if light else 80.0; sun.directional_shadow_split_1 = 0.16; sun.directional_shadow_fade_start = 0.8; sun.shadow_bias = 0.03; sun.shadow_normal_bias = 1.2; sun.shadow_blur = 1.0
+	sun.directional_shadow_max_distance = 40.0 if light else 80.0; sun.directional_shadow_split_1 = 0.16; sun.directional_shadow_fade_start = 0.8; sun.shadow_bias = 0.03; sun.shadow_normal_bias = 1.2; sun.shadow_blur = 2.6
 	env = Environment.new(); var sky := Sky.new(); sky.radiance_size = Sky.RADIANCE_SIZE_64 if light else Sky.RADIANCE_SIZE_128
 	sky.sky_material = shader("sky", {photo = load("res://art/sky.png"), turn = _turn()}); env.background_mode = Environment.BG_SKY; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 1.12; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.0; env.tonemap_agx_white = 5.0; env.tonemap_agx_contrast = 1.3
-	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.66, 0.74, 0.84); env.fog_density = 0.38; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
-	env.adjustment_enabled = not light; env.adjustment_brightness = 1.13; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 1.0; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.65; env.tonemap_agx_white = 7.0; env.tonemap_agx_contrast = 1.18
+	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.62, 0.67, 0.74); env.fog_density = 0.30; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
+	env.adjustment_enabled = not light; env.adjustment_brightness = 1.0; env.adjustment_contrast = 1.02; env.adjustment_saturation = 1.0
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w)
 
-## The photo's sun is at 0.595 across. Turns the sky until it stands where the shadows say it is.
-func _turn() -> float: return 0.595 - (atan2(SUN_FROM.x, -SUN_FROM.z) / TAU + 0.5)
+## The photo's bright patch is at 0.589 across. Turns the sky until it stands where the shadows say it is.
+func _turn() -> float: return 0.589 - (atan2(SUN_FROM.x, -SUN_FROM.z) / TAU + 0.5)
 
 func _tree() -> ArrayMesh: return _from([Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0)], [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)], [0, 2, 1, 0, 3, 2])
 
