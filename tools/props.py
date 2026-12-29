@@ -4,7 +4,7 @@ import json,os,struct,numpy as np
 from PIL import Image
 D=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); C=5; S=408; W=2048
 # name, most triangles, colour change
-LIST=[('covered_car',6000),('Barrel_01',1200),('barrel_03',1200),('plastic_jerrycan',900),('metal_jerrycan_green',900),('cardboard_box_01',400),('concrete_road_barrier_02',900),('metal_tool_chest',1800),('tool_cart',3000),('plastic_monobloc_chair_01',1600),('metal_trash_can',1500),('old_tyre',1200),('portable_generator',2600),('korean_fire_extinguisher_01',1200),('wooden_picnic_table',1600),('propane_tank',1100),('trashbag',900),('folding_wooden_stool',900),('plastic_crate_01',2000),('metal_toolbox',1300),('exterior_aircon_unit',2000),('utility_box_01',1100),('painted_wooden_bench',630)]
+LIST=[('covered_car',6000),('Barrel_01',1200),('barrel_03',1200),('plastic_jerrycan',900),('metal_jerrycan_green',900),('cardboard_box_01',400),('concrete_road_barrier_02',900),('metal_tool_chest',1800),('tool_cart',5000),('plastic_monobloc_chair_01',1600),('metal_trash_can',1500),('old_tyre',1200),('portable_generator',14000),('korean_fire_extinguisher_01',1200),('wooden_picnic_table',1600),('propane_tank',1100),('trashbag',900),('folding_wooden_stool',900),('plastic_crate_01',2000),('metal_toolbox',1300),('exterior_aircon_unit',2000),('utility_box_01',1100),('painted_wooden_bench',630)]
 TY={5123:'<u2',5125:'<u4',5126:'<f4',5121:'u1'}; NC={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4}
 col=np.zeros((W,W,3),'u1'); nor=np.zeros((W,W,3),'u1'); nor[...]=(128,128,200); slot=0; out=[]
 for name,most in LIST:
