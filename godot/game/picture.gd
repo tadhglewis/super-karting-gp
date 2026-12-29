@@ -79,7 +79,7 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 		var k := kinds[i % 2]; k.sim.reset(t.place(s + 5.0, 0.6), t.heading(s + 5.0) + i); k.view.bare_head = i % 3 == 0; k.view.update(k.sim, 0.016, 5.0); k.view.transform = Transform3D(k.sim.basis, k.sim.pos)
 		var at := k.sim.pos
 		effects.puff(at, Vector3.UP, 0.4, 1.0, 1.0, Color(0.8, 0.8, 0.8, 0.4)); effects.sparks(at, 8.0); effects.shards(at, 8.0, kinds)
-		if i == 2: effects._loose(at, k.sim, Vector3.RIGHT)
+		if i == 2: effects._burst(at, k.sim, 1)
 		effects.update(0.016, kinds, p); effects.dots.visible = true; await step.call(float(i) / spots)
 	cam.global_transform = was; world.air.warm(false); resize()
 	if not own: return

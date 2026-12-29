@@ -16,8 +16,8 @@ void vertex() {
 }
 void fragment() {
 	if (q.z > 1.5) {      // White hot, then yellow, orange and a dull red, and it is gone
-		float a = q.x; vec3 heat = mix(mix(vec3(1.0, 0.50, 0.09), vec3(1.0, 0.27, 0.02), smoothstep(0.0, 0.35, a)), vec3(0.75, 0.14, 0.02), smoothstep(0.35, 1.0, a));
-		float across = 1.0 - abs(UV.y - 0.5) * 2.0; ALBEDO = heat * 1.45; ALPHA = smoothstep(0.0, 0.35, across) * smoothstep(0.0, 0.45, UV.x) * smoothstep(1.0, 0.92, UV.x) * (1.0 - a * a);
+		float a = q.x; vec3 heat = mix(mix(vec3(1.0, 0.43, 0.05), vec3(1.0, 0.24, 0.015), smoothstep(0.0, 0.35, a)), vec3(0.75, 0.14, 0.02), smoothstep(0.35, 1.0, a));
+		float across = 1.0 - abs(UV.y - 0.5) * 2.0; ALBEDO = heat * 1.7; ALPHA = smoothstep(0.0, 0.35, across) * smoothstep(0.0, 0.45, UV.x) * smoothstep(1.0, 0.92, UV.x) * (1.0 - a * a);
 	} else if (q.z > 0.5) {      // A chip of plastic or rubber with a broken edge, one side in the light and the other not
 		vec2 p = UV - 0.5; float a = atan(p.y, p.x); float r = 0.34 + 0.09 * sin(a * 2.0 + q.y * 40.0) + 0.06 * sin(a * 5.0 + q.y * 91.0); if (length(p) > r) discard;
 		ALBEDO = c.rgb * (vec3(0.30, 0.34, 0.40) + vec3(0.80, 0.74, 0.62) * max(face, 0.0)) + vec3(0.30) * pow(max(face, 0.0), 24.0); ALPHA = c.a * smoothstep(1.0, 0.85, q.x); ALBEDO *= daylight;
@@ -29,6 +29,6 @@ void fragment() {
 		float body = smoothstep(1.0, 0.25, r + (0.5 - d) * 0.9); body *= smoothstep(q.x * 0.55 - 0.1, q.x * 0.55 + 0.42, d + 0.16);
 		vec3 round_n = normalize(vec3(p + (vec2(n.g, n2.r) - 0.5) * 1.3, sqrt(max(1.0 - r * r, 0.05)))); float lit = clamp(dot(round_n, sun_v) * 0.5 + 0.5, 0.0, 1.0); float sky = dot(round_n, up) * 0.5 + 0.5;
 		ALBEDO = c.rgb * (vec3(0.30, 0.34, 0.40) * (0.55 + 0.6 * sky) + vec3(0.86, 0.80, 0.70) * lit * lit) * daylight;
-		ALPHA = clamp(c.a * body * near * smoothstep(-0.05, 0.35, q.w + p.y * 0.5 * up.y), 0.0, 1.0);
+		ALPHA = clamp(c.a * body * near * smoothstep(0.0, 0.30, q.w - 0.5 + p.y * 0.5 * up.y), 0.0, 1.0);
 	}
 }
