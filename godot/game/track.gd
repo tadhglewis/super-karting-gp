@@ -85,7 +85,7 @@ static func file(which: String, path: String) -> String: return "res://" + path 
 static func here(which: String) -> bool: return (all_of_them or not which in LATER) and (loaded(which) or (ALL.has(which) and packs().has(which)))
 ## Is it on this device already?
 static func loaded(which: String) -> bool: return ALL.has(which) and FileAccess.file_exists(file(which, "data/track.json"))
-## The tracks of this build that come as a file of their own: {id: {file, size, sha}}. Written by tools/packs.sh.
+## The tracks of this build that come as a file of their own: {id: {file, size, sha}}. Written by tools/build.mjs.
 static func packs() -> Dictionary:
 	if _packs.is_empty(): _packs = {read = true}; if FileAccess.file_exists("res://data/packs.json"): _packs.merge(JSON.parse_string(FileAccess.get_file_as_string("res://data/packs.json")))
 	return _packs
