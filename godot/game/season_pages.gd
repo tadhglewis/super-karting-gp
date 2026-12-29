@@ -12,7 +12,7 @@ var menu: Menu:
 var all: Season:
 	get: return main.season
 
-func _init(m: Node) -> void: main = m; Season.switches = m.has_method("use_track")
+func _init(m: Node) -> void: main = m
 
 func _me() -> String: return main.opt.name if main.opt.name else "You"
 static func _th(n: int) -> String: return "%d%s" % [n, "th" if n % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
@@ -91,8 +91,8 @@ func _end(s: Dictionary) -> void:
 
 var _coming := {}
 func _go(s: Dictionary) -> void:
-	var id: String = Season.next(s).track
-	if main.track.id != id and main.has_method("use_track"): await main.call("use_track", id)
+	if main.state != "menu": return      # Pressed twice while the track is changing
+	if not await main.use_track(Season.next(s).track): menu._sub.text = "That track isn't here. Load the page again, and it should be."; return
 	_coming = s; race()
 
 ## Puts everyone on the grid. Also for starting the same race again.
