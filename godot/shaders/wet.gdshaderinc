@@ -8,5 +8,5 @@ vec2 rings(vec2 p, float n) {      // A drop falls into every square now and the
 // How much water stands here, 0 to 1. water: how much there is around here; low: 0 to 1, how deep this spot lies
 float puddle(vec3 w, float water, float low) {
 	float deep = 0.0; for (int i = 0; i < 12; i++) { vec2 d = w.xz - pools[i].xy; float r = pools[i].z * (0.75 + 0.5 * low); deep = max(deep, pools[i].w * (1.0 - dot(d, d) / max(r * r, 0.01))); }
-	return max(smoothstep(0.0, 0.35, deep) * smoothstep(0.30, 0.65, sky_wet.y), smoothstep(0.62, 0.80, low * 0.62 + water * 0.45));
+	return max(smoothstep(0.0, 0.35, deep) * smoothstep(0.30, 0.65, sky_wet.y), smoothstep(0.58, 1.02, low * 0.62 + water * 0.45));
 }
