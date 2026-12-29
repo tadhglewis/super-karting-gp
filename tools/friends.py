@@ -1,5 +1,5 @@
 """Real browsers racing each other, with the delay of a real connection. First: export.sh Local, the rooms server of Devs Listened on port 9400 with build/local, slow.py 9401 60 and slow.py 9402 90 30.
-python3 friends.py <friends|public|merge> <out folder> [address]. With an address, everyone opens that instead."""
+python3 friends.py <friends|public|merge|link> <out folder> [address]. With an address, everyone opens that instead."""
 import sys, asyncio, time, os
 from playwright.async_api import async_playwright
 H=os.environ.get('HOST_IP','192.0.2.2')
@@ -33,6 +33,9 @@ async def main():
             await c.reload(); await until(c,"window.kw&&kw.state!=='loading'",40); check(await until(c,green),'page loaded again: straight back in the race'); await c.wait_for_timeout(1500)
             before=(await kw(g))['all']; await a.context.close(); await g.wait_for_timeout(10000); k=await kw(g); q=await kw(c); check(k['net']['host']!=q['net']['host'],'the host left: another one took over'); moved=[(w[0],w[1],round(w[2]-v[2])) for v,w in zip(before,k['all'])]; check(all(w[2]>v[2]+30 for v,w in zip(before,k['all']) if v[1]!=0 and v[0]!='Ada'),f"everyone drives on: {moved}"); await same([g,c],'and both still see the same')
             await g.keyboard.press('Escape',delay=100); await g.wait_for_timeout(3000); k=await kw(g); check(k['net']['auto'] and k['kmh']>10,'menu open: the kart drives itself')
+        elif STORY=='link':      # Ada presses SEND THE LINK, and Ben opens what it copied
+            a=await person('Ada',AT(0)); await pick(a,2); await name(a,'Ada'); check(await until(a,"kw.net?.code&&kw.page==='room'"),'a room'); await a.wait_for_timeout(700); await pick(a,1); await a.wait_for_selector('#sheet-link',timeout=8000); await a.wait_for_timeout(500); says=await a.inner_text('#sheet button.main'); link=await a.input_value('#sheet-link'); await a.click('#sheet button.main'); check('copied' in await a.inner_text('#sheet button.main'),f'the panel says: {says}, the link is {link}'); await a.screenshot(path=OUT+'/link.png')
+            g=await person('Ben',link+'&kw-debug=blind'); await name(g,'Ben'); check(await until(a,"kw.net.here===2"),'Ben opened it and is in the room')
         elif STORY=='merge':     # Two people press PUBLIC RACE in the same moment, so both open a room. After that race they are together. Takes four minutes
             a,g=await asyncio.gather(person('Ada',AT(0)),person('Ben',AT(1))); await asyncio.gather(pick(a,4),pick(g,4)); await asyncio.gather(name(a,'Ada'),name(g,'Ben')); check(all(await asyncio.gather(until(a,green),until(g,green))),'racing'); ka,kg=await kw(a),await kw(g); say('rooms',ka['net']['code'],kg['net']['code'])
             for i in range(110):
