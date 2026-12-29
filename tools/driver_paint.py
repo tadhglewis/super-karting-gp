@@ -101,7 +101,8 @@ for s_ in 'LR':
 on=(best<.0165)&(fs>.02); F_=np.zeros((N,N)); FS=np.zeros((N,N)); FA=np.zeros((N,N)); F_[gi]=on; FS[gi]=fs; FA[gi]=fa; lay(F_,0,0,.05); fr=FS%1
 sideq=np.minimum(np.abs(FA),np.abs(np.abs(FA)-math.pi))*.0115; seam(sideq,FS*.024,F_,.0009); lay(F_*sm(.0016,.0011,sideq),0,0,.16)
 pad=F_*(np.abs(FA-math.pi/2)<.72)*sm(.20,.24,fr)*sm(.80,.76,fr)*(FS<2); lay(pad,1,0,0); H+=pad*1.3; lay(pad*(np.abs((FS*3)%1-.5)<.05),0,0,.05)
-inn=F_*(FA<-.35)*(FA>-2.8); H+=inn*.5*((np.sin(FS*48)*np.sin(FA*9))>.0); lay(inn*((np.sin(FS*48)*np.sin(FA*9))>.0),0,0,.20)
+inn=F_*(FA<-.35)*(FA>-2.8)*(FS<2.05); H+=inn*.5*((np.sin(FS*48)*np.sin(FA*9))>.0); lay(inn*((np.sin(FS*48)*np.sin(FA*9))>.0),0,0,.20)
+tip=F_*(FS>2.12); lay(tip*(FA>.30)*(FA<2.84),1,0,0); lay(tip*sm(.20,.15,np.abs(FS-2.12)*3)*1.,0,0,.05); H+=tip*(FA>.3)*(FA<2.84)*.5; seam((FS-2.12)*.024,FA*.0115,F_,.0009)
 H-=F_*(FA>0)*1.0*np.exp(-(((FS+.5)%1-.5)/.035)**2)*(FS<2.6)
 c=reg==4; lay(c*1.,0,0,.05); 
 for s,sg in(('L',-1),('R',1)):
@@ -118,7 +119,7 @@ for s,sg in(('L',-1),('R',1)):
 s=reg==5; lay(s*1.,0,0,.03); H+=s*1.5*np.sign(np.sin(py*2*math.pi/.010))
 br=reg==3; lay(br*1.,0,0,.04); a=np.arctan2(py-I['head'][1],px); H+=br*(nz(500,.6)); lay(br*(np.abs(np.sin(a*7))>.985),0,0,.12)
 # dust and wear
-dirt=np.clip(nz(60,1)+nz(200,.8)+.05,0,1); B=np.clip(B*(1-.25*dirt),0,1); wear=1-.13*np.clip(nz(90,1.6)+nz(300,1.),0,1); R*=wear; G*=wear
+dirt=np.clip(nz(60,1)+nz(200,.8)+.05,0,1)*np.where(S,.35,1); B=np.clip(B*(1-.25*dirt),0,1); wear=1-np.where(S,.05,.13)*np.clip(nz(90,1.6)+nz(300,1.),0,1); R*=wear; G*=wear
 im=np.clip(np.stack([R,G,B**(1/2.2)],-1),0,1)*255; ok=(reg>=0).astype(np.uint8)
 def spread(a,ok,n=8):
     a=a.astype(np.float32); k=np.ones((3,3),np.float32); o=ok.astype(np.float32)
@@ -129,7 +130,12 @@ Image.fromarray(spread(im,ok).astype(np.uint8)).save(O+'/driver_paint.png')
 nm=np.asarray(Image.open(D+'/b_nrm.png').convert('RGB')).astype(np.float32)/127.5-1; bad=(nm[...,2]<.25)|(reg<0); nm[bad]=(0,0,1); ao=cv2.bilateralFilter(np.asarray(Image.open(D+'/b_ao.png').convert('L').resize((N,N),Image.BICUBIC)).astype(np.float32)/255,9,.25,3)
 gx=np.stack([cv2.Sobel(pos[...,i],cv2.CV_32F,1,0,ksize=1,scale=.5) for i in range(3)],-1); m=np.linalg.norm(gx,axis=-1); m=np.clip(cv2.medianBlur(m.astype(np.float32),5),.0002,.004)
 H=np.where(ok>0,H,0).astype(np.float32); H=cv2.GaussianBlur(H,(0,0),.6); dx=cv2.Sobel(H,cv2.CV_32F,1,0,ksize=1,scale=.5)/1000/m; dy=cv2.Sobel(H,cv2.CV_32F,0,1,ksize=1,scale=.5)/1000/m; er=cv2.erode(ok,np.ones((5,5),np.uint8)); dx=np.clip(dx,-1.2,1.2)*er; dy=np.clip(dy,-1.2,1.2)*er
-fx=nm[...,0]/nm[...,2]; fy=nm[...,1]/nm[...,2]; nx=fx*1.15-dx; ny=fy*1.15+dy; nx=nx*(1-.85*crook); ny=ny*(1-.85*crook); ao=ao*(1-.8*crook)+.8*crook; q_=np.sqrt(nx*nx+ny*ny)+1e-6; q_=np.minimum(1,.85*np.tanh(q_/.85)/q_); nx=nx*q_; ny=ny*q_; l=np.sqrt(nx*nx+ny*ny+1); shade=np.clip(np.where(S,.45+.55*ao,ao)*(1-.30*np.clip(-cv2.GaussianBlur(fold.astype(np.float32),(0,0),2)*2.2,0,1))*(1-.35*np.clip(-cv2.GaussianBlur(H,(0,0),1.2),0,1)),0,1)
+fx=nm[...,0]/nm[...,2]; fy=nm[...,1]/nm[...,2]
+# The simulated cloth is rough where layers touch: keep its large folds and drop the grit, without letting neighbours in the picture mix
+def calm(a,m,s,cap):
+    a=np.clip(a,-cap,cap).astype(np.float32); m=m.astype(np.float32); a=cv2.medianBlur(a*m,5); b=cv2.GaussianBlur(a,(0,0),s); w=cv2.GaussianBlur(m,(0,0),s); return b/np.maximum(w,.05)
+fx=np.where(S,calm(fx,S,4.5,.8)*1.25,fx); fy=np.where(S,calm(fy,S,4.5,.8)*1.25,fy); ao=np.where(S,calm(cv2.medianBlur((ao*255).astype(np.uint8),9)/255.,S,6,1.),ao)
+nx=fx*1.15-dx; ny=fy*1.15+dy; nx=nx*(1-.85*crook); ny=ny*(1-.85*crook); ao=ao*(1-.8*crook)+.8*crook; q_=np.sqrt(nx*nx+ny*ny)+1e-6; q_=np.minimum(1,.85*np.tanh(q_/.85)/q_); nx=nx*q_; ny=ny*q_; l=np.sqrt(nx*nx+ny*ny+1); shade=np.clip(np.where(S,.45+.55*ao,ao)*(1-.30*np.clip(-cv2.GaussianBlur(fold.astype(np.float32),(0,0),2)*2.2,0,1))*(1-.35*np.clip(-cv2.GaussianBlur(H,(0,0),1.2),0,1)),0,1)
 Image.fromarray(spread(np.stack([(nx/l*.5+.5)*255,(ny/l*.5+.5)*255,shade*255],-1),ok).astype(np.uint8)).save(O+'/driver_relief.png'); print('suit painted')
 # ---- helmets
 W_,h_=1024,512; U,V=np.meshgrid((np.arange(W_)+.5)/W_,1-(np.arange(h_)+.5)/h_); th=(U-.5)*2*math.pi; hz=V*.282-.150; at=np.abs(th); out=[]

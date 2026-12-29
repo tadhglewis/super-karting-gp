@@ -16,6 +16,7 @@ vec3 left_behind(float x, float s) {   // Four strips, a quarter of a lap each
 void fragment() {
 	vec2 p = w.xz; float d = length(w - CAMERA_POSITION_WORLD); float far = smoothstep(5.0, 40.0, d);
 	vec3 a = texture(asphalt, p * 0.5).rgb; vec3 a2 = texture(asphalt, vec2(p.y, -p.x) * 0.137 + 0.3).rgb; vec3 mid = texture(noise, p * 0.031).rgb; vec3 fine = texture(noise, p * 0.21).rgb; vec3 tiny = texture(noise, p * 1.9).rgb;
+	vec3 big = texture(noise, p * 0.009 + 0.37).rgb; vec3 crack = texture(noise, p * 0.052 + (fine.rg - 0.5) * 0.012).rgb; vec3 hair = texture(noise, p * 0.34 + (tiny.rg - 0.5) * 0.02).rgb;
 	float scan = texture(land, vec2((p.x + 215.0) / 290.0, (-p.y + 80.0) / 285.0)).b;
 	vec3 m = left_behind(UV.x, UV.y); float rub = m.r; float skid = m.b; float dust = max(m.g - 0.52, 0.0) * 4.0; float tar = max(0.46 - m.g, 0.0) * 3.2;
 	// Grey stones in black binder. Traffic polishes the stones bright, rubber fills them up
@@ -26,6 +27,12 @@ void fragment() {
 	c = mix(c, vec3(0.030), clamp(tar, 0.0, 0.85));
 	float laid = clamp(rub * (0.80 + 0.35 * grain) * 1.05, 0.0, 0.90); c = mix(c, vec3(0.046, 0.045, 0.045) * (0.70 + 0.6 * stone), laid);
 	float s1 = clamp(skid * 1.35 * (0.60 + 0.75 * smoothstep(0.75, 0.30, stone)), 0.0, 0.92); c = mix(c, vec3(0.013), s1);
+	// Cracks: long ones that were filled with tar, and fine open ones where the road is old
+	float old = smoothstep(0.42, 0.62, mid.b * 0.6 + big.r * 0.4); float cw = fwidth(crack.g) + 0.0015;
+	float sealed = smoothstep(0.011 + cw, 0.011 - cw * 0.3, abs(crack.g - 0.5)) * smoothstep(0.46, 0.54, big.g) * clamp(0.011 / cw, 0.0, 1.0); c = mix(c, vec3(0.022) + 0.02 * stone, sealed * 0.85);
+	float hw = fwidth(hair.r) + 0.002; float open_ = max(smoothstep(0.010 + hw, 0.0, abs(hair.r - 0.5)), smoothstep(0.010 + hw, 0.0, abs(hair.b - 0.5))) * old * clamp(0.010 / hw, 0.0, 1.0); c *= 1.0 - 0.72 * open_;
+	// Strips the paver laid, and patches of newer asphalt
+	c *= 0.94 + 0.12 * smoothstep(0.35, 0.65, big.b);
 	// Marbles: crumbs of rubber that lie beside the line
 	float x = UV2.x; float marbles = smoothstep(1.3, 2.2, abs(x)) * smoothstep(3.6, 2.4, abs(x)) * smoothstep(0.66, 0.74, tiny.b * 0.75 + fine.g * 0.25) * (0.25 + UV2.y) * (1.0 - far); c = mix(c, vec3(0.018), marbles * 0.9);
 	c *= 1.0 - 0.45 * band(UV.x + (mid.g - 0.5) * 0.02, 0.12, 0.022);   // The join between two lanes of asphalt

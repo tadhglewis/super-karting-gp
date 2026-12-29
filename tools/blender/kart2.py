@@ -2,6 +2,7 @@
 # X right, Y forward, Z up, metres. The origin is on the ground under the middle of mass, as in kart_sim.gd: axles at y=.593 and y=-.447.
 import bpy,bmesh,math,sys,json
 from mathutils import Vector,Matrix
+import os
 bpy.ops.wm.open_mainfile(filepath=sys.argv[1]); sc=bpy.context.scene; pi=math.pi; YF,YR=.593,-.447
 ss0=None
 COL={'paint':(.8,.05,.04),'trim':(.02,.02,.022),'frame':(.55,.56,.58),'steel':(.62,.63,.65),'dark':(.05,.05,.055),'rubber':(.02,.02,.02),'rim':(.36,.36,.365),'seat':(.33,.34,.36),'red':(.6,.04,.03),'tank':(.75,.74,.68),'plate':(.9,.75,.05),'grip':(.03,.03,.03),'screen':(.02,.05,.03),'helmet':(.9,.9,.9),'visor':(.02,.02,.03),'chain':(.25,.2,.12),'alu':(.75,.76,.78),'radiator':(.12,.12,.13),'suit':(.05,.08,.3),'glove':(.05,.05,.05),'boot':(.04,.04,.045),'number':(.9,.9,.9),'cast':(.42,.42,.43),'pipe':(.30,.26,.22),'hose':(.55,.42,.12),'suede2':(.05,.05,.05),'thread':(.80,.79,.75),'plate7':(.62,.63,.64),'dash':(.022,.023,.025),'glass8':(.01,.012,.012),'btn':(.09,.09,.095),'number_w':(.85,.85,.85)}
@@ -183,7 +184,27 @@ sec=[]
 for y,z,w,h in((.10,.085,.15,.03),(.02,.065,.165,.07),(-.10,.055,.175,.10),(-.22,.07,.182,.15),(-.315,.15,.190,.17),(-.385,.28,.195,.14),(-.435,.40,.185,.09),(-.460,.46,.14,.05)):
     lean=min(1,max(0,(-y-.12)/.25)); f=Vector((0,math.cos(lean*1.15),math.sin(lean*1.15)*.35+ (1-lean)));f=Vector((0,lean,1-lean*.75)).normalized()
     sec.append([Vector((w*math.sin(t)*1.0,y,z))+f*(h*(1-math.cos(t))**1.15*.9) for t in[-1.75,-1.45,-1.1,-.7,-.3,0,.3,.7,1.1,1.45,1.75]])
-B.append(loft('seat',sec,'seat',False,False,1,.006))
+OLD=NEW=bpy.data.objects['driver']; LOW=os.path.expanduser('~/kart-driver-cache/driver_low.blend')
+if os.path.exists(LOW):      # the driver of tools/driver.sh, as the game shows it
+    with bpy.data.libraries.load(LOW) as (a_,b_): b_.meshes=[n for n in a_.meshes]; b_.objects=['driver']
+    NEW=b_.objects[0]; NEW.name='driver_now'; bpy.context.collection.objects.link(NEW); NEW.parent=None; NEW.modifiers.clear(); bpy.context.view_layer.update(); print('driver for the seat',len(NEW.data.vertices))
+def fitted(sec):      # a seat is laid up round its driver: every point lies just outside the suit, so nothing pokes through
+    from mathutils.bvhtree import BVHTree
+    o=NEW; dg=bpy.context.evaluated_depsgraph_get(); e=o.evaluated_get(dg); m=e.to_mesh(); V=[o.matrix_world@v.co for v in m.vertices]; far=lambda q: abs(q.x)>.205 or (abs(q.x)>.165 and q.z>.40)
+    F=[tuple(f.vertices) for f in m.polygons if not any(far(V[i]) for i in f.vertices)]; T=BVHTree.FromPolygons(V,F); e.to_mesh_clear()
+    A=[[r[k]+(r[min(k+1,len(r)-1)]-r[k])*.5*j for k in range(len(r)) for j in((0,1) if k<len(r)-1 else(0,))] for r in sec]; G=[]
+    for i in range(len(A)-1): G+=[[A[i][k].lerp(A[i+1][k],j/3) for k in range(len(A[0]))] for j in range(3)]
+    G.append(A[-1]); n,m_=len(G),len(G[0]); C=[]; R=[]; D=[]
+    for r in G:
+        mid=(r[0]+r[-1])/2; low=r[m_//2]; c=mid+(mid-low).normalized()*.03; C.append(c); D.append([(q-c).normalized() for q in r]); row=[]
+        for q,d in zip(r,D[-1]):
+            hit=T.ray_cast(c+d*.40,-d,.38); own=(q-c).length; h=.40-hit[3]+.016 if hit[0] else own; row.append(h if .04<h<own+.11 else own)
+        R.append(row)
+    need=[r[:] for r in R]
+    for _ in range(6): R=[[max(need[i][k],(R[i][k]*2+R[max(i-1,0)][k]+R[min(i+1,n-1)][k]+R[i][max(k-1,0)]+R[i][min(k+1,m_-1)])/6) for k in range(m_)] for i in range(n)]
+    for _ in range(2): R=[[(R[i][k]*2+R[max(i-1,0)][k]+R[min(i+1,n-1)][k]+R[i][max(k-1,0)]+R[i][min(k+1,m_-1)])/6+.001 for k in range(m_)] for i in range(n)]
+    print('seat fitted, furthest',max(R[i][k]-(G[i][k]-C[i]).length for i in range(n) for k in range(m_))); return [[C[i]+D[i][k]*R[i][k] for k in range(m_)] for i in range(n)]
+B.append(loft('seat',fitted(sec),'seat',False,False,1,.006))
 tk=[]
 for i in range(22):      # the tank: a blown bottle with grooves, narrower at the foot, a carrying hollow at the top
     z=i/21; zz=.062+.188*z; e=min(1,min(z,1-z)/.13); e=math.sqrt(max(0,1-(1-e)**2)); gr=.0035*(math.exp(-((z-.36)/.03)**2)+math.exp(-((z-.66)/.03)**2)); w=(.096+.012*z)*(.80+.20*e)-gr; dd=.100*(.80+.20*e)-gr; tk.append([(w*math.copysign(abs(math.cos(a))**.42,math.cos(a)),.315+dd*math.copysign(abs(math.sin(a))**.42,math.sin(a)),zz) for a in[2*pi*j/40 for j in range(40)]])
@@ -371,7 +392,7 @@ hp.append(loft('spoiler',[[C+Vector((x,y,z)) for y,z in((-.06,.133-.35*x*x*8),(-
 for s in(-1,1): hp.append(lathe('pivot',[(0,.022),(.006,.022),(.009,.016)],C+Vector((s*.124,.012,.006)),(Vector((s,0,0)),Vector((0,1,0)),Vector((0,0,1))),'trim',20))
 for x in(-.03,.03): hp.append(mod(box('vent',C+Vector((x,.175,-.085)),(.035,.012,.012),'trim',0),bev(.004)))
 helmet=origin(join('helmet',hp),I['head'])
-drv=bpy.data.objects['driver']; bo=[]
+drv=OLD; bo=[]
 for x in(-1,1):
     an=Vector((x*.205,.545,.135)); d=Vector((x*.03,.70,.71)).normalized(); sn=Vector((0,.71,-.70)); sd=d.cross(sn); out=[]
     for t,w,h,o in((-.062,.020,.05,.078),(-.050,.033,.085,.082),(-.02,.038,.115,.083),(.02,.038,.105,.083),(.06,.040,.082,.083),(.10,.045,.066,.083),(.145,.047,.056,.082),(.18,.040,.046,.078),(.197,.024,.030,.070)):
@@ -391,6 +412,8 @@ for o in ALL:
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.bake(type='AO',target='VERTEX_COLORS')
 for c in copies+[g]: bpy.data.objects.remove(c)
 for o in(wf,wr): o.location=(0,0,0)
+ALL=[o for o in ALL if o is not NEW and o.name!='driver_now']
+if NEW.name=='driver_now': bpy.data.objects.remove(NEW)
 tri=0
 for o in ALL: o.data.calc_loop_triangles(); tri+=len(o.data.loop_triangles); print(o.name,len(o.data.loop_triangles))
 print('TOTAL',tri)

@@ -45,7 +45,7 @@ func setup(livery: int, style: int, number: int) -> void:
 		if kart.has_node(old): kart.get_node(old).free()
 	var scr: Node3D = kart.get_node("screen"); scr.owner = null; kart.remove_child(scr); kart.get_node("steering").add_child(scr); scr.position = -WHEEL
 	paint = material(); colour(livery, style, number)
-	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).material_override = paint; (n as MeshInstance3D).lod_bias = 0.7
+	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).material_override = paint; (n as MeshInstance3D).lod_bias = 1.6
 	driver_setup(livery, style, number)
 	var f: Node3D = kart.get_node("wheel_front"); var r: Node3D = kart.get_node("wheel_rear")
 	for i in 4:
@@ -60,7 +60,7 @@ func driver_setup(livery: int, style: int, number: int) -> void:
 	suit = ShaderMaterial.new(); suit.shader = load("res://shaders/driver.gdshader"); suit.set_shader_parameter("paint", World.tex("driver_paint")); suit.set_shader_parameter("relief", World.tex("driver_relief")); suit.set_shader_parameter("cloth", World.tex("cloth"))
 	shell = ShaderMaterial.new(); shell.shader = load("res://shaders/helmet.gdshader"); shell.set_shader_parameter("paint", World.tex("driver_helmet")); shell.set_shader_parameter("noise", World.tex("noise"))
 	for n: Node in [rig, helmet]: n.owner = null; d.remove_child(n); kart.add_child(n)
-	var body: MeshInstance3D = rig.get_node("driver"); body.owner = null; body.material_override = suit; helmet.material_override = shell; body.lod_bias = 0.9; helmet.lod_bias = 0.9; d.free()
+	var body: MeshInstance3D = rig.get_node("driver"); body.owner = null; body.material_override = suit; helmet.material_override = shell; body.lod_bias = 5.0; helmet.lod_bias = 3.0; d.free()
 	for b in rig.get_bone_count(): _rest.append(rig.get_bone_global_rest(b))
 	for q in ["L", "R"]: for n in ["upperarm_", "forearm_", "hand_", "twist1_", "twist2_"]: _bone.append(rig.find_bone(n + q))
 	_dress(livery, style, number)
