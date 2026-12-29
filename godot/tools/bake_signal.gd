@@ -1,5 +1,5 @@
 extends SceneTree
-## Turns art/out/signal.bin (tools/blender/signal.py) into models/signal.scn. godot --headless -s tools/bake_signal.gd
+## Turns art/out/signal.bin (tools/blender/box_light.py) into models/signal.scn. godot --headless -s tools/bake_signal.gd
 func _init() -> void:
 	var f := FileAccess.open(ProjectSettings.globalize_path("res://") + "../art/out/signal.bin", FileAccess.READ); var out := Node3D.new(); out.name = "signal"
 	for what: String in ["signal", "frame", "bed", "arm"]:

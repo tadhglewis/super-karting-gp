@@ -1,7 +1,7 @@
 class_name PitBoxes
 extends Node3D
 ## The boxes in the pits. Each kart has one in its own colour, with its number on the ground, a lift in the floor, and a signal beside it: red while you are served, green when you may leave.
-## Nobody works there: the lift does it. The signal and the lift are modelled in tools/blender/signal.py.
+## Nobody works there: the lift does it. The signal and the lift are modelled in tools/blender/box_light.py.
 
 signal gun(r: Racer)      ## A wheel nut comes off or goes on
 
