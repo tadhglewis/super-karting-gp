@@ -51,6 +51,14 @@ rs=np.random.RandomState(4)
 def nz(sz,k):
     a=cv2.resize(rs.rand(sz,sz).astype(np.float32),(N,N),interpolation=cv2.INTER_CUBIC); return (a-.5)*k
 H+=S*(nz(90,1.0)+nz(420,.12))
+# creases of a loose sleeve: they run round the arm at a slant, close together behind the elbow and above the cuff, few on the flat of the forearm
+def crease(s,a,seed,lam,L):
+    r=np.random.RandomState(seed); w=s/lam; 
+    for k,c in((1,.55),(2,.35),(3,.22)): w=w+c*np.sin(k*a+r.rand()*6.28+s*(9+14*r.rand()))
+    w=w+.35*np.sin(s*70+a*2+r.rand()*6); amp=.35+.65*np.clip(.5+.8*np.sin(a*2+s*41+r.rand()*6)+.5*np.sin(a*3-s*67+r.rand()*6),0,1); t=np.abs((w%1)-.5)*2; return amp*(np.exp(-(t/.30)**2)-.42*np.exp(-((t-.62)/.26)**2))
+edge=lambda s,a,b: np.exp(-(s/a)**2)+np.exp(-((s-b)/a)**2)
+fold=up*crease(s1,a1,3,.038,L1)*(.55+.9*np.clip(edge(s1,.07,L1),0,1))+fore*crease(s2,a2,8,.034,L2)*(.5+1.0*np.clip(edge(s2,.06,L2-.02),0,1)); fold+=tor*crease(z*1.0+.25*x,np.arctan2(y,x*1.3),12,.052,.5)*.5
+fold=np.where(S,fold,0)*(1-.55*crook); H+=fold*2.3
 def word(t,f,size,ital=0):
     F=ImageFont.truetype(FT+f+'.ttf',size); b=F.getbbox(t); im=Image.new('L',(b[2]-b[0]+8,b[3]-b[1]+8)); ImageDraw.Draw(im).text((4-b[0],4-b[1]),t,font=F,fill=255); return np.asarray(im)/255.
 def stamp(t,U,V,mask,w,col,f='ExtraBoldItalic',back=None,pad=.18):   # t a word or picture, U,V in metres from its middle, w its width
@@ -121,7 +129,7 @@ Image.fromarray(spread(im,ok).astype(np.uint8)).save(O+'/driver_paint.png')
 nm=np.asarray(Image.open(D+'/b_nrm.png').convert('RGB')).astype(np.float32)/127.5-1; bad=(nm[...,2]<.25)|(reg<0); nm[bad]=(0,0,1); ao=cv2.bilateralFilter(np.asarray(Image.open(D+'/b_ao.png').convert('L').resize((N,N),Image.BICUBIC)).astype(np.float32)/255,9,.25,3)
 gx=np.stack([cv2.Sobel(pos[...,i],cv2.CV_32F,1,0,ksize=1,scale=.5) for i in range(3)],-1); m=np.linalg.norm(gx,axis=-1); m=np.clip(cv2.medianBlur(m.astype(np.float32),5),.0002,.004)
 H=np.where(ok>0,H,0).astype(np.float32); H=cv2.GaussianBlur(H,(0,0),.6); dx=cv2.Sobel(H,cv2.CV_32F,1,0,ksize=1,scale=.5)/1000/m; dy=cv2.Sobel(H,cv2.CV_32F,0,1,ksize=1,scale=.5)/1000/m; er=cv2.erode(ok,np.ones((5,5),np.uint8)); dx=np.clip(dx,-1.2,1.2)*er; dy=np.clip(dy,-1.2,1.2)*er
-fx=nm[...,0]/nm[...,2]; fy=nm[...,1]/nm[...,2]; nx=fx*1.15-dx; ny=fy*1.15+dy; nx=nx*(1-.85*crook); ny=ny*(1-.85*crook); ao=ao*(1-.8*crook)+.8*crook; q_=np.sqrt(nx*nx+ny*ny)+1e-6; q_=np.minimum(1,.85*np.tanh(q_/.85)/q_); nx=nx*q_; ny=ny*q_; l=np.sqrt(nx*nx+ny*ny+1); shade=np.clip(np.where(S,.45+.55*ao,ao)*(1-.35*np.clip(-cv2.GaussianBlur(H,(0,0),1.2),0,1)),0,1)
+fx=nm[...,0]/nm[...,2]; fy=nm[...,1]/nm[...,2]; nx=fx*1.15-dx; ny=fy*1.15+dy; nx=nx*(1-.85*crook); ny=ny*(1-.85*crook); ao=ao*(1-.8*crook)+.8*crook; q_=np.sqrt(nx*nx+ny*ny)+1e-6; q_=np.minimum(1,.85*np.tanh(q_/.85)/q_); nx=nx*q_; ny=ny*q_; l=np.sqrt(nx*nx+ny*ny+1); shade=np.clip(np.where(S,.45+.55*ao,ao)*(1-.30*np.clip(-cv2.GaussianBlur(fold.astype(np.float32),(0,0),2)*2.2,0,1))*(1-.35*np.clip(-cv2.GaussianBlur(H,(0,0),1.2),0,1)),0,1)
 Image.fromarray(spread(np.stack([(nx/l*.5+.5)*255,(ny/l*.5+.5)*255,shade*255],-1),ok).astype(np.uint8)).save(O+'/driver_relief.png'); print('suit painted')
 # ---- helmets
 W_,h_=1024,512; U,V=np.meshgrid((np.arange(W_)+.5)/W_,1-(np.arange(h_)+.5)/h_); th=(U-.5)*2*math.pi; hz=V*.282-.150; at=np.abs(th); out=[]

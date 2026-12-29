@@ -37,12 +37,14 @@ var _notice := ""
 var _fps := 60.0
 var _tests := false
 
+var _show_race := false     # #watch in the address: a computer drives my kart, to see and measure a race without touching anything
 func _ready() -> void:
 	_read(); _loading(); await get_tree().process_frame; await get_tree().process_frame
 	light = _is_slow() if opt.looks < 0 else opt.looks == 0
 	if OS.has_feature("web"):
-		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??(location.hash==='#speed'?'1':'')"))
+		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??({'#speed':'1','#watch':'watch'}[location.hash]??'')"))
 		if q: _tests = true; light = q in ["plain", "blind"] or (light and q != "full")
+		if q == "watch": _show_race = true
 		if q == "blind": get_viewport().disable_3d = true
 	track = Track.new(); _progress(0.15); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
@@ -58,6 +60,7 @@ func _ready() -> void:
 	_load.get_parent().queue_free(); home(); sound.hush(true)
 	var room := str(JavaScriptBridge.eval("window.Sheet?window.Sheet.invited():''")) if OS.has_feature("web") else ""
 	if room and room != "null": _invited(room)
+	elif _show_race: _solo(); race._make_ai(race.me)
 
 func _loading() -> void:
 	var c := CanvasLayer.new(); c.layer = 20; add_child(c); _load = ColorRect.new(); _load.color = Hud.YELLOW; _load.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); c.add_child(_load)
@@ -283,7 +286,7 @@ func _process(delta: float) -> void:
 		for r in race.racers:
 			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
 		_camera(delta); effects.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
-		hud.inside = opt.camera == 0 and me.ai == null; me.view.set_revs(me.sim.rpm); if race._frame % 30 == 0 and me.view.small.size() > 2: me.view.small[2].text = str(maxi(me.lap, 1)); if race._frame % 6 == 0 and me.view.display: me.view.display.text = "%d" % int(me.sim.speed() * 3.6) if race.time - me.lap_from > 4.0 or me.last_lap == 0.0 else "%.2f" % me.last_lap
+		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.rpm); if race._frame % 30 == 0 and me.view.small.size() > 2: me.view.small[2].text = str(maxi(me.lap, 1)); if race._frame % 6 == 0 and me.view.display: me.view.display.text = "%d" % int(me.sim.speed() * 3.6) if race.time - me.lap_from > 4.0 or me.last_lap == 0.0 else "%.2f" % me.last_lap
 	sound.update(delta, opt.camera == 0); _rumble(delta); _watch_speed(delta)
 
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.

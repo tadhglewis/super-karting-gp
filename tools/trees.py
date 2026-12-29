@@ -6,7 +6,9 @@ from scipy.spatial import cKDTree
 C,D=sys.argv[1:3]; NAMES=['pine_a','pine_b','jacaranda','island','small']; S=384; R=np.random.default_rng(8)
 A=np.zeros((S*5,S*4,4),'f4'); blob=bytearray(); out=[]; pics=[]
 import cv2
-def put(a,t): o=len(blob); b=np.ascontiguousarray(a,t).tobytes(); blob.extend(b); blob.extend(b'\0'*(-len(blob)%4)); return [o,len(b)]
+def put(a,t):
+    if t=='<f4': a=np.round(np.asarray(a,float)*2048)/2048
+    o=len(blob); b=np.ascontiguousarray(a,t).tobytes(); blob.extend(b); blob.extend(b'\0'*(-len(blob)%4)); return [o,len(b)]
 USE=dict(pine_a=[0,1,2,3],pine_b=[0,1,2],jacaranda=[0,2,3],island=[1,2,3],small=[0,1,3]); TONE=dict(pine_a=(.034,.050,.020),pine_b=(.034,.050,.020),jacaranda=(.050,.082,.022),island=(.044,.070,.019),small=(.040,.078,.021))      # the mean colour of its leaves
 lin=lambda c:c**2.2
 for k,n in enumerate(NAMES):
@@ -40,7 +42,7 @@ for k,n in enumerate(NAMES):
             lt+=[[f,f+1,f+2],[f,f+2,f+3]]; f+=4
     lv=np.array(lv); o=lv-[mid[0],mid[1]-.12*top,mid[2]]; o/=np.linalg.norm(o,axis=1)[:,None]; ln=o*.85+[0,.35,0]; ln/=np.linalg.norm(ln,axis=1)[:,None]
     la=ao(lv); ref=np.percentile(la,85); la=.18+.82*np.exp(-1.1*la/ref); wa=.2+.8*np.exp(-1.0*ao(wv)/ref)
-    e=dict(name=n,wood=dict(v=put(wv*sc,'<f4'),n=put(wn,'<f4'),uv=put(wu,'<f4'),i=put(wt,'<i4'),uv2=put(np.c_[wa,wc],'<f4')),leaf=dict(v=put(lv*sc,'<f4'),n=put(ln,'<f4'),uv=put(np.array(lu),'<f4'),i=put(np.array(lt),'<i4'),uv2=put(np.c_[la,np.floor(np.array(lc)*31)+np.clip(lv[:,1]*sc,0,.99)],'<f4')))
+    e=dict(name=n,wood=dict(v=put(wv*sc,'<f4'),n=put(np.round(wn*48)/48,'<f4'),uv=put(wu,'<f4'),i=put(wt,'<i4'),uv2=put(np.c_[wa,wc],'<f4')),leaf=dict(v=put(lv*sc,'<f4'),n=put(np.round(ln*48)/48,'<f4'),uv=put(np.array(lu),'<f4'),i=put(np.array(lt),'<i4'),uv2=put(np.c_[la,np.floor(np.array(lc)*31)+np.clip(lv[:,1]*sc,0,.99)],'<f4')))
     out.append(e); print(n,'height',round(top,1),'wood',len(wt),'leaf cards',len(lt)//2)
 Image.fromarray((np.clip(A,0,1)*255).astype('u1')).save(D+'/art/sprays.png')
 B=Image.new('RGB',(512,512*len(pics))); [B.paste(Image.open(p).convert('RGB').resize((512,512),Image.LANCZOS),(0,512*i)) for i,p in enumerate(pics)]; B.save(D+'/art/bark.jpg',quality=88)

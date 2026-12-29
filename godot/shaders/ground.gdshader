@@ -41,7 +41,7 @@ void fragment() {
 		vec3 t = mix(vec3(0.075), vec3(0.265, 0.26, 0.25), a.b) * (0.75 + 0.45 * mid.r) * (0.65 + m.b * 0.8); t = mix(t, vec3(0.045), smoothstep(0.62, 0.72, small.g * 0.4 + mid.g * 0.6) * 0.5);
 		c = mix(c, t, paved); r = mix(r, 0.86, paved); n = mix(n, vec3(a.rg, 1.0), paved);
 	}
-	float gl = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(mix(vec3(gl) * vec3(1.06, 1.0, 0.80), c, 0.78) * vec3(0.60, 0.585, 0.60), c, max(paved, strip * 0.7));
+	float gl = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(mix(vec3(gl) * vec3(1.06, 1.0, 0.80), c, 0.86) * vec3(0.72, 0.755, 0.64), c, max(paved, strip * 0.7));
 	vec2 b = baked_at(w); sun = b.r; AO = b.g; ALBEDO = c * mix(0.75, 1.0, b.g); ROUGHNESS = r; SPECULAR = mix(0.10, 0.4, paved);
 	NORMAL_MAP = n; NORMAL_MAP_DEPTH = mix(1.5, 0.35, far);
 }

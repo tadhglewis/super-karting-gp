@@ -57,7 +57,7 @@ func _draw() -> void:
 	if not race.practice and z.y > 420: _names(m, m + 112, touch)
 	_minimap(Rect2(z.x - 196 - m, m, 196, 176))
 	_kart(Vector2(z.x - m - 62, m + 252) if not touch else Vector2(z.x - m - 250, m + 82), me)
-	if not inside or touch: _speed(Vector2(z.x * 0.5, z.y - 30), me)
+	if not inside: _speed(Vector2(z.x * 0.5, z.y - 30), me)
 	_messages(z, me, touch)
 	if me.pit == Racer.SERVICE: _nuts(z, me)
 

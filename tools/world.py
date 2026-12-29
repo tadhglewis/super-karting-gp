@@ -28,14 +28,15 @@ lane=lane*np.clip((100-back)/15,0,1); print('lane shift',lane.min(),lane.max());
 meshes=[]; insts=[]; blob=bytearray(); walls=[]
 def put(a,t):
     global blob; b=np.asarray(a,t).tobytes(); o=len(blob); blob+=b; return [o,len(b)]
+rnd=lambda a,k: np.round(np.asarray(a,np.float64)*k)/k      # Fewer different numbers make a smaller download; steps are far below what shows
 def mesh(mat,v,n,uv,ix,tan=None,uv2=None,col=None,shadow=False):
     """Positions as x, height, north."""
     v=np.asarray(v,np.float32).reshape(-1,3); n=np.asarray(n,np.float32).reshape(-1,3); ix=np.asarray(ix,np.int32).reshape(-1,3)
     if tan is None: tan=np.tile([1,0,0],(len(v),1))
     tan=np.asarray(tan,np.float32).reshape(-1,3)
     f=np.array([1,1,-1],np.float32)
-    m=dict(mat=mat,shadow=shadow,v=put(v*f,'<f4'),n=put(n*f,'<f4'),t=put(np.c_[tan*f,np.ones(len(v))],'<f4'),uv=put(np.asarray(uv,np.float32),'<f4'),i=put(ix,'<i4'),tris=len(ix))
-    if uv2 is not None: m['uv2']=put(uv2,'<f4')
+    m=dict(mat=mat,shadow=shadow,v=put(rnd(v*f,512),'<f4'),n=put(rnd(n*f,64),'<f4'),t=put(rnd(np.c_[tan*f,np.ones(len(v))],32),'<f4'),uv=put(rnd(uv,512),'<f4'),i=put(ix,'<i4'),tris=len(ix))
+    if uv2 is not None: m['uv2']=put(rnd(uv2,64),'<f4')
     if col is not None: m['col']=put(col,'<f4')
     meshes.append(m)
 def normals(x,n):
@@ -98,8 +99,11 @@ class Kit:
         if bottom: s.quad([P(-1,1,0),P(1,1,0),P(1,-1,0),P(-1,-1,0)],col=col)
     def done(s,shadow=True):
         if s.k: mesh(s.mat,s.v,s.n,s.u,s.i,s.t,col=np.array(s.c),shadow=shadow)
+def small(kind,a):
+    if kind!='tuft': return rnd(a,2048)
+    a=a[np.lexsort((np.round(a[:,3]*4),np.round(a[:,11]*2)))]; s=rnd(a[:,5],16); g=rnd(np.arctan2(a[:,2],a[:,0])*24/np.pi,1)*np.pi/24; c,t=np.cos(g)*s,np.sin(g)*s; a[:,0]=a[:,10]=c; a[:,2]=t; a[:,8]=-t; a[:,5]=s; a[:,[3,11]]=rnd(a[:,[3,11]],64); a[:,7]=rnd(a[:,7],128); a[:,12:]=rnd(a[:,12:],16); return a
 def inst(kind,rows): 
-    if len(rows): insts.append(dict(kind=kind,count=len(rows),b=put(np.array(rows),'<f4'),at=[float(np.mean([r[3] for r in rows])),float(np.mean([r[11] for r in rows]))]))
+    if len(rows): insts.append(dict(kind=kind,count=len(rows),b=put(small(kind,np.array(rows)),'<f4'),at=[float(np.mean([r[3] for r in rows])),float(np.mean([r[11] for r in rows]))]))
 def xf(x,n,h,ang=0,sc=1,tail=()):
     """Row for a MultiMesh. Angle against the clock from east, seen from above."""
     c,t=np.cos(ang)*sc,np.sin(ang)*sc; return [c,0,t,x,0,sc,0,h,-t,0,c,-n]+list(tail)
@@ -203,6 +207,7 @@ for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,
         a,b=q[k],q[(k+1)%4]; A=np.array([a[0],h+2.35,a[1]]); BB=np.array([b[0],h+2.35,b[1]]); nrm=(1,1,1); cl.quad([A,BB,top,top],col=col); cl.quad([A-[0,.28,0],BB-[0,.28,0],BB,A],col=col); st.box([a[0],h-.05,a[1]],ax,.045,2.4,.045,(.75,.75,.76))
         cl.quad([BB,A,top,top],col=np.array(col)*.45)
 for k in (iron,shut,con,glass,cl): k.done()
+huts=[]
 # --- vans and trailers in the paddock, posts for the marshals and cones
 van=Kit('iron'); vg=Kit('glass'); rub=Kit('concrete')
 def side_on(kit,c,ax,prof,half,col,h):
@@ -261,7 +266,7 @@ for sm in range(60,int(LEN)-40,130):
             if done_ or not(3.7<float(edge_gap(*p))<4.6): continue
             jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4)
             if ground[jy,ix_]!=0: continue
-            done_=True; posts+=1; g=float(land(*p)); inw=-LF[i]*sd; H_=H[i]; con2=(.62,.62,.60)
+            done_=True; posts+=1; huts.append((np.array(p),np.array(-LF[i]*sd),np.array(H[i]))); g=float(land(*p)); inw=-LF[i]*sd; H_=H[i]; con2=(.62,.62,.60)
             rub.box([p[0]-inw[0]*0,g-.1,p[1]],H_,1.9,.22,1.7,con2)
             wh,dk2,og=(.60,.61,.59),(.10,.105,.11),(.70,.24,.03); at=lambda a,b,y:[p[0]+H_[0]*a+inw[0]*b,g+y,p[1]+H_[1]*a+inw[1]*b]
             for q in (-.8,.8):      # sides with a window each
@@ -365,6 +370,25 @@ for x,n,b,h in tr:
 for v in cells.values(): inst('tree',v)
 for (k,_,_),v in close.items(): inst('real%d'%k,v)
 print('real trees',sum(map(len,close.values())))
+# --- people behind the barriers, marshals at their posts, and tall flags that move in the wind
+W4=np.array([w[:4] for w in walls]); folk={}; flags_=[]; F=np.random.default_rng(21)
+def free(p,lo,hi,room=.8):
+    if not lo<float(edge_gap(np.array([p[0]]),np.array([p[1]]))[0])<hi: return False
+    a,b=W4[:,:2],W4[:,2:]; d=b-a; t=np.clip(((p-a)*d).sum(1)/((d*d).sum(1)+1e-6),0,1); return np.linalg.norm(p-a-d*t[:,None],axis=1).min()>room
+def person(p,k,ht=1.): folk.setdefault((int(p[0]//90),int(p[1]//90)),[]).append(xf(p[0],p[1],float(land(*p))-.02,0,ht,(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random())))
+for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[(LEN*f,s_,F.integers(5,14)) for f in np.linspace(.12,.88,11) for s_ in(1,-1)]:
+    i=int(sm%LEN/LEN*N)%N
+    for _ in range(int(n)):
+        for _ in range(12):
+            j=(i+int(F.normal(0,9)/LEN*N))%N; o=(L[j] if side>0 else RR[j])+8.5+F.exponential(2.2); p=C[j]+LF[j]*side*o
+            if free(p,8.0,22): person(p,int(F.choice([0,1,2,3,4,6,7,8],p=[.15,.14,.14,.14,.12,.12,.07,.12])),F.uniform(.90,1.04)); break
+for p,inw,H_ in huts: q=p-inw*.15+H_*F.uniform(-.25,.25); person(q,int(F.choice([5,9])),1.0)
+for sm in np.arange(12,LEN,27.):
+    for side in (1,-1):
+        i=int(sm/LEN*N)%N; p=C[i]+LF[i]*side*((L[i] if side>0 else RR[i])+5.2+F.uniform(0,2))
+        if F.random()<.55 and free(p,4.6,9,.5): c=[(.80,.05,.04),(.02,.16,.55),(.90,.62,.03),(.02,.02,.025),(.85,.30,.03),(.04,.40,.20)][F.integers(6)]; flags_.append(xf(p[0],p[1],float(land(*p))-.05,F.uniform(-.25,.25)+.35,F.uniform(.92,1.08),(*c,F.random())))
+for v in folk.values(): inst('folk',v)
+inst('sail',flags_); print('people',sum(map(len,folk.values())),'flags',len(flags_))
 # --- grass that stands up beside the track
 cells={}; cnt=0
 for i in range(N):

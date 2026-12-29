@@ -11,7 +11,7 @@ void sky() {
 		float trees = 0.085 + 0.030 * sin(a * 61.0) + 0.018 * sin(a * 173.0 + 1.0);
 		vec3 land = mix(vec3(0.075, 0.095, 0.045), vec3(0.150, 0.148, 0.145), smoothstep(-0.05, -0.30, d.y)) * 1.1 * gain;
 		c = mix(c, vec3(0.055, 0.070, 0.045) * gain, smoothstep(trees + 0.012, trees - 0.012, d.y)); c = mix(c, land, smoothstep(0.004, -0.012, d.y));
-	} else { c = c * 1.25 + vec3(0.05, 0.09, 0.15); c = mix(c, vec3(0.86, 1.02, 1.20), pow(clamp(1.0 - d.y, 0.0, 1.0), 7.0) * 0.62); }     // Haze: thicker towards the horizon
+	} else { c = c * 1.75 + vec3(0.07, 0.15, 0.25); c = mix(c, vec3(1.25, 1.42, 1.58), pow(clamp(1.0 - d.y, 0.0, 1.0), 6.0) * 0.70); }     // Haze: thicker towards the horizon
 	if (AT_CUBEMAP_PASS && web > 0.5) { c = clamp(c * 0.5, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 	else if (web > 0.5) c /= 1.4142;
 	COLOR = c;

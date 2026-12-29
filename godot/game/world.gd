@@ -12,6 +12,7 @@ var panels: Array = []       ## Flag panels: where along the track, and their ma
 var lamps: Array[MeshInstance3D] = []
 var sun: DirectionalLight3D
 var env: Environment
+var grade: ColorRect
 var light := false           ## The plain look for slow machines
 var mats := {}
 var _lamp_off: StandardMaterial3D
@@ -45,7 +46,7 @@ func _materials() -> void:
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
-	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
+	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk")}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
@@ -69,13 +70,13 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		var n := MeshInstance3D.new(); n.mesh = mesh; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
-	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft()}
+	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft(), folk = _tree(), sail = _sail()}
 	if not light: _real(shapes)
 	for m: Dictionary in it.insts:
 		if light and (m.kind == "tuft" or m.kind.begins_with("real")): continue
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = cut.call(m.b).to_float32_array()
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.get(m.kind); add_child(n)
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "folk", "sail"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if m.kind.begins_with("real"): n.visibility_range_end = REACH + 45.0
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
@@ -94,10 +95,11 @@ func _sky() -> void:
 	env = Environment.new(); var sky := Sky.new(); sky.radiance_size = Sky.RADIANCE_SIZE_64 if light else Sky.RADIANCE_SIZE_256
 	sky.sky_material = shader("sky", {photo = load("res://art/sky.png"), turn = _turn(), gain = 0.62, web = 0.0 if big else 1.0}); env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.background_energy_multiplier = 1.0 if big else 1.4142; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.7; env.tonemap_agx_white = 12.0; env.tonemap_agx_contrast = 1.16
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.55; env.tonemap_agx_white = 12.0; env.tonemap_agx_contrast = 1.10
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.50, 0.60, 0.76); env.fog_density = 0.22; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
 	env.adjustment_enabled = false     # In the web renderer this cuts every highlight off at 1 before the tone curve (test/tone.gd)
 	if big: rich()
+	var lab := CanvasLayer.new(); lab.layer = 1; add_child(lab); grade = ColorRect.new(); grade.set_anchors_preset(Control.PRESET_FULL_RECT); grade.mouse_filter = Control.MOUSE_FILTER_IGNORE; grade.material = shader("grade", {cost = 0.0 if light else 1.0}); lab.add_child(grade)
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w)
 
 ## What only the big renderer has: shade in corners, light that bounces, reflections, haze with depth.
@@ -161,6 +163,19 @@ func _real(shapes: Dictionary) -> void:
 			var m: Dictionary = it.trees[k][part]; var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = _v3(cut.call(m.v)); a[Mesh.ARRAY_NORMAL] = _v3(cut.call(m.n)); a[Mesh.ARRAY_TEX_UV] = _v2(cut.call(m.uv)); a[Mesh.ARRAY_TEX_UV2] = _v2(cut.call(m.uv2)); a[Mesh.ARRAY_INDEX] = cut.call(m.i).to_int32_array()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); mesh.surface_set_material(mesh.get_surface_count() - 1, kinds[part])
 		shapes["real%d" % k] = mesh
+
+## A tall flag on a bent pole, as organisers put beside a track. UV2.x: how loose the cloth is there, 0 on the pole
+func _sail() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var bow := func(y: float) -> float: return 0.0 if y < 2.6 else -pow((y - 2.6) / 1.6, 2.0) * 0.42
+	for i in 14:
+		var y0 := 4.2 * i / 14.0; var y1 := 4.2 * (i + 1) / 14.0; var r0 := 0.022 * (1.0 - 0.6 * i / 14.0); var r1 := 0.022 * (1.0 - 0.6 * (i + 1) / 14.0)
+		for k in 6:
+			var a := TAU * k / 6.0; var b := TAU * (k + 1) / 6.0; var q := [Vector3(cos(a) * r0 + bow.call(y0), y0, sin(a) * r0), Vector3(cos(b) * r0 + bow.call(y0), y0, sin(b) * r0), Vector3(cos(b) * r1 + bow.call(y1), y1, sin(b) * r1), Vector3(cos(a) * r1 + bow.call(y1), y1, sin(a) * r1)]
+			for j: int in [0, 1, 2, 0, 2, 3]: st.set_normal(Vector3(cos(a), 0, sin(a))); st.set_uv(Vector2(0, 0)); st.set_uv2(Vector2(0, 1)); st.add_vertex(q[j])
+	for i in 18: for k in 6:
+		for j: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+			var v := (i + j.y) / 18.0; var u := (k + j.x) / 6.0; var y := 1.0 + 3.2 * v; var wide := 0.78 * (1.0 - pow(v, 5.0)) * (0.72 + 0.28 * smoothstep(0.0, 0.25, v)); var x: float = bow.call(y); st.set_normal(Vector3(0, 0, 1)); st.set_uv(Vector2(u, v)); st.set_uv2(Vector2(u * wide, 0)); st.add_vertex(Vector3(x + u * wide, y - u * 0.10 * (1.0 - v), 0))
+	return st.commit()
 
 func _tuft() -> ArrayMesh:   # Three crossed cards with a picture of real grass
 	var v := []; var uv := []; var ix := []
