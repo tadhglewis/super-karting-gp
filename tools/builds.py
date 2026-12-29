@@ -3,11 +3,11 @@ All programs have to be built behind the loading screen. This drives the races o
 tools/export.sh Web, serve build/web, then: python3 tools/builds.py http://127.0.0.1:9500/ [graphics setting, 0 is Low]. Takes about five minutes without a graphics card. CHROMIUM can hold the path of the browser."""
 import sys, os, asyncio, time
 from playwright.async_api import async_playwright
-WATCH = """(()=>{const P=WebGL2RenderingContext.prototype,src=new Map(),att=new Map(),B=window.builds={all:0,late:[],passes:{}};let f={},cur=null,view='',kind=new Map();
+WATCH = r"""(()=>{const P=WebGL2RenderingContext.prototype,src=new Map(),att=new Map(),B=window.builds={all:0,late:[],passes:{}};let f={},cur=null,view='',kind=new Map();
 const wrap=(n,fn)=>{const o=P[n];P[n]=function(...a){fn(a);return o.apply(this,a)}};
 wrap('shaderSource',a=>src.set(a[0],a[1]));wrap('attachShader',a=>{att.has(a[0])||att.set(a[0],[]);att.get(a[0]).push(src.get(a[1])||'')});
 wrap('linkProgram',a=>{const s=att.get(a[0]).join('\n');kind.set(a[0],/^#define DISABLE_FOG/m.test(s)?'depth ':'picture ');B.all++;
-  if(window.kwDrives)B.late.push([window.kwDrives,[...new Set([...s.matchAll(/\\bm_(\\w+)/g)].map(m=>m[1]))].slice(1,7).join(' '),[...new Set([...s.matchAll(/^#define ((?:USE|DISABLE|MODE)_\\w+)/gm)].map(m=>m[1]))].join(' ')])});
+  if(window.kwDrives)B.late.push([window.kwDrives,[...new Set([...s.matchAll(/\bm_(\w+)/g)].map(m=>m[1]))].slice(1,7).join(' '),[...new Set([...s.matchAll(/^#define ((?:USE|DISABLE|MODE)_\w+)/gm)].map(m=>m[1]))].join(' ')])});
 wrap('useProgram',a=>cur=a[0]);wrap('viewport',a=>view=a[2]+'x'+a[3]);
 const add=(n,k)=>{const e=f[(kind.get(cur)||'')+view]??=[0,0];e[0]++;e[1]+=n*k/3000};
 wrap('drawElements',a=>add(a[1],1));wrap('drawElementsInstanced',a=>add(a[1],a[4]));wrap('drawArrays',a=>add(a[2],1));wrap('drawArraysInstanced',a=>add(a[2],a[3]));

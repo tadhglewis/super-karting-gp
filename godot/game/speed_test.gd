@@ -33,9 +33,12 @@ func run() -> void:
 		if not Track.here(c.track): continue
 		main.opt.merge({track = c.track, cars = c.cars, sky = c.sky, hour = c.hour, laps = 5, kind = 0, level = 1, camera = 0, quali = 0}, true); var t := Time.get_ticks_msec(); await main._solo()
 		if main.state != "race": break
-		_say("window.kwDrives=" + JSON.stringify("%s, %s" % [c.track, c.says]))
 		var ready_in := (Time.get_ticks_msec() - t) / 1000.0; main.race._make_ai(main.race.me); main.hud.tell("SPEED TEST", "The computer drives. Just watch", 0, 4.0)
-		if not "grid" in main._debug_word and (not await _wait(func() -> bool: return main.race.phase == Race.GREEN) or not await _wait_secs(4.0)): break      # Tests on a computer without a graphics card only look at the grid
+		var word := "window.kwDrives=" + JSON.stringify("%s, %s" % [c.track, c.says])
+		if not "grid" in main._debug_word:
+			if not await _wait(func() -> bool: return main.race.phase == Race.GREEN): break
+			_say(word)
+			if not await _wait_secs(4.0): break      # Tests on a computer without a graphics card only look at the grid
 		_times.clear(); _sums = Vector3.ZERO; _steps = 0; RenderingServer.viewport_set_measure_render_time(main.picture.view.get_viewport_rid(), true); _last = Time.get_ticks_usec(); _measuring = true; RenderingServer.render_loop_enabled = not "blind" in main._debug_word; var whole := await _wait_secs(SECS); _measuring = false; RenderingServer.render_loop_enabled = true; RenderingServer.viewport_set_measure_render_time(main.picture.view.get_viewport_rid(), false)
 		_say("window.kwDrives=''")
 		if not whole or _times.size() < 3: break
