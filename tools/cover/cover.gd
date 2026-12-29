@@ -5,6 +5,10 @@ extends SceneTree
 class Early extends Node:
 	var f: Callable
 	func _process(d: float) -> void: f.call(d)
+## Draws by itself, because the engine draws nothing while another window covers this one, and the pictures would never come
+class Painter extends Node:
+	var on := false
+	func _process(_d: float) -> void: if on: RenderingServer.force_draw(true, Engine.time_scale / 60.0)
 var main: Node
 var p: Dictionary
 var was := {}
@@ -32,6 +36,7 @@ func _go() -> void:
 	main.opt.camera = 1 if q.kind == "open" else 0; main._place = r.place; if q.kind == "out": r.view.bare_head = true
 	var first := Early.new(); first.process_priority = -1000; root.add_child(first); first.f = func(_d: float) -> void: r.view.steered = state.steer; r.view._steer_v = state.v
 	var last := Early.new(); last.process_priority = 1000; root.add_child(last)
+	var paint := Painter.new(); paint.process_priority = 2000; root.add_child(paint)
 	var hold: float = q.get("hold", 0.0); var swing: float = q.get("swing", 2.3); var dive: float = q.get("dive", 1.4); var move: float = q.get("move", 3.0)
 	last.f = func(d: float) -> void:
 		var t: float = state.t; state.t += d; state.steer = r.view.steered; state.v = r.view._steer_v; c.h_offset = 0; c.v_offset = 0; var kart := r.view.global_transform
@@ -57,8 +62,8 @@ func _go() -> void:
 		var name := "%s_%04d.mkv" % [p.out, a]; var g := "lutrgb=r='pow(val/maxval,%s)*maxval':g='pow(val/maxval,%s)*maxval':b='pow(val/maxval,%s)*maxval'"
 		var made := OS.execute_with_pipe(p.ffmpeg, ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % [p.size[0], p.size[1]], "-r", "60", "-i", "-", "-vf", "format=gbrp16le,%s,tmix=frames=%d,select='eq(mod(n,%d),%d)',%s,format=gbrp,setpts=N/60/TB" % [g % ["2.2", "2.2", "2.2"], many, many, many - 1, g % ["0.4545", "0.4545", "0.4545"]], "-r", "60", "-c:v", "libx264rgb", "-qp", "0", "-preset", "ultrafast", name]); pipe = made.stdio; id = made.pid
 	main.set_process(false); main.set_physics_process(false); first.set_process(false); last.set_process(false)      # The screen on the wheel needs a few pictures before it shows anything
-	for i in 3: RenderingServer.render_loop_enabled = true; await RenderingServer.frame_post_draw
-	RenderingServer.render_loop_enabled = false; main.set_process(true); main.set_physics_process(true); first.set_process(true); last.set_process(true)
+	for i in 3: paint.on = true; await RenderingServer.frame_post_draw
+	paint.on = false; main.set_process(true); main.set_physics_process(true); first.set_process(true); last.set_process(true)
 	var clear: Array = p.get("blur", [1e9, 1e9])      # seconds until which the shutter is as open as on the cover, and when it has closed
 	print("begin ", R.time, " steer ", r.view.steered, " place ", r.place, " kart ", r.livery, " ", r.style, " ", r.number); var began := Time.get_ticks_msec(); var drawn := 0
 	for i in int(round(q.secs * 60)):
@@ -76,7 +81,7 @@ func _go() -> void:
 						var turns := smoothstep(hold, hold + 0.8, i / 60.0) if q.kind == "open" else 1.0; var along: Vector3 = now[r].origin - was[r].origin
 						for z: Racer in R.racers: if was.has(z): z.view.global_transform = _between(was[z], now[z], 1.0 + dt, turns)
 						c.global_transform = _between(cam_was, cam_now, 1.0 + dt, turns); c.global_position = (cam_now.origin + along * dt).lerp(c.global_position, turns)
-					RenderingServer.render_loop_enabled = true; await RenderingServer.frame_post_draw; im = root.get_texture().get_image(); RenderingServer.render_loop_enabled = false
+					paint.on = true; await RenderingServer.frame_post_draw; im = root.get_texture().get_image(); paint.on = false
 					if pipe: if im.get_format() != Image.FORMAT_RGB8: im.convert(Image.FORMAT_RGB8)
 					if pipe: pipe.store_buffer(im.get_data())
 					else: im.save_jpg("%s_%04d.jpg" % [p.out, n], 0.92)
