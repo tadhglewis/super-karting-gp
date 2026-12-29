@@ -172,7 +172,7 @@ func _tyres() -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rows: Array[Vector3] = []
 	for k in 3:
 		for p: Vector2 in [Vector2(0.215, 0.004), Vector2(0.272, 0.010), Vector2(0.301, 0.038), Vector2(0.309, 0.102), Vector2(0.301, 0.167), Vector2(0.272, 0.195), Vector2(0.215, 0.201)]: rows.append(Vector3(p.x, p.y + k * 0.205, k))
-	rows.append(Vector3(0.190, 0.590, 2)); rows.append(Vector3(0.180, 0.45, 2))
+	rows.append(Vector3(0.190, 0.590, 2)); rows.append(Vector3(0.182, 0.45, 2)); rows.append(Vector3(0.182, 0.24, 2)); rows.append(Vector3(0.0, 0.22, 2))     # Down the hole it ends in the dark, never in thin air
 	var sides := 16; var n := rows.size()
 	for i in sides + 1:
 		for j in n: st.set_uv(Vector2(float(i) / sides, float(j))); st.set_color(Color(rows[j].z / 2.0, 0, 0)); st.add_vertex(Vector3(cos(TAU * i / sides) * rows[j].x, rows[j].y, sin(TAU * i / sides) * rows[j].x))

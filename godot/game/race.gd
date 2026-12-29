@@ -355,14 +355,18 @@ func _pits(r: Racer, delta: float) -> void:
 			if r.pit != Racer.PARKING: v = minf(v, _queue(r))
 			if r.pit == Racer.LANE and r.pit_out and _busy(r, ends): v = minf(v, sqrt(2.0 * 3.0 * maxf(ends - 7.0 - r.pit_i, 0.0)) if r.pit_i < ends - 5 else 5.0)
 			var was := r.way_v; r.way_v = move_toward(r.way_v, v, (6.5 if v < r.way_v else 3.6) * delta); var push := (r.way_v - was) / delta
-			s.throttle = move_toward(s.throttle, clampf(0.12 + push * 0.18, 0.0, 0.8), delta * 4.0); s.brake = move_toward(s.brake, clampf(-push * 0.14 - 0.1, 0.0, 0.8), delta * 4.0); s.limit = 0.0; _roll(r, delta); s.shake = lerpf(s.shake, 0.06 * minf(r.way_v / 10.0, 1.0), 0.1); s.kerb = 0.0
+			# The driver's own feet: gas to pick up speed and a little to hold it, off it and on the brake to slow down. Whatever you press yourself, they do not listen
+			var gas := clampf(0.26 * minf(r.way_v / 4.0, 1.0) + push * 0.20, 0.0, 0.9) if push > -0.6 else 0.0; var stop := clampf(-push * 0.15 - 0.08, 0.0, 0.85)
+			r.feet = Vector2(move_toward(r.feet.x, gas, delta * 4.5), move_toward(r.feet.y, stop, delta * 4.5)); s.throttle = r.feet.x; s.brake = r.feet.y; s.limit = 0.0; _roll(r, delta); _rev(r, delta); s.shake = lerpf(s.shake, 0.06 * minf(r.way_v / 10.0, 1.0), 0.1); s.kerb = 0.0
 			match r.pit:
 				Racer.LANE when not r.pit_out: if left < r.way_box: r.pit = Racer.PARKING
 				Racer.PARKING:
-					if left < 0.12: r.from_pose = Transform3D(s.basis, s.pos); s.throttle = 0.0; s.brake = 0.0; r.pit = Racer.SERVICE; r.clock = 0.0; _plan(r); if r == me: said.emit("service", {})
+					if left < 0.12: r.from_pose = Transform3D(s.basis, s.pos); r.pit = Racer.SERVICE; r.clock = 0.0; _plan(r); if r == me: said.emit("service", {})
 				Racer.LEAVING: if r.way_at > r.way_box: r.pit = Racer.LANE; r.clock = 0.0; r.wants_pit = false
 				Racer.LANE: if left < 0.8 or r.pit_i >= ends + 20 or (r.pit_i > ends and pits.gap(s.pos) < -1.1): _hand_back(r)
 		Racer.SERVICE:
+			var goes := r.service - r.clock; var blip := 0.75 if (goes < 1.05 and goes > 0.80) or (goes < 0.55 and goes > 0.28) else 0.0      # Waits on the brake, and blips the engine twice before it is let go
+			r.feet = Vector2(move_toward(r.feet.x, blip, delta * 7.0), move_toward(r.feet.y, 0.55 if goes > 0.15 else 0.0, delta * 4.5)); s.throttle = r.feet.x; s.brake = r.feet.y; s.rpm = 1800.0; _rev(r, delta)
 			r.clock += delta; var up := minf(minf(r.clock * 1.5, (r.service - r.clock) * 2.0), 1.0); var p := r.from_pose; p.origin.y += 0.32 * smoothstep(0.0, 1.0, maxf(up, 0.0)); s.pos = p.origin; s.basis = p.basis; s.vel = Vector3.ZERO; s.axle = 0.0; s.wheel_l = 0.0
 			if "tyres" in r.jobs:      # One wheel after the other is new
 				for i in 4: if r.clock / r.service > (i + 1) / 5.0 and s.wear[i] + s.puncture[i] > 0.001: s.new_tyre(i)
@@ -375,7 +379,7 @@ func _pits(r: Racer, delta: float) -> void:
 
 ## Into the lane: from here the kart steers itself.
 func _enter(r: Racer, near: int, box: int, delta: float) -> void:
-	r.pit = Racer.LANE; r.pit_i = near; r.pit_out = false; r.served = false; r.in_pits = 0.0; r.box = box; _way_to_box(r); _roll(r, delta); _came_in(r)
+	r.feet = Vector2(r.sim.throttle, r.sim.brake); r.pit = Racer.LANE; r.pit_i = near; r.pit_out = false; r.served = false; r.in_pits = 0.0; r.box = box; _way_to_box(r); _roll(r, delta); _came_in(r)
 
 func box_of(r: Racer) -> int: return r.box if r.box >= 0 else r.slot % pits.boxes.size()
 
@@ -442,6 +446,10 @@ func _hand_back(r: Racer) -> void:
 	if r.ai: r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 
 ## Rolls the kart along its line: the rear axle stays on it, the front wheels point where it bends, so nothing slides.
+## The engine in the pits: what the wheels ask for, or higher when the gas is on and the clutch slips.
+func _rev(r: Racer, delta: float) -> void:
+	var up := lerpf(1800.0, KartSim.CLUTCH, clampf(r.feet.x * 0.85, 0.0, 1.0)); r.rev = move_toward(r.rev, up, delta * (26000.0 if up > r.rev else 9000.0)); r.sim.rpm = maxf(r.sim.rpm, r.rev)
+
 func _roll(r: Racer, delta: float) -> void:
 	var s := r.sim; r.way_at += r.way_v * delta; var w := r.way; var x := clampf(r.way_at / PitLane.STEP, 0.0, w.size() - 1.001); var i := int(x); var p := w[i].lerp(w[i + 1], x - i)
 	var a := w[maxi(i - 3, 0)]; var b := w[mini(i + 4, w.size() - 1)]; var c := w[mini(i + 11, w.size() - 1)]; var d := (b - a).normalized(); var ahead := (c - b).normalized() if c != b else d

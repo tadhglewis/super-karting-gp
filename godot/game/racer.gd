@@ -44,6 +44,8 @@ var told_tyres := false
 var told_stop := -1
 # Pits
 var pit := TRACK
+var feet := Vector2.ZERO      ## Gas and brake while the pits drive the kart
+var rev := 1800.0
 var pit_i := 0
 var box := -1            ## The box it goes to when it came in too late for its own
 var in_pits := 0.0      ## Seconds it has been driving about where the pits are
