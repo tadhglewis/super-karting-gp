@@ -15,9 +15,11 @@ signal race_on(grid: Array, late: bool)
 signal race_over
 signal news(what: String, more: String)
 
-const SEATS := 8                      ## People in a room
+const SEATS := 20                     ## People in a room
+const COMPANY := 8                   ## Karts in a public race while there are fewer people than that. Each new player takes the place of a computer
 const KARTS := 20                    ## On the grid, with the computer drivers
 const SEND := 0.05                   ## Seconds between two times that we tell where we are
+const CROWD := 8                     ## With more people than this, everyone tells it half as often. The room server passes each word on to all others, so 20 people are 6 times the work of 8
 const SILENT := 3000.0               ## A computer takes over a kart after this many ms without a word
 const BREAK := 14000.0               ## Between two public races
 const TO_GRID := 9000.0              ## Between the qualifying and its race, in ms
@@ -31,7 +33,7 @@ var on := false
 var open_to_all := false
 var look := {}                       ## name, number, livery, style
 var run := 0
-const PLAIN := {laps = 3, long = false, level = 2, damage = true, cars = 8, track = Track.FIRST, sky = 0, hour = 0, gears = false, quali = false, safety = true}
+const PLAIN := {laps = 3, long = false, level = 2, damage = true, cars = 0, track = Track.FIRST, sky = 0, hour = 0, gears = false, quali = false, safety = true}
 const VERSION := 2                   ## Goes up when a page from before can't take part in every race any more
 var cfg := PLAIN.duplicate()
 var track := Track.FIRST             ## The one this device has ready. Nobody gets a kart on a track that they haven't loaded
@@ -44,6 +46,7 @@ var late_car := {}                   ## The kart that a latecomer takes over, as
 var _go := 0.0
 var _lights := 0.0
 var _since := 0.0
+var _told := 0.0
 var _turn := 0
 var _rolled := false
 var _over := 0
@@ -97,7 +100,7 @@ func _options() -> Dictionary:
 func welcome() -> void: dl.with_friends(_options())
 func open(all: bool) -> void:
 	open_to_all = all; var o := _options()
-	if all: cfg = PLAIN.duplicate()
+	if all: cfg = PLAIN.merged({cars = COMPANY}, true)
 	var why := ""
 	if all: why = await dl.play_online(o)
 	else: why = await dl.join(o)
@@ -245,7 +248,7 @@ func _regrid(grid: Array) -> void:
 			if host() and not r.out: _drive_for(r, was)
 			if not _is_computer(was) and not r.out: news.emit("%s DROPPED OUT" % was_name.to_upper(), "A computer drives on")
 		else:
-			r.who = Racer.REMOTE; r.ai = null; _far[r] = FarKart.new(r, race.track, pack(r, now()), now())
+			r.who = Racer.REMOTE; r.ai = null; r.way.clear(); _far[r] = FarKart.new(r, race.track, pack(r, now()), now())
 			news.emit("%s IS %s" % [r.name.to_upper(), "BACK" if g.has("back") else "IN THE RACE"], "" if g.has("back") else "In %s's kart" % was_name)
 
 ## This device drives a kart from where it is now.
@@ -262,7 +265,7 @@ func _gone(p: Dictionary) -> void:
 	var grid: Array = dl.shared.get("grid", []).duplicate(true)
 	for i in grid.size(): if grid[i].id == p.id or grid[i].get("was", "") == p.id:
 		grid[i].erase("was"); grid[i].id = "c9%d" % i
-		if not with_computers(): grid[i].gone = true
+		if grid.filter(func(g: Dictionary) -> bool: return not g.get("gone", false)).size() > int(cfg.cars): grid[i].gone = true      # There are enough karts without it
 		dl.share({grid = grid}); return
 
 ## A player who takes over a room in which others race can't go on with a race that they never saw.
@@ -295,7 +298,7 @@ func _seats() -> void:
 			for q in grid.size(): if grid[q].get("was", "") == p.id: at = q; e.back = true
 			if at < 0: at = _free_seat(grid)
 			if at >= 0: e.car = _car(race.racers[at]); grid[at] = e; dl.share({grid = grid}); return
-			if grid.size() < SEATS and not with_computers() and race.order[0].lap < race.laps: grid.append(e); dl.share({grid = grid}); return
+			if grid.size() < KARTS and not grid.any(func(g: Dictionary) -> bool: return _is_computer(g.id) and not g.get("gone", false)) and race.order[0].lap < race.laps: grid.append(e); dl.share({grid = grid}); return
 
 ## The computer kart in the middle of the field: someone new has karts to catch and karts to hold off. -1 when the race is nearly over.
 func _free_seat(grid: Array) -> int:
@@ -355,7 +358,7 @@ static func _put_wear(s: KartSim, w: Array) -> void:
 func begin(late: bool) -> void:
 	for r in race.racers:
 		if r.who == Racer.REMOTE: _far[r] = FarKart.new(r, race.track, [], now())
-	race.touched = _touched; _safe(true)
+	race.touched = _touched; _safe(true); _last = now()      # The time in the room before this wasn't sleep
 	if not late: return
 	race.until = race.quali_time(); race.phase = Race.GREEN; race.time = maxf((now() - _lights) / 1000.0, 0.0); race.world.start_lights(0); _rolled = true
 	var ai: Variant = dl.me.get("ai")      # I drove the computer karts before my page was loaded again
@@ -417,7 +420,8 @@ func tick(delta: float) -> void:
 			_liars[r.id] = float(_liars.get(r.id, 0.0)) + f.lies; f.lies = 0
 			if _liars[r.id] > 40.0 and host(): _liars.erase(r.id); dl.kick(r.id)
 	for id: String in _liars: _liars[id] = maxf(_liars[id] - delta * 1.5, 0.0)
-	if not _asleep: dl.set_mine({k = pack(race.me, t)})      # The add-on sends the newest 20 times a second, so it has to be the newest all the time
+	_told += delta
+	if not _asleep and (here().size() <= CROWD or _told >= SEND * 2.0 - delta * 0.5): _told = 0.0; dl.set_mine({k = pack(race.me, t)})      # The add-on sends the newest 20 times a second, so it has to be the newest all the time
 	_since += delta
 	if _since < SEND: return
 	_since = fmod(_since, SEND); _turn += 1; var seated: bool = race.me.id == dl.me.id
