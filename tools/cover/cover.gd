@@ -79,7 +79,7 @@ func _go() -> void:
 					if pipe: pipe.store_buffer(im.get_data())
 					else: im.save_jpg("%s_%04d.jpg" % [p.out, n], 0.92)
 				for z: Racer in R.racers: z.view.global_transform = now[z]
-				c.global_transform = cam_now; main.set_process(true); main.set_physics_process(true); first.set_process(true); last.set_process(true)
+				c.global_transform = cam_now; main.set_process(true); main.set_physics_process(true); first.set_process(true); last.set_process(true); await process_frame      # From here to the next one the race goes on by one step
 			n += 1
 	print("end steer ", r.view.steered, " drawn ", drawn, " in ", (Time.get_ticks_msec() - began) / 1000, " s")
 	if pipe:
