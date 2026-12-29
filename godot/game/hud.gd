@@ -65,10 +65,10 @@ func _draw() -> void:
 	var me := race.me; var touch := controls.device == Controls.TOUCH; var k := 1.35 if touch else 1.0; draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k)); var z := size / k; var m := 18.0
 	_top(m, me)
 	if not race.practice and z.y > 420: _names(m, m + 62, touch)
-	if race.phase != Race.OVER: _tags(k, me); _to_pits(z, k, me)
+	if race.phase != Race.OVER: _tags(k, me); _behind(k, z, me); _to_pits(z, k, me)
 	_minimap(Rect2(z.x - 168 - m, m, 168, 150))
 	_kart(Vector2(z.x - m - 44, z.y - 78) if not touch else Vector2(z.x - m - 214, m + 58), me)
-	if not inside: _speed(Vector2(z.x * 0.5, z.y - 26), me)
+	if not inside and me.pit != Racer.SERVICE: _speed(Vector2(z.x * 0.5, z.y - 26), me)
 	_messages(z, me, touch)
 	if me.pit == Racer.SERVICE: _nuts(z, me)
 
@@ -124,12 +124,26 @@ func _tags(k: float, me: Racer) -> void:
 	var cam: Camera3D = race.world.eye.get_camera_3d(); var list := race.racers.duplicate(); var taken: Array[Rect2] = []; list.sort_custom(func(a: Racer, b: Racer) -> bool: return a.view.global_position.distance_squared_to(cam.global_position) < b.view.global_position.distance_squared_to(cam.global_position))
 	for r: Racer in list:
 		if r == me: continue
-		var p := r.view.global_position + Vector3(0, 1.02, 0); var d := p.distance_to(cam.global_position)
-		if d < 4.4 or d > 34.0 or cam.is_position_behind(p): continue
-		var a := clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - 4.4) / 1.2, 0.0, 1.0) * 0.92; var at := Picture.on_screen(cam, p) / k; var size_ := int(clampf(19.0 - d * 0.22, 12.0, 18.0)); var n := r.name; var w := _bold.get_string_size(n, 0, -1, size_).x
+		var p := r.view.global_position; p.y += lerpf(0.72, 1.02, clampf((p.distance_to(cam.global_position) - 2.5) / 5.0, 0.0, 1.0)); var d := p.distance_to(cam.global_position); var m := race.temper.threat(r, me); var near := 4.4 if m == 0 else 1.6      # Who has a score to settle keeps their name on when they are right beside you
+		if d < near or d > 34.0 or cam.is_position_behind(p): continue
+		var a := clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - near) / 1.2, 0.0, 1.0) * 0.92; var at := Picture.on_screen(cam, p) / k; var size_ := int(clampf(19.0 - d * 0.22, 12.0, 18.0)); var n := r.name; var w := _bold.get_string_size(n, 0, -1, size_).x
 		var box := Rect2(at + Vector2(-w * 0.5 - 13, -size_ - 3), Vector2(w + 20, size_ + 7))
 		if taken.any(func(q: Rect2) -> bool: return q.intersects(box)): continue      # The nearest one is the one that counts
 		taken.append(box); _box(box, Color(GLASS, 0.50 * a), 4); draw_rect(Rect2(at + Vector2(-w * 0.5 - 8, -size_ + 1), Vector2(4, size_ - 1)), Color(_seen(KartView.LIVERIES[r.livery % 12][0]), a)); _put(_bold, at + Vector2(-w * 0.5 + 1, 0), n, size_, Color(WHITE, a))
+		# Who has a score to settle carries a red mark, which beats when they are on their way
+		if m > 0: var c := at + Vector2(-w * 0.5 - 22, -size_ * 0.36); var b := 1.0 if m == 1 else 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.018); draw_circle(c, 7.5 if m == 1 else 7.5 + 2.0 * b, Color(0.90, 0.09, 0.05, a * (0.8 if m == 1 else b))); _put(_bold, c + Vector2(0, 5), "!", 15, Color(WHITE, a), 1)
+
+## Who is coming for you and can't be seen yet: a red arrow at the bottom, on the side they are on.
+func _behind(k: float, z: Vector2, me: Racer) -> void:
+	var cam: Camera3D = race.world.eye.get_camera_3d()
+	for r: Racer in race.racers:
+		var m := race.temper.threat(r, me); if m == 0 or r.pit != Racer.TRACK: continue
+		var p := r.view.global_position; var d := p.distance_to(me.view.global_position); if d > (26.0 if m == 2 else 13.0) or r.done > me.done + 1.5: continue
+		var in_view := not cam.is_position_behind(p) and Rect2(30, 30, z.x - 60, z.y - 150).has_point(Picture.on_screen(cam, p + Vector3(0, 0.6, 0)) / k)
+		if in_view: continue
+		var side := cam.global_basis.x.dot(p - cam.global_position); var beat := 0.7 if m == 1 else 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.018); var c := Vector2(clampf(z.x * 0.5 + side * z.x * 0.075, 150.0, z.x - 260.0), z.y - 116.0); var a := clampf((26.0 - d) / 8.0, 0.0, 1.0) * beat; var w := _bold.get_string_size(r.name, 0, -1, 15).x
+		if absf(c.x - z.x * 0.5) < 150.0: c.x = z.x * 0.5 + (150.0 if side > 0.0 else -150.0)      # Not over the speed
+		_box(Rect2(c + Vector2(-w * 0.5 - 24, -17), Vector2(w + 34, 25)), Color(0.72, 0.06, 0.03, 0.82 * a), 5); draw_colored_polygon(PackedVector2Array([c + Vector2(-w * 0.5 - 18, -10), c + Vector2(-w * 0.5 - 6, -10), c + Vector2(-w * 0.5 - 12, 1)]), Color(WHITE, a)); _put(_bold, c + Vector2(-w * 0.5, 1), r.name, 15, Color(WHITE, a))
 
 ## A kart's colour, light enough for a dark ground.
 static func _seen(c: Color) -> Color: return c.lightened(clampf(0.7 - c.get_luminance(), 0.08, 0.5))

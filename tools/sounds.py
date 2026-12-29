@@ -79,3 +79,13 @@ n=int(SR*1.5); tt=np.arange(n)/n     # Metal over asphalt: a rough grind with ri
 def metal(f): return .30*np.exp(-((np.log(f/900))/.8)**2)+sum(g*np.exp(-((f-c)/w)**2) for c,w,g in ((1240,40,.9),(1890,55,.7),(2760,80,.6),(4150,140,.4)))
 save('rim',loopnoise(n,metal)*(1+.45*np.sin(2*np.pi*13*tt)+.3*loopnoise(n,lambda f:(f<40)*1.)/8),.8)
 print(sorted(os.listdir(O)))
+# Fuel that burns late in the exhaust: a sharp front that rattles through the pipe (its length gives the note), and air pushed out below it
+def pop(seed,secs,low,sharp,tail):
+    q=np.random.default_rng(seed); t=np.arange(int(SR*secs))/SR; x=np.zeros(len(t)); b=int(SR*.0035); x[:b]+=np.linspace(1,-.6,b)*1.6; x[:int(SR*.02)]+=q.normal(size=int(SR*.02))*np.exp(-np.arange(int(SR*.02))/SR*sharp)*.9
+    k=np.zeros(int(SR*.05)); k[0]=1
+    for n_,g in ((1,-.62),(2,.42),(3,-.28),(4,.18),(5,-.12)): k[int(n_*.0052*SR*q.uniform(.97,1.03))]+=g
+    y=fftconvolve(x,k)[:len(t)]; y=y+.8*sum(np.exp(-t*(34+i*14))*np.sin(2*np.pi*f*t+i)*g for i,(f,g) in enumerate(((182*q.uniform(.94,1.06),.7),(410*q.uniform(.94,1.06),.45),(845,.25))))
+    y+=low*np.exp(-t*21)*np.sin(2*np.pi*(58+75*np.exp(-t*45))*t)+tail*np.exp(-t*13)*sosfilt(band(0,160,1500),q.normal(size=len(t)))
+    return np.tanh(y*1.3)*np.minimum(1,(secs-t)*60)
+for i in (1,2,3): save(f'pop{i}',pop(20+i,.32,.35,420,.35),.85)
+save('pop_big',pop(31,.60,1.5,240,1.1),.95)

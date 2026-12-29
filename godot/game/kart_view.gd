@@ -157,7 +157,8 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 		if distance < 30.0:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
 			var down: Vector3 = wheels[i].basis.inverse() * Vector3.DOWN; var m := tyre_paint[i]; m.set_shader_parameter("down", Vector2(down.y, down.z)); m.set_shader_parameter("squash", s.squash[i]); m.set_shader_parameter("push", clampf(s.g_force.x * s.load[i] / SIDEWALL, -0.02, 0.02) * -side * -1.0)
 	kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
-	blob.position = Vector3(0, -KartSim.height() + 0.022, 0.05); blob.visible = s.pos.y - s.track.land(s.pos.x, s.pos.z) < 0.5
+	# Flat on the road however far the kart leans
+	var road := s.track.normal(s.pos.x, s.pos.z); var nose := s.basis.z.slide(road).normalized(); var under := Transform3D(Basis(road.cross(nose), road, nose), Vector3(s.pos.x, s.track.land(s.pos.x, s.pos.z) + 0.022, s.pos.z) + nose * 0.05); blob.transform = Transform3D(s.basis, s.pos).affine_inverse() * under; blob.visible = s.pos.y - s.track.land(s.pos.x, s.pos.z) < 0.5
 	_droop = lerpf(_droop, s.bumper, minf(delta * 8.0, 1.0)); var hang := smoothstep(0.35, 1.0, _droop); var buzz := minf(s.shake, 1.0) * 0.004 * sin(_rattle * 2.1)
 	var fair: Node3D = kart.get_node("fairing"); fair.rotation = Vector3(hang * 0.20 + buzz * (1.0 + 6.0 * hang), hang * 0.10 * s.steering_side, hang * 0.05 * s.steering_side); fair.position = Vector3(0, 0.1 - hang * 0.045, -0.8 + hang * 0.05)
 	fair.transform = _bend(s, -0.8) * fair.transform

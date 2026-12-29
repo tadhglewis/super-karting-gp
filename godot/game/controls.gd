@@ -32,6 +32,8 @@ var _loose := 0.0         ## How much of its grip the loaded rear tyre uses, and
 var _side := 0.0
 var _along := 0.0
 var _ease := 1.0
+var _was_slip := 0.0
+var _weight := 600.0      ## On the rear axle, evened out
 var _drive := 1.0
 var _ramp := 0.0
 var _asked := 0.0         ## What you ask for, after the keys were made smooth
@@ -130,7 +132,7 @@ func read(delta: float, s: KartSim) -> void:
 		back = _key([KEY_B, KEY_SHIFT]); digital = true
 	_view.visible = driving and device == TOUCH
 	if _view.visible: _view.queue_redraw()
-	var v := s.speed(); var asked := clampf(want * sense, -1.0, 1.0); s.calm = [0.0, 0.85, 1.0][help]; var rear := s.slip[2] if s.load[2] > s.load[3] else s.slip[3]; _loose = lerpf(_loose, rear, 1.0 - exp(-delta * 12.0)); _side = lerpf(_side, absf(s._slip_y[2] if s.load[2] > s.load[3] else s._slip_y[3]) / 0.115, 1.0 - exp(-delta * 14.0))
+	var v := s.speed(); var asked := clampf(want * sense, -1.0, 1.0); s.calm = [0.7, 0.85, 1.0][help]; var rear := s.slip[2] if s.load[2] > s.load[3] else s.slip[3]; _loose = lerpf(_loose, rear, 1.0 - exp(-delta * 12.0)); _side = lerpf(_side, absf(s._slip_y[2] if s.load[2] > s.load[3] else s._slip_y[3]) / 0.115, 1.0 - exp(-delta * 14.0))
 	# Keys go from nothing to all the way in a third of a second, starting gently, and let go faster than that, so a tap is a small correction at any speed
 	if digital: _ramp = move_toward(_ramp, asked, delta * (3.4 if asked * _asked >= 0.0 and absf(asked) > absf(_asked) else 6.5)); _asked = lerpf(_asked, _ramp, 1.0 - exp(-delta * 26.0))
 	else: _asked = move_toward(lerpf(_asked, asked, 1.0 - exp(-delta * 19.0)), asked, delta * 0.3); _ramp = _asked
@@ -155,10 +157,11 @@ func read(delta: float, s: KartSim) -> void:
 		if start: s.hang_way = signf(asked)
 	else: s.hang = 0.0
 	var out_b := brake
+	if help == 0: out_b = minf(brake, 0.70 * (1.0 - 0.45 * absf(_asked))) if digital or device == TOUCH else brake * brake * 0.35 + brake * 0.65      # A key has no halfway, so it stops just short of locking the axle. A trigger does
 	if help > 0:    # Eases off before the rear tyres lock or spin
-		# What the bend leaves of the grip goes to the brake, and a little less than that when the back starts to go
-		var spare := maxf(sqrt(maxf(1.0 - pow(absf(s.goal if not is_nan(s.goal) else 0.0) * v / maxf(s.bite, 4.0), 2.0), 0.0)), 0.42) * clampf(1.9 - _loose * 0.75, 0.35, 1.0)
-		_ease = lerpf(_ease, spare, 1.0 - exp(-delta * 10.0)); out_b *= _ease
+		# A good foot: as hard as the rear tyres hold, less what the bend takes of their grip, and a little off the moment they start to lock. Steady, so that it never pumps
+		var now := rear; var rise := now - _was_slip; _was_slip = now; _weight = lerpf(_weight, s.load[2] + s.load[3], 1.0 - exp(-delta * 7.0)); var bend := minf(absf(s.goal if not is_nan(s.goal) else 0.0) * v / maxf(s.bite, 4.0), 0.94)
+		var most := clampf(_weight * 2.05 * KartSim.RADIUS_R / 260.0, 0.35, 1.0) * maxf(sqrt(1.0 - bend * bend), 0.40) * clampf(1.0 + (1.0 - now) * 0.16 - rise * 0.55, 0.45, 1.12); _ease = lerpf(_ease, most, 1.0 - exp(-delta * (34.0 if most < _ease else 14.0))); out_b = minf(out_b, _ease)
 	# Keep the brake on once you stand still, and you push the kart back
 	_still = _still + delta if b > 0.3 and g < 0.1 and (v < 0.5 or s.backing) and not s.held else 0.0; s.backing = _still > 0.45
 	s.steer = steer; s.throttle = gas if out_b < 0.05 or help == 0 else 0.0; s.brake = out_b

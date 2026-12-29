@@ -47,6 +47,10 @@ func sparks(pos: Vector3, hard: float, vel := Vector3.ZERO) -> void:
 		puff(pos + Vector3(randfn(0, 0.05), randf_range(0.03, 0.12), randfn(0, 0.05)), going + Vector3(randfn(0, 2.3), absf(randfn(0.9, 1.5)), randfn(0, 2.3)), randf_range(0.0022, 0.0045), 0.0, randf_range(0.2, 0.75), Color(1, 1, 1, 1)); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
 	for i in clampi(int(hard * 0.8), 1, 5): puff(pos + Vector3(randfn(0, 0.12), 0.12, randfn(0, 0.12)), going * 0.7 + Vector3(randfn(0, 0.5), 0.4, randfn(0, 0.5)), 0.10, 0.9, randf_range(0.35, 0.8), Color(0.62, 0.60, 0.58, 0.20))
 
+## Glowing crumbs of soot out of the exhaust.
+func glow(pos: Vector3, vel: Vector3, n: int) -> void:
+	for i in n: puff(pos, vel + Vector3(randfn(0, 0.7), randfn(0.3, 0.6), randfn(0, 0.7)), randf_range(0.002, 0.0035), 0.0, randf_range(0.15, 0.4), Color.WHITE); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
+
 ## How dark a mark is at this slip: a grey smear in a hard corner, black when it locks or spins.
 static func darkness(slip: float, weight: float) -> float: return (0.42 * smoothstep(BEGIN, 1.0, slip) + 0.50 * smoothstep(0.95, 1.9, slip)) * clampf(weight / 420.0, 0.25, 1.15)
 
@@ -108,8 +112,8 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 				else: puff(at + Vector3(0, 0.05, 0), s.vel * 0.45 + Vector3(randfn(0, 0.9), randf_range(1.0, 3.2), randfn(0, 0.9)), randf_range(0.03, 0.07), 0.0, 0.8, Color(0.10, 0.16, 0.035, 1.0) if randf() < 0.7 else Color(0.13, 0.09, 0.05, 1.0))
 		if away < 30.0:
 			# Two-stroke oil in the exhaust: a thin blue haze, most when it gets on the gas
-			var gas := s.throttle * clampf(s.rpm / 9000.0, 0.3, 1.0); var tail := s.pos + s.basis * Vector3(0.36, 0.02, 0.86)
-			if gas > 0.25 and randf() < delta * 13.0 * gas: puff(tail, s.vel * 0.55 + s.basis.z * 1.6 + Vector3(0, 0.15, 0), 0.10, 0.65, 0.55 + 0.4 * randf(), Color(0.52, 0.60, 0.74, 0.085 + 0.05 * float(s.rpm < 8000.0)))
+			var gas := s.throttle * clampf(s.rpm / 9000.0, 0.3, 1.0); var tail := s.pos + s.basis * Backfire.TIP
+			if gas > 0.25 and randf() < delta * 13.0 * gas: puff(tail, s.vel * 0.62 + s.basis * Backfire.WAY * 1.5, 0.10, 0.65, 0.55 + 0.4 * randf(), Color(0.52, 0.60, 0.74, 0.085 + 0.05 * float(s.rpm < 8000.0)))
 			# The floor tray hits the kerb
 			_kick[r] -= delta
 			if s.kerb > 0.9 and v > 13.0 and absf(s.g_force.y) > 0.55 and _kick[r] < 0.0 and randf() < delta * 9.0:
