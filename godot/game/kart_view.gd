@@ -232,6 +232,7 @@ func _gears(s: KartSim, delta: float) -> void:
 	if moving and s.shifting <= 0.0:
 		if s.throttle > 0.3 and s.gear < 6: soon = s.rpm > 10500.0 and s.rpm + clampf(_rise, 0.0, 6000.0) * (HAND_OUT + 0.08 if reach < 1.0 else 0.85) > KartSim.UP_AT and (not s.by_itself or s.worth())
 		elif s.brake > 0.2 and s.gear > 1: soon = s.too_high()
+		if not soon and s.gear > 2 and _rise < 0.0: soon = s.speed() / KartSim.RADIUS_R * s.in_gear(s.gear) * 9.5493 + maxf(_rise, -5000.0) * (HAND_OUT + 0.08) < 8300.0
 	# Once the hand leaves the wheel it goes all the way, and once it goes back it only turns round for a gear that has really changed
 	var out := _todo != 0 or _stroke > 0.0 or (soon and (_going >= 0.0 or reach == 0.0)); _stay = STAYS if out or (_going > 0.0 and reach < 1.0) else _stay - delta; out = _stay > 0.0 and moving
 	var pace := (1.0 / HAND_OUT if _todo == 0 else 1.5 / HAND_OUT) if out else -1.0 / HAND_BACK; _going = move_toward(_going, pace, delta * 60.0); reach = clampf(reach + _going * delta, 0.0, 1.0); if reach == (1.0 if _going > 0.0 else 0.0): _going = 0.0
