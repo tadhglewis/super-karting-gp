@@ -187,7 +187,7 @@ func _minimap(r: Rect2, edge := 13.0) -> void:
 	var order: Array[Racer] = race.racers.duplicate(); order.sort_custom(func(a: Racer, b: Racer) -> bool: return a.sim.pos.distance_squared_to(race.me.sim.pos) < b.sim.pos.distance_squared_to(race.me.sim.pos)); var near := [0, 0]
 	for r2: Racer in order:
 		if r2 == race.me: continue
-		var c: Color = KartView.LIVERIES[r2.livery % 12][0]; var at: Vector2 = to.call(r2.sim.pos)
+		var c: Color = KartView.LIVERIES[r2.livery % KartView.LIVERIES.size()][0]; var at: Vector2 = to.call(r2.sim.pos)
 		if at.distance_to(me) < 12.0 + 6.0 * near.max(): var side2 := int((r2.sim.pos - race.me.sim.pos).dot(ahead) < 0.0); at = to.call(t.place(race.me.s + (13.0 + near[side2] * 6.5) / k * (-1.0 if side2 else 1.0), 0.0)); near[side2] += 1      # Close together: lined up in front of your arrow and behind it, so that you see them all
 		draw_circle(at, 5.8, Color(0.02, 0.02, 0.02, 0.95), true, -1.0, true); draw_circle(at, 4.3, _seen(c), true, -1.0, true)
 	for q: Array in [[1.35, Color(0.02, 0.02, 0.02, 0.95)], [1.0, YELLOW]]: var u: float = q[0]; draw_colored_polygon(PackedVector2Array([me + go * 9 * u, me + (-go * 6 + out * 5.6) * u, me - go * 3 * u, me + (-go * 6 - out * 5.6) * u]), q[1])
