@@ -345,7 +345,7 @@ func _sheet(answer: String) -> void:
 	var f := _sheet_done; _sheet_done = Callable()
 	if answer and f.is_valid(): f.call(JSON.parse_string(answer))
 
-func _look_now() -> Dictionary: return {name = opt.name, number = opt.number, livery = opt.livery if opt.livery < KartView.FREE else KartView.LIKE[opt.livery - KartView.FREE], style = opt.style}
+func _look_now() -> Dictionary: return {name = opt.name, number = opt.number, livery = opt.livery, style = opt.style, helmet = opt.helmet, plate = opt.plate}
 ## With an invite, or a room from before the page was loaded again, this goes straight there. It also makes "Play with friends" in the site's menu work.
 func _meet(room: String) -> void:
 	var go := func() -> void: net.look = _look_now(); if room: _wait_page("Joining room %s…" % room)
@@ -383,7 +383,8 @@ func _start_alone() -> void:
 
 func _net_race(grid: Array, late: bool) -> void:
 	season.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.level = int(net.cfg.level); race.damage = net.cfg.damage
-	for g: Dictionary in grid: race.add(Racer.ME if g.id == DevsListened.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id))
+	for g: Dictionary in grid:
+		var r := race.add(Racer.ME if g.id == DevsListened.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); r.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0)))
 	_begin(late)
 
 func _begin(late: bool) -> void:
