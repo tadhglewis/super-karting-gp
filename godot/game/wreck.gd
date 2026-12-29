@@ -23,7 +23,7 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 	for i in range(_all.size() - 1, -1, -1):
 		var q := _all[i]; q.t += delta
 		if q.t > STAYS and q.mid.distance_squared_to(eye) > 3600.0: q.n.queue_free(); _all.remove_at(i); continue
-		_knock(q, racers)
+		_knock(q, racers); if q.t < 0.8: _clear(q)
 		if q.still > 0.4: continue
 		var left := minf(delta, 0.05)
 		while left > 0.0: _fly(q, minf(left, 1.0 / 60.0)); left -= 1.0 / 60.0
@@ -32,11 +32,19 @@ func _shed(r: Racer, i: int, eye: Vector3) -> void:
 	off.emit(r.sim.pos, i, r)
 	if r.sim.pos.distance_squared_to(eye) > 14400.0 or not r.view.visible: return
 	var n := r.view.piece(i); add_child(n); n.visibility_range_end = 110.0; var box := n.mesh.get_aabb(); var s := r.sim; var x := s.basis.x; var up := s.basis.y
-	var side := -1.0 if i == 0 else (1.0 if i == 1 else (1.0 if randf() < 0.5 else -1.0)); var v := s.speed(); var fast := clampf(v / 20.0, 0.0, 1.3)
-	var vel := s.vel * ([0.90, 0.90, 0.80, 0.94][i] as float) + x * side * randf_range(0.8, 2.2) + Vector3.UP * (randf_range(4.0, 5.4) if i == 3 else randf_range(1.4, 2.8)) * (0.35 + 0.65 * fast)      # The air is under the nose, and throws it up
-	var spin := x * randf_range(3.0, 7.0) * fast * (1.0 if i == 3 else -0.6) + up * randfn(0, 3.0) + s.basis.z * randfn(0, 2.0)
-	var mid: Vector3 = n.transform * box.get_center(); _all.append({n = n, box = box, mid = mid, turn = n.transform.basis.orthonormalized(), vel = vel, spin = spin, half = box.size * 0.5, t = 0.0, still = 0.0, hit = 0.6})
+	var side: float = r.view.side_[i]; var v := s.speed(); var fast := clampf(v / 20.0, 0.0, 1.3)
+	# The loose end digs into the road and pulls it out from under the kart to that side
+	var vel := s.vel * randf_range(0.90, 0.96) + x * side * randf_range(2.0, 3.2) * (0.5 + 0.5 * fast) + Vector3.UP * randf_range(0.5, 1.5) * (0.4 + 0.6 * fast)
+	var spin := up * -side * randf_range(3.0, 6.5) * fast + s.basis.z * randf_range(-3.0, 3.0) * fast + x * randf_range(-2.5, 1.0) * fast
+	var mid: Vector3 = n.transform * box.get_center(); _all.append({n = n, box = box, mid = mid, turn = n.transform.basis.orthonormalized(), vel = vel, spin = spin, half = box.size * 0.5, t = 0.0, still = 0.0, hit = 0.6, from = r})
 	if _all.size() > MOST: _all.pop_front().n.queue_free()
+
+## It does not go through the kart it came off, but along its side or under its nose.
+func _clear(q: Dictionary) -> void:
+	var s: KartSim = q.from.sim; var at: Vector3 = (q.mid - s.pos) * s.basis; var out := 0.72 + (q.half as Vector3).z
+	if at.z < -0.75 or at.z > 0.75 or absf(at.x) > out: return
+	var side := signf(at.x) if absf(at.x) > 0.1 else 1.0; var goes: float = (q.vel - s.vel).dot(s.basis.x) * side
+	if goes < 3.0: q.vel += s.basis.x * side * (3.0 - goes) * 0.35; q.spin += s.basis.y * -side * 0.8
 
 func _knock(q: Dictionary, racers: Array[Racer]) -> void:
 	if q.t < q.hit: return

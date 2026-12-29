@@ -59,7 +59,6 @@ var _turn := 0
 var _late := 0.0
 var _said := Vector3(-1, -1, -1)
 var _whole: Array[Mesh] = []
-var _rags: Array[Mesh] = []     ## What is left of a tyre that has blown, front and rear
 var _pedal := Vector2.ZERO    ## Brake and gas, as far as the feet have pressed them
 const COLUMN_FOOT := Vector3(0, 0.1184, -0.5628)          ## Where the plate sits that pulls the track rods
 const COLUMN_WAY := Vector3(0, 0.6672, 0.7449)            ## Up along the steering column
@@ -82,7 +81,6 @@ func setup(livery: int, style: int, number: int) -> void:
 	for i in 4:
 		var w: MeshInstance3D = (f if i < 2 else r).duplicate(); var m := rubber(i < 2); w.material_override = m; tyre_paint.append(m); kart.add_child(w); w.position = spots[i]; wheels.append(w)
 	_whole = [(f as MeshInstance3D).mesh, (r as MeshInstance3D).mesh]; f.free(); r.free()
-	_rags = [(kart.get_node("burst_front") as MeshInstance3D).mesh, (kart.get_node("burst_rear") as MeshInstance3D).mesh]; kart.get_node("burst_front").free(); kart.get_node("burst_rear").free()
 	for q: String in PIECES: var n: MeshInstance3D = kart.get_node(q); _made[q] = n.mesh; n.free()
 	_made.piece_nose = (kart.get_node("fairing") as MeshInstance3D).mesh
 	if _light == null: _light = load("res://models/kart_far.scn")
@@ -231,7 +229,7 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
 		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)) * (Basis(Vector3.UP, PI) if side < 0.0 else Basis()), p)
-		var gone := s.puncture[i] > 0.5; if gone != wheels[i].get_meta("gone", false): wheels[i].set_meta("gone", gone); (wheels[i] as MeshInstance3D).mesh = (_rags if gone else _whole)[0 if front else 1]; tyre_paint[i].set_shader_parameter("burst", s.puncture[i])
+		var gone := s.puncture[i] > 0.5; if gone != wheels[i].get_meta("gone", false): wheels[i].set_meta("gone", gone); tyre_paint[i].set_shader_parameter("burst", s.puncture[i])
 		if detail == WHOLE:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
 			var down: Vector3 = wheels[i].basis.inverse() * Vector3.DOWN; var m := tyre_paint[i]; m.set_shader_parameter("down", Vector2(down.y, down.z)); m.set_shader_parameter("squash", s.squash[i]); m.set_shader_parameter("push", clampf(s.g_force.x * s.load[i] / SIDEWALL, -0.02, 0.02) * -side * -1.0)
 	if detail == WHOLE: kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
@@ -249,11 +247,15 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 
 ## Bodywork that is bent, hangs loose or is gone. Each part swings on what still holds it: the air gets under it, bumps and corners throw it about, and it knocks on the road. The shader moves it, on the whole kart and on the light one.
 const PIECES := ["piece_pod_l", "piece_pod_r", "piece_tail"]
-const HINGE := [Vector3(-0.46, 0.10, 0.26), Vector3(0.46, 0.10, 0.26), Vector3(0, 0.17, 0.62), Vector3(0, 0.17, -0.62), Vector3(0, 0.20, -0.60)]      ## Left pod, right pod, rear bumper, front bumper, the panel with the number
-const LOW := [-0.10, -0.10, -0.16, -0.10, -0.10]      ## Down to the road, or to whatever is behind it
-const HIGH := [0.12, 0.12, 0.35, 0.85, 0.20]
+const HOLDS := [Vector3(-0.46, 0.13, -0.30), Vector3(0.46, 0.13, -0.30), Vector3(0.30, 0.17, 0.62), Vector3(0.24, 0.15, -0.68), Vector3(0, 0.20, -0.62)]      ## What still holds them: left pod, right pod, rear bumper, front bumper (those two on the side that is not loose), the panel with the number
+const ROAD := [0.055, 0.055, 0.075, 0.038, 0.0]      ## How far the loose end can sink before it lies on the road, rad
+const TOP := [0.18, 0.18, 0.28, 0.36, 0.0]
 var _swing: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
-var _swing_v: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+var _lift := [0.0, 0.0, 0.0, 0.0, 0.0]        ## Of the loose end, rad
+var _lift_v := [0.0, 0.0, 0.0, 0.0, 0.0]
+var _back := [0.0, 0.0, 0.0, 0.0, 0.0]        ## How far the road has dragged it round
+var _back_v := [0.0, 0.0, 0.0, 0.0, 0.0]
+var side_ := [-1.0, 1.0, 1.0, 1.0, 1.0]       ## Which end is loose
 var _hangs := false
 var _gust := 0.0
 ## On a bare rim the kart hangs to that corner a bit further than the physics lets it.
@@ -268,31 +270,47 @@ func _lean(s: KartSim, delta: float) -> void:
 func _flap(s: KartSim, delta: float, distance: float) -> void:
 	var worst := maxf(maxf(s.bumper, s.tail), maxf(s.pod_l, s.pod_r))
 	if worst < 0.12 and not _hangs: return
-	_hangs = worst >= 0.12; var turn := PackedVector4Array(); var move := PackedVector4Array(); turn.resize(5); move.resize(5); var v := s.vel.length(); var air := minf(v * v / 484.0, 1.6); _gust += delta * (5.0 + v * 0.55)
+	_hangs = worst >= 0.12; var turn := PackedVector4Array(); var move := PackedVector4Array(); turn.resize(5); move.resize(5); var v := s.vel.length(); _gust += delta * (20.0 + v * 3.0)
 	var much := [s.pod_l, s.pod_r, s.tail, s.bumper, s.bumper]
 	if _hangs: for i in 5:
-		var x: float = much[i]; var side := -1.0 if i == 0 else (1.0 if i == 1 else s.steering_side); var bent := clampf(x / KartSim.LOOSE, 0.0, 1.0); var free := clampf((x - KartSim.LOOSE) / (KartSim.OFF - KartSim.LOOSE), 0.0, 1.0)
-		if x < 0.12: _swing[i] = Vector3.ZERO; _swing_v[i] = Vector3.ZERO; continue
-		var rest := Vector3([-0.02, -0.02, -0.03, -0.035, 0.03][i], [0.05, 0.05, 0.04, 0.05, 0.04][i] * -side, [0.05, 0.05, 0.05, 0.05, 0.05][i] * -side) * bent
-		if x <= KartSim.LOOSE or distance > 60.0: _swing[i] = rest + Vector3(0.012 * bent * minf(s.shake * 3.0, 1.0) * sin(_gust * 5.0 + i), 0, 0); _swing_v[i] = Vector3.ZERO
+		var x: float = much[i]; var bent := clampf(x / KartSim.LOOSE, 0.0, 1.0); var free := clampf((x - KartSim.LOOSE) / (KartSim.OFF - KartSim.LOOSE), 0.0, 1.0)
+		if x < 0.12: _swing[i] = Vector3.ZERO; _lift[i] = 0.0; _back[i] = 0.0; continue
+		if x <= KartSim.LOOSE and i > 1: side_[i] = s.steering_side
+		var side: float = side_[i]; var shiver := (minf(v / 14.0, 1.2) + minf(s.shake, 1.0)) * Vector3(sin(_gust * 1.9 + i), sin(_gust * 1.37 + i * 2.0), sin(_gust * 2.23 + i * 3.0))
+		if i == 4:      # Held by a bracket on the column as well: it only leans and rattles
+			var slack := 0.0 if x <= KartSim.LOOSE else (0.55 + 0.45 * free); var h := minf(delta, 0.05)      # A bolt has gone: it leans over to one side and sways on the other
+			_back_v[i] += ((0.10 * slack - _back[i]) * 420.0 - _back_v[i] * 7.0 + slack * (randfn(0, 1.0) * (18.0 + 55.0 * minf(v / 20.0, 1.2) + 60.0 * minf(s.shake, 1.0)) + s.g_force.x * side * 6.0)) * h; _back[i] = clampf(_back[i] + _back_v[i] * h, -0.06, 0.24)
+			_swing[i] = Vector3(0.012 * bent - 0.045 * slack, 0.015 * side * bent, side * (0.02 * bent + _back[i])) + shiver * (0.0015 * bent + 0.006 * slack)
+		elif x <= KartSim.LOOSE or distance > 60.0: _lift[i] = -ROAD[i] * bent * 0.7; _back[i] = 0.035 * bent; _lift_v[i] = 0.0; _back_v[i] = 0.0; _swing[i] = _pose(i, side, 0.0) + shiver * 0.0012 * bent
 		else:
-			var strength: float = [0.55, 0.55, 0.6, 1.0, 0.75][i]; var a := 0.45 + 0.55 * free; var g := _gust + i * 2.1
-			rest += Vector3([0.0, 0.0, -0.10, -0.08 + 0.36 * minf(air * 1.3, 1.2) * a, 0.03][i], [0.20, 0.20, 0.10, 0.06, 0.0][i] * -side * a, [0.03, 0.03, 0.12, 0.10, 0.0][i] * -side * a)
-			var bump := Vector3(sin(g * 5.3), sin(g * 4.1 + 1.0), sin(g * 6.1 + 2.0)) * (minf(s.shake, 1.0) * 90.0 + s.kerb * 60.0 * minf(v / 10.0, 1.0)); var gust := Vector3(sin(g) + 0.7 * sin(g * 1.73 + 0.6), 0.45 * sin(g * 1.21 + 2.0), 0.40 * sin(g * 1.47 + 4.0)) * (air * 62.0 + minf(v / 8.0, 1.0) * 16.0)
-			var force := (bump + gust + Vector3(-s.g_force.y * 6.0, s.g_force.x * 7.0, s.g_force.x * 4.0)) * strength * a; var w := lerpf(17.0, 10.0, free); var left := minf(delta, 0.05)
-			while left > 0.0:
-				var h := minf(left, 1.0 / 90.0); left -= h; _swing_v[i] += (force - (_swing[i] - rest) * w * w - _swing_v[i] * 0.22 * w) * h; _swing[i] += _swing_v[i] * h
-				if _swing[i].x < LOW[i]: _swing[i].x = LOW[i]; _swing_v[i].x = absf(_swing_v[i].x) * 0.5
-				elif _swing[i].x > HIGH[i]: _swing[i].x = HIGH[i]; _swing_v[i].x = -absf(_swing_v[i].x) * 0.3
-			_swing[i].y = clampf(_swing[i].y, -0.42, 0.42) if i > 1 else (clampf(_swing[i].y, 0.0, 0.5) if i == 0 else clampf(_swing[i].y, -0.5, 0.0)); _swing[i].z = clampf(_swing[i].z, -0.28, 0.28)
-		var b := Basis.from_euler(_swing[i]); var q := b.get_rotation_quaternion(); var o: Vector3 = HINGE[i]; var m := o - b * o; if i == 3: m.y -= 0.02 * free
+			_hop(i, s, v, free, delta); _swing[i] = _pose(i, side, free) + shiver * (0.004 + 0.004 * free)
+		var b := Basis.from_euler(_swing[i]); var q := b.get_rotation_quaternion(); var o := _hold(i); var m := o - b * o
 		turn[i] = Vector4(q.x, q.y, q.z, q.w); move[i] = Vector4(m.x, m.y, m.z, 1.0 if i < 4 and x >= KartSim.OFF else 0.0)
 	paint.set_shader_parameter("loose_turn", turn); paint.set_shader_parameter("loose_move", move)
+
+func drags(i: int) -> bool: return _lift[i] < 0.01 - ROAD[i]
+func _hold(i: int) -> Vector3: var o: Vector3 = HOLDS[i]; return Vector3(-o.x * side_[i], o.y, o.z) if i == 2 or i == 3 else o
+func _pose(i: int, side: float, free: float) -> Vector3: return Vector3(-_lift[i], side * _back[i], 0) if i < 2 else Vector3((-0.045 if i == 3 else 0.03) * free, -side * _back[i], side * _lift[i])
+
+## The loose end is a weight: it lies on the road and drags, every bump and the tyre behind it throw it up, and it falls back and knocks. The faster, the more the air carries it.
+func _hop(i: int, s: KartSim, v: float, free: float, delta: float) -> void:
+	var left := minf(delta, 0.05); var fast := minf(v / 22.0, 1.3); var low: float = -ROAD[i]; var top: float = TOP[i]
+	while left > 0.0:
+		var h := minf(left, 1.0 / 120.0); left -= h; var down: bool = _lift[i] <= low + 0.002
+		_lift_v[i] -= 19.0 * (1.0 - 0.55 * minf(fast * fast, 1.0) * float(i > 1)) * h; _lift_v[i] *= 1.0 - 0.8 * h
+		if v > 2.0 and randf() < h * (2.0 + 9.0 * fast + 14.0 * s.kerb + 6.0 * minf(s.shake, 1.0)) * (1.0 if down else 0.15):
+			_lift_v[i] += randf_range(0.7, 1.7 + 2.8 * fast * free) * (1.0 + 0.6 * s.kerb) * (0.7 if i < 2 else 1.0); _back_v[i] -= randf_range(0.0, 1.6) * fast
+		_lift[i] += _lift_v[i] * h
+		if _lift[i] < low: _lift[i] = low; _lift_v[i] = -_lift_v[i] * 0.30 if _lift_v[i] < -0.4 else 0.0
+		elif _lift[i] > top: _lift[i] = top; _lift_v[i] *= -0.2
+		var most: float = [0.13, 0.13, 0.20, 0.16][i] * (0.45 + 0.55 * free); _back_v[i] += ((most * (0.4 + 0.6 * minf(fast * 1.5, 1.0)) - _back[i]) * 170.0 - _back_v[i] * 9.0) * h; _back[i] += _back_v[i] * h
+		if _back[i] > most + 0.03: _back[i] = most + 0.03; _back_v[i] *= -0.35
+		elif _back[i] < -0.05: _back[i] = -0.05; _back_v[i] *= -0.2
 
 ## A part by itself, as it was in the moment when it came off: its shape, its paint, and where it is on the kart.
 func piece(i: int) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = _made[(PIECES + ["piece_nose"])[i]]; var m: ShaderMaterial = paint.duplicate(); m.set_shader_parameter("loose_turn", PackedVector4Array([Vector4(), Vector4(), Vector4(), Vector4(), Vector4()])); m.set_shader_parameter("loose_move", PackedVector4Array([Vector4(), Vector4(), Vector4(), Vector4(), Vector4()])); n.material_override = m
-	var b := Basis.from_euler(_swing[i]); var o: Vector3 = HINGE[i]; n.transform = global_transform * Transform3D(Basis(), kart.position) * Transform3D(b, o - b * o) * Transform3D(Basis(), Vector3(0, 0.1, -0.8) if i == 3 else Vector3.ZERO); return n
+	var b := Basis.from_euler(_swing[i]); var o := _hold(i); n.transform = global_transform * Transform3D(Basis(), kart.position) * Transform3D(b, o - b * o) * Transform3D(Basis(), Vector3(0, 0.1, -0.8) if i == 3 else Vector3.ZERO); return n
 
 func _damage(s: KartSim) -> void:
 	var dents := 0.0

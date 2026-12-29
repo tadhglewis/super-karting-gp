@@ -26,11 +26,11 @@ varying float harm; varying vec4 mat; varying vec3 q; varying flat int kind; var
 void vertex() { mat = CUSTOM0; q = CUSTOM1.xyz; kind = int(COLOR.a * 16.0 + 0.5); tint = COLOR.rgb; qn = NORMAL; vec3 whole = VERTEX;
 	harm = 0.0; float rim = max(smoothstep(0.40, 0.52, abs(q.x)), smoothstep(0.60, 0.72, abs(q.z)));
 	if (rim > 0.0 && kind != 10 && kind != 11 && kind != 3 && kind != 4) for (int i = 0; i < 6; i++) if (dents[i].z > 0.0) {
-		vec2 d = q.xz - dents[i].xy; float w = smoothstep(0.36, 0.03, length(d * vec2(1.0, 0.85))) * rim; if (w <= 0.0) continue;
-		vec2 inward = -normalize(dents[i].xy); vec2 along = vec2(-inward.y, inward.x); float l = dot(d, along); float a = dents[i].w; float deep = dents[i].z;
-		float fold = sin(l * 31.0 + q.y * 17.0 + a) + 0.6 * sin(l * 57.0 - q.y * 39.0 + a * 2.7);      // Plastic buckles, it does not flow
-		VERTEX.xz += inward * deep * w * (1.0 + 0.28 * fold); VERTEX.y += deep * w * 0.35 * sin(l * 23.0 + a * 1.7);
-		float tilt = (cos(l * 31.0 + q.y * 17.0 + a) * 31.0 + 0.6 * cos(l * 57.0 - q.y * 39.0 + a * 2.7) * 57.0) * 0.28 * deep * w; NORMAL.xz += along * tilt * 0.55; NORMAL.y += tilt * 0.35;
+		vec2 d = q.xz - dents[i].xy; vec2 inward = -normalize(dents[i].xy); vec2 along = vec2(-inward.y, inward.x); float l = dot(d, along); float a = dents[i].w; float deep = min(dents[i].z, 0.075);
+		float far = length(vec2(l * 1.15, dot(d, inward) * 0.8)); float w = clamp((0.21 + 0.02 * sin(a) - far) / 0.17, 0.0, 1.0) * rim; if (w <= 0.0) continue;      // Hard plastic: pushed in flat where it was struck, with a crease around that, and the rest keeps its shape
+		float fold = abs(fract(l * 6.3 + q.y * 2.6 + a) - 0.5) * 2.0 - 0.5;
+		VERTEX.xz += inward * deep * w * (0.80 + 0.22 * fold); VERTEX.y -= deep * w * 0.16;
+		NORMAL.xz += along * sign(l) * step(w, 0.98) * deep * 5.0; NORMAL.y += (fold > 0.0 ? 1.0 : -1.0) * deep * w * 1.4;
 		harm = max(harm, w * clamp(deep * 14.0, 0.0, 1.0));
 	}
 	NORMAL = normalize(NORMAL);
@@ -67,6 +67,8 @@ void fragment() {
 		// Plastic that has raced: fine scratches show the white under the ink, the edges and the belly are scraped and grey
 		float near = smoothstep(9.0, 2.0, -VERTEX.z); float rub = 0.10 + rubbed; float edge = smoothstep(0.10, 0.045, q.y) * step(0.2, abs(q.z)); float patchy = texture(noise, q.xz * 1.1 + q.y * 0.7).b; float s = smoothstep(0.62 - 0.35 * rub, 1.0 - 0.3 * rub, d.r + 0.25 * edge) * smoothstep(0.50 - 0.4 * rub, 0.75, patchy) * near;
 		c = mix(c, mix(c, vec3(0.62, 0.61, 0.58), 0.55), s * 0.65); float scrape = smoothstep(0.66, 0.84, edge * 0.50 + mix(d2.g, patchy, 0.6) * 0.5 + rubbed * 0.35 * d.g); c = mix(c, vec3(0.10, 0.098, 0.093), scrape * 0.8);
+		if (harm > 0.12) {      // Where it folded it went white, and it cracked
+			float vein = abs(texture(noise, q.xy * 1.7 + q.z * 1.3).r - 0.5); float stress = smoothstep(0.10, 0.02, vein) * smoothstep(0.12, 0.6, harm); c = mix(c, vec3(0.66, 0.65, 0.62), stress * 0.45); float crack = smoothstep(0.012, 0.005, vein) * smoothstep(0.35, 0.6, harm); c = mix(c, vec3(0.008), crack); }
 		rough = 0.17 + 0.10 * patchy + 0.35 * s + 0.5 * scrape; { vec2 g = q.xz * 0.45 + q.y * 0.6; float g0 = textureLod(detail, g, 2.5).b; dent = vec2(textureLod(detail, g + vec2(0.012, 0.0), 2.5).b - g0, textureLod(detail, g + vec2(0.0, 0.012), 2.5).b - g0) * (0.35 + 2.2 * rubbed); } coat = 1.0 - scrape; clean = yellow; metal = flake * 0.72 * (1.0 - yellow) * (1.0 - scrape) * (1.0 - ink); rough = mix(rough, rough + 0.10, flake * (1.0 - yellow));
 	}
 	else if (kind == 2) { vec3 d = around(detail, q * 4.0, nq); c = mix(vec3(0.030, 0.030, 0.032), vec3(0.085, 0.083, 0.080), smoothstep(0.35, 0.9, d.r * 0.8 + d.g * 0.35)); rough = 0.46 + 0.3 * d.g; dusty += 0.15; }
