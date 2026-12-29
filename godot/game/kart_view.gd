@@ -162,13 +162,15 @@ func set_revs(rpm: float) -> void:
 	for i in lights.size(): lights[i].color = Color(0.02, 0.02, 0.02) if rpm < 11500.0 + i * (550.0 if not _kit else 420.0) else (Color(0.1, 1.0, 0.2) if i < 2 else (Color(1.0, 0.75, 0.05) if i < 4 else Color(1.0, 0.08, 0.05)))
 	if not small.is_empty(): small[0].text = str(int(rpm / 100.0) * 100)
 
-## The number of the gear takes the place of the water temperature on the small screen.
+## On the kart with gears the gear stands beside the speed, as big, in a box of its own.
 var _gear_now := 0
 func show_gear(s: KartSim) -> void:
-	if not s.gears or small.size() < 2 or s.gear == _gear_now: return
-	if _gear_now == 0:
-		for l: Node in small[1].get_parent().get_children(): if l is Label and l.text == "H2O": l.text = "GEAR"
-	_gear_now = s.gear; small[1].text = str(s.gear)
+	if not s.gears or display == null or s.gear == _gear_now: return
+	if _gear_num == null:
+		var v := display.get_parent(); var box := ColorRect.new(); box.color = Color(0.05, 0.045, 0.02); box.position = Vector2(300, 106); box.size = Vector2(120, 99); v.add_child(box)
+		_gear_num = display.duplicate(); _gear_num.position = Vector2(300, 102); _gear_num.size = Vector2(120, 106); _gear_num.add_theme_color_override("font_color", Color(0.80, 0.70, 0.16)); v.add_child(_gear_num); display.size.x = 300
+	_gear_now = s.gear; _gear_num.text = str(s.gear); _dash_in = 0.0
+var _gear_num: Label
 
 ## The driver's right hand and the gear lever. A hand can't be at the lever the moment you press the button, so it goes there when a change is near, as a driver's does: at high revs, or while braking.
 ## Pulled for a gear up, pushed for one down, and the spring brings the lever back to the middle.
