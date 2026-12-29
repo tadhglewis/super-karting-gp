@@ -11,6 +11,7 @@ for lo,hi in zip(*(lambda q:(q[:-1],q[1:]))([-R,*K.get('seams',[]),R])):      # 
 s,c=[bs(g[:,1],g[:,0],g[:,3],k,[n,n],[[-R,R]]*2)[0] for k in ('sum','count')]; s=np.nan_to_num(s); soft=lambda a,k:gf(a.astype('f8'),k)
 light=soft(s,2.2)/np.maximum(soft(c,2.2),1e-3); some=soft(c,2.5)
 tar=(light<K.get('dark',.82)); wet=light<K.get('wet',.38); tar=cv2.morphologyEx(tar.astype('u1'),cv2.MORPH_OPEN,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(5,5))); tar=cv2.morphologyEx(tar,cv2.MORPH_CLOSE,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(7,7)))
+if K.get('woods'): q=np.load(IN+'/tops.npz')['h']; q=cv2.resize((soft(q>3.5,3.)>K['woods']).astype('u1'),(n,n),interpolation=cv2.INTER_NEAREST); tar[q>0]=0      # Under trees the ground looks dark too
 lab,k=label(tar); big=np.bincount(lab.ravel()); tar=(big[lab]>K.get('least',500)*4)&(lab>0); hole,k=label(~tar); big=np.bincount(hole.ravel()); tar|=(big[hole]<60*4)
 out=np.where(tar,2,0).astype('u1')
 houses=np.zeros((n,n),'u1'); px=lambda q:((np.asarray(q,float)+R)/r*16-8).round().astype('i4').reshape(-1,1,2)
