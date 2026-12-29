@@ -7,7 +7,7 @@ A=np.array
 def put(k,P,col,kind,uv,n,sh=1.,own=0.):
     """A triangle: three points as (east, height, north), seen from the side n points to."""
     P=A(P,float); n=A(n,float); q=k.k; f=-np.cross(P[1]-P[0],P[2]-P[0])
-    if f@n<0: P=P[[0,2,1]]; uv=[uv[0],uv[2],uv[1]]
+    if f@(n if n.ndim==1 else n.mean(0))<0: P=P[[0,2,1]]; uv=[uv[0],uv[2],uv[1]]; n=n if n.ndim==1 else n[[0,2,1]]
     N=n if n.ndim==2 else [n/(np.linalg.norm(n)+1e-9)]*3; k.v+=list(P); k.n+=list(N); t=P[1]-P[0]; k.t+=[t/(np.linalg.norm(t)+1e-9)]*3; k.u+=[tuple(u) for u in uv]; k.c+=[(*col,(KIND[kind]+.5)/16)]*3; k.w=getattr(k,'w',[]); k.w+=[(own,sh)]*3; k.i+=[(q,q+2,q+1)]; k.k+=3
 def thin(k,on=True):
     """From here on the shapes are too flat to be missed from far away (city.py, finish), until the next `thin(k,False)`."""
