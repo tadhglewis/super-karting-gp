@@ -37,7 +37,7 @@ func _own() -> void: menu.row("YOUR OWN CHAMPIONSHIP" if all.cup.is_empty() else
 func cup() -> void:
 	var o := all.last_cup; var levels: Array = main.LEVELS; var at := Season.tracks().map(func(id: String) -> String: return Track.ALL[id])
 	menu.show_page("cup", "CHAMPIONSHIP", "Points after every race, most points wins. " + ("All of it at %s." % at[0] if at.size() == 1 else "The tracks take turns: %s." % ", ".join(at)))
-	menu.row("START", func() -> void: all.start_cup(); table(all.cup), true)
+	menu.row("START", func() -> void: all.start_cup(); table(all.cup), true).set_meta("wide", true)
 	menu.option("Races", HOW_MANY, maxi(HOW_MANY.find(int(o.rounds)), 0), func(i: int) -> void: o.rounds = HOW_MANY[i]; all.save()); menu.option("Laps", LAPS, maxi(LAPS.find(int(o.laps)), 0), func(i: int) -> void: o.laps = LAPS[i]; all.save())
 	menu.option("Kind", KINDS, int(o.kind), func(i: int) -> void: o.kind = i; all.save()); menu.option("Other karts", range(1, Season.PEOPLE.size()), int(o.cars) - 1, func(i: int) -> void: o.cars = i + 1; all.save())
 	menu.option("Qualifying", ["Off", "One part", "Three parts"], int(o.quali), func(i: int) -> void: o.quali = i; all.save())
