@@ -263,8 +263,18 @@ for sm in range(60,int(LEN)-40,130):
             if ground[jy,ix_]!=0: continue
             done_=True; posts+=1; g=float(land(*p)); inw=-LF[i]*sd; H_=H[i]; con2=(.62,.62,.60)
             rub.box([p[0]-inw[0]*0,g-.1,p[1]],H_,1.9,.22,1.7,con2)
-            for q in (-.8,.8): van.box([p[0]+H_[0]*q-inw[0]*.0,g+.1,p[1]+H_[1]*q],inw,1.4,2.05,.05,(.84,.84,.82))
-            van.box([p[0]-inw[0]*.7,g+.1,p[1]-inw[1]*.7],H_,1.6,2.05,.05,(.84,.84,.82)); van.box([p[0]+inw[0]*.68,g+.1,p[1]+inw[1]*.68],H_,1.6,.95,.05,(.88,.36,.03)); van.box([p[0],g+2.12,p[1]],H_,1.9,.07,1.75,(.16,.17,.18),True)
+            wh,dk2,og=(.60,.61,.59),(.10,.105,.11),(.70,.24,.03); at=lambda a,b,y:[p[0]+H_[0]*a+inw[0]*b,g+y,p[1]+H_[1]*a+inw[1]*b]
+            for q in (-.8,.8):      # sides with a window each
+                van.box(at(q,0,.1),inw,1.4,.95,.05,wh); van.box(at(q,-.52,1.05),inw,.36,.72,.05,wh); van.box(at(q,.52,1.05),inw,.36,.72,.05,wh); van.box(at(q,0,1.77),inw,1.4,.38,.05,wh)
+                vg.box(at(q,0,1.05),inw,.70,.72,.012); van.box(at(q,0,1.03),inw,.76,.05,.09,dk2,True); van.box(at(q,0,1.75),inw,.76,.05,.09,dk2,True); van.box(at(q,0,.1),inw,1.42,.22,.062,dk2); van.box(at(q,0,1.90),inw,1.42,.12,.062,og,True)
+            # the back: a door with a frame, hinges, a handle and a vent
+            van.box(at(0,-.7,.1),H_,1.6,2.05,.05,wh); van.box(at(0,-.7,1.90),H_,1.62,.12,.062,og,True); van.box(at(-.60,-.7,.1),H_,.40,.22,.062,dk2); van.box(at(.60,-.7,.1),H_,.40,.22,.062,dk2)
+            van.box(at(0,-.72,.14),H_,.78,1.72,.05,(.40,.42,.42)); [van.box(at(e_,-.73,.12),H_,.05,1.78,.07,dk2) for e_ in(-.41,.41)]; van.box(at(0,-.73,1.86),H_,.87,.05,.07,dk2,True); van.box(at(.30,-.76,1.02),H_,.12,.03,.05,(.62,.63,.64),True)
+            [van.box(at(-.38,-.755,y_),H_,.10,.06,.03,dk2,True) for y_ in(.40,1.0,1.6)]; [van.box(at(0,-.75,1.46+.05*y_),H_,.36,.022,.03,dk2,True) for y_ in range(5)]
+            [van.box(at(a_,b_,.1),H_,.07,2.06,.07,dk2) for a_ in(-.8,.8) for b_ in(-.7,.68)]     # corner posts
+            van.box(at(0,.68,.1),H_,1.6,.95,.05,og); van.box(at(0,.70,1.05),H_,1.64,.04,.16,dk2,True); van.box(at(.98,.45,.35),H_,.14,.42,.14,(.52,.03,.02),True); van.box(at(.98,.45,.77),H_,.05,.08,.05,dk2)
+            van.box(at(-.96,.60,.2),H_,.02,1.5,.02,(.5,.5,.5))
+            van.box([p[0],g+2.14,p[1]],H_,1.95,.05,1.80,(.20,.21,.22),True); van.box(at(0,.88,2.10),H_,1.95,.09,.04,dk2,True)
     i=int((sm+70)%LEN/LEN*N)%N
     for sd in (1,-1):
         for k in range(3):
@@ -336,30 +346,37 @@ if len(ii):
 tr=np.array(json.load(open(D+'/data/trees.json'))['trees']); tr=tr[tr[:,3]>2.5]; keep=[]
 FIT=json.load(open(D+'/data/trees_fit.json')); gx=edge_gap(tr[:,0],tr[:,1]); tr=tr[gx>2.5]
 ang=R.random(900)*6.283; rad=R.uniform(385,470,900); ring=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),0*ang,R.uniform(14,24,900)],1); ring[:,2]=land(ring[:,0],ring[:,1])
-tr=np.concatenate([tr,ring]); cells={}
+tr=np.concatenate([tr,ring]); cells={}; close={}; gx=edge_gap(tr[:,0],tr[:,1]); tm=np.array([0,6,12,24])
+NEAR=80.; SHAPE={0:(0,1.),1:(1,1.),4:(2,1.),7:(3,1.),6:(4,1.)}      # which cut-out belongs to which real tree
+ti=-1
 for x,n,b,h in tr:
+    ti+=1
     lone=(np.hypot(tr[:,0]-x,tr[:,1]-n)<9).sum()<3
     # Carolina woods: tall pines over broad crowns, and young growth that closes the edge of the wood down to the ground
     k=R.choice([0,1,2,3,4,5,7,6],p=[.13,.13,.13,.06,.17,.16,.16,.06]) if h>11 and not lone else R.choice([4,5,7,8,6])
-    cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h/FIT[k][1],(k,R.uniform(.92,1.10),R.uniform(.72,1.18),R.random())))
+    if gx[ti]<NEAR:      # Close to the track a real tree stands there, and its picture takes over from 70 m
+        k=int(R.choice([0,1,4],p=[.36,.30,.34]) if h>9 else R.choice([4,7,6],p=[.4,.2,.4])); q=(R.random(),R.uniform(.80,1.16),R.random()); close.setdefault((SHAPE[k][0],int(x//45),int(n//45)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16
+    cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.72,1.18),R.random())))
     if not lone:
         for _ in range(2):
             a=R.random()*6.283; r_=R.uniform(1.5,5.5); x2,n2=x+r_*np.cos(a),n+r_*np.sin(a)
             if edge_gap(np.array([x2]),np.array([n2]))[0]<4: continue
             k=int(R.choice([9,10])); h2=R.uniform(2.6,6.0); cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x2,n2,float(land(x2,n2))-.25,0,h2/FIT[k][1],(k,R.uniform(.95,1.3),R.uniform(.62,1.0),R.random())))
 for v in cells.values(): inst('tree',v)
+for (k,_,_),v in close.items(): inst('real%d'%k,v)
+print('real trees',sum(map(len,close.values())))
 # --- grass that stands up beside the track
 cells={}; cnt=0
 for i in range(N):
     for side in (1,-1):
         w=(L[i] if side>0 else RR[i])+(1.0 if (KL if side>0 else KR)[i]>.4 else .05)
-        for _ in range(52):
-            o=w+R.exponential(2.6)+.06; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
+        for _ in range(100):
+            o=w+R.exponential(4.2)+.03; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
             jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4)
             if not(0<=jy<1140 and 0<=ix_<1160) or ground[jy,ix_]!=0: continue
             q=C-p; dd=np.einsum('ij,ij->i',q,q).argmin(); la=((p-C[dd])*LF[dd]).sum()
             if -RR[dd]-.05<la<L[dd]+.05: continue
-            cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.022,R.random()*6.3,R.uniform(.6,1.05)*(1.5 if R.random()<.07 else 1),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
+            cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.022,R.random()*6.3,R.uniform(.45,.85)*(1.6 if R.random()<.05 else 1),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
 for v in cells.values(): inst('tuft',v)
 import gzip
 open(D+'/world/world.gz','wb').write(gzip.compress(bytes(blob),9,mtime=0))

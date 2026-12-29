@@ -39,7 +39,7 @@ quilt=arm&~inner;
 seam(z-.050,x,tor); seam(z-.078,x,tor); seam((ax-.115-.05*np.abs(z-.12)),z,tor&front); seam(z+.10*ax-.398,x,tor); seam(ax-.152,z,(S&(z>.42)&(z<.56))*1.)
 seam(s1-.02*np.cos(a1)-.110,a1*.05,up); seam(s2+.03*np.cos(a2)-.131,a2*.04,fore); seam((ca-.63)*.07,z,leg); seam(z+.03*ca+.477,ca*.08,leg); seam((inv+.62)*.045,np.where(fore,s2,s1),arm)
 # ribbed stretch panels: small of the back, knees, elbows, under the arms
-def rib(m,v,p=.0052,h=.55): global H; H+=m*h*np.sin(v*2*math.pi/p)
+def rib(m,v,p=.0085,h=.42): global H; H+=m*h*np.sin(v*2*math.pi/p)
 kn=leg&(np.abs(z+.36)<.045)&(ca>-2)&(y>.02); lay(kn*1.,0,0,.06); rib(kn,z); rib(tor&~front&(z>.09)&(z<.20),z); lay((tor&~front&(z>.09)&(z<.20))*1.,0,0,.05); rib(arm&inner,np.where(fore,s2,s1)); seam(np.abs(z+.36)-.045,x,leg&(y>.02))
 # quilting on the shoulders
 sho=S&(z>.46)&(ax<.2)&(ax>.05); d1=(ax+z)*.7071; d2=(ax-z)*.7071
@@ -76,7 +76,25 @@ g=reg==1; px,py,pz=[pos[...,i] for i in range(3)]; lay(g*1.,0,0,.045); s5,a5,_=a
 # The back of the hand is the side away from the wheel, seen in the pose it is modelled in
 ax_=np.array([0,.60,-.72]); ax_/=np.linalg.norm(ax_); rel=pos-np.array([0,.120,.515]); al=rel@ax_; rad=np.linalg.norm(rel-al[...,None]*ax_,axis=-1)-.165; ur=np.array([0,.72,.60])/np.linalg.norm([.72,.60]); up_=rel@ur
 bk=g*sm(.018,.022,rad)*sm(-.090,-.086,al)*sm(.034,.030,al); lay(bk,1,0,0); lay(bk*band(al+.55*up_,.004,.011),0,0,.90); lay(bk*band(al+.55*up_,.018,.006),0,1,0); lay(g*sm(.018,.022,rad)*band(al,.030,.012),0,0,.10)
-seam((rad-.020),al,g*sm(-.090,-.086,al)*sm(.034,.030,al)); seam(al-.031,up_,g*(rad>.018)); H+=g*(rad<.014)*.45*((np.sin(al*2*math.pi/.0052)*np.sin(up_*2*math.pi/.0052))>.1); H+=g*(nz(600,.25))
+seam((rad-.020),al,g*sm(-.090,-.086,al)*sm(.034,.030,al)); seam(al-.031,up_,g*(rad>.018)); H+=g*(rad<.014)*.45*((np.sin(al*2*math.pi/.0052)*np.sin(up_*2*math.pi/.0052))>.1); H+=g*(nz(600,.25)); 
+# every finger: seams along both sides, pads on the back between the knuckles, a printed grip inside, creases at the joints
+def sp(Q,k=24):
+    out=[]; n=len(Q)
+    for i in range(n-1):
+        a,b,c_,d=(Q[i-1] if i else Q[0]*2-Q[1]),Q[i],Q[i+1],(Q[i+2] if i<n-2 else Q[-1]*2-Q[-2]); t=np.arange(k)[:,None]/k; out.append(.5*((2*b)+(c_-a)*t+(2*a-5*b+4*c_-d)*t*t+(3*b-a-3*c_+d)*t**3))
+    return np.concatenate(out+[Q[-1:]])
+gi=np.nonzero(g); gp=pos[gi]; best=np.full(len(gp),9.); fs=np.zeros(len(gp)); fa=np.zeros(len(gp)); fk=np.zeros(len(gp),int); I_=json.load(open('/root/kart/art/driver.json')); cw=np.array([0,.120,.515]); fj=np.zeros(len(gp))
+for s_ in 'LR':
+    for f_,Q in enumerate(I_['fingers'][s_]):
+        Q=np.array(Q); Q[0]=Q[0]+(Q[1]-Q[0])*(.45 if f_==0 else -.10); C_=sp(Q); mid=Q.mean(0); rr=(mid-cw)-ax_*((mid-cw)@ax_); sd=np.cross(rr,ax_); sd/=np.linalg.norm(sd); rimc=cw+rr/np.linalg.norm(rr)*.165
+        from scipy.spatial import cKDTree
+        dd,ii=cKDTree(C_).query(gp); ii=np.clip(ii,1,len(C_)-2); T_=C_[ii+1]-C_[ii-1]; T_/=np.linalg.norm(T_,axis=1)[:,None]; r_=gp-C_[ii]; S_=np.cross(T_,ax_) if f_==0 else sd-T_*(T_@sd)[:,None]; S_/=np.linalg.norm(S_,axis=1)[:,None]; U_=np.cross(T_,S_); U_*=np.sign(((C_[ii]-rimc)*U_).sum(1))[:,None]
+        k=dd<best; best[k]=dd[k]; fs[k]=(ii/24)[k]; fa[k]=np.arctan2((r_*U_).sum(1),(r_*S_).sum(1))[k]; fk[k]=f_
+on=(best<.0165)&(fs>.02); F_=np.zeros((N,N)); FS=np.zeros((N,N)); FA=np.zeros((N,N)); F_[gi]=on; FS[gi]=fs; FA[gi]=fa; lay(F_,0,0,.05); fr=FS%1
+sideq=np.minimum(np.abs(FA),np.abs(np.abs(FA)-math.pi))*.0115; seam(sideq,FS*.024,F_,.0009); lay(F_*sm(.0016,.0011,sideq),0,0,.16)
+pad=F_*(np.abs(FA-math.pi/2)<.72)*sm(.20,.24,fr)*sm(.80,.76,fr)*(FS<2); lay(pad,1,0,0); H+=pad*1.3; lay(pad*(np.abs((FS*3)%1-.5)<.05),0,0,.05)
+inn=F_*(FA<-.35)*(FA>-2.8); H+=inn*.5*((np.sin(FS*48)*np.sin(FA*9))>.0); lay(inn*((np.sin(FS*48)*np.sin(FA*9))>.0),0,0,.20)
+H-=F_*(FA>0)*1.0*np.exp(-(((FS+.5)%1-.5)/.035)**2)*(FS<2.6)
 c=reg==4; lay(c*1.,0,0,.05); 
 for s,sg in(('L',-1),('R',1)):
     I=json.load(open('/root/kart/art/driver.json')); w=np.array(I['hand'+s]); e=np.array(I['elbow'+s]); d=(w-e)/np.linalg.norm(w-e); v=(pos-w)@d; m=c&(px*sg>0); lay(m*band(v,-.018,.017),0,1,0); lay(m*band(v,-.052,.024),1,0,0); seam(v+.068,py,m); seam(v+.040,py,m); seam(v+.030,py,m); r=pos-w-v[...,None]*d; u=np.cross(d,[sg,0,0]); u/=np.linalg.norm(u); aa=np.arctan2(r@np.cross(d,u),r@u); stamp('GRIPP',aa*.04*sg,-(v+.052)*1.,m*(np.abs(aa)<1.2),.048,(0,0,.93))

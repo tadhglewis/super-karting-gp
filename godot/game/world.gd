@@ -16,6 +16,7 @@ var light := false           ## The plain look for slow machines
 var mats := {}
 var _lamp_off: StandardMaterial3D
 var _lamp_on: StandardMaterial3D
+const REACH := 115.0     # How far from the camera trees are real, and pictures beyond
 var _tufts: Array[MultiMeshInstance3D] = []
 
 static func tex(name: String) -> Texture2D: return load("res://art/%s.png" % name)
@@ -44,7 +45,7 @@ func _materials() -> void:
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
-	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades")})
+	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
@@ -69,11 +70,13 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		count += 1
 		if count % 12 == 0: await wait.call()
 	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft()}
+	if not light: _real(shapes)
 	for m: Dictionary in it.insts:
-		if light and m.kind == "tuft": continue
+		if light and (m.kind == "tuft" or m.kind.begins_with("real")): continue
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = cut.call(m.b).to_float32_array()
-		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats[m.kind]; add_child(n)
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.get(m.kind); add_child(n)
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if m.kind.begins_with("real"): n.visibility_range_end = REACH + 45.0
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
@@ -84,14 +87,14 @@ static func _v2(b: PackedByteArray) -> PackedVector2Array: return b.to_vector2_a
 static func _col(b: PackedByteArray) -> PackedColorArray: return b.to_color_array()
 
 func _sky() -> void:
-	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(SUN_FROM, Vector3.ZERO); sun.light_color = Color(1.0, 0.93, 0.82); sun.light_energy = 2.1; sun.light_angular_distance = 0.6
-	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if light else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 40.0 if light else 80.0; sun.directional_shadow_split_1 = 0.16; sun.directional_shadow_fade_start = 0.8; sun.shadow_bias = 0.03; sun.shadow_normal_bias = 1.2; sun.shadow_blur = 1.0
+	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(SUN_FROM, Vector3.ZERO); sun.light_color = Color(1.0, 0.93, 0.82); sun.light_energy = 1.85; sun.light_angular_distance = 0.6
+	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if light else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 40.0 if light else 80.0; sun.directional_shadow_split_1 = 0.045; sun.directional_shadow_split_2 = 0.14; sun.directional_shadow_split_3 = 0.42; sun.directional_shadow_blend_splits = false; sun.directional_shadow_fade_start = 0.8; sun.shadow_bias = 0.03; sun.shadow_normal_bias = 1.2; sun.shadow_blur = 1.0
 	var big := RenderingServer.get_current_rendering_method() == "forward_plus"
 	env = Environment.new(); var sky := Sky.new(); sky.radiance_size = Sky.RADIANCE_SIZE_64 if light else Sky.RADIANCE_SIZE_256
 	sky.sky_material = shader("sky", {photo = load("res://art/sky.png"), turn = _turn(), gain = 0.62, web = 0.0 if big else 1.0}); env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.background_energy_multiplier = 1.0 if big else 1.4142; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.95; env.tonemap_agx_white = 9.0; env.tonemap_agx_contrast = 1.16
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.7; env.tonemap_agx_white = 12.0; env.tonemap_agx_contrast = 1.16
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.50, 0.60, 0.76); env.fog_density = 0.22; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
 	env.adjustment_enabled = false     # In the web renderer this cuts every highlight off at 1 before the tone curve (test/tone.gd)
 	if big: rich()
@@ -143,6 +146,21 @@ func _block() -> ArrayMesh:
 		for i in range(1, ring.size() - 1):
 			for r: Vector2 in ([ring[0], ring[i], ring[i + 1]] if s < 0.0 else [ring[0], ring[i + 1], ring[i]]): st.set_uv(Vector2(s * 0.5, r.y)); st.add_vertex(Vector3(s * 0.49, r.y, r.x))
 	st.generate_normals(); return st.commit()
+
+## Trees with a trunk, branches and sprays of leaves (tools/trees.py)
+func _real(shapes: Dictionary) -> void:
+	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/trees.json")); var raw := FileAccess.get_file_as_bytes("res://world/trees.gz").decompress(int(it.size), FileAccess.COMPRESSION_GZIP)
+	var strip: Image = (load("res://art/bark.jpg") as Texture2D).get_image(); if strip.is_compressed(): strip.decompress()
+	strip.convert(Image.FORMAT_RGB8); var layers: Array[Image] = []
+	for i in int(it.bark): var q := strip.get_region(Rect2i(0, i * 512, 512, 512)); q.generate_mipmaps(); layers.append(q)
+	var bark := Texture2DArray.new(); bark.create_from_images(layers); var kinds := {wood = shader("bark", {bark = bark, baked = tex("light"), reach = REACH}), leaf = shader("leaves", {sprays = tex("sprays"), reach = REACH})}
+	var cut := func(r: Array) -> PackedByteArray: return raw.slice(int(r[0]), int(r[0] + r[1]))
+	for k in it.trees.size():
+		var mesh := ArrayMesh.new()
+		for part: String in kinds:
+			var m: Dictionary = it.trees[k][part]; var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = _v3(cut.call(m.v)); a[Mesh.ARRAY_NORMAL] = _v3(cut.call(m.n)); a[Mesh.ARRAY_TEX_UV] = _v2(cut.call(m.uv)); a[Mesh.ARRAY_TEX_UV2] = _v2(cut.call(m.uv2)); a[Mesh.ARRAY_INDEX] = cut.call(m.i).to_int32_array()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); mesh.surface_set_material(mesh.get_surface_count() - 1, kinds[part])
+		shapes["real%d" % k] = mesh
 
 func _tuft() -> ArrayMesh:   # Three crossed cards with a picture of real grass
 	var v := []; var uv := []; var ix := []

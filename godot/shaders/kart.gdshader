@@ -29,13 +29,14 @@ void fragment() {
 	vec3 n = texture(noise, q.xz * 1.9 + q.y * 1.3).rgb; vec3 fine = texture(noise, q.zy * 6.0 + q.x * 3.0).rgb; float low = smoothstep(0.42, 0.05, q.y); float coat = 0.0; float clean = 0.0;
 	if (kind == 1) {
 		vec3 d = around(detail, q * 2.3, nq); vec3 d2 = around(detail, q.zxy * 5.7, nq.zxy); vec2 px = vec2(UV.x, UV.y) * 2048.0; vec3 k = texture(kit, UV).rgb; float ink = min(k.r, min(k.g, k.b)); k -= ink;
-		c = one * max(1.0 - k.r - k.g - k.b - ink, 0.0) + two * k.r + three * k.g + vec3(0.93) * k.b + vec3(0.012) * ink;
+		c = one * 0.86 * max(1.0 - k.r - k.g - k.b - ink, 0.0) + two * 0.86 * k.r + three * k.g + vec3(0.80) * k.b + vec3(0.012) * ink;
 		float yellow = 0.0;
 		if (px.y > 1118.0 && px.x < 570.0) yellow = plate(px, vec2(280.0, 1310.0), vec2(330.0, 270.0), c);
 		else if (px.y > 654.0 && px.y < 1112.0) yellow = plate(px, vec2(px.x < 1024.0 ? 858.0 : 1190.0, 872.0), vec2(290.0, 270.0), c);
 		// The tops of the side pods and what lies outside the stickers: slashes in the team colours that run on from the sides
 		if (abs(q.x) > 0.43 && px.y > 645.0 && px.y < 1118.0) { float top = smoothstep(0.55, 0.80, nq.y); float a = q.z * 1.0 + (abs(q.x) - 0.60) * 0.9; float e = fwidth(a) + 0.0008; vec3 g = two; g = mix(g, one, smoothstep(-e, e, a + 0.02) * smoothstep(e, -e, a - 0.21)); g = mix(g, vec3(0.012), smoothstep(-e, e, a + 0.045) * smoothstep(e, -e, a + 0.022)); g = mix(g, three, smoothstep(-e, e, a - 0.225)); g = mix(g, vec3(0.93), smoothstep(-e, e, a + 0.14) * smoothstep(e, -e, a + 0.125)); c = mix(c, g, top * (1.0 - yellow)); }
 		if (px.y > 1118.0 && px.x < 570.0) c = mix(vec3(0.034), c, smoothstep(0.02, 0.12, dot(nq, vec3(0.0, 0.42, -0.91))));     // The driver sees the bare back of the panel
+		if (px.y < 652.0) c = mix(c, vec3(0.034), smoothstep(0.35, 0.65, nq.z));     // Behind the front spoiler: bare black plastic
 		// Plastic that has raced: fine scratches show the white under the ink, the edges and the belly are scraped and grey
 		float near = smoothstep(9.0, 2.0, -VERTEX.z); float rub = 0.10 + scuff; float edge = smoothstep(0.10, 0.045, q.y) * step(0.2, abs(q.z)); float patchy = texture(noise, q.xz * 1.1 + q.y * 0.7).b; float s = smoothstep(0.62 - 0.35 * rub, 1.0 - 0.3 * rub, d.r + 0.25 * edge) * smoothstep(0.50 - 0.4 * rub, 0.75, patchy) * near;
 		c = mix(c, mix(c, vec3(0.62, 0.61, 0.58), 0.55), s * 0.65); float scrape = smoothstep(0.66, 0.84, edge * 0.50 + mix(d2.g, patchy, 0.6) * 0.5 + scuff * 0.35 * d.g); c = mix(c, vec3(0.10, 0.098, 0.093), scrape * 0.8);
@@ -44,12 +45,12 @@ void fragment() {
 	else if (kind == 2) { vec3 d = around(detail, q * 4.0, nq); c = mix(vec3(0.030, 0.030, 0.032), vec3(0.085, 0.083, 0.080), smoothstep(0.35, 0.9, d.r * 0.8 + d.g * 0.35)); rough = 0.46 + 0.3 * d.g; dusty += 0.15; }
 	else if (kind == 3 || kind == 4) {   // Suede: a nap that lies one way here and another there, dark where hands polish it, a seam on the inside
 		vec2 u = vec2(UV.x * 9.0, UV.y); vec3 nap = texture(noise, vec2(UV.x * 26.0, UV.y * 2.2)).rgb; vec3 fur = texture(cloth, q.xz * 26.0 + q.y * 21.0).rgb; vec3 hair = around(noise, q * 41.0, nq);
-		vec3 base = kind == 3 ? vec3(0.034, 0.034, 0.036) : mix(one, vec3(dot(one, vec3(0.33))), 0.15) * 0.62; c = base * (0.62 + 0.55 * nap.r + 0.75 * (hair.r - 0.35)); rough = 0.93; spec = 0.22; dusty *= 0.35;
+		vec3 base = kind == 3 ? vec3(0.034, 0.034, 0.036) : mix(one, vec3(dot(one, vec3(0.33))), 0.15) * 0.46; c = base * (0.62 + 0.55 * nap.r + 0.75 * (hair.r - 0.35)); rough = 0.93; spec = 0.22; dusty *= 0.35;
 		float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5); c += (base * 1.6 + 0.018) * edge; dent = (hair.rg - 0.5) * 0.55;
 	}
 	else if (kind == 5) { vec4 t = texture(numbers, (vec2(float(number % 10), float(number / 10)) + clamp(UV, 0.01, 0.99)) * 0.1); c = mix(vec3(0.012), vec3(0.88, 0.66, 0.02), t.r); rough = 0.3; }
 	else if (kind == 6) { float shine = texture(noise, vec2(q.x * 3.0, atan(q.y, q.z) * 0.9)).g; c = mix(vec3(0.022), vec3(0.055, 0.053, 0.050), shine * 0.6 + worn * 0.5); rough = mix(0.62, 0.85, shine); spec = 0.35; dusty *= 0.6; }
-	else if (kind == 7) { vec3 d = around(detail, q * 5.0, nq); float brushed = texture(noise, vec2((q.x + q.y) * 1.1, (q.x - q.y - q.z) * 60.0)).r; c = vec3(0.56, 0.565, 0.575) * (0.80 + 0.30 * brushed); rough = 0.26 + 0.22 * brushed + 0.15 * d.g; metal = 0.75; dusty *= 0.5; }
+	else if (kind == 7) { vec3 d = around(detail, q * 5.0, nq); float brushed = texture(noise, vec2((q.x + q.y) * 1.1, (q.x - q.y - q.z) * 60.0)).r; c = vec3(0.33, 0.333, 0.34) * (0.62 + 0.62 * brushed); rough = 0.34 + 0.22 * brushed + 0.15 * d.g; metal = 0.75; dusty *= 0.5; }
 	else if (kind == 8) { c = vec3(0.010, 0.012, 0.014); rough = 0.05; spec = 0.6; dusty *= 0.3; }
 	else if (kind == 9) { vec3 d = around(detail, q * 5.0, nq); c = vec3(0.22, 0.225, 0.235) * (0.8 + 0.5 * d.g); rough = 0.28 + 0.3 * d.g; }
 	else if (kind == 10) { float l = step(0.5, fract((q.z + q.y * 0.6) * 62.0)); c = mix(vec3(0.05, 0.045, 0.04), vec3(0.30, 0.27, 0.22), l); rough = 0.4; }

@@ -184,7 +184,10 @@ for y,z,w,h in((.10,.085,.15,.03),(.02,.065,.165,.07),(-.10,.055,.175,.10),(-.22
     lean=min(1,max(0,(-y-.12)/.25)); f=Vector((0,math.cos(lean*1.15),math.sin(lean*1.15)*.35+ (1-lean)));f=Vector((0,lean,1-lean*.75)).normalized()
     sec.append([Vector((w*math.sin(t)*1.0,y,z))+f*(h*(1-math.cos(t))**1.15*.9) for t in[-1.75,-1.45,-1.1,-.7,-.3,0,.3,.7,1.1,1.45,1.75]])
 B.append(loft('seat',sec,'seat',False,False,1,.006))
-B.append(mod(box('tank',(0,.315,.155),(.215,.20,.19),'tank',0),bev(.03,4))); B.append(lathe('cap',[(0,.028),(.018,.028),(.022,.022)],(.05,.33,.25),'Z','red',20))
+tk=[]
+for i in range(22):      # the tank: a blown bottle with grooves, narrower at the foot, a carrying hollow at the top
+    z=i/21; zz=.062+.188*z; e=min(1,min(z,1-z)/.13); e=math.sqrt(max(0,1-(1-e)**2)); gr=.0035*(math.exp(-((z-.36)/.03)**2)+math.exp(-((z-.66)/.03)**2)); w=(.096+.012*z)*(.80+.20*e)-gr; dd=.100*(.80+.20*e)-gr; tk.append([(w*math.copysign(abs(math.cos(a))**.42,math.cos(a)),.315+dd*math.copysign(abs(math.sin(a))**.42,math.sin(a)),zz) for a in[2*pi*j/40 for j in range(40)]])
+B.append(loft('tank',tk,'tank',True,True,0)); B.append(tube('tankstrap',[(-.111,.30,.10),(-.113,.30,.20),(-.095,.30,.254),(.095,.30,.254),(.113,.30,.20),(.111,.30,.10)],.0045,'trim',6,3)); B.append(lathe('cap',[(0,.028),(.018,.028),(.022,.022)],(.05,.33,.25),'Z','red',20))
 # ---- axle, hubs, brake, sprocket (turn with the wheels)
 A=[lathe('axle',[(-.545,.025),(.545,.025)],(0,YR,.1395),'X','steel',20)]
 for s in(-1,1): A.append(lathe('hub',[(s*.44,.03),(s*.46,.036),(s*.53,.036),(s*.535,.055),(s*.55,.055)],(0,YR,.1395),'X','alu',24))
@@ -270,6 +273,7 @@ def fairing():
         mid=yf-.115+.02*wing; zm=zc+(zt-zc)*(.46-.16*wing)          # hollow in the wings, full in the middle
         mid=max(mid,yr+.02)
         P=[(yr+.03,zt-.045),(yr-.012,zt-.030),(yr-.002,zt),(mid,zm),(yf-.022,zc+.006),(yf,zc-.022),(yf-.012,zl),(yf-.075,zl-.008),(yf-.14,zl+.012)]
+        en=ss(.955,1,t); ca,cb=sum(a for a,b in P)/len(P),sum(b for a,b in P)/len(P); P=[(ca+(a-ca)*(1-.45*en),cb+(b-cb)*(1-.62*en)) for a,b in P]
         q=round_path([(x,a,b) for a,b in P],[0,.006,.006,.035,.007,.007,.008,.01,0],4); S.append(q); d=arc(q); a0,a1=d[6],d[24]   # from the rolled edge to under the lip
         UV.append([(1024-x*1830,max(-6,min(646,8+(u-a0)/(a1-a0)*624))) for u in d])
     o=panel('fairing',S,UV); return o
@@ -281,7 +285,16 @@ def nassau():
         r=.016*ss(.36,.62,t); P=[(-w,-e),(-w+.006,-.020),(-w*.80,-.004),(-w*.46,.008+r),(0,.014+r),(w*.46,.008+r),(w*.80,-.004),(w-.006,-.020),(w,-e)]; q=round_path([Vector((a,0,0))+c+n*b for a,b in P],[0,.014,.030,.020,.2,.020,.030,.014,0],4); S.append(q)
         UV.append([(max(4,min(556,280-(p.x)*1700)),1124+t*916) for p in q])
     return panel('nassau',S,UV,thick=.004,cap=False)
-nas=nassau()
+def backribs(o):     # moulded ribs, a flange and the bolts that hold the panel
+    P=[o]; bpy.context.view_layer.update()
+    C=curve([(0,.338,.706),(0,.372,.690),(0,.475,.592),(0,.590,.468),(0,.705,.360),(0,.815,.275)],5); 
+    for x in(-.052,.052): P.append(loft('rib',[[C[i]+Vector((x+a,-b*.72,-b*.70)) for a,b in((-.0022,.004),(.0022,.004),(.0018,.020),(-.0018,.020))] for i in range(3,24)],'trim',True,True,0))
+    for i in(5,9,13,17): 
+        P.append(loft('rib',[[C[i]+Vector((x,(-b-.010*(x/.10)**2*1.2)*.72+a*.7,(-b-.018*(x/.10)**2*1.2)*.70-a*.72)) for a,b in((-.002,.004),(.002,.004),(.0016,.016),(-.0016,.016))] for x in[-.098+.196*k/10 for k in range(11)]],'trim',True,True,0))
+    for x in(-.052,.052):
+        for i in(8,15): P.append(lathe('pb',[(.004,.011),(.024,.011),(.026,.007),(.034,.007)],C[i]+Vector((x,0,0)),(Vector((0,-.72,-.70)).normalized(),Vector((1,0,0)),Vector((0,.70,-.72)).normalized()),'steel',14,.4))
+    return join('nassau',P)
+nas=backribs(nassau())
 def pod(s):
     S=[];UV=[]; N=30; y0,y1=-.292,.402
     for i in range(N):

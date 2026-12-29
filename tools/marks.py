@@ -58,7 +58,7 @@ for m in J['insts']:
     if m['kind']!='tree': continue
     b=raw[m['b'][0]:m['b'][0]+m['b'][1]].view('<f4').reshape(-1,16)
     for r in b:
-        tx,tn,ht=r[3],-r[11],r[5]; k=int(r[12]+.5)
+        tx,tn,ht=r[3],-r[11],r[5]; k=int(r[12]+.5)%16
         if not(-240<tx<100 and -110<tn<230): continue
         c=al[k//4*640:k//4*640+640,k%4*640:k%4*640+640]; c=cv2.resize(c,(96,96),interpolation=cv2.INTER_AREA)[::-1]   # from the ground up
         q=np.array([-sun[2],sun[0]]); q=np.array([sun[2],sun[0]]); q/=np.linalg.norm(q); q=q*r[13]     # across the light: east, north
