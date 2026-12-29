@@ -48,7 +48,7 @@ func _go() -> void:
 			c.global_position = at + f * Vector3(sin(way) * out, up, -cos(way) * out); c.global_position.y = maxf(c.global_position.y, main.track.land(c.global_position.x, c.global_position.z) + 0.15)
 			var behind := at + f * Vector3(0, 1.3, 2.3); var ahead := f * Vector3(0, -0.13, -1).normalized(); c.look_at((at + f * (v3(q.at) * Vector3(1, 1, -1))).lerp(behind + ahead * 5.0, k)); c.global_basis = c.global_basis.orthonormalized().slerp(Basis.looking_at(ahead), smoothstep(0.7, 1.0, k)); c.fov = lerpf(q.fov, 58.0, k)
 			c.global_position = c.global_position.lerp(seat.origin, into) + Vector3.UP * sin(into * PI) * 0.03; c.global_basis = c.global_basis.orthonormalized().slerp(seat.basis, into); c.fov = lerpf(c.fov, FOV, into); r.view.bare_head = c.global_position.distance_to(seat.origin) < 0.2
-			var helmet: MeshInstance3D = r.view.kart.get_node("helmet"); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if r.view.bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if q.kind != "seat": var helmet: MeshInstance3D = r.view.kart.get_node("helmet"); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if r.view.bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		cam_was = cam_now; cam_now = c.global_transform; was = now; now = {}
 		for z: Racer in R.racers: now[z] = z.view.global_transform
 	for i in 2: await process_frame
@@ -72,8 +72,10 @@ func _go() -> void:
 					seen = j * real / many
 					var dt := ((seen + 0.5) / real - 0.5) * open * shut if real > 1 else 0.0
 					if real > 1:
-						for z: Racer in R.racers: if was.has(z): z.view.global_transform = _between(was[z], now[z], 1.0 + dt)
-						c.global_transform = _between(cam_was, cam_now, 1.0 + dt)
+						# While the camera holds, nothing turns under the open shutter, so that the kart stays as sharp as on the cover picture
+						var turns := smoothstep(hold, hold + 0.8, i / 60.0) if q.kind == "open" else 1.0; var along: Vector3 = now[r].origin - was[r].origin
+						for z: Racer in R.racers: if was.has(z): z.view.global_transform = _between(was[z], now[z], 1.0 + dt, turns)
+						c.global_transform = _between(cam_was, cam_now, 1.0 + dt, turns); c.global_position = (cam_now.origin + along * dt).lerp(c.global_position, turns)
 					RenderingServer.render_loop_enabled = true; await RenderingServer.frame_post_draw; im = root.get_texture().get_image(); RenderingServer.render_loop_enabled = false
 					if pipe: if im.get_format() != Image.FORMAT_RGB8: im.convert(Image.FORMAT_RGB8)
 					if pipe: pipe.store_buffer(im.get_data())
@@ -86,5 +88,5 @@ func _go() -> void:
 		pipe.close()
 		while OS.is_process_running(id): OS.delay_msec(50)
 	quit()
-func _between(a: Transform3D, b: Transform3D, t: float) -> Transform3D:
-	return Transform3D(Basis(a.basis.get_rotation_quaternion().slerp(b.basis.get_rotation_quaternion(), t)), a.origin + (b.origin - a.origin) * t)
+func _between(a: Transform3D, b: Transform3D, t: float, turns := 1.0) -> Transform3D:
+	return Transform3D(Basis(a.basis.get_rotation_quaternion().slerp(b.basis.get_rotation_quaternion(), 1.0 + (t - 1.0) * turns)), a.origin + (b.origin - a.origin) * t)
