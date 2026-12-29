@@ -91,6 +91,7 @@ func setup(livery: int, style: int, number: int) -> void:
 	for q: String in ["body", "axle", "fairing", "nassau", "stub_l", "stub_r", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r", "chain"]: _parts.append(kart.get_node(q))
 	for q: String in ["stub_l", "stub_r", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r", "chain"]: (kart.get_node(q) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # They lie within the shadow of the frame
 	kart.get_node("steering/screen").material_override = World.plain(Color(0.02, 0.03, 0.025), 0.2); _blob()
+	_shade()
 
 ## The driver is a model of its own: folded suit, gloves, boots and helmet, with bones for body, head and arms.
 func driver_setup(livery: int, style: int, number: int) -> void:
@@ -125,6 +126,36 @@ static func rubber(front: bool) -> ShaderMaterial:
 func colour(livery: int, style: int, number: int) -> void:
 	var c: Array = LIVERIES[livery % LIVERIES.size()]
 	paint.set_shader_parameter("one", c[0]); paint.set_shader_parameter("two", c[1]); paint.set_shader_parameter("three", c[2]); paint.set_shader_parameter("style", style % 5); paint.set_shader_parameter("kit", World.tex("kart_kit%d" % (style % 3))); paint.set_shader_parameter("number", number % 100); paint.set_shader_parameter("flake", float(livery >= FREE)); _dress(livery, style, number)
+
+## On Low one simple shape throws the shadow of a whole kart. The real parts would all be drawn twice, which is most of what a phone has to do with twenty karts.
+static var plain_shadows := false
+var _plain := false
+var _caster: MeshInstance3D
+func _shade() -> void:
+	if _plain == plain_shadows: return
+	_plain = plain_shadows
+	if _caster == null: _caster = MeshInstance3D.new(); _caster.mesh = _shape(); _caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; kart.add_child(_caster)
+	_caster.visible = _plain
+	for n: Node in kart.find_children("*", "MeshInstance3D", true, false):
+		if n == _caster: continue
+		if _plain: n.set_meta("shadow", n.cast_shadow); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif n.has_meta("shadow"): n.cast_shadow = n.get_meta("shadow")
+
+## A kart and its driver in boxes and a few round things, everywhere a bit inside the real ones, so that they never put a shadow on themselves.
+static func _shape() -> Mesh:
+	if _made.has("caster"): return _made.caster
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var put := func(m: Mesh, at: Transform3D) -> void: st.append_from(m, 0, at)
+	var box := func(size: Vector3, at: Vector3, turn := Vector3.ZERO) -> void: var b := BoxMesh.new(); b.size = size; put.call(b, Transform3D(Basis.from_euler(turn), at))
+	for i in 4:
+		var c := CylinderMesh.new(); c.height = 0.11 if i < 2 else 0.17; c.top_radius = 0.120 if i < 2 else 0.132; c.bottom_radius = c.top_radius; c.radial_segments = 10; c.rings = 0
+		put.call(c, Transform3D(Basis(Vector3.BACK, PI / 2), Vector3((0.5 if i < 2 else 0.5925) * (-1 if i % 2 else 1), 0.127 if i < 2 else 0.1395, -0.593 if i < 2 else 0.447)))
+	box.call(Vector3(0.60, 0.03, 1.25), Vector3(0, 0.06, -0.12)); box.call(Vector3(0.95, 0.03, 0.03), Vector3(0, 0.14, 0.447)); box.call(Vector3(0.90, 0.05, 0.05), Vector3(0, 0.12, -0.593))
+	for d in [-1.0, 1.0]:
+		box.call(Vector3(0.14, 0.14, 0.62), Vector3(0.55 * d, 0.14, -0.06)); box.call(Vector3(0.10, 0.11, 0.62), Vector3(0.13 * d, 0.19, -0.32), Vector3(0.12, 0, 0)); box.call(Vector3(0.07, 0.07, 0.46), Vector3(0.22 * d, 0.50, 0.05), Vector3(-0.25, 0.12 * d, 0))
+	box.call(Vector3(1.02, 0.12, 0.18), Vector3(0, 0.12, -0.86)); box.call(Vector3(0.22, 0.46, 0.05), Vector3(0, 0.40, -0.66), Vector3(0.75, 0, 0)); box.call(Vector3(1.22, 0.10, 0.06), Vector3(0, 0.17, 0.65)); box.call(Vector3(0.22, 0.26, 0.28), Vector3(0.38, 0.22, 0.20))
+	box.call(Vector3(0.36, 0.44, 0.18), Vector3(0, 0.42, 0.26), Vector3(0.25, 0, 0)); var head := SphereMesh.new(); head.radius = 0.115; head.height = 0.25; head.radial_segments = 10; head.rings = 5; put.call(head, Transform3D(Basis(), Vector3(0, 0.79, 0.36)))
+	_made.caster = st.commit(); return _made.caster
 
 func _blob() -> void:
 	blob = MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2(1.9, 2.5); blob.mesh = q; var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(0, 0, 0, 0.62)
@@ -259,6 +290,7 @@ func _choose(s: KartSim, distance: float) -> void:
 	for w in wheels: w.visible = to != STILL
 
 func update(s: KartSim, delta: float, distance := 0.0) -> void:
+	if _plain != plain_shadows: _shade()
 	if _joined: _choose(s, distance)
 	settle(s.angle, delta); _flap(s, delta, distance); _lean(s, delta)
 	transform = Transform3D(s.basis, s.pos)
@@ -373,7 +405,7 @@ func _driver(s: KartSim, delta: float) -> void:
 	var o := _rest[_chest].origin; var jolt := minf(s.shake, 1.0) * 0.0022 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.BACK, lean.x * 0.6) * Basis(Vector3.RIGHT, lean.y * 0.7 + jolt), Vector3.ZERO); b.origin = o - b.basis * o
 	rig.set_bone_global_pose(_chest, b * _rest[_chest])
 	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
-	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.visible = not (bare_head and _plain); if not _plain: helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for a in 2: _arm(a, b, turn)
 
 ## One arm. The hand stays where it holds the rim, and the arm follows it: the elbow hangs down and out, the shoulder gives when
