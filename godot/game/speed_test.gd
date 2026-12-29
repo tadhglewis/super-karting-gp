@@ -38,7 +38,7 @@ func run() -> void:
 		_times.clear(); _sums = Vector3.ZERO; _steps = 0; RenderingServer.viewport_set_measure_render_time(main.picture.view.get_viewport_rid(), true); _last = Time.get_ticks_usec(); _measuring = true; RenderingServer.render_loop_enabled = not "blind" in main._debug_word; var whole := await _wait_secs(SECS); _measuring = false; RenderingServer.render_loop_enabled = true; RenderingServer.viewport_set_measure_render_time(main.picture.view.get_viewport_rid(), false)
 		if not whole or _times.size() < 3: break
 		_times.sort(); var n := _times.size(); results.append({says = c.says, track = Track.ALL[c.track], fps = 1.0 / _times[n / 2], slow = 1.0 / _times[int(n * 0.95)], worst = _times[-1] * 1000.0, step = _sums.x / maxi(_steps, 1), scripts = _sums.y / n, drawing = _sums.z / n, draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), triangles = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
-			pictures = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, memory = Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, look = main.picture.label(), start = ready_in})
+			pictures = Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, shapes = Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, look = main.picture.label(), start = ready_in})
 	main.opt.clear(); main.opt.merge(was); main.save(); on = false
 	main.race.clear(); main.home(); page()
 
@@ -47,7 +47,7 @@ func page() -> void:
 	for r in results:
 		menu.words("%s, %s" % [r.track, r.says], Hud.YELLOW, 24)
 		menu.words("%d a second, %d in the slowest moments, longest wait %d ms" % [roundi(r.fps), roundi(r.slow), roundi(r.worst)], Hud.WHITE, 24)
-		menu.words("%s, %.1f + %.1f + %.1f ms, %d draws, %d thousand triangles, %d + %d MB, started in %.1f s" % [r.look, r.step, r.scripts, r.drawing, r.draws, r.triangles / 1000.0, r.pictures, r.memory, r.start])
+		menu.words("%s, %.1f + %.1f + %.1f ms, %d draws, %d thousand triangles, %d MB of pictures and %d of shapes, started in %.1f s" % [r.look, r.step, r.scripts, r.drawing, r.draws, r.triangles / 1000.0, r.pictures, r.shapes, r.start])
 	if results.size() < CASES.size(): menu.words("The test stopped early.")
 	menu.row("RUN IT AGAIN", run); menu.row("BACK", main._settings_page); menu.focus()
 	if main._tests: JavaScriptBridge.eval("window.kwSpeed=" + JSON.stringify(results))
