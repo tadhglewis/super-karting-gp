@@ -89,6 +89,8 @@ func _kart(c: Vector2, me: Racer) -> void:
 	draw_line(c + Vector2(-26, -30), c + Vector2(26, -30), Color(WHITE, 0.7).lerp(RED, clampf(s.steering * 1.6, 0, 1)), 4.0); draw_line(c + Vector2(-26, 26), c + Vector2(26, 26), Color(WHITE, 0.7).lerp(RED, clampf(s.bent_axle * 1.6, 0, 1)), 4.0); draw_rect(Rect2(c + Vector2(8, 2), Vector2(12, 16)), Color(WHITE, 0.7).lerp(RED, clampf(s.engine * 1.6, 0, 1)))
 	for i in 4:
 		var w := 16.0 if i < 2 else 21.0; var p := c + Vector2((-1 if i % 2 == 0 else 1) * 37.0 - w * 0.5, -44.0 if i < 2 else 10.0); var h := 30.0; var heat := s.temp[i]; var col := Color(0.25, 0.55, 0.95).lerp(GREEN, clampf((heat - 45.0) / 25.0, 0, 1)).lerp(RED, clampf((heat - 98.0) / 22.0, 0, 1)); _box(Rect2(p, Vector2(w, h)), Color(0.02, 0.02, 0.02, 0.75), 4)
+		if s.strain[i] > KartSim.WARN and fmod(Time.get_ticks_msec() / 1000.0, 0.34) < 0.17: _box(Rect2(p - Vector2(3, 3), Vector2(w + 6, h + 6)), RED, 5)
+		if s.puncture[i] > 0.5: draw_line(p + Vector2(1, 3), p + Vector2(w - 1, h - 3), RED, 4.0); draw_line(p + Vector2(w - 1, 3), p + Vector2(1, h - 3), RED, 4.0)
 		var left := (1.0 - s.wear[i]) * (1.0 - s.puncture[i]); _box(Rect2(p + Vector2(2, 2 + (h - 4) * (1.0 - left)), Vector2(w - 4, maxf((h - 4) * left, 1.0))), col, 3)
 	if race.long: draw_rect(Rect2(c + Vector2(-46, 50), Vector2(92, 9)), Color(0, 0, 0, 0.6)); draw_rect(Rect2(c + Vector2(-45, 51), Vector2(90 * s.fuel / KartSim.CAPACITY, 7)), YELLOW if s.fuel > 0.8 else RED); _put(_text, c + Vector2(0, 76), "fuel %.1f L" % s.fuel, 18, WHITE, 1)
 

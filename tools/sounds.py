@@ -41,6 +41,17 @@ save('hit_kart',np.exp(-t*30)*np.sin(2*np.pi*150*t)+.9*np.exp(-t*45)*sosfilt(ban
 t=np.arange(int(SR*.9))/SR; gun=np.zeros(len(t))
 for i in range(26): p=int((.05+i*.024)*SR); u=np.arange(int(SR*.02))/SR; gun[p:p+len(u)]+=np.exp(-u*230)*(np.sin(2*np.pi*620*u)+.8*R.normal(size=len(u)))
 save('gun',gun+.12*np.sin(2*np.pi*(300+500*np.clip(t*3,0,1))*t)*(t<.75))
+# A blowout: a crack, the air going out, and a thud from below
+K=np.random.default_rng(11); t=np.arange(int(SR*1.1))/SR; N=lambda: K.normal(size=len(t))
+save('bang',1.5*np.exp(-t*150)*N()+1.3*np.exp(-t*17)*np.sin(2*np.pi*(62+70*np.exp(-t*30))*t)+np.exp(-t*24)*sosfilt(band(0,200,2600),N())*2.2+.34*np.exp(-t*5.5)*np.minimum(t*40,1)*sosfilt(band(0,900,6500),N())+.5*sum(g*np.exp(-np.maximum(t-d,0)*40)*(t>d)*sosfilt(band(0,200,1800),N()) for d,g in ((.11,.8),(.19,.5),(.31,.4))),.95)
+x=np.zeros(int(SR*.8))     # A loose strip slaps the floor tray, eight times a loop
+for i in range(8):
+    p=int((i+K.normal()*.05)*len(x)/8); u=np.arange(int(SR*.07))/SR; idx=(p+np.arange(len(u)))%len(x); g=1+K.normal()*.22
+    x[idx]+=g*(np.exp(-u*75)*np.sin(2*np.pi*(120+K.normal()*8)*u)+.55*np.exp(-u*130)*np.convolve(K.normal(size=len(u)),np.ones(5)/5,'same')*1.6)
+save('flap',x)
 t=np.arange(int(SR*.13))/SR; save('click',np.exp(-t*60)*np.sin(2*np.pi*1150*t)+.4*np.exp(-t*160)*R.normal(size=len(t)),.5); save('good',np.exp(-t*24)*(np.sin(2*np.pi*1320*t)+.4*np.sin(2*np.pi*1980*t)),.5); save('bad',np.exp(-t*26)*np.sign(np.sin(2*np.pi*170*t)),.35)
 t=np.arange(int(SR*.32))/SR; e=np.minimum(1,np.minimum(t*200,(.32-t)*60)); save('beep',e*(np.sin(2*np.pi*760*t)+.2*np.sin(2*np.pi*1520*t)),.5); save('chime',np.exp(-t*7)*(np.sin(2*np.pi*(660)*t)*(t<.12)+np.sin(2*np.pi*880*t)*(t>=.12)),.5)
+n=int(SR*1.5); tt=np.arange(n)/n     # Metal over asphalt: a rough grind with ringing in it
+def metal(f): return .30*np.exp(-((np.log(f/900))/.8)**2)+sum(g*np.exp(-((f-c)/w)**2) for c,w,g in ((1240,40,.9),(1890,55,.7),(2760,80,.6),(4150,140,.4)))
+save('rim',loopnoise(n,metal)*(1+.45*np.sin(2*np.pi*13*tt)+.3*loopnoise(n,lambda f:(f<40)*1.)/8),.8)
 print(sorted(os.listdir(O)))

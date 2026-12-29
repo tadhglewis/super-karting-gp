@@ -8,10 +8,17 @@ uniform float half_width = 0.0585;
 uniform float worn = 0.0;      // 0 new to 1 gone
 uniform float hot = 0.0;       // 0 cold to 1 far too hot
 uniform float blister = 0.0;
+uniform float burst = 0.0;     // 1 when it has blown: hanging in rags around the rim
 uniform float dirt = 0.0;
 uniform float spin = 0.0;      // radians per frame
 varying vec3 p; varying vec4 mat; varying float rubber; varying vec3 tint; varying vec3 axis; varying float far;
-void vertex() { p = VERTEX; mat = CUSTOM0; tint = COLOR.rgb; rubber = abs(COLOR.a * 16.0 - 6.0) < 0.5 ? 1.0 : 0.0; axis = (MODELVIEW_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz; far = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
+float rag(float a) { return 0.5 + 0.28 * sin(a * 5.0 + 1.0) + 0.22 * sin(a * 11.0 + 4.0); }
+void vertex() { p = VERTEX; mat = CUSTOM0; tint = COLOR.rgb; rubber = abs(COLOR.a * 16.0 - 6.0) < 0.5 ? 1.0 : 0.0; axis = (MODELVIEW_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz; far = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	if (burst > 0.5 && rubber > 0.5) {     // Fallen flat against the rim, ragged round the edge, with a flap that swings out
+		float d = length(p.yz); float e = rag(atan(p.y, p.z)); float rim = radius * 0.66; float to = d > rim ? rim + (d - rim) * mix(0.34, 0.62, e) : d;
+		VERTEX.yz *= to / max(d, 0.001); VERTEX.x *= 1.0 + 0.16 * smoothstep(rim, radius, d) * e;
+	}
+}
 vec4 look(sampler2D t, vec2 u, vec2 dx, vec2 dy, vec2 size) { return textureGrad(t, u * size, dx * size, dy * size); }
 void fragment() {
 	float r = length(p.yz); float a = atan(p.y, p.z) / TAU; float dax = dFdx(a); float day = dFdy(a); dax -= round(dax); day -= round(day);
@@ -42,6 +49,13 @@ void fragment() {
 		float word = t.y > 0.02 && t.y < 0.98 ? textureGrad(letters, t, tx, ty).r : 0.0; wall = mix(wall, vec3(0.62, 0.47, 0.055), word * (0.90 - 0.45 * worn) * mix(1.0, 0.6, fast) * (0.75 + 0.35 * mid.g)); 
 		float rings = smoothstep(0.7, 1.0, sin(r * 2600.0)) * smoothstep(radius * 0.86, radius * 0.92, r) * smoothstep(2.0, 0.5, far); h = mix(h, rings * 0.4, 1.0 - tread);
 		c = mix(wall, c, tread); rough = mix(wall_rough, rough, tread);
+		// Burst: strips torn out down to the carcass, threads hanging along the edges
+		if (burst > 0.5) {
+			float tear = look(noise, u + vec2(mid.r * 0.10, 0.0), dx, dy, vec2(0.7, 5.0)).r + 0.22 * (rag(a * TAU) - 0.5) + 0.10 * (fine.g - 0.5); float gone = smoothstep(0.54, 0.56, tear) * smoothstep(0.80, 0.90, r / radius);
+			if (gone > 0.5) discard;
+			float edge = smoothstep(0.44, 0.54, tear) * smoothstep(0.78, 0.90, r / radius); float strand = 0.5 + 0.5 * sin(p.x * 900.0 + a * 90.0 + mid.g * 9.0);
+			c = mix(c * 0.7, vec3(0.20, 0.18, 0.145) * (0.35 + 0.9 * strand), edge * 0.85); rough = mix(rough, 0.95, edge); h += edge * strand * 0.8;
+		}
 		// Grass and dust stick to warm rubber
 		float muck = clamp(dirt * 1.35 * smoothstep(0.75 - 0.75 * dirt, 1.0, mid.b * 0.6 + fine.r * 0.35 + 0.35 * tread), 0.0, 0.92); c = mix(c, mix(vec3(0.150, 0.118, 0.074), vec3(0.075, 0.092, 0.030), step(0.62, fine.b)), muck); rough = mix(rough, 0.96, muck);
 		float close = smoothstep(5.0, 0.8, far) * (1.0 - fast); vec3 ax = normalize(axis); vec3 round_dir = normalize(cross(ax, NORMAL));
@@ -49,7 +63,7 @@ void fragment() {
 		n = normalize(abs(det) * NORMAL - g * close); if (abs(det) < 1e-12) n = NORMAL;
 		spec = mix(0.45, 0.32, scrub);
 	} else {
-		mid = texture(noise, p.yz * 5.0 + p.x * 2.0).rgb; ao = mat.z; c = tint * (0.85 + 0.3 * mid.g); rough = mat.x + 0.18 * mid.r * (0.4 + worn); metal = mat.y; c = mix(c, vec3(0.045, 0.040, 0.035), clamp(0.25 + 0.5 * worn, 0.0, 0.7) * smoothstep(0.35, 0.75, mid.b)); c = mix(c, vec3(0.13, 0.105, 0.068), clamp(dirt * mid.b, 0.0, 0.6)); spec = 0.5;
+		mid = texture(noise, p.yz * 5.0 + p.x * 2.0).rgb; ao = mix(0.72, 1.0, mat.z); c = tint * (0.85 + 0.3 * mid.g); rough = mat.x + 0.18 * mid.r * (0.4 + worn); metal = mat.y * 0.45; c = mix(c, vec3(0.045, 0.040, 0.035), clamp(0.15 + 0.5 * worn, 0.0, 0.7) * smoothstep(0.35, 0.75, mid.b)); c = mix(c, vec3(0.13, 0.105, 0.068), clamp(dirt * mid.b, 0.0, 0.6)); spec = 0.5;
 	}
-	ALBEDO = c * mix(1.0, ao, 0.6); ROUGHNESS = clamp(rough, 0.05, 1.0); METALLIC = metal; SPECULAR = spec; AO = ao; NORMAL = n;
+	ALBEDO = c * mix(1.0, ao, 0.6); ROUGHNESS = clamp(rough, 0.05, 1.0); if (COLOR.a * 16.0 < 5.5 || COLOR.a * 16.0 > 6.5) { vec3 nw = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz; EMISSION = c * mix(vec3(0.48, 0.46, 0.42), vec3(0.20), nw.y * 0.5 + 0.5); } METALLIC = metal; SPECULAR = spec; AO = ao; NORMAL = n;
 }

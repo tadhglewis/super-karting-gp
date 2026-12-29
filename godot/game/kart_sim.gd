@@ -70,7 +70,11 @@ var steering_side := 1.0
 var bent_axle := 0.0
 var frame := 0.0          ## A bent frame no longer lifts the inside wheel
 var engine := 0.0
-var puncture := PackedFloat32Array([0, 0, 0, 0])
+var puncture := PackedFloat32Array([0, 0, 0, 0])   ## 1 when the tyre has burst
+var strain := PackedFloat32Array([0, 0, 0, 0])     ## How close it is to bursting: above WARN it flaps, at 1 it goes. Never by chance
+var cut := [false, false, false, false]            ## A hard knock from the side: this one will go soon
+var bursts := true        ## Off with the damage setting
+const WARN := 0.6
 var wear_rate := 1.0
 var grip := 1.0           ## Of the whole track: it rubbers in
 var calm := 0.0           ## The steering help: an unseen hand that keeps the kart from turning faster than the wheel asks. 0 is the bare kart
@@ -85,6 +89,7 @@ func speed() -> float: return vel.length()
 func forward() -> Vector3: return -basis.z
 func ratio() -> float: return sprocket / 11.0
 static func height() -> float: return 0.235
+const SAG := 0.022         ## How far a burst tyre drops the kart
 
 func reset(p: Vector3, heading: float) -> void:
 	basis = Basis(Vector3.UP, heading); pos = p + Vector3(0, height() + 0.002, 0); vel = Vector3.ZERO; spin = Vector3.ZERO
@@ -133,12 +138,13 @@ func advance(delta: float, steps: int) -> void:
 			Track.PAVED: s = 0.88
 			Track.WATER: s = 0.2; pull += 260.0
 			_: s = 0.42; pull += 62.0
-		if puncture[i] > 0.5: s *= 0.6; pull += 45.0
 		mu[i] = (1.98 if i < 2 else 2.30) * s * heat_grip(temp[i]) * wear_grip(wear[i]) * _pressure_grip(i)
 	var up := track.normal(pos.x, pos.z) if on_road else Vector3.UP
 	var lock := 0.40 + 0.02 * (caster - 14.0) * 0.0
 	var aim := steer * lock + steering * steering_side * 0.05
 	var jack := 0.128 * sin(deg_to_rad(caster)) * (1.0 - 0.75 * frame)
+	var flap := 0.0; for i in 4: flap = maxf(flap, clampf((strain[i] - WARN) / (1.0 - WARN), 0.0, 1.0) * 0.7 + puncture[i])
+	if flap > 0.0: aim += (sin(_phase) * 0.011 * (0.4 + flap) + (puncture[0] - puncture[1]) * 0.03) * minf(vel.length() / 10.0, 1.0)     # A tyre that is coming apart shakes the wheel
 	var frame_k := 10000.0 * (1.0 - 0.35 * frame); var frame_c := 75.0; var frame_i := 1.5
 	var r := ratio(); var i_axle := 0.135 + 0.00095 * r * r
 	var brake_force := brake * 420.0
@@ -182,7 +188,7 @@ func advance(delta: float, steps: int) -> void:
 			var f1 := hub.x * 5.1 + hub.z * 3.7; var f2 := hub.x * 13.7 - hub.z * 17.3
 			h += b * (sin(f1 + 2.0 * sin(hub.z * 1.3)) + 0.5 * sin(f2))
 			if not front and bent_axle > 0.0: h += bent_axle * 0.006 * sin(_phase + (0.0 if leftside else PI))
-			var deep := h + radius - hub.y; squash[i] = maxf(deep, 0.0)
+			var deep := h + radius - SAG * puncture[i] - hub.y; squash[i] = maxf(deep, 0.0)
 			if deep <= 0.0: load[i] = 0.0; _press[i] *= 0.9; _slip_y[i] *= 0.9; slip[i] = 0.0; continue
 			var v := vel + spin.cross(arm - top * radius)
 			# Worked out for the end of the step, not the start: the kart is so light and the tyres so stiff that it would hop by itself otherwise
@@ -210,6 +216,7 @@ func advance(delta: float, steps: int) -> void:
 			else:
 				long_rear += fx * radius
 				stiff += peak * 1.55 * radius * radius / (0.11 * maxf(base, 3.0)) if rho < 1.0 else 0.0
+			if puncture[i] > 0.5: fx -= minf(fz * 0.16, absf(vx) * 150.0) * signf(vx)     # The bare rim drags, and pulls the kart to that side
 			force += up * fz + dir * fx + across * fy
 			turn += (arm - top * radius).cross(up * fz + dir * fx + across * fy)
 			if front: moment += fz * half * (1.0 if leftside else -1.0); kick_sum += fy * 0.018 + fx * ox * 0.1
@@ -279,7 +286,17 @@ func _tyres(delta: float, heat: PackedFloat32Array) -> void:
 		temp[i] = clampf(temp[i] + gain - cool, 20.0, 160.0)
 		var hot := 1.0 + maxf(temp[i] - 100.0, 0.0) * 0.05
 		wear[i] = minf(wear[i] + heat[i] * 0.00000021 * hot * wear_rate * (2.0 if ground[i] == Track.PAVED else 1.0), 1.0)
-		if wear[i] >= 1.0 and puncture[i] == 0.0 and randf() < delta * 0.05: puncture[i] = 1.0
+		if bursts and puncture[i] == 0.0: _strain(i, v, delta)
+
+## A tyre goes when it stays bald for too long, when it is boiled by sliding (sooner if it is worn), or after a hard knock. Let it cool and it holds.
+func _strain(i: int, v: float, delta: float) -> void:
+	var more := 0.0
+	if wear[i] > 0.97: more += v / 25.0 / 26.0
+	if temp[i] > 118.0: more += (temp[i] - 118.0) / 20.0 * (0.35 + wear[i]) / 7.0
+	if cut[i]: more += (0.2 + v / 20.0) / 14.0
+	if more == 0.0: more = -0.03
+	strain[i] = clampf(strain[i] + more * delta, 0.0, 1.0)
+	if strain[i] >= 1.0: puncture[i] = 1.0; strain[i] = 0.0; cut[i] = false
 
 ## What a hit does. `side` is where it came from in the kart's axes, `hard` the change of speed in m/s.
 func hurt(side: Vector3, hard: float) -> void:
@@ -292,11 +309,15 @@ func hurt(side: Vector3, hard: float) -> void:
 		if side.x > 0.0 and hard > 5.0: engine = minf(engine + d * 0.5, 1.0)   # The engine is on the right
 	if hard > 6.0: frame = minf(frame + d * 0.5, 1.0)
 	if randf() < 0.5: steering_side = -signf(side.x) if side.x != 0.0 else 1.0
-	if hard > 7.0 and randf() < 0.35: puncture[(0 if side.x < 0.0 else 1) + (0 if side.z < 0.0 else 2)] = 1.0
+	if bursts and hard > 6.0 and absf(side.x) > absf(side.z) * 0.6:
+		var i := (0 if side.x < 0.0 else 1) + (0 if side.z < 0.0 else 2)
+		if puncture[i] == 0.0: cut[i] = true; strain[i] = 1.0 if hard > 10.0 else maxf(strain[i], WARN + 0.02)
 
 func repair() -> void:
 	bumper = 0.0; steering = 0.0; bent_axle = 0.0; frame = 0.0; engine = 0.0
-	for i in 4: puncture[i] = 0.0
+	for i in 4: puncture[i] = 0.0; strain[i] = 0.0; cut[i] = false
 
 func new_tyres() -> void:
-	for i in 4: wear[i] = 0.0; temp[i] = 42.0; puncture[i] = 0.0
+	for i in 4: new_tyre(i)
+
+func new_tyre(i: int) -> void: wear[i] = 0.0; temp[i] = 42.0; puncture[i] = 0.0; strain[i] = 0.0; cut[i] = false

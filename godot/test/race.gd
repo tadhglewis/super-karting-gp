@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless -s test/race.gd -- <laps> <long 0/1> <level> <karts>: a whole race between computer drivers. One of them counts as me, to hear race control.
+## godot --headless -s test/race.gd -- <laps> <long 0/1> <level> <karts> [seconds]: a whole race between computer drivers. One of them counts as me, to hear race control. With seconds, my tyre gets cut then.
 func _init() -> void:
 	var o := OS.get_cmdline_user_args(); var t := Track.new(); var w := World.new(); root.add_child(w); w.track = t
 	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/world.json")); w.walls = it.walls; w.boxes = it.boxes
@@ -14,6 +14,7 @@ func _init() -> void:
 	var changes := 0; var last := []
 	for f in 60 * 60 * 20:
 		r.step(1.0 / 60)
+		if o.size() > 4 and f == int(float(o[4]) * 60): r.me.sim.hurt(Vector3(1, 0, 0.1), 7.0)
 		var now := r.order.map(func(q: Racer) -> int: return q.slot)
 		if now != last: changes += 1; last = now
 		if r.phase == Race.OVER: break

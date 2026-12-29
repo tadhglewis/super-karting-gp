@@ -20,6 +20,7 @@ var _shots: Array[AudioStreamPlayer] = []
 var _k := 0
 var _load := 0.0
 var _hushed := false
+var _flat := {}
 
 static func loop(name: String) -> AudioStreamWAV:
 	var w: AudioStreamWAV = load("res://sound/%s.wav" % name); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = int(w.get_length() * w.mix_rate); return w
@@ -27,7 +28,7 @@ static func loop(name: String) -> AudioStreamWAV:
 func _ready() -> void:
 	for r: float in REV:
 		_on.append(_player(loop("engine_%d_on" % r))); _off.append(_player(loop("engine_%d_off" % r)) if r > 3000.0 else null)
-	for n: String in ["wind", "squeal", "rub", "grass", "kerb"]: _loops[n] = _player(loop(n))
+	for n: String in ["wind", "squeal", "rub", "grass", "kerb", "flap", "rim"]: _loops[n] = _player(loop(n))
 	_voice = _player(null); _lines = JSON.parse_string(FileAccess.get_file_as_string("res://voice/lines.json"))
 	for i in 5: _shots.append(_player(null))
 
@@ -45,7 +46,7 @@ func hush(quiet: bool) -> void:
 func begin() -> void:
 	_hushed = true; hush(false)
 	for o: Array in _others.values(): for q: AudioStreamPlayer3D in o: q.queue_free()
-	_others = {}
+	_others = {}; _flat = {}
 	for r in race.racers:
 		if r == race.me: continue
 		var set: Array[AudioStreamPlayer3D] = []
@@ -74,6 +75,14 @@ func update(delta: float, inside: bool) -> void:
 		else: grass += 0.25
 	_level("squeal", slide * 0.30, 0.80 + v * 0.006 + slide * 0.08); _level("rub", clampf(v / 28.0, 0.0, 1.0) * 0.10 + slide * 0.06, 0.7 + v * 0.02); _level("wind", pow(clampf(v / 32.0, 0.0, 1.0), 2.0) * (0.22 if inside else 0.10), 0.8 + v * 0.012)
 	_level("grass", grass * clampf(v / 12.0, 0.0, 1.0) * 0.40, 0.7 + v * 0.02); _level("kerb", s.kerb * clampf(v / 10.0, 0.0, 1.0) * 0.45, clampf(v / 14.0, 0.4, 2.4))
+	# A tyre that comes apart flaps once a turn; a burst one lets the rim grind over the road
+	var loose := 0.0; var bare := 0.0
+	for i in 4: loose = maxf(loose, clampf((s.strain[i] - KartSim.WARN) * 2.5 + 0.35, 0.0, 1.0) if s.strain[i] > KartSim.WARN else s.puncture[i] * 0.55); bare = maxf(bare, s.puncture[i] * (1.0 if s.load[i] > 0.0 else 0.25))
+	_level("flap", loose * clampf(v / 9.0, 0.0, 1.0) * 0.55, clampf(v / 15.0, 0.3, 2.2)); _level("rim", bare * clampf(v / 12.0, 0.0, 1.0) * 0.34, 0.75 + v * 0.014)
+	for q: Racer in race.racers:
+		var flat := q.sim.puncture[0] + q.sim.puncture[1] + q.sim.puncture[2] + q.sim.puncture[3]
+		if flat > float(_flat.get(q, 0.0)): var near := 1.0 if q == race.me else clampf(14.0 / maxf(q.sim.pos.distance_to(s.pos), 1.0), 0.0, 0.8); if near > 0.12: shot("bang", near, randf_range(0.94, 1.06))
+		_flat[q] = flat
 	for r: Racer in _others:
 		var o: Array = _others[r]; var q := r.sim.rpm; var hi := clampf((q - 6500.0) / 5000.0, 0.0, 1.0); var on := 0.55 + 0.45 * r.sim.throttle
 		o[0].pitch_scale = clampf(q / 6000.0, 0.4, 2.2); o[1].pitch_scale = clampf(q / 13500.0, 0.4, 1.5); o[0].volume_db = db(volume * 0.9 * sqrt(1.0 - hi) * on); o[1].volume_db = db(volume * 0.9 * sqrt(hi) * on)

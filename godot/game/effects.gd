@@ -20,6 +20,7 @@ var dots: MultiMeshInstance3D
 var _kick := {}             ## Per kart: when it may smoke, spark or throw rubber again
 var _dirt := {}
 var _slow := 0
+var _flat := {}             ## Per kart: which tyres had burst already
 
 func setup(t: Track, light := false) -> void:
 	track = t
@@ -80,6 +81,15 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 				dirt[i] = maxf(dirt[i] - v * delta * 0.022, 0.0)
 			else:
 				if down: dark = 0.42 + 0.3 * smoothstep(0.6, 1.5, slip); mud = 1.0; dirt[i] = minf(dirt[i] + v * delta * 0.10, 1.0)
+			if s.puncture[i] > 0.5:
+				if not _flat.get([r, i], false): _flat[[r, i]] = true; _burst(at, s, i)
+				if hard and down:
+					dark = maxf(dark, 0.30); mud = 0.0     # The rim scratches a line
+					if away < 60.0 and v > 5.0 and randf() < delta * minf(v * 2.2, 40.0): puff(at + Vector3(randfn(0, 0.04), 0.03, randfn(0, 0.04)), s.vel * randf_range(0.35, 0.8) + Vector3(randfn(0, 0.8), randf_range(0.4, 2.0), randfn(0, 0.8)), 0.020, 0.0, randf_range(0.12, 0.38), Color(1.0, 0.74, 0.32, 1.0))
+					if away < 30.0 and v > 4.0 and randf() < delta * 4.0: puff(at + Vector3(0, 0.08, 0), s.vel * 0.5 + Vector3(randfn(0, 1.0), randf_range(1.0, 2.6), randfn(0, 1.0)), randf_range(0.02, 0.05), 0.0, 1.2, Color(0.012, 0.012, 0.013, 1.0))
+			else:
+				if _flat.has([r, i]): _flat.erase([r, i])
+				if s.strain[i] > KartSim.WARN and down and away < 40.0 and randf() < delta * 7.0: puff(at + Vector3(0, 0.12, 0), s.vel * 0.45 + Vector3(randfn(0, 0.8), randf_range(0.8, 2.0), randfn(0, 0.8)), randf_range(0.015, 0.035), 0.0, 0.8, Color(0.012, 0.012, 0.013, 1.0))
 			_mark([r, i], at, up, dark, mud, (0.092 if i < 2 else 0.150) * (0.80 + 0.25 * minf(weight / 500.0, 1.0)))
 			if away > 70.0: continue
 			if hard and down:
@@ -101,6 +111,12 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 				for n in 5: puff(s.pos + s.basis * Vector3(randf_range(-0.3, 0.3), -0.19, randf_range(-0.2, 0.4)), s.vel * randf_range(0.45, 0.8) + Vector3(randfn(0, 0.8), randf_range(0.4, 1.8), randfn(0, 0.8)), 0.022, 0.0, randf_range(0.15, 0.4), Color(1.0, 0.72, 0.30, 1.0))
 		if s.engine > 0.35 and randf() < delta * 16.0 * s.engine: puff(s.pos + s.basis * Vector3(0.45, 0.1, 0.45), s.vel * 0.3 + Vector3(0, 0.9, 0), 0.18, 1.1, 1.5, Color(0.30, 0.31, 0.33, 0.40))
 		if s.bumper > 0.55 and v > 9.0 and randf() < delta * 14.0: puff(s.pos + s.basis * Vector3(0.0, -0.2, -0.95), s.vel * 0.5 + Vector3(randfn(0, 0.8), 1.2, randfn(0, 0.8)), 0.03, 0.0, 0.3, Color(1.0, 0.7, 0.3, 1.0))
+
+## The bang: a ball of dust and rags of rubber in all directions.
+func _burst(at: Vector3, s: KartSim, i: int) -> void:
+	var out := s.basis.x * (-1.0 if i % 2 == 0 else 1.0)
+	for n in 12: puff(at + Vector3(randfn(0, 0.06), 0.12, randfn(0, 0.06)), s.vel * randf_range(0.35, 0.7) + out * randf_range(0.2, 3.0) + Vector3(randfn(0, 0.9), randf_range(0.2, 1.6), randfn(0, 0.9)), 0.22, 1.35, randf_range(0.6, 1.3), Color(0.60, 0.59, 0.57, 0.42))
+	for n in 26: puff(at + Vector3(0, 0.12, 0), s.vel * randf_range(0.4, 1.0) + out * randf_range(-0.6, 4.0) + Vector3(randfn(0, 1.6), randf_range(0.8, 5.0), randfn(0, 1.6)), randf_range(0.02, 0.085), 0.0, randf_range(1.2, 3.0), Color(0.014, 0.014, 0.015, 1.0))
 
 ## The kart is too far away or gone: its marks end where they are.
 func _lift(r: Racer) -> void:
@@ -124,7 +140,7 @@ func _mark(key: Array, at: Vector3, up: Vector3, dark: float, mud: float, wide: 
 
 func clear_marks() -> void:
 	for i in marks_max: _marks.set_instance_color(i, Color(0, 0, 0, 0))
-	_last.clear(); _mk = 0; _dirt.clear(); _kick.clear()
+	_last.clear(); _mk = 0; _dirt.clear(); _kick.clear(); _flat.clear()
 
 ## Shows each tyre's wear, heat, dirt and speed on the tyre itself.
 func _tyres(r: Racer, delta: float) -> void:
@@ -137,7 +153,7 @@ func _tyres(r: Racer, delta: float) -> void:
 		var km: float = m.get_meta("km", 0.0) + s.speed() * delta * 0.001
 		if s.wear[i] < float(m.get_meta("had", 0.0)) - 0.0001: b = 0.0; km = 0.0
 		m.set_meta("km", km); m.set_meta("had", s.wear[i]); var shown := maxf(s.wear[i], 0.16 * (1.0 - exp(-km / 0.35)) + minf(km * 0.045, 0.26))
-		m.set_meta("blister", b); m.set_shader_parameter("worn", shown); m.set_shader_parameter("hot", clampf((s.temp[i] - 50.0) / 60.0, 0.0, 1.0)); m.set_shader_parameter("blister", maxf(b, smoothstep(0.55, 0.9, s.wear[i]) * 0.75)); m.set_shader_parameter("dirt", dirt[i]); m.set_shader_parameter("spin", (s.wheel_l if i < 2 else s.axle) / 60.0)
+		m.set_meta("blister", b); m.set_shader_parameter("worn", shown); m.set_shader_parameter("hot", clampf((s.temp[i] - 50.0) / 60.0, 0.0, 1.0)); m.set_shader_parameter("blister", maxf(b, smoothstep(0.55, 0.9, s.wear[i]) * 0.75)); m.set_shader_parameter("dirt", dirt[i]); m.set_shader_parameter("burst", s.puncture[i]); m.set_shader_parameter("spin", (s.wheel_l if i < 2 else s.axle) / 60.0)
 
 ## Green where you can stay on the gas, amber and red where to slow down.
 func line(me: Racer, on: bool) -> void:

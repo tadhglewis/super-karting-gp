@@ -40,23 +40,24 @@ def two(a,b,target,pole,a2=None,b2=None):  # two-bone reach with a pole. a2,b2: 
         upd(); cur=(P[b].head-A).normalized(); q=cur.rotation_difference((E-A).normalized()); M=P[a].matrix.copy(); P[a].matrix=Matrix.Translation(A)@q.to_matrix().to_4x4()@Matrix.Translation(-A)@M; upd()
     upd(); e=P[b].head.copy(); cur=(P[b2 or b].tail-e).normalized(); q=cur.rotation_difference((A+d*L-e).normalized()); M=P[b].matrix.copy(); P[b].matrix=Matrix.Translation(e)@q.to_matrix().to_4x4()@Matrix.Translation(-e)@M; upd()
     return E
-GRIP=math.radians(14)
+WH=(0,.120,.515)   # the middle of the steering wheel, as in kart2.py
+GRIP=math.radians(8)
 root=[n for n,b in bones.items() if not b.get('parent')][0]
 # sit: hips low and at the back, the back leaning 24 degrees
 hip=(P['upperleg01.L'].head+P['upperleg01.R'].head)/2
-M=P[root].matrix.copy(); P[root].matrix=Matrix.Translation(Vector((0,-.205,.168))-hip)@M; upd()
+M=P[root].matrix.copy(); P[root].matrix=Matrix.Translation(Vector((0,-.180,.166))-hip)@M; upd()
 hip=(P['upperleg01.L'].head+P['upperleg01.R'].head)/2
-M=P[root].matrix.copy(); P[root].matrix=Matrix.Translation(hip)@Matrix.Rotation(math.radians(27),4,'X')@Matrix.Translation(-hip)@M; upd()
+M=P[root].matrix.copy(); P[root].matrix=Matrix.Translation(hip)@Matrix.Rotation(math.radians(34),4,'X')@Matrix.Translation(-hip)@M; upd()
 for n in ('spine04','spine03','spine02','spine01'): turn(n,'X',-3.5)
-turn('neck01','X',-6); turn('neck02','X',-4)
+turn('neck01','X',-10); turn('neck02','X',-8)
 for s,x in (('L',-1),('R',1)):
     two('upperleg01.'+s,'lowerleg01.'+s,(x*.205,.545,.135),(x*.75,.2,.95),'upperleg02.'+s,'lowerleg02.'+s)
     upd(); aim('foot.'+s,P['foot.'+s].head+Vector((x*.03,.62,.62)))
     turn('clavicle.'+s,'Z',-x*-9)
-    two('upperarm01.'+s,'lowerarm01.'+s,(x*.185,.105,.60),(x*.70,-.16,.08),'upperarm02.'+s,'lowerarm02.'+s)
+    two('upperarm01.'+s,'lowerarm01.'+s,(x*.20,.03,.47),(x*.60,-.10,-.2),'upperarm02.'+s,'lowerarm02.'+s)
     # the hand: the palm faces the rim, the knuckles lie along the line of the arm, and the fingers close round the rim
     axw=Vector((0,.60,-.72)).normalized(); Ur=axw.cross(Vector((1,0,0))).normalized(); Ur=Ur if Ur.z>0 else -Ur
-    ang=GRIP if x>0 else math.pi-GRIP; rimc=Vector((0,.205,.555))+Vector((1,0,0))*math.cos(ang)*.165+Ur*math.sin(ang)*.165; t=(Vector((1,0,0))*-math.sin(ang)+Ur*math.cos(ang))*x; t.normalize(); n=-axw; o=(rimc-Vector((0,.205,.555))).normalized()
+    ang=GRIP if x>0 else math.pi-GRIP; rimc=Vector(WH)+Vector((1,0,0))*math.cos(ang)*.165+Ur*math.sin(ang)*.165; t=(Vector((1,0,0))*-math.sin(ang)+Ur*math.cos(ang))*x; t.normalize(); n=-axw; o=(rimc-Vector(WH)).normalized()
     F=(-n*.93+o*-.10); F-=t*F.dot(t); F.normalize(); Pn=t.cross(F).normalized(); Pn=Pn if Pn.dot(o)<0 else -Pn; F=(F*.85+t*.53).normalized(); t2=(t-F*t.dot(F)).normalized()     # the wrist is bent down, as it is with a flat wheel. F: from the wrist to the knuckles, Pn: where the palm looks
     def rigid(bone,frm,to,pivot,place):
         A=Matrix((frm[0],frm[1],frm[2])).transposed(); B=Matrix((to[0],to[1],to[2])).transposed(); R=(B@A.inverted()).to_4x4(); M=bone.matrix.copy(); bone.matrix=Matrix.Translation(place)@R@Matrix.Translation(-pivot)@M; upd()
@@ -67,7 +68,7 @@ for s,x in (('L',-1),('R',1)):
         if p0.dot(tips)<0 and it==0: p0=-p0
         elif it>0: p0=p0 if p0.dot(Pn)>0 else -p0
         knuckle=rimc-Pn*.026-F*.006+t*.0
-        two('upperarm01.'+s,'lowerarm01.'+s,knuckle-F*(k3-wr.head).length,(x*.55,-.16,-.1),'upperarm02.'+s,'lowerarm02.'+s); upd(); wr=P['wrist.'+s]
+        two('upperarm01.'+s,'lowerarm01.'+s,knuckle-F*(k3-wr.head).length,(x*.62,-.10,-.2),'upperarm02.'+s,'lowerarm02.'+s); upd(); wr=P['wrist.'+s]
         k2,k5,k3=P['finger2-1.'+s].head.copy(),P['finger5-1.'+s].head.copy(),P['finger3-1.'+s].head.copy(); f0=(k3-wr.head).normalized(); a0=(k2-k5); a0-=f0*a0.dot(f0); a0.normalize(); q0=f0.cross(a0).normalized(); q0=q0 if q0.dot(p0)>0 or it==0 else -q0
         hd=1 if q0.dot(Pn)>0 else 1
         if it==0:
@@ -84,8 +85,8 @@ for s,x in (('L',-1),('R',1)):
                 R=Matrix.Translation(h)@Matrix.Rotation(math.radians(dg)*(1 if F.cross(Pn).dot(t)>0 else -1),4,t)@Matrix.Translation(-h); P[nm].matrix=R@M0; upd(); g=abs(gap(P[nm])-.0245)
                 if best is None or g<best[0]-1e-5: best=(g,dg)
                 if j<3 and gap(P[nm])<.0235: break
-            R=Matrix.Translation(h)@Matrix.Rotation(math.radians(best[1] if j<3 else max(best[1],38))*(1 if F.cross(Pn).dot(t)>0 else -1),4,t)@Matrix.Translation(-h); P[nm].matrix=R@M0; upd()
-    aim('finger1-1.'+s,P['finger1-1.'+s].head-Pn*-.012+F*.022+t*.012); aim('finger1-2.'+s,rimc+n*.027+t*.034+Pn*.004); aim('finger1-3.'+s,rimc+n*.024+t*.062+Pn*.008)
+            R=Matrix.Translation(h)@Matrix.Rotation(math.radians(best[1] if j<3 else max(best[1],58))*(1 if F.cross(Pn).dot(t)>0 else -1),4,t)@Matrix.Translation(-h); P[nm].matrix=R@M0; upd()
+    aim('finger1-1.'+s,P['finger1-1.'+s].head-Pn*-.012+F*.022+t*.012); aim('finger1-2.'+s,rimc+n*.028+t*.030+Pn*.012); aim('finger1-3.'+s,rimc+n*.016+t*.044+Pn*.034)     # the thumb hooks over the front of the rim
 upd()
 info={k:[round(float(q),4) for q in v] for k,v in {'eye':(P['eye.L'].head+P['eye.R'].head)/2 if 'eye.L' in P else P['head'].head,'head':P['head'].head,'headtop':P['head'].tail,**{f'{n}{s}':P[b+s].head for n,b in (('shoulder','upperarm01.'),('elbow','lowerarm01.'),('hand','wrist.'),('knee','lowerleg01.'),('ankle','foot.')) for s in 'LR'}}.items()}
 print(info); json.dump(info,open('/root/kart/art/driver.json','w'))
@@ -136,7 +137,10 @@ for it in range(10):       # muscles and other small shapes do not show through 
 tp=[Vector(q.vector) for q in me.attributes['tp'].data]
 def loose(i):
     z=tp[i].z; ax=abs(tp[i].x)
-    return .010 if ax>.2 and z>0 else .013 if z<.05 else .011
+    y=tp[i].y
+    if ax>.2*1.055 and z>.25: k=min(1,max(0,(ax-.22)/.40)); return .026*(1-k)+.011*k     # arms: shoulder to wrist
+    if z>.10: return .026 if ax<.2 else .028                                              # chest and shoulders
+    return .013 if z<-.05 else .018
 for i,v in enumerate(me.vertices): v.co=co[i]+nr[i]*(loose(i)*(1-hand[i])+.0045*hand[i]+.004*(.05<hand[i]<.8))
 # split: gloves stay as they are, cloth moves
 cl=out.copy(); cl.data=me.copy(); cl.name='cloth'; sc.collection.objects.link(cl); bpy.context.view_layer.objects.active=cl

@@ -377,6 +377,8 @@ func _heard(what: String, more: Dictionary) -> void:
 		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + str(more.why), true)
 		"no_stop": hud.tell("+%d SECONDS" % n, "You never made your pit stop", 1, 5.0); sound.say("no_stop", true)
 		"orange": hud.tell("YOUR KART IS BROKEN", "Pit lane: on the left before the last corner", 1, 6.0); sound.say("orange", true)
+		"tyre_warn": hud.tell("%s TYRE IS GOING" % ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][more.tyre], "Go easy on it, or get a new one in the pits", 1, 4.0); if _cool("tyre_warn", 12.0): sound.say("tyre_warn")
+		"tyre_burst": hud.tell("BLOWOUT", ("Nearly there, bring it home on the rim. Or stop and press %s" if race.laps - race.me.lap < 2 else "Pit lane: on the left before the last corner. Or stop and press %s") % ("RESET" if controls.device == Controls.TOUCH else "R"), 1, 5.0); sound.say("tyre_burst", true)
 		"must_stop": hud.tell("PIT STOP STILL TO DO", "%d laps left. Pit lane: on the left before the last corner" % n, 0, 5.0); sound.say("must_stop")
 		"spin": if _cool("spin", 9.0): sound.say("spin")
 		"bumped": if _cool("bumped", 20.0): sound.say("bumped")

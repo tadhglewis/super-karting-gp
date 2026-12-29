@@ -16,12 +16,12 @@ for o in ob:
         for i in range(3): mn[i]=min(mn[i],w[i]);mx[i]=max(mx[i],w[i])
 c=(mn+mx)/2; h=mx.z-mn.z; wd=max(mx.x-mn.x,mx.y-mn.y)*1.03; print('SIZE',wd,h)
 sc.render.engine='CYCLES'; sc.cycles.samples=24; sc.cycles.use_denoising=False; sc.cycles.max_bounces=6; sc.cycles.transparent_max_bounces=24
-sc.render.film_transparent=True; sc.view_settings.view_transform='Standard'; s=max(wd,h)
-sc.render.resolution_x=512; sc.render.resolution_y=512; sc.render.threads_mode='FIXED'; sc.render.threads=2
+sc.render.film_transparent=True; sc.view_settings.view_transform='Standard'; s=max(wd,h)*1.03; RES=int(sys.argv[3]) if len(sys.argv)>3 else 512
+sc.render.resolution_x=RES; sc.render.resolution_y=RES; sc.render.threads_mode='FIXED'; sc.render.threads=2
 w=bpy.data.worlds.new('w'); sc.world=w; w.use_nodes=True; w.node_tree.nodes['Background'].inputs[0].default_value=(1,1,1,1); w.node_tree.nodes['Background'].inputs[1].default_value=1.0
 l=bpy.data.objects.new('s',bpy.data.lights.new('s','SUN')); l.data.energy=1.6; l.data.angle=.5; sc.collection.objects.link(l)
 cam=bpy.data.objects.new('c',bpy.data.cameras.new('c')); cam.data.type='ORTHO'; cam.data.ortho_scale=s; sc.collection.objects.link(cam); sc.camera=cam
 for i in range(2):
-    a=i*2.2; cam.location=(c.x+math.sin(a)*60,c.y-math.cos(a)*60,mn.z+s/2); cam.rotation_euler=(math.pi/2,0,a); cam.data.clip_end=200; l.rotation_euler=(.35,0,a+.5)
+    a=i*2.2+float(sys.argv[4] if len(sys.argv)>4 else 0); cam.location=(c.x+math.sin(a)*60,c.y-math.cos(a)*60,mn.z+s/2); cam.rotation_euler=(math.pi/2,0,a); cam.data.clip_end=200; l.rotation_euler=(.35,0,a+.5)
     sc.render.filepath=f'/root/kart/art/out/{name}_{i}.png'; bpy.ops.render.render(write_still=True)
 print('DONE',name,s)

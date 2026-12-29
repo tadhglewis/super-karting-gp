@@ -2,9 +2,11 @@ class_name KartView
 extends Node3D
 ## What a kart looks like: takes the state of a KartSim, and turns wheels, bends the frame, moves the driver's arms and hangs the broken fairing.
 
-const WHEEL := Vector3(0, 0.555, -0.205)
+const WHEEL := Vector3(0, 0.515, -0.120)
 const COLUMN := Vector3(0, 0.76822, 0.64018)   ## Up out of the steering wheel, towards the driver
-const EYE := Vector3(0, 0.8250, 0.2650)
+const RIM := 0.165                                ## From the middle of the steering wheel to the middle of its rim
+const LOCK := 4.4                                 ## Turn of the steering wheel for each turn of the front wheels: about 100 degrees at full lock
+const EYE := Vector3(0, 0.8292, 0.3000)
 const LIVERIES := [[Color(0.80, 0.04, 0.03), Color(0.92, 0.92, 0.90), Color(0.03, 0.03, 0.035)], [Color(0.02, 0.16, 0.62), Color(0.95, 0.80, 0.05), Color(0.02, 0.03, 0.08)], [Color(0.93, 0.93, 0.92), Color(0.95, 0.30, 0.02), Color(0.09, 0.09, 0.10)], [Color(0.03, 0.42, 0.20), Color(0.93, 0.93, 0.88), Color(0.02, 0.06, 0.04)],
 	[Color(0.93, 0.93, 0.92), Color(0.05, 0.38, 0.80), Color(0.04, 0.05, 0.10)], [Color(0.05, 0.05, 0.06), Color(0.55, 0.90, 0.05), Color(0.30, 0.30, 0.32)], [Color(0.62, 0.05, 0.42), Color(0.98, 0.75, 0.15), Color(0.10, 0.02, 0.08)], [Color(0.10, 0.62, 0.68), Color(0.95, 0.95, 0.93), Color(0.90, 0.20, 0.10)],
 	[Color(0.95, 0.76, 0.04), Color(0.05, 0.05, 0.06), Color(0.75, 0.04, 0.03)], [Color(0.33, 0.35, 0.38), Color(0.90, 0.06, 0.05), Color(0.03, 0.03, 0.03)], [Color(0.40, 0.70, 0.92), Color(0.93, 0.35, 0.55), Color(0.95, 0.95, 0.95)], [Color(0.36, 0.02, 0.03), Color(0.85, 0.70, 0.40), Color(0.05, 0.02, 0.02)]]
@@ -29,6 +31,7 @@ var display: Label
 var revs: Array[ColorRect] = []
 var blob: MeshInstance3D
 var _rest: Array[Transform3D] = []
+var _bone: Array[int] = []                       ## Upper arm, forearm, hand and the two bones that twist the forearm, left and then right
 var _droop := 0.0
 var _rattle := 0.0
 var _far := false
@@ -57,6 +60,7 @@ func driver_setup(livery: int, style: int, number: int) -> void:
 	for n: Node in [rig, helmet]: n.owner = null; d.remove_child(n); kart.add_child(n)
 	var body: MeshInstance3D = rig.get_node("driver"); body.owner = null; body.material_override = suit; helmet.material_override = shell; body.lod_bias = 0.9; helmet.lod_bias = 0.9; d.free()
 	for b in rig.get_bone_count(): _rest.append(rig.get_bone_global_rest(b))
+	for q in ["L", "R"]: for n in ["upperarm_", "forearm_", "hand_", "twist1_", "twist2_"]: _bone.append(rig.find_bone(n + q))
 	_dress(livery, style, number)
 
 func _dress(livery: int, style: int, number: int) -> void:
@@ -107,7 +111,6 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 		var front := i < 2; var side := -1.0 if i % 2 == 0 else 1.0; var half := (s.width_f if front else s.width_r) * 0.5; var p: Vector3 = spots[i]; p.x = side * half
 		if front: p.y += (s.twist * half - jack) * -side
 		p.y -= s.squash[i] * 0.3 - 0.0
-		if s.puncture[i] > 0.5: p.y -= 0.02
 		var b := Basis(Vector3.UP, s.angle if front else 0.0)
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
@@ -122,21 +125,41 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 
 func _driver(s: KartSim, delta: float) -> void:
 	kart.get_node("stub_l").rotation.y = s.angle; kart.get_node("stub_r").rotation.y = s.angle
-	var turn := Basis(COLUMN, s.angle * 2.4 + s.kick * 0.00004); (kart.get_node("steering") as Node3D).basis = turn
-	# A driver leans out of the corner and gets thrown about by the bumps
-	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, s.angle * 0.9, minf(delta * 5.0, 1.0))
-	var o := _rest[0].origin; var jolt := s.shake * 0.006 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.BACK, lean.x) * Basis(Vector3.RIGHT, lean.y + jolt), Vector3.ZERO); b.origin = o - b.basis * o
+	var angle := s.angle * LOCK + s.kick * 0.00004; var turn := Basis(COLUMN, angle); (kart.get_node("steering") as Node3D).basis = turn
+	# A driver leans out of the corner, gets thrown about by the bumps, and pushes one shoulder forward to turn the wheel
+	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, s.angle * 1.1, minf(delta * 5.0, 1.0))
+	var o := _rest[0].origin; var jolt := s.shake * 0.006 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.UP, angle * 0.075) * Basis(Vector3.BACK, lean.x) * Basis(Vector3.RIGHT, lean.y + jolt), Vector3.ZERO); b.origin = o - b.basis * o
 	rig.set_bone_global_pose(0, b * _rest[0])
-	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
+	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look - angle * 0.075) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
 	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	for a in 2:
-		var u := 2 + a * 3; var s0 := _rest[u].origin; var e0 := _rest[u + 1].origin; var h0 := _rest[u + 2].origin
-		var sh := b * s0; var hand := WHEEL + turn * (h0 - WHEEL); var l1 := s0.distance_to(e0); var l2 := e0.distance_to(h0)
-		var to := hand - sh; var d := clampf(to.length(), absf(l1 - l2) + 0.005, l1 + l2 - 0.003); var dir := to.normalized(); var x := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d); var y := sqrt(maxf(l1 * l1 - x * x, 0.0))
-		var pole := (Vector3(-0.8 if a == 0 else 0.8, -0.75, 0.1)); pole = (pole - dir * pole.dot(dir)).normalized(); var e := sh + dir * x + pole * y
-		rig.set_bone_global_pose(u, Transform3D(Basis(Quaternion((e0 - s0).normalized(), (e - sh).normalized())) * _rest[u].basis, sh))
-		rig.set_bone_global_pose(u + 1, Transform3D(Basis(Quaternion((h0 - e0).normalized(), (hand - e).normalized())) * _rest[u + 1].basis, e))
-		rig.set_bone_global_pose(u + 2, Transform3D(turn * _rest[u + 2].basis, hand))
+	for a in 2: _arm(a, b, turn)
+
+## One arm. The hand stays where it holds the rim, and the arm follows it: the elbow hangs down and out, the shoulder gives when
+## the hand is far off, the closed hand rolls round the rim to spare the wrist, and the forearm takes the turn of the hand along its length.
+func _arm(a: int, b: Transform3D, turn: Basis) -> void:
+	var u := _bone[a * 5]; var f := _bone[a * 5 + 1]; var w := _bone[a * 5 + 2]; var side := -1.0 if a == 0 else 1.0; var s0 := _rest[u].origin; var e0 := _rest[f].origin; var h0 := _rest[w].origin
+	var l1 := s0.distance_to(e0); var l2 := e0.distance_to(h0); var sh := b * s0
+	var out := (h0 - WHEEL) - COLUMN * COLUMN.dot(h0 - WHEEL); var g0 := WHEEL + out.normalized() * RIM; var grip := WHEEL + turn * (g0 - WHEEL); var along := (turn * COLUMN.cross(out)).normalized()
+	var roll := 0.0; var hand := Vector3.ZERO; var e := Vector3.ZERO; var hb := turn; var pole := Vector3.ZERO
+	for k in 4:
+		hb = Basis(along, roll) * turn; hand = grip + hb * (h0 - g0)
+		var to := hand - sh; var far := to.length(); if k == 0: sh += to / far * clampf((far - (l1 + l2) * 0.93) * 0.8, 0.0, 0.07); to = hand - sh; far = to.length()
+		var d := clampf(far, absf(l1 - l2) + 0.02, l1 + l2 - 0.004); var dir := to / far; var x := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d); var y := sqrt(maxf(l1 * l1 - x * x, 0.0))
+		pole = Vector3(side * 0.62, -0.80, 0.10); pole = (pole - dir * pole.dot(dir)).normalized(); e = sh + dir * x + pole * y
+		# How far the forearm has bent away from the hand, seen along the rim: the hand rolls round the rim by most of that
+		var was := turn * (h0 - e0); var now := hand - e; was -= along * was.dot(along); now -= along * now.dot(along)
+		roll = lerpf(roll, 0.6 * tanh(was.signed_angle_to(now, along) * 0.75 / 0.6), 0.7)
+	var n0 := (e0 - s0).cross(h0 - e0); var n1 := (e - sh).cross(hand - e)
+	rig.set_bone_global_pose(u, Transform3D(_frame(e - sh, n1) * _frame(e0 - s0, n0).inverse() * _rest[u].basis, sh))
+	var fore := _frame(hand - e, n1) * _frame(h0 - e0, n0).inverse(); var axis := (h0 - e0).normalized(); var rel := (fore.inverse() * hb).orthonormalized().get_rotation_quaternion()
+	var twist := 2.0 * atan2(Vector3(rel.x, rel.y, rel.z).dot(axis), rel.w); twist = wrapf(twist, -PI, PI)
+	rig.set_bone_global_pose(f, Transform3D(fore * _rest[f].basis, e))
+	for i in 2:
+		var t := _bone[a * 5 + 3 + i]; var part := Basis(axis, twist * (0.38 + 0.38 * i)); rig.set_bone_global_pose(t, Transform3D(fore * part * _rest[t].basis, e + fore * (_rest[t].origin - e0)))
+	rig.set_bone_global_pose(w, Transform3D(hb * _rest[w].basis, hand))
+
+static func _frame(way: Vector3, across: Vector3) -> Basis:
+	var x := way.normalized(); var z := (across - x * across.dot(x)).normalized(); return Basis(x, z.cross(x), z)
 
 ## Where the eyes are, in the world. The neck evens out some of the shaking, as a real one does.
 func eye() -> Vector3: return global_transform * (kart.position + rig.get_bone_global_pose(1) * _rest[1].affine_inverse() * EYE)

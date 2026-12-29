@@ -117,6 +117,7 @@ func step(delta: float) -> void:
 	if phase == ROLLING and judge and clock > lights_at: lights_out()
 	for r in racers:
 		var s := r.sim
+		s.bursts = damage
 		if r.ghost > 0.0: r.ghost -= delta
 		if r.fresh_hit > 0.0:
 			r.fresh_hit -= delta
@@ -230,7 +231,7 @@ func _rules(r: Racer, delta: float) -> void:
 	# Broken enough for the black flag with the orange disc: three laps to come in
 	var broken := maxf(maxf(r.sim.steering, r.sim.bent_axle), r.sim.engine)
 	if damage and r == me and not practice:
-		if broken > 0.55 or r.sim.puncture[0] + r.sim.puncture[1] + r.sim.puncture[2] + r.sim.puncture[3] > 0.0:
+		if broken > 0.55:
 			if r.orange_lap < 0: r.orange_lap = r.lap; flag_me = 11; flag_for = 7.0; said.emit("orange", {})
 			elif r.lap > r.orange_lap + 3: r.orange_lap = r.lap; _fine(r, 10, "orange")
 	if r == me and not practice and _frame % 10 == 0:
@@ -246,6 +247,7 @@ func _rules(r: Racer, delta: float) -> void:
 func _trouble(r: Racer, delta: float) -> void:
 	if r.pit != Racer.TRACK or phase == ROLLING: return
 	var s := r.sim; var v := s.speed(); var ahead := s.forward().dot(track.heads[s.at])
+	if r == me: _tyre_talk(r)
 	var slide := v > 4.0 and s.vel.normalized().dot(s.forward()) < 0.5
 	if slide and not r.spun: r.spun = true; if r == me and v > 8.0: said.emit("spin", {})
 	elif not slide and v > 6.0 and ahead > 0.6: r.spun = false
@@ -257,11 +259,20 @@ func _trouble(r: Racer, delta: float) -> void:
 		if r.stuck > 3.2: rescue(r)
 	elif upset and r.stuck > 1.6: rescue(r)
 
+## Race control tells you once that a tyre is about to go, and once that it went.
+var _tyre_told := [0, 0, 0, 0]
+func _tyre_talk(r: Racer) -> void:
+	for i in 4:
+		var now := 2 if r.sim.puncture[i] > 0.5 else (1 if r.sim.strain[i] > KartSim.WARN else (0 if r.sim.strain[i] < 0.45 else mini(_tyre_told[i], 1)))
+		if now > _tyre_told[i]: said.emit("tyre_burst" if now == 2 else "tyre_warn", {tyre = i})
+		_tyre_told[i] = now
+
 ## Two marshals lift the kart back on the track, facing the right way.
 func rescue(r: Racer) -> void:
 	if r.pit != Racer.TRACK: return
 	var s := r.sim; var lat := clampf(r.lat, -track.half_r[s.at] + 0.8, track.half_l[s.at] - 0.8); s.reset(track.place(r.s, lat), track.heading(r.s)); r.stuck = 0.0; r.ghost = 2.5; r.spun = false; r.off_for = 0.0
 	if r.ai: r.ai.offset = lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
+	for i in 4: if s.puncture[i] > 0.5: s.new_tyre(i)     # They bring a wheel along
 	if r == me: said.emit("rescue", {})
 
 func _panels() -> void:
@@ -378,12 +389,13 @@ func _think(r: Racer, delta: float) -> void:
 		# Now and then somebody misjudges a corner
 		r.hurry -= delta * 6.0
 		if r.hurry < -35.0 - a.nerve * 40.0: r.hurry = 1.6
+		var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
 		# Keeps the field together a little, so there is someone to race
 		var pull := 0.0
 		if me and not me.finished and level < 2: pull = clampf((me.done - r.done) / 90.0, -1.0, 1.0) * (0.035 if level == 0 else 0.018)
-		a.skill = [0.865, 0.925, 0.972][level] + 0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot + pull + (0.055 if r.hurry > 0.0 else 0.0) - 0.10 * maxf(s.steering, s.bent_axle)
+		a.skill = [0.865, 0.925, 0.972][level] + 0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot + pull + (0.055 if r.hurry > 0.0 else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
 		var tired := maxf(s.wear[2], s.wear[3])
-		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.55 + 0.25 * a.nerve or r.lap >= laps - 1)) or s.steering > 0.6 or s.bent_axle > 0.7): r.wants_pit = true
+		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.55 + 0.25 * a.nerve or r.lap >= laps - 1)) or s.steering > 0.6 or s.bent_axle > 0.7 or (flat and laps - r.lap >= 3)): r.wants_pit = true
 	a.drive(delta)
 
 func _tow(r: Racer) -> void:

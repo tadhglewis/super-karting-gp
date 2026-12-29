@@ -3,7 +3,7 @@
 import bpy,bmesh,math,sys,json
 from mathutils import Vector,Matrix
 bpy.ops.wm.open_mainfile(filepath=sys.argv[1]); sc=bpy.context.scene; pi=math.pi; YF,YR=.593,-.447
-COL={'paint':(.8,.05,.04),'trim':(.02,.02,.022),'frame':(.55,.56,.58),'steel':(.62,.63,.65),'dark':(.05,.05,.055),'rubber':(.02,.02,.02),'rim':(.30,.30,.31),'seat':(.33,.34,.36),'red':(.6,.04,.03),'tank':(.75,.74,.68),'plate':(.9,.75,.05),'grip':(.03,.03,.03),'screen':(.02,.05,.03),'helmet':(.9,.9,.9),'visor':(.02,.02,.03),'chain':(.25,.2,.12),'alu':(.75,.76,.78),'radiator':(.12,.12,.13),'suit':(.05,.08,.3),'glove':(.05,.05,.05),'boot':(.04,.04,.045),'number':(.9,.9,.9),'cast':(.42,.42,.43),'pipe':(.30,.26,.22),'hose':(.55,.42,.12)}
+COL={'paint':(.8,.05,.04),'trim':(.02,.02,.022),'frame':(.55,.56,.58),'steel':(.62,.63,.65),'dark':(.05,.05,.055),'rubber':(.02,.02,.02),'rim':(.36,.36,.365),'seat':(.33,.34,.36),'red':(.6,.04,.03),'tank':(.75,.74,.68),'plate':(.9,.75,.05),'grip':(.03,.03,.03),'screen':(.02,.05,.03),'helmet':(.9,.9,.9),'visor':(.02,.02,.03),'chain':(.25,.2,.12),'alu':(.75,.76,.78),'radiator':(.12,.12,.13),'suit':(.05,.08,.3),'glove':(.05,.05,.05),'boot':(.04,.04,.045),'number':(.9,.9,.9),'cast':(.42,.42,.43),'pipe':(.30,.26,.22),'hose':(.55,.42,.12)}
 def mat(n):
     m=bpy.data.materials.get(n) or bpy.data.materials.new(n); m.use_nodes=True; b=m.node_tree.nodes.get('Principled BSDF')
     if b: b.inputs['Base Color'].default_value=(*COL.get(n,(.5,.5,.5)),1); b.inputs['Roughness'].default_value=.35; b.inputs['Metallic'].default_value=1. if n in('frame','steel','alu','rim','chain','cast','pipe') else 0.
@@ -82,7 +82,7 @@ fl=add('floor',[(-.25,.14,.045),(.25,.14,.045),(.19,.40,.045),(.165,.74,.045),(-
 for s,c in((-1,'red'),(1,'steel')): B+= [tube('pedal',[(s*.115,.665,.06),(s*.13,.675,.14),(s*.14,.655,.215)],.006,c,8),tube('pedalbar',[(s*.10,.655,.215),(s*.185,.655,.22)],.007,c,8,smooth=0)]
 B.append(tube('brakerod',[(-.12,.66,.13),(-.19,.35,.10),(-.24,-.2,.12)],.003,'steel',6,3)); B.append(tube('cable',[(.13,.66,.12),(.22,.35,.09),(.27,.02,.12),(.33,-.05,.30)],.003,'trim',6,5))
 # ---- steering column, wheel
-tilt=math.atan2(.38,.42); W=Vector((0,.205,.555)); ax=Vector((0,.60,-.72)).normalized(); foot=Vector((0,.60,.085))
+tilt=math.atan2(.38,.42); W=Vector((0,.120,.515)); ax=Vector((0,.60,-.72)).normalized(); foot=Vector((0,.60,.085))
 B.append(tube('column',[foot,W+ax*.02],.010,'steel',10,0)); B.append(tube('support',[(-.12,.36,.062),(-.05,.37,.25),(0,.375,.345),(.05,.37,.25),(.12,.36,.062)],.008,'frame',8))
 X=Vector((1,0,0)); U=ax.cross(X).normalized(); U=U if U.z>0 else -U; pt=lambda a,r,h=0:W+X*(math.cos(a)*r)+U*(math.sin(a)*r)+ax*h
 R=[pt(2*pi*i/28,.165*(1-.16*max(0,math.sin(2*pi*i/28)-.80)/.2)) for i in range(28)]
@@ -99,7 +99,7 @@ for p in sr.data.polygons:
 steer=origin(join('steering_wheel',S),W)
 # ---- seat, tank
 sec=[]
-for y,z,w,h in((.10,.085,.15,.03),(.02,.065,.165,.07),(-.10,.055,.175,.10),(-.22,.07,.182,.15),(-.31,.15,.185,.17),(-.37,.28,.185,.14),(-.405,.40,.175,.09),(-.42,.46,.13,.05)):
+for y,z,w,h in((.10,.085,.15,.03),(.02,.065,.165,.07),(-.10,.055,.175,.10),(-.22,.07,.182,.15),(-.315,.15,.190,.17),(-.385,.28,.195,.14),(-.435,.40,.185,.09),(-.460,.46,.14,.05)):
     lean=min(1,max(0,(-y-.12)/.25)); f=Vector((0,math.cos(lean*1.15),math.sin(lean*1.15)*.35+ (1-lean)));f=Vector((0,lean,1-lean*.75)).normalized()
     sec.append([Vector((w*math.sin(t)*1.0,y,z))+f*(h*(1-math.cos(t))**1.15*.9) for t in[-1.75,-1.45,-1.1,-.7,-.3,0,.3,.7,1.1,1.45,1.75]])
 B.append(loft('seat',sec,'seat',False,False,1,.006))
@@ -122,11 +122,14 @@ B.append(mod(box('caliper',(-.238,YR+.085,.175),(.055,.07,.075),'red',0),bev(.00
 E=Vector((.335,-.13,.13)); cy=(Vector((0,.35,.94)).normalized(),X,Vector((0,.94,-.35)).normalized())
 def slab(n,h0,h1,w,d,m,b=.004): return mod(add(n,[E+cy[0]*h+cy[1]*a*w+cy[2]*q*d for h in(h0,h1) for a,q in((-1,-1),(1,-1),(1,1),(-1,1))],[(0,1,2,3),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],m),bev(b,2))
 B+= [mod(box('crank',E,(.12,.165,.125),'cast',0),bev(.022,3)),mod(box('case',E+Vector((-.045,-.03,-.01)),(.05,.20,.115),'cast',0),bev(.03,3)),lathe('clutch',[(-.07,.060),(-.105,.060),(-.112,.050),(-.114,.02)],E+Vector((0,-.01,0)),'X','alu',28),lathe('ignition',[(.055,.060),(.088,.060),(.098,.048),(.100,.016)],E,'X','trim',28)]
-B+= [slab('barrel',.05,.175,.042,.046,'cast',.010)]+[slab('fin',.080+.0125*i,.0838+.0125*i,.064-.004*(i==0),.070-.004*(i==0),'cast',.0) for i in range(8)]+[slab('headb',.178,.196,.056,.062,'alu')]+[slab('hfin',.200+.011*i,.2032+.011*i,.056-.003*i,.062-.003*i,'alu',.0) for i in range(4)]+[slab('headc',.19,.24,.022,.024,'alu'),lathe('plug',[(.235,.009),(.262,.009),(.266,.013),(.305,.013),(.31,.006)],E,cy,'red',12)]
-for a,q in((-1,-1),(1,-1),(1,1),(-1,1)): B.append(lathe('nut',[(.196,.008),(.244,.008),(.247,.005)],E+cy[1]*a*.044+cy[2]*q*.049,cy,'steel',6,.3))
+B+= [slab('barrel',.05,.092,.046,.052,'cast',.012),lathe('jug',[(.088,.050),(.096,.054),(.165,.054),(.170,.060),(.180,.060),(.180,.052)],E,cy,'cast',28),slab('flange',.092,.100,.050,.056,'alu',.006),lathe('head',[(.180,.060),(.196,.060),(.200,.056),(.212,.050),(.222,.030),(.224,.014)],E,cy,'alu',28),
+    lathe('plug',[(.222,.010),(.236,.010),(.238,.0125),(.246,.0125),(.248,.0075),(.262,.0075)],E,cy,'steel',10),mod(add('plugcap',[E+cy[0]*h+cy[1]*a*.011+cy[2]*q*.013 for h in(.250,.290) for a,q in((-1,-1),(1,-1),(1,1),(-1,1))],[(0,1,2,3),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],'red'),bev(.004,2)),
+    lathe('neck',[(0,.015),(.022,.015),(.022,.018),(.028,.018)],E+cy[0]*.205+cy[1]*-.035,(Vector((-.8,.3,.5)).normalized(),Vector((.5,0,.8)).normalized(),Vector((0,1,0))),'alu',14)]
+for a in(-1,1): B.append(mod(box('exflange',E+cy[0]*.125+Vector((0,-.058,0)),(.062,.012,.050),'steel',0),bev(.004)) if a<0 else tube('ribs',[E+cy[0]*.06+cy[1]*.047+cy[2]*-.03,E+cy[0]*.09+cy[1]*.052+cy[2]*-.03],.004,'cast',6,0))
+for i in range(6): a=2*pi*i/6+.3; B.append(lathe('nut',[(.196,.0075),(.206,.0075),(.209,.004),(.216,.004)],E+cy[1]*math.cos(a)*.046+cy[2]*math.sin(a)*.046,cy,'steel',6,.3))
 for i in range(6): a=2*pi*i/6; B.append(bolt(E+Vector((.092,math.cos(a)*.052,math.sin(a)*.052)),'X',.005)); 
 B.append(tube('plugwire',[E+cy[0]*.305,E+Vector((.03,.14,.33)),E+Vector((.07,.10,.12)),E+Vector((.08,.02,.03))],.0045,'trim',6))
-B+= [box('reed',E+Vector((-.01,.10,.045)),(.07,.05,.06),'alu',.006),lathe('carb',[(0,.020),(.012,.030),(.05,.030),(.054,.024),(.070,.024),(.074,.036),(.085,.036)],E+Vector((-.01,.115,.065)),'Y','alu',20),lathe('bowl',[(-.045,.012),(-.040,.022),(.0,.024)],E+Vector((-.01,.147,.05)),'Z','cast',16),lathe('slide',[(0,.021),(.045,.021),(.052,.014),(.07,.006)],E+Vector((-.01,.147,.09)),'Z','cast',16),mod(box('airbox',E+Vector((-.01,.285,.125)),(.135,.20,.125),'trim',0),bev(.03,4))]
+B+= [box('reed',E+Vector((-.01,.10,.045)),(.07,.05,.06),'alu',.006),lathe('carb',[(0,.020),(.012,.030),(.05,.030),(.054,.024),(.070,.024),(.074,.036),(.085,.036)],E+Vector((-.01,.115,.065)),'Y','alu',20),lathe('bowl',[(-.045,.012),(-.040,.022),(.0,.024)],E+Vector((-.01,.147,.05)),'Z','cast',16),lathe('slide',[(0,.021),(.045,.021),(.052,.014),(.07,.006)],E+Vector((-.01,.147,.09)),'Z','cast',16),mod(box('airbox',E+Vector((-.01,.285,.100)),(.130,.20,.066),'trim',0),bev(.016,3)),mod(box('airlid',E+Vector((-.01,.285,.152)),(.122,.19,.040),'dark',0),bev(.014,3)),mod(box('airlip',E+Vector((-.01,.285,.133)),(.142,.212,.007),'trim',0),bev(.002)),box('airsticker',E+Vector((-.01,.29,.1722)),(.07,.10,.0012),'alu',0),*[box('airrib%d'%i,E+Vector((-.01,.215+.035*i,.100)),(.136,.006,.050),'trim',.002) for i in range(5)],*[box('airclip%d'%i,E+Vector((.062,y,.132)),(.008,.018,.034),'steel',.002) for i,y in enumerate((.225,.345))]]
 for x in(-.045,.025): B+= [lathe('inlet',[(0,.024),(.09,.024),(.092,.018),(.05,.016)],E+Vector((x,.36,.14)),'Y','trim',16)]
 B.append(tube('throttle',[E+Vector((-.01,.147,.16)),E+Vector((-.02,.18,.24)),E+Vector((-.07,.30,.10)),(.22,.40,.09),(.13,.63,.11)],.0032,'trim',6,6)); B.append(tube('fuel',[(.04,.23,.13),(.12,.16,.11),(.24,.10,.13),E+Vector((-.03,.15,.06))],.0042,'hose',6,5))
 pipe=lambda t:.021+.036*max(0,min(1,(t-.12)/.42))-.036*max(0,min(1,(t-.62)/.2))-.006*max(0,(t-.85)/.15)
@@ -147,6 +150,17 @@ B+= [tube('hoop',[(-.36,.80,.115),(-.33,.87,.12),(-.2,.905,.125),(.2,.905,.125),
 for q in((s*.31,-.35,.066) for s in(-1,1)): B.append(lathe('weld',[(-.010,.0168),(-.005,.0185),(0,.0170),(.005,.0185),(.010,.0168)],q,'Y','frame',14,1.2))
 # chain and guard
 B.append(tube('chain',[(.225,YR-.09,.14),(.225,YR,.232),(.225,-.17,.155),(.225,-.105,.13),(.225,-.17,.10),(.225,YR,.05)],.005,'chain',6,8,True)); B.append(loft('guard',[[Vector((x,y,z)) for y,z in((-.57,.18),(-.50,.245),(-.42,.262),(-.28,.225),(-.09,.20))] for x in(.205,.215,.245,.255)],'trim',False,False,2,.003))
+B+= [mod(box('battery',(-.205,.055,.115),(.075,.135,.095),'trim',0),bev(.008)),box('strap1',(-.205,.055,.116),(.079,.020,.099),'red',.003),lathe('pole',[(0,.006),(.012,.006)],(-.19,.10,.163),'Z','steel',8),lathe('pole',[(0,.006),(.012,.006)],(-.22,.02,.163),'Z','steel',8)]     # battery and its leads
+B+= [tube('lead1',[(-.19,.10,.17),(-.15,.13,.19),(-.10,.12,.09),(.05,.10,.075),(.22,.03,.09),(.28,-.02,.10)],.0042,'red',6,5),tube('lead2',[(-.22,.02,.17),(-.18,-.02,.18),(-.14,.10,.08),(.08,.115,.07),(.24,.05,.085),(.30,-.04,.07)],.0042,'trim',6,5)]
+B+= [lathe('starter',[(-.02,.012),(-.02,.026),(.075,.026),(.082,.020),(.082,.008)],E+Vector((-.085,.055,-.035)),'Y','steel',18),mod(box('coil',E+Vector((-.03,.175,-.03)),(.05,.045,.04),'trim',0),bev(.005))]
+B+= [tube('loom%d'%k,[(.31,-.02,.09),(.25+.01*k,.10,.075),(.14,.16,.07+.006*k),(.10,.30,.07),(.05,.40,.20+.01*k),(.02,.34,.40),(.012*k,.245,.50)],.0028,c,5,6) for k,c in enumerate(('trim','hose','red','trim'))]     # wires up to the display
+B+= [tube('stay%d'%s,[(s*.305,-.17,.07),(s*.25,-.20,.22),(s*.195,-.26,.33)],.0065,'steel',8,4) for s in(-1,1)]+[box('stayplate%d'%s,(s*.200,-.285,.345),(.006,.05,.09),'alu',.002) for s in(-1,1)]
+B+= [tube('nasbar%d'%s,[(s*.035,.60,.085),(s*.05,.66,.30),(s*.055,.60,.44),(s*.05,.53,.52)],.006,'steel',8,5) for s in(-1,1)]+[tube('nasbar',[(-.055,.60,.44),(.055,.60,.44)],.005,'steel',8,0)]
+B+= [tube('stab',[(-.30,.02,.05),(.30,.02,.05)],.012,'steel',12,0)]+[box('clamp%d'%s,(s*.285,.02,.052),(.03,.034,.034),'alu',.004) for s in(-1,1)]
+B+= [tube('traylip',[(-.25,.14,.049),(-.19,.40,.049),(-.165,.74,.052),(.165,.74,.052),(.19,.40,.049),(.25,.14,.049)],.0045,'alu',6,0)]+[lathe('heel',[(0,.012),(.018,.012)],(s*.20,.545,.05),'Z','steel',10) for s in(-1,1)]
+B+= [lathe('clip%d'%i,[(-.005,.0135),(.005,.0135)],p,'X' if i%2 else 'Y','steel',12) for i,p in enumerate(((-.34,.0,.535),(-.20,.06,.42),(.28,.0,.2)))]
+B+= [tube('brakehose',[(-.24,.06,.13),(-.27,-.15,.10),(-.29,-.36,.12),(-.245,YR+.06,.21)],.0035,'steel',6,5),mod(box('pump',(-.235,.13,.115),(.045,.085,.05),'alu',0),bev(.008)),lathe('reservoir',[(0,.016),(.03,.016),(.03,.018),(.038,.018)],(-.235,.135,.14),'Z','trim',14)]
+B+= [tube('radstay%d'%k,[(-.31,.05-.2*k,.075),(-.345,.04-.2*k,.12)],.007,'steel',8,0) for k in(0,1)]+[lathe('radcap',[(0,.014),(.012,.014),(.014,.010)],(-.36,-.18,.555),'Z','red',14)]
 body=join('chassis',B)
 # ---- bodywork: thin plastic with creases, not balloons. Each panel knows its place on the sticker sheet (tools/stickers.py)
 def round_path(P,R,k=3):   # corners rounded by a radius; every section gets the same number of points
@@ -175,15 +189,15 @@ def fairing():
         mid=yf-.115+.02*wing; zm=zc+(zt-zc)*(.46-.16*wing)          # hollow in the wings, full in the middle
         mid=max(mid,yr+.02)
         P=[(yr+.03,zt-.045),(yr-.012,zt-.030),(yr-.002,zt),(mid,zm),(yf-.022,zc+.006),(yf,zc-.022),(yf-.012,zl),(yf-.075,zl-.008),(yf-.14,zl+.012)]
-        q=round_path([(x,a,b) for a,b in P],[0,.008,.008,.10,.016,.012,.010,.01,0],4); S.append(q); d=arc(q); a0,a1=d[6],d[24]   # from the rolled edge to under the lip
+        q=round_path([(x,a,b) for a,b in P],[0,.006,.006,.035,.007,.007,.008,.01,0],4); S.append(q); d=arc(q); a0,a1=d[6],d[24]   # from the rolled edge to under the lip
         UV.append([(1024-x*1830,max(-6,min(646,8+(u-a0)/(a1-a0)*624))) for u in d])
     o=panel('fairing',S,UV); return o
 fairing=origin(fairing(),(0,.80,.10))
 def nassau():
-    C=curve([(0,.425,.640),(0,.470,.615),(0,.585,.500),(0,.690,.392),(0,.800,.292),(0,.880,.228),(0,.940,.196)],4); W=[(0,.090),(.05,.128),(.15,.146),(.30,.143),(.46,.118),(.66,.094),(.86,.080),(1,.066)]; d=arc(C); L=d[-1]; S=[];UV=[]
+    C=curve([(0,.425,.640),(0,.470,.615),(0,.585,.500),(0,.690,.392),(0,.800,.292),(0,.880,.228),(0,.940,.196)],4); W=[(0,.058),(.018,.098),(.05,.126),(.12,.143),(.26,.146),(.40,.138),(.54,.120),(.70,.102),(.86,.092),(1,.098)]; d=arc(C); L=d[-1]; S=[];UV=[]
     for i,c in enumerate(C):
         t=d[i]/L; j=max(k for k in range(len(W)-1) if W[k][0]<=t+1e-9); w=W[j][1]+(W[j+1][1]-W[j][1])*ss(W[j][0],W[j+1][0],t); T=(C[min(i+1,len(C)-1)]-C[max(i-1,0)]).normalized(); n=T.cross(Vector((-1,0,0))).normalized(); n=n if n.z>0 else -n; e=.044+.010*t
-        P=[(-w,-e),(-w+.006,-.016),(-w*.80,0),(0,.010),(w*.80,0),(w-.006,-.016),(w,-e)]; q=round_path([Vector((a,0,0))+c+n*b for a,b in P],[0,.012,.014,.2,.014,.012,0],4); S.append(q)
+        r=.012*ss(.42,.62,t); P=[(-w,-e),(-w+.004,-.012),(-w*.84,0),(-w*.50,.003+r),(0,.006+r),(w*.50,.003+r),(w*.84,0),(w-.004,-.012),(w,-e)]; q=round_path([Vector((a,0,0))+c+n*b for a,b in P],[0,.006,.008,.01,.2,.01,.008,.006,0],4); S.append(q)
         UV.append([(max(4,min(556,280-(p.x)*1700)),1124+t*916) for p in q])
     return panel('nassau',S,UV,thick=.004,cap=False)
 nas=nassau()
@@ -191,8 +205,8 @@ def pod(s):
     S=[];UV=[]; N=30; y0,y1=-.292,.402
     for i in range(N):
         y=y0+(y1-y0)*i/(N-1); t=i/(N-1); end=ss(0,.05,t)*ss(1,.90,t); front=ss(.66,1,t); o=.652-.030*t-.075*front**2-.022*(1-ss(0,.07,t)); top=.262-.036*t-.034*front-.022*(1-ss(0,.09,t)); lo=.046+.030*front**2+.02*(1-ss(0,.06,t)); inn=.455+.012*t
-        zc=top-.050; bel=lo+.052; P=[(inn,top-.045),(inn+.004,top-.006),(o-.062,top),(o-.006,zc),(o,bel),(o-.024,lo),(inn+.05,lo-.004),(inn+.01,lo+.02)]
-        q=round_path([(s*a,y,b) for a,b in P],[0,.008,.018,.014,.016,.012,.01,0],4); S.append(q); d=arc(q); a0,a1=d[4],d[22]; X=(y-y0)/(y1-y0)*1000+12; X=X if s>0 else 1024-X
+        zc=top-.030; bel=lo+.040; step=.010*ss(.02,.10,t)*ss(1,.86,t); P=[(inn,top-.045),(inn+.004,top-.006),(o-.040,top+.002),(o-.004-step,zc),(o-step*.4,zc-.055),(o,bel),(o-.030,lo),(inn+.05,lo-.004),(inn+.01,lo+.02)]
+        q=round_path([(s*a,y,b) for a,b in P],[0,.006,.010,.007,.006,.008,.010,.01,0],3); S.append(q); d=arc(q); a0,a1=d[6],d[17]; X=(y-y0)/(y1-y0)*1000+12; X=X if s>0 else 1024-X
         UV.append([((1024 if s>0 else 0)+X,max(655,min(1105,664+(u-a0)/(a1-a0)*432))) for u in d])
     return panel('pod_'+('l' if s<0 else 'r'),S,UV)
 pods=[pod(-1),pod(1)]
@@ -229,9 +243,12 @@ def wheel(n,R,w,rr,off):
     P=[tyre,lathe(n+'r',rim,(0,0,0),'X','rim',32,.6),lathe('hubc',[(off-.02,.028),(off+.02,.034),(off+.03,.03),(off+.035,.012)],(0,0,0),'X','alu',24)]
     for i in range(3): a=2*pi*i/3+.5; P.append(bolt((e-.004,math.cos(a)*(rr+.003),math.sin(a)*(rr+.003)),'X',.004,.006))
     P.append(tube('valve',[(e*.55,0,rr-.016),(e*.95,0,rr-.022)],.0035,'steel',6,0))
-    for i in range(3): a=2*pi*i/3; P.append(lathe('nut',[(off+.006,.010),(off+.02,.010),(off+.022,.007)],(0,math.cos(a)*.046,math.sin(a)*.046),'X','steel',6,.3))
+    for i in range(6):
+        a=2*pi*i/6; m=(math.cos(a),math.sin(a)); P.append(box('spoke',(off+.014,m[0]*.042,m[1]*.042),(.018,.032,.011),'rim',.004,(math.atan2(m[1],m[0]),0,0))); b2=a+pi/6; P.append(lathe('hole',[(off+.0085,.0105),(off+.0092,.0105),(off+.0092,.0002)],(0,math.cos(b2)*.044,math.sin(b2)*.044),'X','dark',12))
+    for i in range(3): a=2*pi*i/3; P.append(lathe('nut',[(off+.006,.0085),(off+.030,.0085),(off+.033,.005)],(0,math.cos(a)*.026,math.sin(a)*.026),'X','steel',6,.3))
+    P.append(tube('lip',[(e-.001,math.cos(2*pi*i/36)*(rr+.004),math.sin(2*pi*i/36)*(rr+.004)) for i in range(36)],.0032,'alu',5,0,True))
     return join(n,P)
-wf=wheel('wheel_front',.127,.130,.066,.012); wr=wheel('wheel_rear',.1395,.192,.066,.035)
+wf=wheel('wheel_front',.127,.130,.066,.022); wr=wheel('wheel_rear',.1395,.192,.066,.046)
 # stub axles turn with the front wheels
 def stub(s):
     P=[tube('pin',[(s*.395,YF,.075),(s*.395,YF,.165)],.010,'steel',10,0),tube('spindle',[(s*.395,YF,.127),(s*.52,YF,.127)],.0125,'steel',12,0),mod(box('fork',(s*.41,YF,.12),(.04,.045,.05),'dark',0),bev(.008)),tube('arm',[(s*.40,YF,.105),(s*.375,YF-.105,.10)],.007,'steel',8,0)]

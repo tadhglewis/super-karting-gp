@@ -16,16 +16,24 @@ grass('leafy_grass',(.30,.345,.165),.75,'grass.png'); grass('grass_ground',(.40,
 # the sky: 8 bits hold up to 8 times white, as a cube root
 a=cv2.imread('src/kloofendal_overcast_puresky_4k.hdr',-1)[...,::-1]; h,w=a.shape[:2]; l=a.mean(-1); y,x=np.unravel_index(np.argmax(cv2.GaussianBlur(l,(0,0),6)),l.shape); print('sun at',x/w,y/h,l.max())
 a=cv2.resize(a,(4096,2048),interpolation=cv2.INTER_AREA)[:1100]; Image.fromarray(np.clip(np.cbrt(np.clip(a/8,0,1))*255+np.random.default_rng(1).uniform(-.5,.5,a.shape[:2]+(1,))+.5,0,255).astype('u1')).save(O+'sky.png')
-# trees: 8 pictures in one
-T=['out/pine_a_0','out/pine_a_1','out/pine_b_0','out/pine_c_0','out/jacaranda_tree_0','out/tree_small_02_0','out/fir_tree_01_0','out/tree_small_02_1']; A=np.zeros((1024,2048,4),'f4')
+# trees: 8 of them, one more and three bushes in one picture of 4 by 3. trees_fit.json says how much of its cell each fills: across, up
+import json
+T=['pine_a_0','pine_b_0','pine_c_0','fir_tree_01_0','jacaranda_tree_0','island_tree_01_0','tree_small_02_0','island_tree_01_1','island_tree_02_1','bush','bush2','shrubs']; S=640; A=np.zeros((S*3,S*4,4),'f4'); fit=[]
 for i,t in enumerate(T):
-    q=np.array(Image.open(t+'.png').convert('RGBA')).astype('f4')/255; al=q[...,3:]; ys,xs=np.where(al[...,0]>.1); q=q[max(ys.min()-2,0):ys.max()+1]; H=q.shape[0]; k=np.zeros((512,512,4),'f4'); W=int(512*508/H); im=cv2.resize(q,(W,508),interpolation=cv2.INTER_AREA)
-    if W>=512: im=im[:,(W-512)//2:(W-512)//2+512]; k[4:]=im
-    else: k[4:,(512-W)//2:(512-W)//2+W]=im
-    al=k[...,3:]; c=k[...,:3]; b=c*al
-    for _ in range(6): b2=cv2.GaussianBlur(b,(0,0),3); a2=cv2.GaussianBlur(al,(0,0),3)[...,None]; f=b2/np.maximum(a2,1e-4); b=np.where(al>.02,c*al,f*np.minimum(a2*3,1)); al2=np.maximum(al,np.minimum(a2*3,1)); c=np.where(al>.3,c,f); al=al if _==5 else al2
-    k[...,:3]=c; k[...,3]=np.clip(k[...,3]*1.3,0,1); A[i//4*512:i//4*512+512,i%4*512:i%4*512+512]=k
-Image.fromarray((np.clip(A,0,1)*255).astype('u1')).save(O+'trees.png')
+    f={'bush':'island_tree_01_1','bush2':'jacaranda_tree_1'}.get(t,t); q=np.array(Image.open(f'out/{f}.png').convert('RGBA')).astype('f4')/255
+    if t=='shrubs': q=q[:,512:1024]
+    ys,xs=np.where(q[...,3]>.1); q=q[ys.min():ys.max()+1,xs.min():xs.max()+1]
+    if t[:4]=='bush':      # Only the crown, thinned to a ragged foot
+        q=q[:int(q.shape[0]*(.60 if t=='bush' else .66))]
+    H,W=q.shape[:2]; k=(S-14)/max(H,W); w,h=int(W*k),int(H*k); im=cv2.resize(q,(w,h),interpolation=cv2.INTER_AREA if k<1 else cv2.INTER_CUBIC); im=np.clip(im,0,1); c=np.zeros((S,S,4),'f4'); x0=(S-w)//2; c[S-h:,x0:x0+w]=im; fit.append([w/S,h/S])
+    al=c[...,3:]; c=c[...,:3]; m=(c*al).sum((0,1))/al.sum(); l=float(m@[.3,.6,.1]); g=.17 if i<4 else .215; c=c*np.clip(g/l,.6,2.4); g=c.mean(-1,keepdims=True)
+    warm=np.array([1.02,1.05,.74]) if i>3 else np.array([.98,1.04,.80]); c=c*warm if i!=6 else c*np.array([1.18,1.02,.80])
+    b=c*al; aa=al
+    for s in (1.5,4,12,40):      # The colour of the leaves runs on under the gaps, so that no dark rim shows
+        b2=cv2.GaussianBlur(b,(0,0),s); a2=cv2.GaussianBlur(aa,(0,0),s)[...,None]; q=b2/np.maximum(a2,1e-4); g=np.clip(aa*3,0,1); b=np.where(aa>.0,b,0)+q*np.minimum(a2*4,1)*(1-g)*1.; aa=np.maximum(aa,np.minimum(a2*4,1)*(1-g)); 
+    c=np.where(al>.45,c,b/np.maximum(aa,1e-3)); A[i//4*S:i//4*S+S,i%4*S:i%4*S+S]=np.dstack([c,al])
+sv(A,'trees.png'); json.dump(fit,open('../godot/data/trees_fit.json','w'))
+q=np.array(Image.open('out/folk.png')).astype('f4')/255; sv(q,'folk.png')
 # numbers 0 to 99
 f=ImageFont.truetype(glob.glob('/usr/share/fonts/**/*Bold*.ttf',recursive=True)[0],92); N=Image.new('L',(1280,1280),255); d=ImageDraw.Draw(N)
 for i in range(100): d.text((i%10*128+64,i//10*128+64),str(i),fill=0,font=f,anchor='mm')
