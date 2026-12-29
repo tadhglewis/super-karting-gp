@@ -13,6 +13,7 @@ var _back: Button
 var _fade: TextureRect
 var _low := false          ## A phone on its side
 var _up := false           ## Upright
+var _many := false         ## A result of more karts than fit below each other
 var _scroll: ScrollContainer
 var _title: Label
 var _sub: Label
@@ -43,10 +44,11 @@ func fit() -> void:
 	var touch: bool = Hud.small and main != null and main.controls != null and main.controls.device == Controls.TOUCH; _up = size.y > size.x; _low = touch and not _up; var e := Hud.safe
 	var sb: StyleBoxEmpty = _panel.get_theme_stylebox("panel"); var side := 30.0 if not (_low or _up) else 20.0; var wide := 470.0
 	if _up: wide = minf(size.x, 680.0)
+	elif _many and not _low: wide = 760.0
 	elif _low: wide = minf(WIDE.get(page, 440.0) + 2 * side, size.x - e.x - e.z)
 	sb.content_margin_left = side + e.x; sb.content_margin_right = side; sb.content_margin_top = (22.0 if not _low else 12.0) + e.y; sb.content_margin_bottom = (20.0 if not _low else 8.0) + e.w
 	if _up: sb.content_margin_top = maxf(e.y, 0.0) + 62.0 * Hud.pt      # Below the button of Devs Listened and the camera
-	_col.cols = 2 if (_low and page in ["home", "settings", "room", "result"]) or (_up and page in ["home", "result"]) else 1; _col.gap = 7.0 if not _low else 6.0; _title.get_parent().custom_minimum_size.y = 58.0 * Hud.pt - sb.content_margin_top + e.y if _low and not _sub.visible else 0.0
+	_col.cols = 2 if (_low and page in ["home", "settings", "room", "result"]) or (_up and page in ["home", "result"]) or _many else 1; _col.gap = 7.0 if not _low else 6.0; _title.get_parent().custom_minimum_size.y = 58.0 * Hud.pt - sb.content_margin_top + e.y if _low and not _sub.visible else 0.0
 	_panel.position = Vector2.ZERO; _panel.custom_minimum_size = Vector2(minf(wide + (e.x if _low else 0.0), size.x), size.y); _panel.size = _panel.custom_minimum_size; _col.queue_sort(); _shade()
 
 ## The dark behind the words: from the left, or from the top as far as they go.
@@ -93,7 +95,7 @@ func words(t: String, c := Color(0.80, 0.80, 0.78), s := 21) -> Label: var l := 
 func space(h := 6) -> void: var c := Control.new(); c.custom_minimum_size.y = h; c.set_meta("wide", true); _col.add_child(c)
 
 func show_page(name: String, title: String, sub := "") -> void:
-	page = name; visible = true; _title.text = title; _sub.text = sub; _sub.visible = sub != ""; _focus = null; _back.visible = false; _scroll.scroll_vertical = 0
+	page = name; _many = false; visible = true; _title.text = title; _sub.text = sub; _sub.visible = sub != ""; _focus = null; _back.visible = false; _scroll.scroll_vertical = 0
 	for c in _col.get_children(): _col.remove_child(c); c.queue_free()
 	fit()
 
@@ -110,11 +112,12 @@ func _unhandled_input(e: InputEvent) -> void:
 
 ## Results, on the right side of the picture.
 func table(race: Race) -> void:
-	var thin := _low or _up; var pair := _low and race.order.size() > 6; var half := ceili(race.order.size() * 0.5); var list := range(race.order.size())
+	_many = race.order.size() > 10 and not _up; if _many: fit()
+	var thin := _low or _up; var pair := _many or (_low and race.order.size() > 6); var tight := 7 if thin and race.order.size() > 12 else 0; var half := ceili(race.order.size() * 0.5); var list := range(race.order.size())
 	if pair: list.sort_custom(func(a: int, b: int) -> bool: return a % half * 2 + a / half < b % half * 2 + b / half)      # Down the left side first, then the right
 	for i: int in list:
 		var r := race.order[i]; var mine := r == race.me; var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", _style(Hud.YELLOW if mine else Color(0.13, 0.15, 0.17, 0.92))); var h := HBoxContainer.new(); p.add_child(h); var c := Hud.INK if mine else Hud.WHITE
-		var a := _label(str(i + 1), _head, 26, c); a.custom_minimum_size = Vector2(30, 34 if not thin else 28); h.add_child(a); var n := _label(r.name, _text, 22, c); n.size_flags_horizontal = Control.SIZE_EXPAND_FILL; n.clip_text = true; h.add_child(n)
+		var a := _label(str(i + 1), _head, 26 - tight, c); a.custom_minimum_size = Vector2(30, 34 if not thin else 28 - tight); h.add_child(a); var n := _label(r.name, _text, 22 - tight / 2, c); n.size_flags_horizontal = Control.SIZE_EXPAND_FILL; n.clip_text = true; h.add_child(n)
 		var t := "did not finish" if r.out else (Hud.clock(r.time + r.penalty) if i == 0 else "+%.2f" % (r.time + r.penalty - race.order[0].time - race.order[0].penalty)); if r.penalty > 0 and not r.out: t += "  (+%ds)" % r.penalty
-		h.add_child(_label(t, _text, 21, c)); if not pair: p.set_meta("wide", true)
+		h.add_child(_label(t, _text, 21 - tight / 2, c)); if not pair: p.set_meta("wide", true)
 		_col.add_child(p)
