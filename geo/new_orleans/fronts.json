@@ -1092,5 +1092,1349 @@
   "parapet": true,
   "sash": 3,
   "seen": []
+ },
+ {
+  "at": [
+   -67.2,
+   -320.6
+  ],
+  "street": [
+   -45,
+   -292
+  ],
+  "parts": [
+   {
+    "share": 13,
+    "h": 13.4,
+    "colour": "#8d7766",
+    "dormers": 2,
+    "floors": 4,
+    "wall": "brick",
+    "trim": "#cfc6b8",
+    "paint": "none",
+    "pale": true,
+    "ground": "doors",
+    "gallery": [],
+    "roof": "#5c5750",
+    "seen": [
+     "DecaturToNapoleonHouseAug07.jpg"
+    ]
+   },
+   {
+    "share": 15,
+    "h": 12.8,
+    "colour": "#9b7d69",
+    "dormers": 2,
+    "floors": 4,
+    "wall": "brick",
+    "trim": "#cfc6b8",
+    "paint": "none",
+    "pale": true,
+    "ground": "doors",
+    "gallery": [],
+    "roof": "#5c5750",
+    "seen": [
+     "Decatur Street, French Quarter, New Orleans 10 June 2025 - 06.jpg"
+    ]
+   },
+   {
+    "share": 15,
+    "h": 12.8,
+    "colour": "#947461",
+    "dormers": 2,
+    "floors": 4,
+    "wall": "brick",
+    "trim": "#cfc6b8",
+    "paint": "none",
+    "pale": true,
+    "ground": "doors",
+    "gallery": [],
+    "roof": "#5c5750",
+    "seen": [
+     "Decatur Street, French Quarter, New Orleans 10 June 2025 - 06.jpg"
+    ]
+   },
+   {
+    "share": 10,
+    "floors": 3,
+    "h": 12,
+    "wall": "plaster",
+    "colour": "#c8b29c",
+    "trim": "#d8c8b4",
+    "paint": "none",
+    "arched": true,
+    "ground": "shop",
+    "gallery": [],
+    "dormers": 1,
+    "roof": "#4a4a4c",
+    "seen": [
+     "St Louis Street, New Orleans French Quarter, 10 June 2025 - 10.jpg"
+    ]
+   },
+   {
+    "share": 11,
+    "floors": 3,
+    "h": 11,
+    "wall": "plaster",
+    "colour": "#dc6d58",
+    "trim": "#e8e0d8",
+    "paint": "black",
+    "ground": "doors",
+    "gallery": [
+     1,
+     2
+    ],
+    "posts": false,
+    "iron": "#c8c8c4",
+    "dormers": 2,
+    "roof": "#4a4a4c",
+    "seen": [
+     "St Louis Street, New Orleans French Quarter, 10 June 2025 - 10.jpg"
+    ]
+   },
+   {
+    "share": 18,
+    "floors": 4,
+    "h": 12,
+    "wall": "plaster",
+    "colour": "#e6cda4",
+    "trim": "#ecdcbc",
+    "paint": "none",
+    "pale": true,
+    "arched": "ground",
+    "ground": "doors",
+    "gallery": [
+     1
+    ],
+    "posts": false,
+    "dormers": 3,
+    "roof": "#4a4a4c",
+    "seen": [
+     "FQ3Oct07StLouisInFromChartresNOLA.jpg"
+    ]
+   },
+   {
+    "share": 16,
+    "floors": 2,
+    "h": 8.8,
+    "rise": 2.8,
+    "wall": "plaster",
+    "colour": "#dfdccb",
+    "trim": "#e8e6d8",
+    "paint": "blue",
+    "arched": "ground",
+    "ground": "doors",
+    "gallery": [
+     1
+    ],
+    "posts": false,
+    "chimneys": 1,
+    "roof": "#4a4a4c",
+    "seen": [
+     "Maspero's Exchange 2011.jpg"
+    ]
+   }
+  ],
+  "seen": [
+   "FQ3Oct07StLouisInFromChartresNOLA.jpg"
+  ]
+ },
+ {
+  "at": [
+   -103.4,
+   -234.5
+  ],
+  "floors": 3,
+  "h": 12.6,
+  "wall": "plaster",
+  "colour": "#cdbd9f",
+  "trim": "#d9ccb2",
+  "paint": "green",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [],
+  "sash": 2,
+  "dormers": 3,
+  "chimneys": 1,
+  "roof": "#6a5e54",
+  "rise": 3.4,
+  "seen": [
+   "DecaturToNapoleonHouseAug07.jpg"
+  ]
+ },
+ {
+  "at": [
+   -85.5,
+   -244.1
+  ],
+  "floors": 2,
+  "h": 8.2,
+  "wall": "plaster",
+  "colour": "#cf8c6a",
+  "trim": "#e0c4ac",
+  "paint": "blue",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 17.jpg"
+  ]
+ },
+ {
+  "at": [
+   -79.0,
+   -256.0
+  ],
+  "floors": 2,
+  "h": 8.8,
+  "wall": "plaster",
+  "colour": "#e5e1d5",
+  "trim": "#eceae0",
+  "paint": "white",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 17.jpg"
+  ]
+ },
+ {
+  "at": [
+   -70.2,
+   -263.4
+  ],
+  "floors": 2,
+  "h": 7.8,
+  "wall": "plaster",
+  "colour": "#dcc59e",
+  "trim": "#ece4d2",
+  "paint": "black",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "iron": "#d8d2c4",
+  "dormers": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 16.jpg"
+  ]
+ },
+ {
+  "at": [
+   -62.2,
+   -269.2
+  ],
+  "floors": 2,
+  "h": 7.8,
+  "wall": "brick",
+  "colour": "#a07860",
+  "trim": "#d8cdb8",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "dormers": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 16.jpg"
+  ]
+ },
+ {
+  "at": [
+   -53.7,
+   -279.3
+  ],
+  "floors": 3,
+  "h": 11.4,
+  "wall": "plaster",
+  "colour": "#dfe5dc",
+  "trim": "#e8ece4",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturToNapoleonHouseAug07.jpg"
+  ]
+ },
+ {
+  "at": [
+   53.7,
+   24.8
+  ],
+  "floors": 2,
+  "h": 11.3,
+  "rise": 6,
+  "wall": "plaster",
+  "colour": "#dcc7a4",
+  "trim": "#e8dac0",
+  "paint": "none",
+  "pale": true,
+  "arched": true,
+  "ground": "doors",
+  "gallery": [],
+  "sash": 3,
+  "dormers": 7,
+  "roof": "#6f6467",
+  "seen": [
+   "French Quarter Chartres Street Jacksom Square IMG 3177 Louisiana State Museum.jpg"
+  ]
+ },
+ {
+  "at": [
+   18.1,
+   -36.5
+  ],
+  "floors": 2,
+  "h": 11.3,
+  "rise": 6,
+  "wall": "plaster",
+  "colour": "#dcc7a4",
+  "trim": "#e8dac0",
+  "paint": "none",
+  "pale": true,
+  "arched": true,
+  "ground": "doors",
+  "gallery": [],
+  "sash": 3,
+  "dormers": 7,
+  "roof": "#6f6467",
+  "seen": [
+   "French Quarter Chartres Street Jacksom Square IMG 3177 Louisiana State Museum.jpg"
+  ]
+ },
+ {
+  "at": [
+   23.7,
+   -0.1
+  ],
+  "floors": 2,
+  "h": 14.5,
+  "rise": 7,
+  "wall": "plaster",
+  "colour": "#eae7da",
+  "trim": "#efece0",
+  "paint": "none",
+  "pale": true,
+  "arched": true,
+  "ground": "doors",
+  "gallery": [],
+  "sash": 1,
+  "roof": "#5c5a60",
+  "seen": [
+   "Saint Louis Cathedral, New Orleans, November 2025 - 05.jpg"
+  ]
+ },
+ {
+  "at": [
+   121.4,
+   -184.8
+  ],
+  "floors": 5,
+  "h": 18,
+  "rise": 2,
+  "wall": "plaster",
+  "colour": "#a9b5c4",
+  "trim": "#d8d1c2",
+  "paint": "none",
+  "pale": true,
+  "arched": true,
+  "ground": "shop",
+  "gallery": [],
+  "sash": 1,
+  "parapet": true,
+  "seen": [
+   "Jackson Brewing Company building, New Orleans, April 2023.jpg"
+  ]
+ },
+ {
+  "at": [
+   87.5,
+   -230.9
+  ],
+  "floors": 4,
+  "h": 14.5,
+  "rise": 2,
+  "wall": "plaster",
+  "colour": "#b3bbc4",
+  "trim": "#d8d1c2",
+  "paint": "none",
+  "pale": true,
+  "arched": "ground",
+  "ground": "shop",
+  "gallery": [],
+  "sash": 1,
+  "parapet": true,
+  "seen": [
+   "Jackson Brewing Company building, New Orleans, April 2023.jpg"
+  ]
+ },
+ {
+  "at": [
+   238.0,
+   -15.5
+  ],
+  "floors": 1,
+  "h": 5.9,
+  "rise": 2.2,
+  "wall": "plaster",
+  "colour": "#e6decb",
+  "trim": "#efe9da",
+  "paint": "green",
+  "arched": true,
+  "ground": "doors",
+  "gallery": [],
+  "roof": "#7a4a3c",
+  "seen": [
+   "Cafe du Monde New Orleans.jpg"
+  ]
+ },
+ {
+  "at": [
+   -17.5,
+   -67.6
+  ],
+  "floors": 2,
+  "h": 9,
+  "rise": 2.6,
+  "wall": "plaster",
+  "colour": "#d3825c",
+  "trim": "#e2c4a6",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "chimneys": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "FQ29Jan07ChartresPetitTheater1.jpg"
+  ]
+ },
+ {
+  "at": [
+   -11.9,
+   -28.4
+  ],
+  "floors": 3,
+  "h": 11,
+  "wall": "plaster",
+  "colour": "#cbc1ac",
+  "trim": "#dad2c0",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter Chartres Street Jacksom Square IMG 3177 Louisiana State Museum.jpg"
+  ]
+ },
+ {
+  "at": [
+   -37.2,
+   -47.6
+  ],
+  "floors": 4,
+  "h": 14.4,
+  "wall": "brick",
+  "colour": "#a06a54",
+  "trim": "#d2c6b2",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   -50.5,
+   0.2
+  ],
+  "floors": 3,
+  "h": 11.6,
+  "rise": 3.6,
+  "wall": "brick",
+  "colour": "#8f5a48",
+  "trim": "#c8b49a",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "chimneys": 3,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 51.jpg"
+  ]
+ },
+ {
+  "at": [
+   -94.2,
+   -4.9
+  ],
+  "floors": 3,
+  "h": 11.8,
+  "wall": "painted",
+  "colour": "#c9a07c",
+  "trim": "#dccab0",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1,
+   2
+  ],
+  "cover": false,
+  "dormers": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "RoyalRow600KodakJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   -109.9,
+   -19.3
+  ],
+  "floors": 2,
+  "h": 8.6,
+  "rise": 3,
+  "wall": "plaster",
+  "colour": "#c97f72",
+  "trim": "#e0d8c8",
+  "paint": "green",
+  "arched": false,
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "RoyalRow600KodakJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   -123.2,
+   -21.8
+  ],
+  "floors": 2,
+  "h": 8.6,
+  "rise": 3,
+  "wall": "plaster",
+  "colour": "#d8d6cc",
+  "trim": "#e0d8c8",
+  "paint": "black",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "RoyalRow600KodakJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   -135.4,
+   -31.2
+  ],
+  "floors": 2,
+  "h": 8.6,
+  "rise": 3,
+  "wall": "plaster",
+  "colour": "#dcb98a",
+  "trim": "#e0d8c8",
+  "paint": "green",
+  "arched": false,
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "posts": true,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "RoyalRow600KodakJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   -134.4,
+   -42.0
+  ],
+  "floors": 3,
+  "h": 12,
+  "rise": 3,
+  "wall": "brick",
+  "colour": "#99594a",
+  "trim": "#e0d8c8",
+  "paint": "green",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "RoyalRow600KodakJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   -148.3,
+   -42.3
+  ],
+  "floors": 3,
+  "h": 12,
+  "rise": 3,
+  "wall": "plaster",
+  "colour": "#dedbd0",
+  "trim": "#e0d8c8",
+  "paint": "teal",
+  "arched": false,
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "RoyalRow600KodakJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   -166.9,
+   -84.7
+  ],
+  "floors": 3,
+  "h": 11,
+  "wall": "plaster",
+  "colour": "#cfc7b4",
+  "trim": "#ddd6c6",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1,
+   2
+  ],
+  "cover": false,
+  "dormers": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "FQFeb07ToulouseRoyal.jpg"
+  ]
+ },
+ {
+  "at": [
+   22.0,
+   100.3
+  ],
+  "street": [
+   -1,
+   72
+  ],
+  "floors": 3,
+  "h": 11.4,
+  "wall": "plaster",
+  "colour": "#d0d2d0",
+  "trim": "#deded8",
+  "paint": "black",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "chimneys": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 51.jpg"
+  ]
+ },
+ {
+  "at": [
+   57.6,
+   78.0
+  ],
+  "floors": 3,
+  "h": 11,
+  "wall": "brick",
+  "colour": "#ab674f",
+  "trim": "#d6c6ae",
+  "paint": "green",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "dormers": 3,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 51.jpg"
+  ]
+ },
+ {
+  "at": [
+   87.3,
+   63.1
+  ],
+  "floors": 3,
+  "h": 11,
+  "wall": "plaster",
+  "colour": "#ddd1b2",
+  "trim": "#e6dcc4",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1,
+   2
+  ],
+  "dormers": 3,
+  "roof": "#4a4a4c",
+  "seen": [
+   "Chartres at St Ann French Quarter New Orleans Jan 2019 02.jpg"
+  ]
+ },
+ {
+  "at": [
+   -6.2,
+   66.2
+  ],
+  "floors": 3,
+  "h": 11.8,
+  "wall": "brick",
+  "colour": "#7c5a4b",
+  "trim": "#a8967e",
+  "paint": "teal",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 51.jpg"
+  ]
+ },
+ {
+  "at": [
+   26.9,
+   57.7
+  ],
+  "floors": 2,
+  "h": 8.7,
+  "wall": "brick",
+  "colour": "#96604e",
+  "trim": "#c8b89e",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 51.jpg"
+  ]
+ },
+ {
+  "at": [
+   39.7,
+   47.1
+  ],
+  "floors": 4,
+  "h": 14.5,
+  "wall": "brick",
+  "colour": "#9c6451",
+  "trim": "#cdbfa8",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   211.5,
+   102.7
+  ],
+  "floors": 2,
+  "h": 6.8,
+  "rise": 1.4,
+  "wall": "painted",
+  "colour": "#b2423c",
+  "trim": "#c0564c",
+  "paint": "none",
+  "pale": true,
+  "ground": "doors",
+  "gallery": [],
+  "parapet": true,
+  "roof": "#4a4a4c",
+  "seen": [
+   "Dumaine Street French Quarter New Orleans 8th April 2019 33.jpg"
+  ]
+ },
+ {
+  "at": [
+   178.7,
+   110.6
+  ],
+  "floors": 3,
+  "h": 11.6,
+  "wall": "brick",
+  "colour": "#a5634c",
+  "trim": "#d6c8b0",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "cover": false,
+  "chimneys": 3,
+  "roof": "#4a4a4c",
+  "seen": [
+   "Dumaine Street French Quarter New Orleans January 2019 Back from Decatur.jpg",
+   "DumaineChartresCuculluRowB.jpg"
+  ]
+ },
+ {
+  "at": [
+   172.2,
+   82.8
+  ],
+  "floors": 2,
+  "h": 8.7,
+  "wall": "plaster",
+  "colour": "#b7c4d6",
+  "trim": "#d4dae0",
+  "paint": "blue",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "roof": "#4a4a4c",
+  "seen": [
+   "Dumaine Street French Quarter New Orleans 8th April 2019 33.jpg"
+  ]
+ },
+ {
+  "at": [
+   145.6,
+   84.5
+  ],
+  "floors": 3,
+  "h": 12,
+  "wall": "brick",
+  "colour": "#a4614c",
+  "trim": "#d8ccb8",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "chimneys": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DumaineChartresCuculluRowB.jpg"
+  ]
+ },
+ {
+  "at": [
+   139.1,
+   110.6
+  ],
+  "floors": 2,
+  "h": 7.7,
+  "wall": "plaster",
+  "colour": "#cdaab4",
+  "trim": "#dccad0",
+  "paint": "red",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "Dumaine Street, 600 block, French Quarter, New Orleans 2 June 2026 - 15.jpg"
+  ]
+ },
+ {
+  "at": [
+   119.5,
+   126.2
+  ],
+  "floors": 2,
+  "h": 7.4,
+  "wall": "plaster",
+  "colour": "#c6cace",
+  "trim": "#dadcdc",
+  "paint": "black",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "roof": "#4a4a4c",
+  "seen": [
+   "Dumaine Street, 600 block, French Quarter, New Orleans 2 June 2026 - 15.jpg"
+  ]
+ },
+ {
+  "at": [
+   97.4,
+   140.0
+  ],
+  "parts": [
+   {
+    "share": 7,
+    "floors": 2,
+    "h": 7.6,
+    "rise": 4.4,
+    "wall": "plaster",
+    "colour": "#d6d0b2",
+    "trim": "#e0dac2",
+    "paint": "green",
+    "ground": "plain",
+    "gallery": [
+     1
+    ],
+    "iron": "#a88a5c",
+    "dormers": 1,
+    "roof": "#5a5650",
+    "seen": [
+     "Dumaine Street, 600 block, French Quarter, New Orleans 2 June 2026 - 40.jpg"
+    ]
+   },
+   {
+    "share": 8.5,
+    "floors": 3,
+    "h": 11.8,
+    "wall": "plaster",
+    "colour": "#8d9a84",
+    "trim": "#a8b09c",
+    "paint": "green",
+    "ground": "doors",
+    "gallery": [
+     1,
+     2
+    ],
+    "roof": "#4a4a4c",
+    "seen": [
+     "Dumaine Street, 600 block, French Quarter, New Orleans 2 June 2026 - 40.jpg"
+    ]
+   }
+  ],
+  "seen": [
+   "Dumaine Street, 600 block, French Quarter, New Orleans 2 June 2026 - 40.jpg"
+  ]
+ },
+ {
+  "at": [
+   73.7,
+   160.6
+  ],
+  "floors": 2,
+  "h": 7.8,
+  "wall": "brick",
+  "colour": "#a06450",
+  "trim": "#cbb9a0",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 46.jpg"
+  ]
+ },
+ {
+  "at": [
+   92.9,
+   187.9
+  ],
+  "floors": 3,
+  "h": 12.2,
+  "wall": "brick",
+  "colour": "#a3624c",
+  "trim": "#cdbba2",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "chimneys": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "Dumaine Street, 600 block, French Quarter, New Orleans 2 June 2026 - 01.jpg"
+  ]
+ },
+ {
+  "at": [
+   155.5,
+   137.7
+  ],
+  "floors": 2,
+  "h": 9,
+  "rise": 2.8,
+  "wall": "plaster",
+  "colour": "#d8b48c",
+  "trim": "#e6e0d0",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "dormers": 1,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   142.9,
+   144.0
+  ],
+  "floors": 1,
+  "h": 4.6,
+  "rise": 2.8,
+  "wall": "plaster",
+  "colour": "#c4735c",
+  "trim": "#e6e0d0",
+  "paint": "blue",
+  "ground": "doors",
+  "gallery": [],
+  "dormers": 1,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   133.4,
+   146.5
+  ],
+  "floors": 1,
+  "h": 4.6,
+  "rise": 2.8,
+  "wall": "plaster",
+  "colour": "#e0dccb",
+  "trim": "#e6e0d0",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [],
+  "dormers": 1,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   123.8,
+   151.8
+  ],
+  "floors": 1,
+  "h": 4.6,
+  "rise": 2.8,
+  "wall": "plaster",
+  "colour": "#a7bcc6",
+  "trim": "#e6e0d0",
+  "paint": "white",
+  "ground": "doors",
+  "gallery": [],
+  "dormers": 1,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   115.0,
+   161.3
+  ],
+  "floors": 1,
+  "h": 4.6,
+  "rise": 2.8,
+  "wall": "plaster",
+  "colour": "#e2d49c",
+  "trim": "#e6e0d0",
+  "paint": "teal",
+  "ground": "doors",
+  "gallery": [],
+  "dormers": 1,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   106.8,
+   166.7
+  ],
+  "floors": 1,
+  "h": 4.6,
+  "rise": 2.8,
+  "wall": "plaster",
+  "colour": "#b2c2a6",
+  "trim": "#e6e0d0",
+  "paint": "red",
+  "ground": "doors",
+  "gallery": [],
+  "dormers": 1,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   39.5,
+   185.0
+  ],
+  "floors": 3,
+  "h": 11,
+  "wall": "brick",
+  "colour": "#8a6b5c",
+  "trim": "#b4a08a",
+  "paint": "black",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 46.jpg"
+  ]
+ },
+ {
+  "at": [
+   37.1,
+   161.6
+  ],
+  "floors": 2,
+  "h": 7.6,
+  "rise": 3.2,
+  "wall": "plaster",
+  "colour": "#7fb0b2",
+  "trim": "#ded6c4",
+  "paint": "teal",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 46.jpg"
+  ]
+ },
+ {
+  "at": [
+   21.6,
+   146.9
+  ],
+  "floors": 3,
+  "h": 10.4,
+  "rise": 3.2,
+  "wall": "brick",
+  "colour": "#8f5b4c",
+  "trim": "#ded6c4",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "posts": true,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 46.jpg"
+  ]
+ },
+ {
+  "at": [
+   7.8,
+   141.9
+  ],
+  "floors": 2,
+  "h": 7.6,
+  "rise": 3.2,
+  "wall": "plaster",
+  "colour": "#d9c08e",
+  "trim": "#ded6c4",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": true,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   8.8,
+   129.4
+  ],
+  "floors": 2,
+  "h": 7.6,
+  "rise": 3.2,
+  "wall": "plaster",
+  "colour": "#c58a76",
+  "trim": "#ded6c4",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   3.7,
+   121.7
+  ],
+  "floors": 2,
+  "h": 7.6,
+  "rise": 3.2,
+  "wall": "plaster",
+  "colour": "#dcd8ca",
+  "trim": "#ded6c4",
+  "paint": "teal",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   -3.4,
+   113.9
+  ],
+  "floors": 2,
+  "h": 7.6,
+  "rise": 3.2,
+  "wall": "plaster",
+  "colour": "#9fb2a0",
+  "trim": "#ded6c4",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 2,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": []
+ },
+ {
+  "at": [
+   56.4,
+   133.2
+  ],
+  "floors": 2,
+  "h": 8.2,
+  "wall": "plaster",
+  "colour": "#93928e",
+  "trim": "#b4b2aa",
+  "paint": "black",
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 3,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter, New Orleans, 5 July 2021 - 46.jpg"
+  ]
+ },
+ {
+  "at": [
+   -19.5,
+   95.6
+  ],
+  "floors": 3,
+  "h": 10.4,
+  "wall": "brick",
+  "colour": "#9a5c4a",
+  "trim": "#cdbca4",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1,
+   2
+  ],
+  "roof": "#4a4a4c",
+  "seen": []
  }
 ]

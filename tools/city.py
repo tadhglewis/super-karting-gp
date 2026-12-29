@@ -52,10 +52,11 @@ for k,v in rows.items():
 BAR=np.array(BAR); BT=cKDTree(BAR); print('barriers',{k:len(v) for k,v in rows.items()},'gaps in the drive area',len(drive.interiors))
 # --- houses, cut back where they would stand on the road
 B=json.load(open(IN+'/buildings.json')); clearing=drive.buffer(.42); line=LineString(np.vstack([C,C[:1]])); houses=[]
-TOWER=W.get('tower',1e9); SKIP=[Point(q) for q in W.get('skip',[])]      # Walls higher than this get the front of a tall building and a flat roof
+TOWER=W.get('tower',1e9); SKIP=[Point(q) for q in W.get('skip',[])]; DROP=[Point(q) for q in W.get('drop',[])]      # drop: outlines that are only a gallery. Walls higher than this get the front of a tall building and a flat roof
 for b in B:
     p=Polygon(b['p']).buffer(0); near_=p.distance(line)
     if any(p.distance(q)<.3 for q in SKIP): continue
+    if any(p.contains(q) for q in DROP): continue
     if near_<20: p=p.difference(clearing)
     for g in (p.geoms if hasattr(p,'geoms') else [p]):
         if g.area<12 or g.geom_type!='Polygon': continue
@@ -210,16 +211,17 @@ for q,y in W.get('station',[]):      # A platform beside the rails: outline and 
 for H_ in houses:
     kn=known(H_['name']); tc=tuple(kn.get('tower',(.80,.76,.66)))
     if 'towers' not in kn: continue
+    tcd=code({**H_['look'],'floors':0}) if 'look' in H_ else (0,0)
     q=np.array(H_['p'].exterior.coords)[:-1]; e=kn['front']; e=np.array(e)/np.hypot(*e); s_=q@e; f=s_.max(); t=np.array([-e[1],e[0]]); fr=q[s_>f-4]; u=fr@t; mid=(u.min()+u.max())/2; wide=u.max()-u.min(); base=float(land(*(e*f+t*mid)))-.1; k=kit('facade',e*f+t*mid); sl=kit('roof',e*f+t*mid); cc=kit('concrete',e*f+t*mid); print(H_['name'],'front',round(wide,1),'high',H_['most'])
     for x,w,hi_,sp in [(q_[0]*(wide/2-2.7),q_[1],H_['most']*q_[2] if q_[2] else H_['h']+3.5,H_['most']*q_[3]) for q_ in kn['towers']]:
         c=e*(f-w/2+.35)+t*(mid+x); P=[c+e*i*w/2+t*j*w/2 for i,j in ((1,-1),(1,1),(-1,1),(-1,-1))]
         if ((P[1]-P[0])[0]*(P[2]-P[1])[1]-(P[1]-P[0])[1]*(P[2]-P[1])[0])<0: P=P[::-1]
-        for i in range(4): wall_face(k,P[i],P[(i+1)%4],base,hi_,tc,.31)
+        for i in range(4): wall_face(k,P[i],P[(i+1)%4],base,hi_,tc,.31,tcd)
         for y in (hi_-.4,H_['h']+.6): cc.box([c[0],base+y,c[1]],e,w+.5,.45,w+.5,(.74,.70,.62),True)
         n8=8; rr=w*.50; an=np.arange(n8)*np.pi/4+np.arctan2(e[1],e[0])+np.pi/8; y=base+hi_
         for i in range(n8):
             g=lambda j,r_,y_:[c[0]+r_*np.cos(an[j%n8]),y_,c[1]+r_*np.sin(an[j%n8])]; j=i+1
-            wall_face(k,np.array(g(i,rr*.86,0))[[0,2]],np.array(g(j,rr*.86,0))[[0,2]],y,2.6,tc,.31); sl.quad([g(i,rr,y+2.6),g(j,rr,y+2.6),g(j,.05,base+sp),g(i,.05,base+sp)],col=(.17,.19,.22))
+            wall_face(k,np.array(g(i,rr*.86,0))[[0,2]],np.array(g(j,rr*.86,0))[[0,2]],y,2.6,tc,.31,tcd); sl.quad([g(i,rr,y+2.6),g(j,rr,y+2.6),g(j,.05,base+sp),g(i,.05,base+sp)],col=(.17,.19,.22))
         st.box([c[0],base+sp-.2,c[1]],e,.07,1.9,.07,(.6,.5,.25)); st.box([c[0],base+sp+1.0,c[1]],t,.8,.07,.07,(.6,.5,.25),True)
 # --- the land, fine beside the road and coarse behind the houses
 ON=np.array([1.,0]); solid_=unary_union([h['p'].buffer(-.3) for h in houses if h['near']<200])
