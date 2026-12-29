@@ -555,7 +555,7 @@ for i in range(N):
     for side in (1,-1):
         w=(L[i] if side>0 else RR[i])+(1.0 if (KL if side>0 else KR)[i]>.4 else .05)
         for _ in range(165):
-            o=w+R.exponential(4.2)+.03; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
+            o=w+R.exponential(4.2)+.40; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
             jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4)
             if not(0<=jy<1140 and 0<=ix_<1160) or ground[jy,ix_]!=0: continue
             q=C-p; dd=np.einsum('ij,ij->i',q,q).argmin(); la=((p-C[dd])*LF[dd]).sum()

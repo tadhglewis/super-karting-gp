@@ -2,7 +2,7 @@ extends Node3D
 ## Holds it all together: loading, menus, the camera, and the steps of a race.
 
 const SAVE := "user://kart.json"
-var opt := {name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 0, damage = true, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0}
+var opt := {name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 0, damage = true, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0}
 var track: Track
 var world: World
 var race: Race
@@ -333,7 +333,7 @@ func _process(delta: float) -> void:
 			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
 		_camera(delta); effects.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
 		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.rpm); if race._frame % 30 == 0 and me.view.small.size() > 2: me.view.small[2].text = str(maxi(me.lap, 1)); if race._frame % 6 == 0 and me.view.display: me.view.display.text = "%d" % int(me.sim.speed() * 3.6) if race.time - me.lap_from > 4.0 or me.last_lap == 0.0 else "%.2f" % me.last_lap
-	sound.update(delta, opt.camera == 0); _rumble(delta); picture.watch(delta)
+	sound.update(delta, opt.camera == 0); _rumble(delta); picture.watch(delta); _slides(delta)
 
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.
 func _debug() -> void:
@@ -373,6 +373,22 @@ func _camera(delta: float) -> void:
 		3: _jolt = 0.0; _orbit += delta * 0.35; var p := v.position + Vector3(sin(_orbit) * 4.2, 1.3, cos(_orbit) * 4.2); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p; cam.look_at(v.position + Vector3(0, 0.3, 0)); cam.fov = 52.0
 
 	if _jolt > 0.01: _jolt_t += delta; _jolt *= exp(-delta * 8.0); var j := _jolt * minf(shake, 1.6); cam.rotate_object_local(Vector3.BACK, sin(_jolt_t * 41.0) * 0.050 * j); cam.rotate_object_local(Vector3.RIGHT, -absf(sin(_jolt_t * 29.0)) * 0.045 * j)
+
+## A slide that you hold and catch counts for something.
+var _slid := 0.0
+var _caught := 0.0
+func _slides(delta: float) -> void:
+	var s := race.me.sim; var out := absf(atan2(s.vel.dot(s.basis.x), s.vel.dot(-s.basis.z))) if s.speed() > 3.0 else 0.0; var road := s.ground[2] != Track.GRASS and s.ground[3] != Track.GRASS
+	if race.phase != Race.GREEN or race.me.finished or race.me.pit != Racer.TRACK: _slid = 0.0; return
+	if s.speed() > 7.0 and out > 0.17 and out < 0.9 and road: _slid += delta; _caught = 0.0; return
+	if _slid <= 0.0: return
+	if out >= 0.9 or s.speed() < 6.0 or not road: _slid = 0.0; return
+	_caught += delta
+	if _caught < 0.35: return
+	var held := _slid; _slid = 0.0
+	if held < 0.7 or hud.note_for > 0.0: return
+	var best: float = opt.slide; hud.tell("SLIDE %.1f s" % held, "Your longest yet" if held > best else "Your best is %.1f s" % best, 2, 1.9)
+	if held > best: opt.slide = snappedf(held, 0.1); save()
 
 func _rumble(delta: float) -> void:
 	_slow -= delta

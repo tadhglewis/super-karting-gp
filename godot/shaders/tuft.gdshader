@@ -21,6 +21,6 @@ void vertex() {
 }
 void fragment() {
 	vec4 t = texture(blades, vec2(UV.x, (row + clamp(1.0 - up, 0.012, 0.985)) * 0.25)); ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = 0.42;
-	ALBEDO = mix(vec3(dot(t.rgb, vec3(0.4, 0.5, 0.1))), t.rgb, 0.85) * tint * (0.55 + 1.0 * up); float lum = dot(t.rgb, vec3(0.35, 0.55, 0.1)); vec3 own = land * vec3(0.90, 1.0, 0.86) * clamp(lum * 3.0, 0.55, 1.22) * (0.55 + 0.55 * up); ALBEDO = mix(ALBEDO, own, mix(0.90, 1.0, away)); ROUGHNESS = 1.0; if (!FRONT_FACING) NORMAL = -NORMAL;
+	ALBEDO = mix(vec3(dot(t.rgb, vec3(0.4, 0.5, 0.1))), t.rgb, 0.85) * tint * (0.55 + 1.0 * up); float lum = dot(t.rgb, vec3(0.35, 0.55, 0.1)); vec3 own = land * vec3(0.90, 1.0, 0.86) * clamp(lum * 3.0, 0.55, 1.22) * (0.55 + 0.55 * up); own = mix(vec3(dot(own, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 1.0, 0.72), own, 0.72) * 0.94; ALBEDO = mix(ALBEDO, own, mix(0.90, 1.0, away)); ROUGHNESS = 1.0; if (!FRONT_FACING) NORMAL = -NORMAL;
 }
 void light() { DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * sun * mix(0.72 + 0.30 * up, 0.85, away) / PI; }

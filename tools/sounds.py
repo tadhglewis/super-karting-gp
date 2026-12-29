@@ -8,21 +8,39 @@ def save(n,x,peak=.85):
 def band(n,lo,hi,o=2): return butter(o,[lo,hi],'band',fs=SR,output='sos')
 def loopnoise(n,shape):
     f=np.fft.rfftfreq(n,1/SR); s=shape(np.maximum(f,1))*np.exp(2j*np.pi*R.random(len(f))); s[0]=0; return np.fft.irfft(s,n)*n**.5
-# A single cylinder two-stroke fires once every turn. Each bang rings in the exhaust, and no two are the same
-def engine(rpm,load,secs=1.0):
-    per=SR*60/rpm; k=int(round(secs*SR/per)); n=int(round(k*per)); x=np.zeros(n)
-    t=np.arange(int(SR*.03))/SR
-    def ring(f,d,a): return a*np.exp(-t*d)*np.sin(2*np.pi*f*t)
-    scale=(rpm/9000)**.35
-    pulse=ring(210*scale,190,1.0)+ring(430*scale,260,.8)+ring(880*scale,420,.55*load+.12)+ring(1750*scale,700,.42*load+.05)+ring(3300,1300,.22*load)+ring(5200,2200,.10*load)
-    pulse+=load*.55*np.exp(-t*650)*R.normal(size=len(t))*(t<.012); pulse[:6]*=np.linspace(0,1,6)
-    for i in range(k):
-        a=1+R.normal()*(.07 if load>.5 else .24); 
-        if load<.5 and R.random()<.22: a*=.35          # Off the gas it misses beats
-        p=int(round(i*per+R.normal()*per*.006))%n; idx=(p+np.arange(len(t)))%n; np.add.at(x,idx,pulse*a)
-    x+=loopnoise(n,lambda f:1/(1+(f/2400)**2)*(f>300))*np.std(x)*(.10+.10*load)     # Air going in
-    # Chain and gears: a whine at a multiple of the revs
-    tt=np.arange(n)/n; x+=np.std(x)*.16*np.sin(2*np.pi*k*11*tt+.4*np.sin(2*np.pi*k*tt)); return np.tanh(x/np.std(x)*.55)
+# A single cylinder two-stroke fires once every turn. The pipe is worked out as a pipe: a pressure wave runs down the header, the widening cone sends a wave of suction back,
+# the closing cone sends a push back, and what gets through the thin end goes into the silencer. That is where the ringing "ring-ding" of these engines comes from
+def engine(rpm,load,secs=2.0):
+    F=SR*3; per=F*60/rpm; k=int(round(secs*F/per)); n=int(round(k*per)); warm=int(F*.12); warm=int(round(warm/per))*per; N_=n+int(round(warm)); src=np.zeros(N_+4000); r=np.random.default_rng(int(rpm)+int(load*10))
+    turns=int(round(warm/per))+k; amp=np.empty(k); weak=False
+    for i in range(k):      # Off the gas it misses beats and catches up with a bang
+        a=1+r.normal()*(.05 if load>.5 else .16)
+        if load<.5: a=(.30 if not weak else 1.35)*a if r.random()<.55 else a*.8; weak=a<.5
+        amp[i]=a
+    blow=int(F*min(.0010,8.5/rpm)); u=np.arange(blow)/blow; shape=(np.sin(np.pi*u**.42)**1.5)*np.exp(-u*2.2)      # The port opens fast and the pressure falls off
+    for t_ in range(turns):
+        i=(t_-(turns-k))%k; at=int(round(t_*per+r.normal()*0)); src[at:at+blow]+=shape*amp[i]*(.35+.65*load)+load*.22*shape*np.convolve(r.normal(size=blow),np.ones(4)/4,'same')
+    src=src[:N_]; c_=520.; d1=int(2*.34/c_*F); d2=int(2*.52/c_*F); d3=int(2*.86/c_*F); d4=int(2*.93/c_*F)       # Metres of pipe, in hot gas
+    back=np.zeros(N_+d4+200); out=np.zeros(N_); B=64; lp=0.
+    # The wave that comes back meets a closed port most of the time and goes round again
+    from scipy.signal import lfilter
+    a_=np.zeros(d4+40); w1=np.hanning(d2-d1); a_[d1:d2]-=.34*w1/w1.sum(); w2=np.hanning(d4-d3+30); a_[d3:d3+len(w2)]+=.46*w2/w2.sum()
+    p=lfilter([1.],np.r_[1.,-a_[1:]],src); p=p/np.std(p); p=np.tanh(p*(.75+.35*load)); p=p+.55*np.diff(p,prepend=0)/np.std(np.diff(p,prepend=0))*(.35+.65*load)      # Strong waves steepen into shocks
+    st=sosfilt(butter(1,8500,'low',fs=F,output='sos'),p); comb=np.zeros(60*3+1); comb[0]=1; comb[int(.00042*F)]=-.35; comb[int(.00097*F)]=.28; pipe=lfilter(comb,[1.],st); pipe=sosfilt(butter(2,110,'high',fs=F,output='sos'),pipe)
+    x=pipe[-n:]; f=np.fft.rfftfreq(n,1/F); x=np.fft.irfft(np.fft.rfft(x)*np.clip(f/750,1,9)**(.18+.46*load)/(1+(f/8200)**4),n); x/=np.std(x)      # The thin end lets the sharp part through best
+    # The reed valve and the air box: a hollow honk that opens up with the gas
+    tick=np.zeros(N_+4000); 
+    for t_ in range(turns): at=int(round((t_+.46)*per)); g=np.hanning(int(F*min(.0024,22/rpm))); tick[at:at+len(g)]+=g*amp[(t_-(turns-k))%k]
+    air=lambda f,q: sosfilt(butter(1,[f*(1-q),f*(1+q)],'band',fs=F,output='sos'),tick[:N_])[-n:]
+    honk=air(330,.22)*1.0+air(760,.18)*.6+air(1450,.16)*.35; x+=honk/np.std(honk)*(.55*load+.10)
+    hiss=np.repeat(1,n)*0.; tt=np.arange(n)/n; ph=2*np.pi*k*tt; gate=.45+.55*np.cos(ph-2.2).clip(0)
+    f=np.fft.rfftfreq(n,1/F); sp=np.exp(-((np.log(np.maximum(f,1)/2600))/.7)**2)*np.exp(2j*np.pi*r.random(len(f))); hiss=np.fft.irfft(sp,n); x+=hiss/np.std(hiss)*gate*(.05+.14*load)
+    # Chain and gears whine, the piston ticks
+    x+=(.035+.045*load)*np.sin(ph*11+.5*np.sin(ph))+.03*np.sin(ph*23+.3*np.sin(ph*2)); tk=np.zeros(n)
+    for i in range(k): at=int((i+.08)*per); q=np.arange(int(F*.0016)); tk[(at+q)%n]+=np.exp(-q/F*2600)*np.sin(2*np.pi*4300*q/F)*(1+r.normal()*.3)
+    x+=tk*(.18+.25*load)
+    y=np.fft.irfft(np.fft.rfft(x)[:int(round(n/3))//2+1],int(round(n/3)))      # Down to the rate of the file, still one seamless loop
+    return np.tanh(y/np.std(y)*.55)
 for r in (3000,6000,9500,13500):
     save(f'engine_{r}_on',engine(r,1.0)); 
     if r>3000: save(f'engine_{r}_off',engine(r,.25))
@@ -36,8 +54,13 @@ for i in range(10):
 save('kerb',x)
 t=np.arange(int(SR*.55))/SR
 save('hit_soft',np.exp(-t*16)*np.sin(2*np.pi*70*t*np.exp(-t*2))+.6*np.exp(-t*24)*sosfilt(band(0,120,900),R.normal(size=len(t)))*3)
-save('hit_hard',np.exp(-t*20)*np.sin(2*np.pi*95*t)+1.2*np.exp(-t*30)*sosfilt(band(0,300,4200),R.normal(size=len(t)))*2+.35*sum(np.exp(-t*(14+i*5))*np.sin(2*np.pi*f*t) for i,f in enumerate((830,1370,2210,3140))))
-save('hit_kart',np.exp(-t*30)*np.sin(2*np.pi*150*t)+.9*np.exp(-t*45)*sosfilt(band(0,250,2600),R.normal(size=len(t)))*2+.18*sum(np.exp(-t*(22+i*6))*np.sin(2*np.pi*f*t) for i,f in enumerate((610,1120,1890))))
+def cracks(n_,span,lo=1400,hi=6500,seed=3):      # Plastic that splits and pieces that land: many short snaps, thick at first and thin later
+    q=np.random.default_rng(seed); o=np.zeros(len(t))
+    for i in range(n_):
+        at=int(SR*span*q.random()**2.2); u=np.arange(min(int(SR*.03),len(t)-at))/SR; f_=np.exp(q.uniform(np.log(lo),np.log(hi))); o[at:at+len(u)]+=q.uniform(.3,1)*(1-at/SR/span*.7)*np.exp(-u*q.uniform(180,520))*(np.sin(2*np.pi*f_*u)+.7*q.normal(size=len(u)))
+    return o
+save('hit_hard',.75*cracks(46,.50)+np.exp(-t*20)*np.sin(2*np.pi*95*t)+1.2*np.exp(-t*30)*sosfilt(band(0,300,4200),R.normal(size=len(t)))*2+.35*sum(np.exp(-t*(14+i*5))*np.sin(2*np.pi*f*t) for i,f in enumerate((830,1370,2210,3140))))
+save('hit_kart',.38*cracks(16,.22,900,4200,8)+np.exp(-t*30)*np.sin(2*np.pi*150*t)+.9*np.exp(-t*45)*sosfilt(band(0,250,2600),R.normal(size=len(t)))*2+.18*sum(np.exp(-t*(22+i*6))*np.sin(2*np.pi*f*t) for i,f in enumerate((610,1120,1890))))
 t=np.arange(int(SR*.9))/SR; gun=np.zeros(len(t))
 for i in range(26): p=int((.05+i*.024)*SR); u=np.arange(int(SR*.02))/SR; gun[p:p+len(u)]+=np.exp(-u*230)*(np.sin(2*np.pi*620*u)+.8*R.normal(size=len(u)))
 save('gun',gun+.12*np.sin(2*np.pi*(300+500*np.clip(t*3,0,1))*t)*(t<.75))
