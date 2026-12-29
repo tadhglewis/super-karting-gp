@@ -225,7 +225,7 @@ func detail(level: int, grass: float) -> void:
 		t.visibility_range_end = REACH[level] + 45.0; t.multimesh.visible_instance_count = 0 if level < 2 else -1
 		if level < 2 and t.get_child_count() == 0: _single(t)
 		for one: GeometryInstance3D in t.get_children(): one.visible = level < 2; one.visibility_range_end = REACH[level] + 4.0
-	for t in _bits: t.visibility_range_end = 130.0 if level == 0 else 0.0
+	for t in _bits: t.visibility_range_end = 130.0 if level == 0 else 0.0; t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if level == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for t in _shades: t.visible = level > 0      # Rows of tyres are low, and what they stand on is dark already
 	for m in _trees: m.set_shader_parameter("reach", REACH[level])
 	for m: Array in _stacks: m[0].mesh = m[2 if level == 0 else 1]
