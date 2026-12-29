@@ -1,8 +1,8 @@
 extends SceneTree
 ## godot --headless -s test/race.gd -- <laps> <long 0/1> <level> <karts> [seconds]: a whole race between computer drivers. One of them counts as me, to hear race control. With seconds, my tyre gets cut then.
 func _init() -> void:
-	var o := OS.get_cmdline_user_args(); var t := Track.new(); var w := World.new(); root.add_child(w); w.track = t
-	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/world.json")); w.walls = it.walls; w.boxes = it.boxes
+	var o := OS.get_cmdline_user_args(); var t := Track.new(OS.get_environment("TRACK")); var w := World.new(); root.add_child(w); w.track = t
+	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json"))); w.walls = it.walls; w.boxes = it.boxes
 	for p: Array in it.pit: w.pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
 	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(t, w)
 	print("pit from s=%.0f to s=%.0f  leaves %d joins %d of %d" % [r.pits.from, r.pits.to, r.pits.leaves, r.pits.joins, r.pits.path.size()], " boxes ", r.pits.box_at)

@@ -27,6 +27,7 @@ const REACH := 115.0     # How far from the camera trees are real, and pictures 
 var _tufts: Array[MultiMeshInstance3D] = []
 
 static func tex(name: String) -> Texture2D: return load("res://art/%s.png" % name)
+func own(name: String) -> Texture2D: return load(track.path("art/%s.png" % name))     # A picture of this track
 
 func shader(name: String, set := {}) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % name)
@@ -37,11 +38,11 @@ static func plain(c: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = rough; m.metallic = metal; m.vertex_color_use_as_albedo = true; return m
 
 func _materials() -> void:
-	noise = tex("noise"); var land := tex("land"); var asphalt := tex("asphalt")
-	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise, baked = tex("light")}
+	noise = tex("noise"); var land := own("land"); var asphalt := tex("asphalt")
+	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise, baked = own("light"), window = track.window}
 	mats.ground = shader("ground", soil); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
-	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = tex("marks"), baked = tex("light"), length_m = track.length, grid = track.grid})
-	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise, baked = tex("light")})
+	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = own("marks"), baked = own("light"), window = track.window, length_m = track.length, grid = track.grid})
+	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise, baked = own("light"), window = track.window})
 	mats.fence = shader("fence"); mats.water = shader("water", {noise = noise})
 	mats.tree = shader("tree", {trees = tex("trees")})
 	mats.iron = shader("pack", {pack = tex("iron"), noise = noise, scale = 0.36, colour = Color(0.86, 0.86, 0.85), rough = 0.5, metal = 0.1, dirt = 0.25})
@@ -53,15 +54,15 @@ func _materials() -> void:
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.window = shader("window", {noise = noise}); mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
-	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
+	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = own("light"), window = track.window, blades = tex("blades"), noise = noise, grass = tex("grass")})
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
-	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/world.json"))
+	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json")))
 	var size := 0
 	for m: Dictionary in it.meshes: size = maxi(size, int(m.i[0] + m.i[1]))
 	for m: Dictionary in it.insts: size = maxi(size, int(m.b[0] + m.b[1]))
-	var raw := FileAccess.get_file_as_bytes("res://world/world.zst").decompress(size, FileAccess.COMPRESSION_ZSTD)
+	var raw := FileAccess.get_file_as_bytes(t.path("world/world.zst")).decompress(size, FileAccess.COMPRESSION_ZSTD)
 	walls = it.walls; boxes = it.boxes
 	for p: Array in it.pit: pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
 	_sky(); await wait.call()
@@ -202,7 +203,7 @@ func _real(shapes: Dictionary) -> void:
 	var strip: Image = (load("res://art/bark.jpg") as Texture2D).get_image(); if strip.is_compressed(): strip.decompress()
 	strip.convert(Image.FORMAT_RGB8); var layers: Array[Image] = []
 	for i in int(it.bark): var q := strip.get_region(Rect2i(0, i * 512, 512, 512)); q.generate_mipmaps(); layers.append(q)
-	var bark := Texture2DArray.new(); bark.create_from_images(layers); var kinds := {wood = shader("bark", {bark = bark, baked = tex("light"), reach = REACH}), leaf = shader("leaves", {sprays = tex("sprays"), reach = REACH})}
+	var bark := Texture2DArray.new(); bark.create_from_images(layers); var kinds := {wood = shader("bark", {bark = bark, baked = own("light"), window = track.window, reach = REACH}), leaf = shader("leaves", {sprays = tex("sprays"), reach = REACH})}
 	var cut := func(r: Array) -> PackedByteArray: return raw.slice(int(r[0]), int(r[0] + r[1]))
 	for k in it.trees.size():
 		var mesh := ArrayMesh.new()

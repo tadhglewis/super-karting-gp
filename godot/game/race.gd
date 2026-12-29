@@ -103,7 +103,7 @@ func line_up() -> void:
 	for r in racers:
 		var back := grid_back(r.slot); var side := 1.45 if r.slot % 2 == 0 else -1.45
 		if practice: side = 0.0
-		var s := track.length - back; r.sim.reset(track.place(s, track.at(track.lane, s) + side), track.heading(s)); r.sim.held = true; r.sim.wear_rate = rate(); r.sim.fuel = 6.0 if not long else minf(laps * 0.62 * 0.23 * rate(), 7.5)
+		var s := track.length - back; r.sim.reset(track.place(s, track.at(track.lane, s) + side), track.heading(s)); r.sim.held = true; r.sim.wear_rate = rate(); r.sim.fuel = 6.0 if not long else minf(laps * 0.62 * 0.23 * track.lap * rate(), 7.5)
 		r.lap = 0; r.done = -back; r.s = s; r.wait = 0.0; r.react = -1.0
 		if r.who == Racer.COMPUTER: _make_ai(r); r.ai.offset = side + track.at(track.lane, s) - track.at(track.line, s); r.ai.want_offset = r.ai.offset
 		r.sim.new_tyres()
@@ -111,7 +111,7 @@ func line_up() -> void:
 	world.start_lights(0)
 
 ## In a long race a set of tyres lasts a bit more than half of it, however short it is.
-func rate() -> float: return clampf(75.0 / maxf(laps, 1.0), 1.0, 14.0) if long else 1.0
+func rate() -> float: return clampf(75.0 / (maxf(laps, 1.0) * track.lap), 1.0, 14.0) if long else 1.0
 
 func go() -> void:
 	world.loose.tidy(); phase = LIGHTS; clock = 0.0; lights_at = LAMP * 5.0 + randf_range(0.7, 1.9); _lamps = 0
@@ -373,7 +373,7 @@ func _pits(r: Racer, delta: float) -> void:
 			if r.clock >= r.service and not _in_the_way(r):
 				if "tyres" in r.jobs: s.new_tyres(); r.told_tyres = false
 				if "repairs" in r.jobs: s.repair(); r.orange_lap = -1; r.broke_by = null
-				if "fuel" in r.jobs: s.fuel = minf(maxf(s.fuel, (laps - r.lap + 1.5) * 0.23 * rate()), KartSim.CAPACITY)
+				if "fuel" in r.jobs: s.fuel = minf(maxf(s.fuel, (laps - r.lap + 1.5) * 0.23 * track.lap * rate()), KartSim.CAPACITY)
 				if r.jobs.size() > 0: r.stops += 1
 				r.pit = Racer.LEAVING; r.clock = 0.0; r.served = true; r.pit_out = true; s.pos = r.from_pose.origin; _way_out(r); if r == me: said.emit("pit_go", {})
 
@@ -504,7 +504,7 @@ func _plan(r: Racer) -> void:
 	if long or worst > 0.4 or flat or r.who == Racer.ME: r.jobs.append("tyres"); t += 4.5
 	var broken := s.bumper + s.steering + s.bent_axle + s.frame + s.engine
 	if broken > 0.15 or not s.dents.is_empty(): r.jobs.append("repairs"); t += 1.5 + broken * 1.6
-	var need := (laps - r.lap + 1.5) * 0.23 * rate() - s.fuel
+	var need := (laps - r.lap + 1.5) * 0.23 * track.lap * rate() - s.fuel
 	if long and need > 0.1: r.jobs.append("fuel"); t += minf(0.5 + need * 0.35, 2.5)
 	r.service = t; r.nuts = 0; r.saved = 0.0
 	if r.who == Racer.COMPUTER: r.service -= randf_range(0.0, 2.4)

@@ -2,7 +2,7 @@ extends SceneTree
 ## How calm the ride is and how the kart answers. godot --headless --fixed-fps 60 -s test/ride.gd
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
-	var t := Track.new(); var s := KartSim.new(); s.track = t; s.reset(t.place(5.0, 0), t.heading(5.0)); var ai := AiDriver.new(s, 0.92); var hop := 0; var str8 := 0; var n := 0; var up := 0.0; var pitch := 0.0; var last := s.vel.y; var kerbs := 0; var top := 0.0; var gs := []
+	var t := Track.new(OS.get_environment("TRACK")); var s := KartSim.new(); s.track = t; s.reset(t.place(5.0, 0), t.heading(5.0)); var ai := AiDriver.new(s, 0.92); var hop := 0; var str8 := 0; var n := 0; var up := 0.0; var pitch := 0.0; var last := s.vel.y; var kerbs := 0; var top := 0.0; var gs := []
 	for f in 60 * 65:
 		ai.drive(1.0 / 60); s.advance(1.0 / 60, 3)
 		if f > 120:

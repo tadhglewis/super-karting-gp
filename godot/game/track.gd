@@ -13,9 +13,14 @@ const KERB_WIDTH := 0.95
 static func kerb_height(over: float) -> float:
 	return 0.018 * smoothstep(0.0, 0.40, over) + 0.022 * smoothstep(0.46, 0.68, over) * (1.0 if over < 0.80 else maxf((KERB_WIDTH - over) / 0.15, 0.0)) - 0.018 * smoothstep(0.80, 0.95, over)
 
+## Every track there is. The first is at the root of the project, the others each in a folder of their own in tracks/, laid out the same.
+const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans"}
+const FIRST := "mooresville"
+var id := FIRST
 var n := 0
 var length := 0.0
 var step := 1.0
+var lap := 1.0           ## How long a good lap takes, next to one of Mooresville
 var points := PackedVector3Array()   ## Middle of the track
 var lefts := PackedVector3Array()    ## Unit vectors to the left, flat
 var heads := PackedVector3Array()    ## Unit vectors forward, flat
@@ -33,26 +38,36 @@ var corners: Array = []
 var _near := PackedFloat32Array()
 var _far := PackedFloat32Array()
 var _ground := PackedByteArray()
+var window := Vector4(-215, -80, 290, 285)   ## The part the scan is fine in: west, south, width, height
 var _nw := 580
 var _nh := 570
+var _fine := 2.0         ## Heights to a metre there
 var _gw := 1160
 var _gh := 1140
 var _x0 := -215.0
 var _y0 := -80.0
 var _cells := {}
 
-func _init() -> void:
-	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/track.json"))
+static func file(which: String, path: String) -> String: return "res://" + path if which == FIRST else "res://tracks/%s/%s" % [which, path]
+## Is it on this device? A track may come in a pack of its own.
+static func here(which: String) -> bool: return ALL.has(which) and FileAccess.file_exists(file(which, "data/track.json"))
+func path(p: String) -> String: return file(id, p)
+
+func _init(which := FIRST) -> void:
+	id = which if ALL.has(which) else FIRST; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path("data/track.json")))
+	var b: Array = it.near; _x0 = b[0]; _y0 = b[2]; window = Vector4(b[0], b[2], b[1] - b[0], b[3] - b[2]); _fine = 1.0 / b[4]
+	_nw = roundi(window.z * _fine); _nh = roundi(window.w * _fine); _gw = roundi(window.z * 4.0); _gh = roundi(window.w * 4.0)
 	n = int(it.n); length = it.length; step = length / n
 	half_l = PackedFloat32Array(it.l); half_r = PackedFloat32Array(it.r); kerb_l = PackedFloat32Array(it.kl); kerb_r = PackedFloat32Array(it.kr)
 	line = PackedFloat32Array(it.line); speed = PackedFloat32Array(it.v); curve = PackedFloat32Array(it.curv); lane = PackedFloat32Array(it.lane); grid = Vector4(it.grid[0], it.grid[1], it.grid[2], it.grid[3])
+	lap = 0.0; for v in speed: lap += step / v / 55.927
 	for c: Array in it.corners: corners.append({at = int(c[0]), left = c[1] > 0, angle = c[2], from = int(c[3]), to = int(c[4])})
 	for i in n: points.append(Vector3(it.c[i * 2], it.z[i], -it.c[i * 2 + 1]))
 	for i in n:
 		var d := points[(i + 1) % n] - points[(i - 1 + n) % n]; d.y = 0.0; d = d.normalized()
 		heads.append(d); lefts.append(Vector3(d.z, 0, -d.x))
-	_near = _read("res://data/near.gz", _nw * _nh); _far = _read("res://data/far.gz", 200 * 200)
-	_ground = FileAccess.get_file_as_bytes("res://data/ground.gz").decompress(_gw * _gh, FileAccess.COMPRESSION_GZIP)
+	_near = _read(path("data/near.gz"), _nw * _nh); _far = _read(path("data/far.gz"), 200 * 200)
+	_ground = FileAccess.get_file_as_bytes(path("data/ground.gz")).decompress(_gw * _gh, FileAccess.COMPRESSION_GZIP)
 	for i in n:
 		var key := _cell(points[i].x, points[i].z)
 		for dx in range(-1, 2): for dz in range(-1, 2):
@@ -62,14 +77,14 @@ func _init() -> void:
 
 static func _cell(x: float, z: float) -> int: return int(floorf((x + 500.0) / 16.0)) + int(floorf((z + 500.0) / 16.0)) * 1000
 
-func _read(path: String, count: int) -> PackedFloat32Array:
-	var raw := FileAccess.get_file_as_bytes(path).decompress(count * 2, FileAccess.COMPRESSION_GZIP); var out := PackedFloat32Array(); out.resize(count); var v := 0      # tools/pits.py packs them: each a step from the one before
+func _read(from: String, count: int) -> PackedFloat32Array:
+	var raw := FileAccess.get_file_as_bytes(from).decompress(count * 2, FileAccess.COMPRESSION_GZIP); var out := PackedFloat32Array(); out.resize(count); var v := 0      # tools/pits.py packs them: each a step from the one before
 	for i in count: v = (v + raw[i] + (raw[count + i] << 8)) & 0xffff; out[i] = v * 0.001 - 20.0
 	return out
 
 ## Smooth height of the land, without kerbs.
 func land(x: float, z: float) -> float:
-	var u := (x - _x0) * 2.0 - 0.5; var v := (-z - _y0) * 2.0 - 0.5
+	var u := (x - _x0) * _fine - 0.5; var v := (-z - _y0) * _fine - 0.5
 	if u < 0.0 or v < 0.0 or u >= _nw - 1 or v >= _nh - 1: return _land_far(x, z)
 	var i := int(u); var j := int(v); u -= i; v -= j; var k := j * _nw + i
 	var a := _near[k]; var b := _near[k + 1]; var c := _near[k + _nw]; var d := _near[k + _nw + 1]

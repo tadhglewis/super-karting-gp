@@ -13,7 +13,7 @@ void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; gap = UV2.x; }
 void fragment() {
 	vec2 p = w.xz;
 	vec3 big = texture(noise, p * 0.006).rgb; vec3 mid = texture(noise, p * 0.047).rgb; vec3 small = texture(noise, p * 0.29).rgb;
-	vec3 m = far_away ? vec3(0.0, 0.55, 0.78) : texture(land, vec2((p.x + 215.0) / 290.0, (-p.y + 80.0) / 285.0)).rgb;
+	vec3 m = far_away ? vec3(0.0, 0.55, 0.78) : texture(land, vec2(p.x - window.x, -p.y - window.y) / window.zw).rgb;
 	if (far_away) m.g = smoothstep(0.40, 0.75, big.r) * 0.42;
 	float d = length(w - CAMERA_POSITION_WORLD); float far = smoothstep(6.0, 50.0, d);
 	// Mown in stripes, dry where the scan says the grass is thin, clover in the wet spots, and never the same twice

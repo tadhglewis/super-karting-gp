@@ -24,7 +24,7 @@ var turn := 0.7          ## How far the boxes are turned from the lane, rad
 var over := 7.0          ## Metres from the first lane to the second
 
 func _init(t: Track, points: PackedVector3Array, marks: Array) -> void:
-	track = t; path = points; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/pits.json")); turn = it.turn; over = it.over
+	track = t; path = points; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("data/pits.json"))); turn = it.turn; over = it.over
 	for p: Array in it.out: out.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
 	heads = _heads(path); out_heads = _heads(out); fast = _fast(path); out_fast = _fast(out)
 	var off := []

@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless -s test/laps.gd -- [skill] [steps]: one computer driver on an empty track. Prints lap times and what the kart does.
 func _init() -> void:
 	var a := OS.get_cmdline_user_args(); var skill := float(a[0]) if a.size() > 0 else 0.94; var steps := int(a[1]) if a.size() > 1 else 4
-	var t := Track.new(); var k := KartSim.new(); k.track = t; k.reset(t.place(-20, 0), t.heading(-20)); var d := AiDriver.new(k, skill)
+	var t := Track.new(OS.get_environment("TRACK")); var k := KartSim.new(); k.track = t; k.reset(t.place(-20, 0), t.heading(-20)); var d := AiDriver.new(k, skill)
 	var time := 0.0; var lap := 0; var from := 0.0; var last := t.locate(k.pos, k.at).x; var top := 0.0; var gl := 0.0; var gb := 0.0; var lifted := 0; var off := 0; var frames := 0; var tw := 0.0
 	var spun := 0.0; var began := Time.get_ticks_usec()
 	while time < 260.0 and lap < 5:

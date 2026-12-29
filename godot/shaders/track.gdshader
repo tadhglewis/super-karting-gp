@@ -18,7 +18,7 @@ void fragment() {
 	vec2 p = w.xz; float d = length(w - CAMERA_POSITION_WORLD); float far = smoothstep(5.0, 40.0, d);
 	vec3 a = texture(asphalt, p * 0.5).rgb; vec3 a2 = texture(asphalt, vec2(p.y, -p.x) * 0.137 + 0.3).rgb; vec3 mid = texture(noise, p * 0.031).rgb; vec3 fine = texture(noise, p * 0.21).rgb; vec3 tiny = texture(noise, p * 1.9).rgb;
 	vec3 big = texture(noise, p * 0.009 + 0.37).rgb; vec3 crack = texture(noise, p * 0.052 + (fine.rg - 0.5) * 0.012).rgb; vec3 hair = texture(noise, p * 0.34 + (tiny.rg - 0.5) * 0.02).rgb;
-	float scan = texture(land, vec2((p.x + 215.0) / 290.0, (-p.y + 80.0) / 285.0)).b;
+	float scan = texture(land, vec2(p.x - window.x, -p.y - window.y) / window.zw).b;
 	vec3 m = left_behind(UV.x, UV.y); float rub = m.r; float skid = m.b; float dust = max(m.g - 0.52, 0.0) * 4.0; float tar = max(0.46 - m.g, 0.0) * 3.2;
 	// Grey stones in black binder. Traffic polishes the stones bright, rubber fills them up
 	float stone = a.b; float grain = mix(stone, a2.b, 0.35);

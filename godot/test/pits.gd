@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless -s test/pits.gd -- [how many karts stop] [metres between them]: everyone through the pits at once, me with no hand on the wheel. Looks for sliding, jumps and karts that touch.
 func _init() -> void:
 	var o := OS.get_cmdline_user_args(); var many := int(o[0]) if o.size() > 0 else 8; var apart := float(o[1]) if o.size() > 1 else 9.0
-	var t := Track.new(); var w := World.new(); root.add_child(w); w.track = t; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/world.json")); w.walls = it.walls; w.boxes = it.boxes
+	var t := Track.new(OS.get_environment("TRACK")); var w := World.new(); root.add_child(w); w.track = t; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json"))); w.walls = it.walls; w.boxes = it.boxes
 	for p: Array in it.pit: w.pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
 	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(t, w); r.laps = 6; r.long = true
 	for i in 8: r.add(Racer.COMPUTER, Race.NAMES[i], i + 3, i, i)
