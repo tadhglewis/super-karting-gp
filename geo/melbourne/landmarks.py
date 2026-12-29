@@ -383,17 +383,6 @@ walk_=lambda c:float(land(*c))
 poles(118,392,27.)
 poles(440,900,33.,((.62,.05,.22),(.05,.10,.35),(.70,.42,.05),(.06,.30,.30)))
 # ---- The skyline: the towers that everybody sees from the bridge, with their real tops
-def block(c,ax,w,l,y0,y1,front,col,seed=.3,cut=0.,roof_=(.20,.21,.22)):
-    """A tower or a part of one: its middle, the way its first side runs, how long both sides are, from which height up to which. cut: corners cut off."""
-    d=np.array(ax,float); d/=np.hypot(*d); o=np.array([-d[1],d[0]]); a,b=w/2,l/2; P=[(-a,-b),(a,-b),(a,b),(-a,b)] if not cut else [(-a+cut,-b),(a-cut,-b),(a,-b+cut),(a,b-cut),(a-cut,b),(-a+cut,b),(-a,b-cut),(-a,-b+cut)]; P=[np.array(c,float)+d*x+o*y for x,y in P]
-    for p,q in zip(P,P[1:]+P[:1]): wall_face(kit('tower',c),p,q,y0,y1-y0,hexed(col),seed,high_code(dict(front=front)))
-    roof_on(Polygon(P),y1,y1+.3,kit('roof',c),roof_,True)
-def mast(c,y0,y1,w,rods=()):
-    """A lattice of four posts with rungs, and thin rods on top of it."""
-    s=kit('steel',c); g=(.42,.43,.44)
-    for x,y in ((-1,-1),(1,-1),(1,1),(-1,1)): s.box([c[0]+x*w/2,y0,c[1]+y*w/2],(1,0),.5,y1-y0,.5,g)
-    for h in np.arange(y0+3,y1,5.5): s.box([c[0],h,c[1]],(1,0),w+.5,.7,w+.5,g,True)
-    for dx,top in rods: s.box([c[0]+dx,y1,c[1]],(1,0),.7,top-y1,.7,(.75,.75,.74))
 G1=(.936,.351); U1=(-.351,.936); off=lambda c,x,y:(c[0]+G1[0]*x+U1[0]*y,c[1]+G1[1]*x+U1[1]*y); gl_=lambda *c:float(land(*c))-1
 c1=(-197,473); y1=gl_(*c1); block(c1,G1,42,42,y1,193,'bands','#74838f',.2,3.); [block(off(c1,x,y),G1,w,l,y1,h,'glass','#3a6a9a',.6) for x,y,w,l,h in ((-9,-21,11,2.6,180),(12,-21,9,2.6,189),(21,-9,2.6,11,180),(21,10,2.6,10,189),(-21,0,2.6,14,180),(0,21,14,2.6,180))]; block(c1,G1,27,27,193,200,'bands','#a5a9ab',.2); block(c1,G1,14,14,200,204,'bands','#8b9299',.2); mast(c1,204,236,6.,((-2.2,264),(2.2,259)))
 for c2,h2,t2 in (((-72,545),186,0),((-4,572),182,38)):      # Two brown towers with one square between them

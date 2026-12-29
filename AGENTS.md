@@ -15,6 +15,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | Pit stops: `pit_lane.gd`, `pit_boxes.gd` | `$G --headless -s test/pits.gd` |
 | Campaign and championships: `season.gd` | `$G --headless -s test/season.gd` |
 | Qualifying: `qualifying.gd` | `$G --headless --fixed-fps 60 -s test/quali.gd -- 8 1` |
+| Menus: `menu.gd` and the pages in `main.gd`, `season_pages.gd` | `$G --headless --fixed-fps 60 -s test/menu.gd -- phone,upright,desk,hands`. The test's top lists the other screens |
 | Playing online: `net.gd`, `far_kart.gd` | `$G --headless -s test/net/rooms.gd -- friends`, and `late`, `drop`, `host`, `public` |
 
 ## Rules
@@ -23,7 +24,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 - Things that stand about in numbers share one mesh and one material. Few draws matter more than few triangles.
 - Every browser drives its own kart. What others must know goes through `net.gd`. If you change what is sent, raise `VERSION` there, so that old and new pages don't meet in a room.
 - Saves are in `user://` as JSON. Read what is missing as its default, and never rename a key: players would lose laps and paint.
-- Every screen works with keys, a controller and a thumb. Use the rows of `menu.gd`, and check a wide phone too.
+- Every screen works with keys, a mouse, a controller and a thumb, on a phone both ways up. Use the rows of `menu.gd`. Only a tap may select: a swipe scrolls.
 - The circuits in `godot/tracks` and `godot/data` are made from laser scans by `geo/` and `tools/`, with data that isn't here. Don't edit them by hand. The models in `.scn` can't be changed either.
 - No real drivers, teams, makers or sponsors. The boards beside the track are for brands we made up.
 - Players read simple English. No jargon, unless it's a racing word that a sign or race control would use.

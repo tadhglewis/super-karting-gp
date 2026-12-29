@@ -39,11 +39,11 @@ func page() -> void:
 	var says := "" if last else ("The best %d go on." % race.stay if safe else "You start from P%d." % me.place)
 	if me.best_lap == 0.0: says = "You have no lap that counts. " + says
 	menu.show_page("result", title, says.strip_edges())
-	menu.table(race); menu.space(4)
-	if not over: menu.words("Some are still on a lap.", Hud.YELLOW, 24)
-	if last or not safe: menu.row("TO THE GRID", _finish, true)
-	else: menu.row("PART %d" % (_part + 1), _next, true); menu.row("STRAIGHT TO THE GRID", _finish)
-	menu.row("MENU", main._out); menu.focus()
+	menu.table(race)
+	if not over: menu.words("Some are still on a lap.", Hud.YELLOW, 18.0)
+	if last or not safe: menu.act("TO THE GRID", _finish, true)
+	else: menu.act("PART %d" % (_part + 1), _next, true); menu.act("STRAIGHT TO THE GRID", _finish)
+	menu.act("MENU", main._out); menu.focus()
 
 func _cut() -> Array:
 	var race: Race = main.race

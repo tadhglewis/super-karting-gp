@@ -205,20 +205,25 @@ for hi,H_ in enumerate(houses):
     high=h>TOWER or 'front' in lk; fk=kit('tower' if high else 'facade',c)
     if high and 'seed' in lk: seed=lk['seed']
     elif high and 'seed' not in kn: seed=float(rg.uniform(.74,.99) if rg.random()<(.60 if h>95 else .16) else rg.uniform(.01,.70))
-    OFF=W.get('offices'); office_=bool(HOMES) and H_['near']<W.get('homes',0) and (lk.get('front')=='office' or bool(OFF) and 'front' not in lk and OFF['least']<h<OFF['most'] and rg.random()<OFF.get('share',1.))      # offices: from how high to how high houses get a stone or brick office front, and which share of them
+    OFF=W.get('offices'); office_=bool(HOMES) and H_['near']<W.get('homes',0) and (lk.get('front')=='office' or bool(OFF) and 'front' not in lk and OFF['least']<h<OFF['most'] and rg.random()<OFF.get('share',1.) or bool(OFF) and 'upper' in OFF and lk.get('front') in ('windows','piers','bands') and not lk.get('auto'))      # offices: from how high to how high houses get a stone or brick office front, and which share of them
     if office_:
         if not lk or lk.get('auto'): brick_=rg.random()<OFF.get('brick',.4); lk={**OFF.get('look',{}),'auto':True,'colour':str(rg.choice(OFF.get('bricks',['#8f5a45','#a87a58','#7a4638']) if brick_ else OFF.get('stones',['#b9b09d','#a8a294','#c4b89c','#9c978c']))),'wall':'brick' if brick_ else 'plaster','trim':str(rg.choice(['#b9b09d','#a8a294','#c4b89c'])),'age':str(rg.choice(['old','old','deco','plain']))}
         elif 'age' not in lk: lk={**lk,'age':'old'}
         if W.get('verandahs') and 'verandah' not in lk and rg.random()<W['verandahs'].get('share',.7): lk['verandah']=W['verandahs'].get('how','rods')
     elif HOMES and lk and W.get('verandahs') and lk.get('ground')=='shop' and 'verandah' not in lk and rg.random()<W['verandahs'].get('share',.7): lk={**lk,'verandah':W['verandahs'].get('how','posts')}
     if office_ or HOMES and H_['near']<W['homes'] and not high and not church:      # Real shapes, tools/homes.py. The bays that the outline shows are drawn as bays, so off with them first
+        up_=OFF['upper'] if office_ and OFF and h>OFF.get('upper',999)*1.35 else 0; hc_=high_code({'floors':0,**lk,'front':lk['front'] if lk.get('front') in ('windows','piers','bands') else ('windows','piers','windows','bands')[int(abs(c[0])*3)%4],'foot':'none'}) if up_ else 0      # upper: from this height on, a tall office house is drawn by the shader of the towers, because nobody drives past up there
+        if up_ and lk.get('floors'): fl_=lk['floors']; lk={**lk,'floors':max(1,round((up_-5.8)/(h/fl_)))}; hc_=high_code({**lk,'foot':'none','front':lk['front'] if lk.get('front')!='office' else 'windows','floors':max(1,round(fl_*(h-up_)/h))})
         z=p.buffer(-1.75,join_style=2).buffer(1.75,join_style=2); z=max(z.geoms,key=lambda v:v.area) if hasattr(z,'geoms') and len(z.geoms) else z; z=z if z.geom_type=='Polygon' and z.area>.72*p.area else p; z=z.simplify(.55); Q=np.array(z.exterior.coords)[:-1]; Q=Q if Polygon(Q).exterior.is_ccw else Q[::-1]; sty=home_style(rg,lk,hexed,HUE); hk=kit('home',c); hk.fine=near_kit('home',c); sty['signs']=near_kit('shops',c); E=[]
         for i in range(len(Q)):
             a,b=Q[i],Q[(i+1)%len(Q)]; w=float(np.hypot(*(b-a)))
             if w<.05: continue
-            d=(b-a)/w; o=np.array([d[1],-d[0]]); m=(a+b)/2; g=float(edge_gap(*m)); to=C[int(RT.query(m)[1])]-m; to/=np.hypot(*to)+1e-9; hit=lambda f: any(ALL[j].contains(Point(m+o*f)) and j!=hi for j in TREE.query(Point(m+o*f))); E.append((lk.get('all') and w>2.4 and not hit(1.2) or w>3 and g<(30 if 'colour' in lk else 19) and to@o>(.45 if 'colour' in lk else .55) and not hit(1.2),a,b,d,o,w,m,g,to@o,hit(1.)))
+            d=(b-a)/w; o=np.array([d[1],-d[0]]); m=(a+b)/2; g=float(edge_gap(*m)); to=C[int(RT.query(m)[1])]-m; to/=np.hypot(*to)+1e-9; hit=lambda f: any(ALL[j].contains(Point(m+o*f)) and j!=hi for j in TREE.query(Point(m+o*f))); E.append((up_ and w>8 and g<60 and to@o>-.4 and not hit(1.2) or lk.get('all') and w>2.4 and not hit(1.2) or w>3 and g<(30 if 'colour' in lk else 19) and to@o>(.45 if 'colour' in lk else .55) and not hit(1.2),a,b,d,o,w,m,g,to@o,hit(1.)))
         for is_,a,b,d,o,w,m,g,face,shut_ in E:
             pav=lambda x: float(land(*(a+d*x+o*.7)))+.10; low=min(float(land(*z)) for z in (a,m,b))-.4; top=base+h
+            if up_:
+                wt=tuple(np.array(sty['wall'])); wall_face(kit('tower',c),a,b,base+up_,h-up_,wt,min(seed,.6),hc_); top=base+up_
+                if w>3: kit('concrete',c).box([m[0]+o[0]*.12,base+h-.7,m[1]+o[1]*.12],d,w+.5,1.3,.8,tuple(np.minimum(np.array(sty['trim'])*1.1,1.)))
             if is_ and top-max(pav(.3),pav(w-.3))>3.2: fronts+=1; (home_office if office_ else home_front)(hk,a,b,d,o,low,top,pav,lk,sty,rg,seed,min(g,near_pit(m)-HW-.3)); CLIMB.append((a,b,d,o,w,low,top)) if lk.get('climber') and face>.6 else 0
             else: home_side(hk,a,b,d,o,low,top,pav,lk,sty,rg,seed,face>-.3 and H_['near']<45,None if not shut_ else max(float(land(*(m+o)))+houses[j]['h'] for j in TREE.query(Point(m+o)) if j!=hi and ALL[j].contains(Point(m+o))))
         if 'roof' in lk: n0=hk.k; roof_on(z.buffer(.5,join_style=2),base+h,base+h+2.4,hk,sty['roof']); hk.w+=[(0,1)]*(hk.k-n0); hk.c[n0:]=[(*sty['roof'],6.5/16)]*(hk.k-n0)
@@ -252,7 +257,8 @@ for hi,H_ in enumerate(houses):
     if lk: dormers(p,base+h,base+h+max(H_['top']-H_['h'],0),lk.get('dormers',0),trim or (.70,.68,.62),hexed(lk['roof']) if 'roof' in lk else (.2,.2,.21),lk.get('street')); chimneys(p,base+h+min(H_['top']-h,4.5)*.4,lk.get('chimneys',0),(.24,.11,.08),rg)
 print('street fronts',fronts,'galleries',len(GAL))
 # --- an elevated railway: a deck on girders over the street, on frames that stand clear of the barriers, and its stations
-INK=(.15,.062,.042); DECK=5.9
+from stone import beam,put as put_
+INK=(.120,.056,.042); DECK=5.9
 def bent(q): return along(smooth(q) if len(q)>3 else q,1.)
 for q in W.get('rail',[]):
     q=bent(q); hd_=np.gradient(q,axis=0); hd_/=np.linalg.norm(hd_,axis=1)[:,None]; ol=np.stack([-hd_[:,1],hd_[:,0]],1); legs=0
@@ -260,8 +266,13 @@ for q in W.get('rail',[]):
         j=min(i+6,len(q)-1); m=(q[i]+q[j])/2; d=q[j]-q[i]; w=np.hypot(*d)
         if w<.5: continue
         d=d/w; o=np.array([-d[1],d[0]]); y=float(land(*m))+DECK; s=kit('steel',m); t=kit('concrete',m)
-        for k in (-3.05,-1.0,1.0,3.05): c=m+o*k; s.box([c[0],y,c[1]],d,w+.02,1.05 if abs(k)>2 else .7,.28,INK,True)
-        t.box([m[0],y+1.05,m[1]],d,w+.02,.16,6.5,(.30,.25,.20),True)
+        for k in (-1.0,1.0): c=m+o*k; s.box([c[0],y+.35,c[1]],d,w+.02,.7,.24,INK,True)
+        for k in (-3.05,3.05):      # The outer girders: two flanges with a lattice between them
+            c=m+o*k; s.box([c[0],y-.35,c[1]],d,w+.02,.16,.34,INK,True); s.box([c[0],y+.88,c[1]],d,w+.02,.17,.34,INK,True); hk=kit('home',m); P0_=c-d*w/2; n_=4
+            for e_ in range(n_): a_,b_=P0_+d*w*e_/n_,P0_+d*w*(e_+1)/n_; lo,hi_=(y-.27,y+.95) if e_%2 else (y+.95,y-.27); beam(hk,[a_[0],lo,a_[1]],[b_[0],hi_,b_[1]],.13,INK)
+            s.box([P0_[0],y-.3,P0_[1]],d,.16,1.25,.2,INK)
+        for e_ in np.arange(.4,w,.8): c=m+d*(e_-w/2); t.box([c[0],y+1.05,c[1]],d,.36,.18,6.5,(.17,.135,.105),True)      # Sleepers with daylight between them
+        s.box([m[0],y+.45,m[1]],o,6.,.3,.2,INK,True)
         for k in (-2.4,-.95,.95,2.4): c=m+o*k; s.box([c[0],y+1.21,c[1]],d,w+.02,.16,.08,(.38,.33,.30))
         for k in (-3.2,3.2):
             c=m+o*k; s.box([c[0],y+1.2,c[1]],d,.07,1.1,.07,INK)
@@ -279,6 +290,12 @@ for q in W.get('rail',[]):
             if len(ends)==2: break
         if len(ends)<2: continue
         a,b=ends; mid=(a+b)/2; g=float(land(*m)); s=kit('steel',m); s.box([mid[0],g+DECK-.75,mid[1]],o,np.hypot(*(a-b))+.4,.95,.34,INK,True); legs+=1
+        hk=kit('home',m)
+        for c,to_ in ((a,b-a),(b,a-b)):      # Curved braces between the posts and the beam
+            u_=to_/np.hypot(*to_); R_=1.7; y_=g+DECK-.75; cen=(R_+.18,-R_); an=np.linspace(np.pi/2,np.pi,6); arc=[(cen[0]+R_*np.cos(v),cen[1]+R_*np.sin(v)) for v in an]
+            for (xa_,ha_),(xb_,hb_) in zip(arc[:-1],arc[1:]):
+                T3_=[c+u_*.18,c+u_*xa_,c+u_*xb_]; H3_=[y_,y_+ha_,y_+hb_]; tri=[(q_[0],hh_,q_[1]) for q_,hh_ in zip(T3_,H3_)]
+                for sg in (1,-1): nn_=np.array([d[0],0,d[1]])*sg; put_(hk,[v+nn_*.05 for v in np.array(tri)],INK,'iron',[(0,0),(1,0),(1,1)],tuple(nn_))
         for c in ends: h0_=float(land(*c)); s.box([c[0],h0_-.05,c[1]],d,.36,g+DECK-h0_,.36,INK); s.box([c[0],h0_-.05,c[1]],d,.62,.55,.62,INK); stand.append((float(c[0]),float(c[1])))
     print('railway',len(q),'m on',legs,'frames')
 for q,y in W.get('station',[]):      # A platform beside the rails: outline and height, with a roof on posts
@@ -305,6 +322,18 @@ for H_ in houses:
         st.box([c[0],base+sp-.2,c[1]],e,.07,1.9,.07,(.6,.5,.25)); st.box([c[0],base+sp+1.0,c[1]],t,.8,.07,.07,(.6,.5,.25),True)
 LEVEL=float(W.get('level',np.median(far))); MOUND=W.get('mounds',[])      # mounds: hills further out than the map, each [east, north, how wide, how high]
 def rise(x,n): return LEVEL+sum(h_*np.exp(-((x-a)**2+(n-b)**2)/(2*r_*r_)) for a,b,r_,h_ in MOUND)
+# --- for landmarks.py: towers out of blocks
+def block(c,ax,w,l,y0,y1,front,col,seed=.3,cut=0.,roof_=(.20,.21,.22)):
+    """A tower or a part of one: its middle, the way its first side runs, how long both sides are, from which height up to which. cut: corners cut off."""
+    d=np.array(ax,float); d/=np.hypot(*d); o=np.array([-d[1],d[0]]); a,b=w/2,l/2; P=[(-a,-b),(a,-b),(a,b),(-a,b)] if not cut else [(-a+cut,-b),(a-cut,-b),(a,-b+cut),(a,b-cut),(a-cut,b),(-a+cut,b),(-a,b-cut),(-a,-b+cut)]; P=[np.array(c,float)+d*x+o*y for x,y in P]
+    for p,q in zip(P,P[1:]+P[:1]): wall_face(kit('tower',c),p,q,y0,y1-y0,hexed(col),seed,high_code(dict(front=front)))
+    roof_on(Polygon(P),y1,y1+.3,kit('roof',c),roof_,True)
+def mast(c,y0,y1,w,rods=()):
+    """A lattice of four posts with rungs, and thin rods on top of it."""
+    s=kit('steel',c); g=(.42,.43,.44)
+    for x,y in ((-1,-1),(1,-1),(1,1),(-1,1)): s.box([c[0]+x*w/2,y0,c[1]+y*w/2],(1,0),.5,y1-y0,.5,g)
+    for h in np.arange(y0+3,y1,5.5): s.box([c[0],h,c[1]],(1,0),w+.5,.7,w+.5,g,True)
+    for dx,top in rods: s.box([c[0]+dx,y1,c[1]],(1,0),.7,top-y1,.7,(.75,.75,.74))
 if os.path.exists(IN+'/landmarks.py'): exec(compile(open(IN+'/landmarks.py').read(),'landmarks.py','exec'),dict(globals()))
 # --- the land, fine beside the road and coarse behind the houses
 ON=np.array([1.,0]); solid_=unary_union([h['p'].buffer(-.3) for h in houses if h['near']<200]); shp_prepare(solid_)
@@ -494,7 +523,8 @@ for row in W.get('cars',[]):      # Cars parked at the kerb behind the barriers,
     print('parked',sum(map(len,got.values())))
 # --- people on the pavements and up on the galleries
 F=np.random.default_rng(21); folk={}; stood=[]
-def person(p,h,k): folk.setdefault((int(p[0]//(70 if BIG<=110 else 140)),int(p[1]//(70 if BIG<=110 else 140))),[]).append(xf(p[0],p[1],h-.02,0,F.uniform(.94,1.05),(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random()))); stood.append(p)
+CROWD=W.get('crowd',70)      # Metres of one group of spectators. Whole groups are drawn as real people close by, so large ones cost triangles
+def person(p,h,k): folk.setdefault((int(p[0]//CROWD),int(p[1]//CROWD)),[]).append(xf(p[0],p[1],h-.02,0,F.uniform(.94,1.05),(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random()))); stood.append(p)
 def free(p,r=.62): return not any(b.distance(Point(p))<.25 for b in CARS_) and (not stood or min(np.hypot(p[0]-q[0],p[1]-q[1]) for q in stood[-260:])>r)
 kinds=[0,1,2,3,4,6,7,8,10,11,12,13,14,15]; up=0
 for c,y,d,w,deep,o in GAL:
@@ -526,7 +556,12 @@ for _ in range(0 if CITY else 620):
     a=R.random()*6.283; r=430+R.random()**1.6*900; x,n=r*np.cos(a),r*np.sin(a)
     if 'river' in W and np.array([x,n])@np.array(W['river']['to'])>W['river'].get('bank',W['river']['from']): continue
     shape(x,n,R.uniform(10,24),R.uniform(10,30),R.uniform(*W.get('town',(7,16))),an0+(R.normal(0,.05) if TOWER>20 else 0),HUE[int(R.integers(len(HUE)))])
-for x,n,w,l,h,*q in W.get('skyline',[]): shape(x,n,w,l,h,an0,*((hexed(q[0]),(abs(x)*7+abs(n)*3)%97/98+.005) if q else ((.52,.54,.56),)))
+for x,n,w,l,h,*q in W.get('skyline',[]): 
+    g=(abs(x)*7+abs(n)*3)%97/98+.005
+    if W.get('high') and q and len(q)<2:      # Colours and fronts of the towers from high, as for skyline.json
+        t_=W['high'][tower_(x,n,h)]; gl__=t_=='glass'; shape(x,n,w,l,h,an0,(.13+.10*g,.20+.12*g,.27+.13*g) if gl__ else hexed(t_),g,high_code(dict(front='glass' if gl__ else ('piers','bands','windows')[int(abs(x))%3])))
+        if h>120: z_=float(rise(x,n))-1+h; shape(x,n,w*.6,l*.6,7,an0,(.16,.17,.18),.2,high_code(dict(front='bands')),z_)
+    else: shape(x,n,w,l,h,an0,*((hexed(q[0]),g,high_code(dict(front=q[1])) if len(q)>1 else (0,0)) if q else ((.52,.54,.56),)))
 for a_,b_,hi_,deep,col_ in W.get('ridges',[]):      # Hills or an island far off, as a jagged ridge from one point to the other: height above the water, how deep, colour
     k=Kit('home'); k.w=[]; pn=Pen(k,(0,0),(1,0),(0,1)); a_,b_=np.array(a_,float),np.array(b_,float); m_=48; t_=np.linspace(0,1,m_+1); r_=np.random.default_rng(int(abs(a_[0]))); w_=np.interp(t_,np.linspace(0,1,9),np.r_[0,r_.uniform(.45,1,7),0]); w_=np.convolve(np.pad(w_,2,'edge'),np.ones(5)/5,'valid')*(1+.025*r_.standard_normal(m_+1)); w_[[0,-1]]=0; P_=a_+(b_-a_)*t_[:,None]; n_=np.array([-(b_-a_)[1],(b_-a_)[0]])/np.hypot(*(b_-a_)); n_=n_ if n_@(C.mean(0)-a_)>0 else -n_
     for i in range(m_):

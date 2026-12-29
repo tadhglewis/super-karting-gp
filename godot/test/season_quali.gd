@@ -5,7 +5,7 @@ var bad := 0
 func check(ok: bool, what: String) -> void: print("ok    " if ok else "FAIL  ", what); bad += int(not ok)
 func wait(n: int) -> void: for i in n: await process_frame
 func push(t: String) -> void:
-	for b: Node in main.menu._col.get_children(): if b is Button and b.text.begins_with(t): b.pressed.emit(); await wait(3); return
+	var b: Menu.Item = main.menu.find(t); if b: main.menu.press(b); await wait(3); return
 	check(false, "there is a row " + t)
 func _init() -> void: _go.call_deferred()
 func _go() -> void:

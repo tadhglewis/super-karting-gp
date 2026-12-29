@@ -31,7 +31,7 @@
 {"name": "122 South Michigan", "at": [87.2, 34.6], "front": "windows", "floors": 21, "colour": "#cdc4b0", "foot": "columns", "seen": ["Peoples_Gas_Building,_Chicago,_Illinois_(9181722398).jpg"]},
 {"name": "Borg-Warner Building", "at": [88.8, -31.7], "front": "glass", "floors": 21, "colour": "#46525f", "foot": "shops", "seed": 0.4, "seen": ["Historic Michigan Boulevard District (photo by Ken Lund)"]},
 {"name": "Symphony Center", "at": [75.1, -66.1], "front": "windows", "floors": 8, "colour": "#b8684f", "foot": "arches", "trim": "#cbbfa8", "seen": ["Orchestra_Hall_Chicago_from_north.jpg"]},
-{"name": "World's Congress Auxiliary Building", "at": [193.3, -4.2], "front": "windows", "floors": 3, "colour": "#bcb5a3", "foot": "arches"},
+{"name": "World's Congress Auxiliary Building", "at": [193.3, -4.2], "front": "own", "floors": 3, "colour": "#bcb5a3", "foot": "arches"},
 {"name": "McCormick Building", "at": [103.9, -250.3], "front": "windows", "floors": 20, "colour": "#93857a", "foot": "shops", "seen": ["Santa_Fe_Building,_Chicago,_Illinois_(9179511715).jpg"]},
 {"name": "333 South Wabash", "at": [34.8, -243.7], "front": "glass", "floors": 44, "colour": "#a8201c", "foot": "shops", "seed": 0.9, "seen": ["Wabash_Avenue_(2639612800).jpg"]},
 {"name": "55 East Jackson", "at": [36.4, -176.8], "front": "glass", "floors": 24, "colour": "#3a3f44", "foot": "shops", "seed": 0.4, "seen": ["Jackson_Boulevard,_Chicago_Loop,_Chicago,_Illinois_(9179516165).jpg"]},
