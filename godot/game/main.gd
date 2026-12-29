@@ -238,7 +238,7 @@ func _picked(what: String, value: Variant) -> void:
 		"cup": seasons.campaign()
 		_: home()
 
-const LAPS := [3, 5, 8, 12, 20]
+const LAPS := [3, 5, 8, 10, 12, 20]
 const KINDS := ["Sprint", "Endurance"]
 const LEVELS := Race.LEVELS
 const DRIVING := ["Arcade", "Realistic", "Simulator"]
