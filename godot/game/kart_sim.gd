@@ -45,6 +45,8 @@ var gears := false
 var gear := 1             ## 1 to 6. The kart without gears stays in 1
 var by_itself := true     ## The gears change without you
 var shifting := 0.0       ## Seconds until the next gear is in
+var _spun := 0.0
+var _low := 0.0           ## Until it may go down again after going up
 var _wait := 0.0          ## Until it may change by itself again
 
 # Where it is and how it moves
@@ -136,12 +138,13 @@ func settle() -> void:
 
 ## A good hand on the lever: up near the top of the revs, down while you brake, and never back and forth.
 func _pick(delta: float) -> void:
-	_wait -= delta
+	_wait -= delta; _low -= delta
 	if _wait > 0.0 or shifting > 0.0 or held: return
 	var turn := vel.dot(-basis.z) / RADIUS_R * 9.5493
-	if gear < 6 and (turn * in_gear(gear) > UP_AT or rpm > LIMIT_G - 250.0 and turn * in_gear(gear + 1) > 8000.0) and throttle > 0.3 and brake < 0.1:
-		if shift(1): _wait = 0.14
-	elif gear > 1 and turn * in_gear(gear - 1) < (12600.0 if brake > 0.1 or throttle < 0.3 else 11200.0):
+	_spun = _spun + delta if rpm > LIMIT_G - 250.0 else 0.0      # Wheels that only spin for a moment are no reason for the next gear
+	if gear < 6 and (turn * in_gear(gear) > UP_AT or _spun > 0.30 and turn * in_gear(gear + 1) > 8000.0) and throttle > 0.3 and brake < 0.1:
+		if shift(1): _wait = 0.14; _low = 0.45
+	elif gear > 1 and (_low <= 0.0 or brake > 0.3) and turn * in_gear(gear - 1) < (12600.0 if brake > 0.1 or throttle < 0.3 else 11200.0):
 		if shift(-1): _wait = 0.12
 static func height() -> float: return 0.235
 const SAG := 0.028         ## How far a burst tyre drops the kart

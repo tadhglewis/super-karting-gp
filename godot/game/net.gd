@@ -312,10 +312,10 @@ func _find_others() -> void:
 
 # --- what we tell
 
-## t, place (cm), turn, speed (cm/s), turning, how the speed changes, wheel and pedals, revs, how far, penalty, finish, best lap, pit, stops, bumper, flags (with how loose the pods and the rear bumper are)
+## t, place (cm), turn, speed (cm/s), turning, how the speed changes, wheel and pedals, revs, how far, penalty, finish, best lap, pit, stops, bumper, flags (with how loose the pods and the rear bumper are, and the gear)
 static func pack(r: Racer, t: float) -> Array:
 	var s := r.sim; var q := s.basis.get_rotation_quaternion(); var flags := (r.box + 1 << 7) + (64 if s.wets else 0) + (1 if r.out else 0) + (2 if r.ghost > 0.0 else 0); for i in 4: if s.puncture[i] > 0.5: flags += 4 << i
-	flags += (FarKart.level(s.pod_l) << 12) + (FarKart.level(s.pod_r) << 15) + (FarKart.level(s.tail) << 18)
+	flags += (FarKart.level(s.pod_l) << 12) + (FarKart.level(s.pod_r) << 15) + (FarKart.level(s.tail) << 18) + (s.gear << 21)
 	return [roundi(fmod(t, 1e9)), roundi(s.pos.x * 100), roundi(s.pos.y * 100), roundi(s.pos.z * 100), roundi(q.x * 2000), roundi(q.y * 2000), roundi(q.z * 2000), roundi(q.w * 2000), roundi(s.vel.x * 100), roundi(s.vel.z * 100), roundi(s.spin.y * 100), roundi(clampf(s.g_force.z, -3.0, 3.0) * 98.1),
 		roundi(s.steer * 100), roundi(s.throttle * 10), roundi(s.brake * 10), roundi(s.rpm / 50.0), roundi(r.done * 10), r.penalty, roundi(r.time * 1000) if r.finished else 0, roundi(r.best_lap * 1000), r.pit, r.stops, roundi(s.bumper * 20), flags]
 

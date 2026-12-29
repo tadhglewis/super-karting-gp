@@ -3,7 +3,7 @@ extends Node3D
 
 const SAVE := "user://kart.json"
 var opt := {track = "mooresville", name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 1, damage = true, sky = 0, hour = 0, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, most = 3, helmet = 0, plate = 0, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, quali = 0, gears = 0, own_gears = false, version = 2}
-var _gear := 1               ## The one I heard last
+var _gear := 0               ## Gear changes I heard
 var ghost := Ghost.new()
 var season := Season.new()
 var seasons := SeasonPages.new(self)      ## The pages of the campaign and the championships
@@ -534,8 +534,8 @@ func _process(delta: float) -> void:
 		_crowd_sees(); world.air.update(delta, cam)
 		boxes.update(delta, cam.position); _camera(delta); ghost.update(race.time - me.lap_from - (1.0 - f) / 60.0, me.done - (me.lap - 1) * track.length, race.practice and me.lap > 0 and me.pit == Racer.TRACK, me.sim.pos, cam.position, delta); effects.update(delta, race.racers, cam.position); backfire.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
 		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.revs()); me.view.show_gear(me.sim); me.view.show_speed(me.sim.speed() * 3.6, maxi(me.lap, 1), delta)
-	if me.sim.gear != _gear:
-		_gear = me.sim.gear
+	if me.view.clicks != _gear:      # When the lever reaches its end
+		_gear = me.view.clicks
 		if me.sim.gears and moving and me.pit == Racer.TRACK: sound.shot("click", 0.30, 0.62); controls.shake(0.18, 0.0, 0.05)
 	sound.update(delta, opt.camera == 0); _rumble(delta); picture.watch(delta); _slides(delta)
 

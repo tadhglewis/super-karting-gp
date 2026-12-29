@@ -159,7 +159,7 @@ func set_revs(rpm: float) -> void:
 	if _dash_in > 0.0 or _dash == null: return
 	_dash_in = 0.05; _dash.render_target_update_mode = SubViewport.UPDATE_ONCE      # Twenty times a second is as quick as the real one
 	for i in revs.size(): revs[i].color.a = 1.0 if rpm > i * 16000.0 / 24.0 else 0.10
-	for i in lights.size(): lights[i].color = Color(0.02, 0.02, 0.02) if rpm < 11500.0 + i * 550.0 else (Color(0.1, 1.0, 0.2) if i < 2 else (Color(1.0, 0.75, 0.05) if i < 4 else Color(1.0, 0.08, 0.05)))
+	for i in lights.size(): lights[i].color = Color(0.02, 0.02, 0.02) if rpm < 11500.0 + i * (550.0 if not _kit else 420.0) else (Color(0.1, 1.0, 0.2) if i < 2 else (Color(1.0, 0.75, 0.05) if i < 4 else Color(1.0, 0.08, 0.05)))
 	if not small.is_empty(): small[0].text = str(int(rpm / 100.0) * 100)
 
 ## The number of the gear takes the place of the water temperature on the small screen.
@@ -174,9 +174,11 @@ func show_gear(s: KartSim) -> void:
 ## Pulled for a gear up, pushed for one down, and the spring brings the lever back to the middle.
 const HAND_OUT := 0.13       ## Seconds from the wheel to the lever
 const HAND_BACK := 0.17
-const STAYS := 0.16          ## and this long it stays there afterwards, in case another gear follows
+const STAYS := 0.10          ## and this long it stays there afterwards, in case another gear follows
 var reach := 0.0             ## Where the right hand is: 0 on the wheel, 1 on the lever
 var lever := 0.0             ## Where the lever is: 1 pulled, -1 pushed
+var _clicked := false
+var clicks := 0              ## How often the lever has reached its end. The click you hear goes with it
 var _kit := {}
 var _had := 0
 var _todo := 0               ## Gears that the hand still has to change
@@ -191,19 +193,20 @@ func _gears(s: KartSim, delta: float) -> void:
 		if _kit: for n: Node3D in _kit.values(): n.queue_free()
 		_kit = {}; reach = 0.0; return
 	if _had == 0: _had = s.gear; _rpm = s.rpm
-	if s.gear != _had: _todo = clampi(s.gear - _had, -2, 2) if signi(s.gear - _had) != signi(_todo) else clampi(_todo + s.gear - _had, -2, 2); _had = s.gear; _rpm = s.rpm
+	if s.gear != _had: _todo = clampi(s.gear - _had, -3, 3) if signi(s.gear - _had) != signi(_todo) else clampi(_todo + s.gear - _had, -3, 3); _had = s.gear; _rpm = s.rpm
 	if delta > 0.0: _rise = lerpf(_rise, clampf((s.rpm - _rpm) / delta, -30000.0, 30000.0), minf(delta * 18.0, 1.0)); _rpm = s.rpm
 	var moving := not s.held and s.speed() > 4.0; var soon := false
 	if moving and s.shifting <= 0.0:
 		if s.throttle > 0.3 and s.gear < 6: soon = s.rpm > 11500.0 and s.rpm + maxf(_rise, 0.0) * 0.20 > KartSim.UP_AT
-		elif s.brake > 0.15 and s.gear > 1: soon = s.speed() / KartSim.RADIUS_R * s.in_gear(s.gear - 1) * 9.5493 < 15600.0
+		elif s.brake > 0.15 and s.gear > 1: soon = s.speed() / KartSim.RADIUS_R * s.in_gear(s.gear - 1) * 9.5493 < 14300.0
 	_stay = STAYS if _todo != 0 or _stroke > 0.0 or soon else _stay - delta; var out := _stay > 0.0 and moving
 	reach = move_toward(reach, 1.0 if out else 0.0, delta / ((HAND_OUT if _todo == 0 else HAND_OUT * 0.55) if out else HAND_BACK))
 	if not moving: _todo = 0
 	if _todo != 0 and _stroke == 0.0 and reach > 0.92: _stroke = 0.0001
 	if _stroke > 0.0:      # In 45 ms to the end, held for a moment, and back
-		_stroke += delta; var way := signf(_todo); lever = way * (smoothstep(0.0, 0.045, _stroke) - smoothstep(0.075, 0.17, _stroke))
-		if _stroke > 0.17 or (absi(_todo) > 1 and _stroke > 0.13): _stroke = 0.0; lever = 0.0; _todo -= int(way)
+		_stroke += delta * (1.0 if absi(_todo) < 2 else 1.5); var way := signf(_todo); if _stroke > 0.040 and not _clicked: _clicked = true; clicks += 1
+		lever = way * (smoothstep(0.0, 0.045, _stroke) - smoothstep(0.075, 0.17, _stroke))
+		if _stroke > 0.17 or (absi(_todo) > 1 and _stroke > 0.13): _stroke = 0.0; lever = 0.0; _clicked = false; _todo -= int(way)
 	elif lever != 0.0: lever = move_toward(lever, 0.0, delta * 12.0)
 	_hold = move_toward(_hold, 1.0 if s.held and s.rpm > 1000.0 else 0.0, delta * 5.0)
 
@@ -398,7 +401,7 @@ func _bend(s: KartSim, z: float) -> Transform3D:
 
 ## Pedals, and the way from the steering wheel to the front wheels: the column turns a plate, the plate pulls the track rods, and they turn the stub axles.
 func _linkage(s: KartSim, angle: float, delta: float) -> void:
-	_pedal = _pedal.lerp(Vector2(s.brake, s.throttle), minf(delta * 22.0, 1.0)); var ends := [Vector3(-0.395, 0.127, -0.593), Vector3(0.395, 0.127, -0.593)]; var plate := Basis(COLUMN_WAY, angle); var front := _bend(s, -0.593)
+	_pedal = _pedal.lerp(Vector2(s.brake, s.throttle * (1.0 if s.shifting <= 0.0 and lever < 0.3 else 0.15)), minf(delta * 22.0, 1.0)); var ends := [Vector3(-0.395, 0.127, -0.593), Vector3(0.395, 0.127, -0.593)]; var plate := Basis(COLUMN_WAY, angle); var front := _bend(s, -0.593)
 	if detail != WHOLE: suit.set_shader_parameter("feet", _pedal * 0.2); return
 	kart.get_node("pitman").transform = front * Transform3D(plate, COLUMN_FOOT); var hang := Vector3(0, -COLUMN_WAY.z, COLUMN_WAY.y) * LEVER
 	for i in 2:

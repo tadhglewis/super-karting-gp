@@ -96,8 +96,7 @@ func joint(at: Vector3, through: Vector3, rod: Vector3) -> void:
 static func _make() -> void:
 	var k := GearKit.new(); var d := GRIP_WAY.normalized(); var axis := AXIS.normalized()      # ---- the lever, from its own pivot
 	var low := GRIP - d * 0.052 - PIVOT; var foot := FOOT - PIVOT
-	k.tube([foot * 0.94, foot * 0.72, foot * 0.35, foot * 0.12 + Vector3(0.006, 0.004, 0)], 0.0088, CHROME, SHINY, 16)
-	k.tube([foot * 0.12 + Vector3(0.006, 0.004, 0), Vector3(0.026, 0.018, 0.016), Vector3(0.070, 0.047, 0.050), low - d * 0.030 - Vector3(0.004, 0.0, 0.0), low], 0.0080, CHROME, SHINY, 16, 8)
+	k.tube([foot * 0.94, foot * 0.72, foot * 0.35, foot * 0.12 + Vector3(0.006, 0.004, 0), Vector3(0.026, 0.018, 0.016), Vector3(0.070, 0.047, 0.050), low - d * 0.030 - Vector3(0.004, 0.0, 0.0), low], 0.0084, CHROME, SHINY, 16, 8)
 	k.turned(foot * 0.95, -foot, [Vector2(-0.006, 0.006), Vector2(-0.006, 0.0095), Vector2(0.006, 0.0108), Vector2(0.026, 0.0108), Vector2(0.032, 0.0090)], STEEL)
 	k.turned(-axis * 0.009, axis, [Vector2(0, 0.005), Vector2(0, 0.0120), Vector2(0.0015, 0.0135), Vector2(0.0165, 0.0135), Vector2(0.018, 0.0120), Vector2(0.018, 0.005)], STEEL)
 	var ribs := [Vector2(-0.004, 0.0085), Vector2(-0.003, 0.0125)]
@@ -119,6 +118,12 @@ static func _make() -> void:
 	for h: float in [0.022, 0.050]: k.turned(from + ux * h + axis * 0.0021, axis, [Vector2(0, 0.0052), Vector2(0.0002, 0)], BLACK, DULL, 14)
 	k.turned(SHAFT - Vector3(0.030, 0, 0), Vector3.RIGHT, [Vector2(0, 0.011), Vector2(0.012, 0.011), Vector2(0.012, 0.0055), Vector2(0.040, 0.0055)], STEEL)
 	k.tube([Vector3(-0.030, 0.418, -0.215), Vector3(-0.030, 0.352, -0.262), Vector3(0.006, 0.235, -0.225), Vector3(0.110, 0.105, -0.120), Vector3(0.235, 0.092, 0.010), Vector3(0.292, 0.170, 0.085)], 0.0034, BLACK, DULL, 8, 8)
+	var hub := Vector3(0.330, 0.128, 0.022); var case_ := PackedVector2Array()      # The gearbox sits in front of the crankcase, with the clutch under a round cover
+	for s in 24: var a := TAU * s / 24.0; case_.append(Vector2(cos(a) * 0.074 + 0.030 * maxf(cos(a), 0.0), sin(a) * 0.058))
+	k.plate(Transform3D(Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT), hub), case_, 0.085, CAST)
+	k.turned(hub + Vector3(0.0425, 0, -0.004), Vector3.RIGHT, [Vector2(0, 0.0555), Vector2(0.007, 0.0555), Vector2(0.007, 0.0500), Vector2(0.021, 0.0475), Vector2(0.026, 0.0410), Vector2(0.0275, 0.0300), Vector2(0.0275, 0.0140), Vector2(0.0300, 0.0130), Vector2(0.0300, 0)], CAST, SHINY, 32)
+	for b in 7: var a := TAU * b / 7.0 + 0.2; k.bolt(hub + Vector3(0.0490, sin(a) * 0.0526, cos(a) * 0.0526 - 0.004), Vector3.RIGHT, 0.0030)
+	k.turned(hub + Vector3(0.02, 0.056, -0.045), Vector3.UP, [Vector2(0, 0.0085), Vector2(0.008, 0.0085), Vector2(0.008, 0.0105), Vector2(0.016, 0.0105), Vector2(0.017, 0.0090), Vector2(0.017, 0)], BRONZE, SHINY, 10)
 	_all.fixed = k._done()
 	k = GearKit.new()      # ---- the clutch lever, from the middle of the steering wheel: a flat bar with holes, under the left side of the rim
 	var c := KartView.COLUMN; var right := Vector3.RIGHT; var up := c.cross(right); var flat := Transform3D(Basis(right, up, c), Vector3.ZERO); var bar := PackedVector2Array(); var back := PackedVector2Array()
