@@ -71,7 +71,7 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 	if own: kinds[1].sim.puncture[2] = 1.0; kinds[1].sim.wear[3] = 0.9; kinds[1].sim.bumper = 0.6; world.start_lights(5)
 	for f in race.world.panels: f.mat.set_shader_parameter("flag", 3)
 	world.air.warm(true)
-	var spots := 16; view.size = Vector2i(384, 216)      # The programs are the same for a small picture
+	world.look_from(Vector3(0, 500, 0)); var spots := 16; view.size = Vector2i(384, 216)      # The programs are the same for a small picture
 	for i in spots:
 		var s := t.length * i / spots; var p := t.place(s, 0.0) + Vector3(0, 1.6, 0); cam.global_position = p; cam.look_at(t.place(s + 14.0, (3.0 if i % 2 else -3.0)) + Vector3(0, 1.0, 0)); cam.fov = 95.0
 		if not own: await step.call(float(i) / spots); continue

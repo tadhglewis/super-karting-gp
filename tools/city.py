@@ -52,10 +52,11 @@ for k,v in rows.items():
 BAR=np.array(BAR); BT=cKDTree(BAR); print('barriers',{k:len(v) for k,v in rows.items()},'gaps in the drive area',len(drive.interiors))
 # --- houses, cut back where they would stand on the road
 B=json.load(open(IN+'/buildings.json')); clearing=drive.buffer(.42); line=LineString(np.vstack([C,C[:1]])); houses=[]
-TOWER=W.get('tower',1e9); SKIP=[Point(q) for q in W.get('skip',[])]      # Walls higher than this get the front of a tall building and a flat roof
+TOWER=W.get('tower',1e9); SKIP=[Point(q) for q in W.get('skip',[])]; DROP=[Point(q) for q in W.get('drop',[])]      # drop: outlines that are only a gallery. Walls higher than this get the front of a tall building and a flat roof
 for b in B:
     p=Polygon(b['p']).buffer(0); near_=p.distance(line)
     if any(p.distance(q)<.3 for q in SKIP): continue
+    if any(p.contains(q) for q in DROP): continue
     if near_<20: p=p.difference(clearing)
     for g in (p.geoms if hasattr(p,'geoms') else [p]):
         if g.area<12 or g.geom_type!='Polygon': continue
@@ -176,7 +177,7 @@ for hi,H_ in enumerate(houses):
     if lk: dormers(p,base+h,base+H_['top'],lk.get('dormers',0),trim or (.70,.68,.62),hexed(lk['roof']) if 'roof' in lk else (.2,.2,.21),lk.get('street')); chimneys(p,base+h+min(H_['top']-h,4.5)*.4,lk.get('chimneys',0),(.24,.11,.08),rg)
 print('street fronts',fronts,'galleries',len(GAL))
 # --- an elevated railway: a deck on girders over the street, on frames that stand clear of the barriers, and its stations
-INK=(.21,.12,.09); DECK=5.9
+INK=(.15,.062,.042); DECK=5.9
 def bent(q): return along(smooth(q) if len(q)>3 else q,1.)
 for q in W.get('rail',[]):
     q=bent(q); hd_=np.gradient(q,axis=0); hd_/=np.linalg.norm(hd_,axis=1)[:,None]; ol=np.stack([-hd_[:,1],hd_[:,0]],1); legs=0
@@ -215,16 +216,17 @@ for q,y in W.get('station',[]):      # A platform beside the rails: outline and 
 for H_ in houses:
     kn=known(H_['name']); tc=tuple(kn.get('tower',(.80,.76,.66)))
     if 'towers' not in kn: continue
+    tcd=code({**H_['look'],'floors':0}) if 'look' in H_ else (0,0)
     q=np.array(H_['p'].exterior.coords)[:-1]; e=kn['front']; e=np.array(e)/np.hypot(*e); s_=q@e; f=s_.max(); t=np.array([-e[1],e[0]]); fr=q[s_>f-4]; u=fr@t; mid=(u.min()+u.max())/2; wide=u.max()-u.min(); base=float(land(*(e*f+t*mid)))-.1; k=kit('facade',e*f+t*mid); sl=kit('roof',e*f+t*mid); cc=kit('concrete',e*f+t*mid); print(H_['name'],'front',round(wide,1),'high',H_['most'])
     for x,w,hi_,sp in [(q_[0]*(wide/2-2.7),q_[1],H_['most']*q_[2] if q_[2] else H_['h']+3.5,H_['most']*q_[3]) for q_ in kn['towers']]:
         c=e*(f-w/2+.35)+t*(mid+x); P=[c+e*i*w/2+t*j*w/2 for i,j in ((1,-1),(1,1),(-1,1),(-1,-1))]
         if ((P[1]-P[0])[0]*(P[2]-P[1])[1]-(P[1]-P[0])[1]*(P[2]-P[1])[0])<0: P=P[::-1]
-        for i in range(4): wall_face(k,P[i],P[(i+1)%4],base,hi_,tc,.31)
+        for i in range(4): wall_face(k,P[i],P[(i+1)%4],base,hi_,tc,.31,tcd)
         for y in (hi_-.4,H_['h']+.6): cc.box([c[0],base+y,c[1]],e,w+.5,.45,w+.5,(.74,.70,.62),True)
         n8=8; rr=w*.50; an=np.arange(n8)*np.pi/4+np.arctan2(e[1],e[0])+np.pi/8; y=base+hi_
         for i in range(n8):
             g=lambda j,r_,y_:[c[0]+r_*np.cos(an[j%n8]),y_,c[1]+r_*np.sin(an[j%n8])]; j=i+1
-            wall_face(k,np.array(g(i,rr*.86,0))[[0,2]],np.array(g(j,rr*.86,0))[[0,2]],y,2.6,tc,.31); sl.quad([g(i,rr,y+2.6),g(j,rr,y+2.6),g(j,.05,base+sp),g(i,.05,base+sp)],col=(.17,.19,.22))
+            wall_face(k,np.array(g(i,rr*.86,0))[[0,2]],np.array(g(j,rr*.86,0))[[0,2]],y,2.6,tc,.31,tcd); sl.quad([g(i,rr,y+2.6),g(j,rr,y+2.6),g(j,.05,base+sp),g(i,.05,base+sp)],col=(.17,.19,.22))
         st.box([c[0],base+sp-.2,c[1]],e,.07,1.9,.07,(.6,.5,.25)); st.box([c[0],base+sp+1.0,c[1]],t,.8,.07,.07,(.6,.5,.25),True)
 # --- the land, fine beside the road and coarse behind the houses
 ON=np.array([1.,0]); solid_=unary_union([h['p'].buffer(-.3) for h in houses if h['near']<200])
@@ -335,16 +337,16 @@ for v in folk.values(): inst('folk',v)
 print('people',len(stood),'on galleries',up)
 # --- the rest of the town, as shapes in the haze
 z0=float(np.median(far)); fk=Kit('tower' if TOWER<20 else 'facade'); rk=Kit('roof')
-def shape(x,n,w,l,h,an,col):
+def shape(x,n,w,l,h,an,col,seed=None):
     d=np.array([np.cos(an),np.sin(an)]); o=np.array([-d[1],d[0]]); P=[np.array([x,n])+d*i*w/2+o*j*l/2 for i,j in ((-1,-1),(1,-1),(1,1),(-1,1))]
-    for i in range(4): wall_face(fk,P[i],P[(i+1)%4],z0-1,h,col,float(R.uniform(.01,.3)))
+    for i in range(4): wall_face(fk,P[i],P[(i+1)%4],z0-1,h,col,float(R.uniform(.01,.3)) if seed is None else seed)
     rk.quad([[p[0],z0-1+h,p[1]] for p in P],col=(.2,.2,.2))
 an0=np.arctan2(*W['pits']['along'][1][::-1])
 for _ in range(620):
     a=R.random()*6.283; r=430+R.random()**1.6*900; x,n=r*np.cos(a),r*np.sin(a)
     if 'river' in W and np.array([x,n])@np.array(W['river']['to'])>W['river'].get('bank',W['river']['from']): continue
     shape(x,n,R.uniform(10,24),R.uniform(10,30),R.uniform(*W.get('town',(7,16))),an0+(R.normal(0,.05) if TOWER>20 else 0),HUE[int(R.integers(len(HUE)))])
-for x,n,w,l,h in W.get('skyline',[]): shape(x,n,w,l,h,an0,(.52,.54,.56))
+for x,n,w,l,h,*q in W.get('skyline',[]): shape(x,n,w,l,h,an0,*((hexed(q[0]),(abs(x)*7+abs(n)*3)%97/98+.005) if q else ((.52,.54,.56),)))
 if 'river' in W: q=np.array(W['river']['to'],float); f0=W['river']['from']; t=np.array([-q[1],q[0]]); P=[q*f0-t*3000,q*(f0+700)-t*3000,q*(f0+700)+t*3000,q*f0+t*3000]; mesh('water',[[p[0],z0-.35,p[1]] for p in P],[[0,1,0]]*4,[(0,0)]*4,[(0,1,2),(0,2,3)] if (P[1]-P[0])[0]*(P[2]-P[0])[1]-(P[1]-P[0])[1]*(P[2]-P[0])[0]<0 else [(0,2,1),(0,3,2)])
 # --- out with it
 def finish(k):
@@ -354,7 +356,8 @@ for k in [*kits.values(),bn,st,con,lc,lamp_,gl,fk,rk]: finish(k)
 for w in walls: w[:4]=[round(float(v),2) for v in w[:4]]
 lane_=[w for w in walls if near_pit(((w[0]+w[2])/2,(w[1]+w[3])/2))<HW+w[5]-.05 or float(edge_gap((w[0]+w[2])/2,(w[1]+w[3])/2))<w[5]-.05]; print('IN THE WAY',len(lane_),lane_[:4])
 import zstandard; open(D+'/world/world.zst','wb').write(zstandard.ZstdCompressor(level=19).compress(bytes(blob)))
-json.dump(dict(gate=gate_,feet=[],meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels,size=len(blob)),open(D+'/world/world.json','w'),separators=(',',':'))
+sys.path.insert(0,HERE); import see
+json.dump(dict(gate=gate_,see=see.seen(meshes,insts,bytes(blob),houses,land,C,LF,(x0,x1,y0,y1),np.array(pit)),feet=[],meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels,size=len(blob)),open(D+'/world/world.json','w'),separators=(',',':'))
 from collections import Counter
 c=Counter()
 for m in meshes: c[m['mat']]+=m['tris']
