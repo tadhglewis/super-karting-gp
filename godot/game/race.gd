@@ -70,7 +70,7 @@ func clear() -> void:
 	world.start_lights(0)
 
 func add(who: int, name: String, number: int, livery: int, style: int, id := "") -> Racer:
-	var r := Racer.new(); r.who = who; r.name = name; r.number = number; r.livery = livery; r.style = style; r.id = id; r.slot = racers.size()
+	var r := Racer.new(); r.who = who; r.name = name; r.number = number; r.livery = livery; r.style = style; r.id = id; r.slot = racers.size(); r.talent = 0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot; r.guard = fposmod(r.slot * 0.53 + 0.25, 1.0); r.calm = fposmod(r.slot * 0.71 + 0.1, 1.0)
 	r.sim = KartSim.new(); r.sim.track = track; r.view = KartView.new(); add_child(r.view); r.view.setup(livery, style, number)
 	if who == Racer.ME: me = r; r.view.with_screen()
 	racers.append(r); order.append(r); return r
@@ -95,7 +95,7 @@ func give_to_computer(r: Racer) -> void:
 	if phase == GREEN: r.ai.hold = false
 
 func _make_ai(r: Racer) -> void:
-	r.ai = AiDriver.new(r.sim, [0.865, 0.925, 0.972][level] + (0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot)); r.ai.nerve = fposmod(r.slot * 0.37, 1.0); r.guard = fposmod(r.slot * 0.53 + 0.25, 1.0); r.calm = fposmod(r.slot * 0.71 + 0.1, 1.0)
+	r.ai = AiDriver.new(r.sim, [0.865, 0.925, 0.972][level] + r.talent); r.ai.nerve = fposmod(r.slot * 0.37, 1.0)
 
 ## Puts everyone on the grid, two by two behind the start line, standing still.
 func line_up() -> void:
@@ -566,7 +566,7 @@ func _think(r: Racer, delta: float) -> void:
 		var pull := 0.0
 		var them := rival(r)
 		if them and level < 2: var lead := r.done - them.done; pull = clampf(-lead / 70.0, 0.0, 1.0) * (0.040 if level == 0 else 0.026) - clampf(lead / 130.0, 0.0, 1.0) * (0.050 if level == 0 else 0.040) - smoothstep(0.0, 14.0, lead) * (0.024 if level == 0 else 0.016)     # The ones ahead can be caught, one after the other
-		a.skill = [0.865, 0.925, 0.972][level] + 0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot + pull + (0.065 if r.hurry > 0.0 else 0.0) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
+		a.skill = [0.865, 0.925, 0.972][level] + r.talent + pull + (0.065 if r.hurry > 0.0 else 0.0) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
 		var tired := maxf(s.wear[2], s.wear[3])
 		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.55 + 0.25 * a.nerve or r.lap >= laps - 1)) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat): r.wants_pit = true
 	a.drive(delta)
