@@ -30,10 +30,10 @@ static func plain(c: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
 
 func _materials() -> void:
 	var noise := tex("noise"); var land := tex("land"); var asphalt := tex("asphalt")
-	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise}
+	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise, baked = tex("light")}
 	mats.ground = shader("ground", soil); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
-	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, length_m = track.length})
-	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise})
+	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = tex("marks"), baked = tex("light"), length_m = track.length})
+	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise, baked = tex("light")})
 	mats.fence = shader("fence"); mats.water = shader("water", {noise = noise})
 	mats.tree = shader("tree", {trees = tex("trees")})
 	mats.iron = shader("pack", {pack = tex("iron"), noise = noise, scale = 0.36, colour = Color(0.86, 0.86, 0.85), rough = 0.5, metal = 0.1, dirt = 0.25})
@@ -44,7 +44,7 @@ func _materials() -> void:
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
-	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.tuft = shader("tuft")
+	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades")})
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
@@ -89,10 +89,10 @@ func _sky() -> void:
 	sun.directional_shadow_max_distance = 40.0 if light else 80.0; sun.directional_shadow_split_1 = 0.16; sun.directional_shadow_fade_start = 0.8; sun.shadow_bias = 0.03; sun.shadow_normal_bias = 1.2; sun.shadow_blur = 1.0
 	env = Environment.new(); var sky := Sky.new(); sky.radiance_size = Sky.RADIANCE_SIZE_64 if light else Sky.RADIANCE_SIZE_128
 	sky.sky_material = shader("sky", {photo = load("res://art/sky.png"), turn = _turn()}); env.background_mode = Environment.BG_SKY; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.95; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 1.12; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.0; env.tonemap_agx_white = 5.0; env.tonemap_agx_contrast = 1.3
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.66, 0.74, 0.84); env.fog_density = 0.38; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
-	env.adjustment_enabled = not light; env.adjustment_brightness = 1.13; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.08
+	env.adjustment_enabled = not light; env.adjustment_brightness = 1.13; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.0
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w)
 
 ## The photo's sun is at 0.595 across. Turns the sky until it stands where the shadows say it is.
@@ -135,12 +135,11 @@ func _block() -> ArrayMesh:
 			for r: Vector2 in ([ring[0], ring[i], ring[i + 1]] if s < 0.0 else [ring[0], ring[i + 1], ring[i]]): st.set_uv(Vector2(s * 0.5, r.y)); st.add_vertex(Vector3(s * 0.49, r.y, r.x))
 	st.generate_normals(); return st.commit()
 
-func _tuft() -> ArrayMesh:
-	var r := RandomNumberGenerator.new(); r.seed = 7; var v := []; var uv := []; var ix := []
-	for i in 15:
-		var a := r.randf() * TAU; var o := Vector3(r.randfn(0, 0.13), 0, r.randfn(0, 0.13)); var s := Vector3(cos(a), 0, sin(a)); var h := r.randf_range(0.07, 0.17); var bend := Vector3(-s.z, 0, s.x) * r.randf_range(0.01, 0.07); var w := 0.0045; var k := v.size(); var t := r.randf()
-		v.append_array([o - s * w, o + s * w, o + Vector3(0, h * 0.6, 0) + bend * 0.4 - s * w * 0.7, o + Vector3(0, h * 0.6, 0) + bend * 0.4 + s * w * 0.7, o + Vector3(0, h, 0) + bend])
-		uv.append_array([Vector2(t, 0), Vector2(t, 0), Vector2(t, 0.6), Vector2(t, 0.6), Vector2(t, 1)]); ix.append_array([k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4])
+func _tuft() -> ArrayMesh:   # Three crossed cards with a picture of real grass
+	var v := []; var uv := []; var ix := []
+	for i in 3:
+		var a := i * PI / 3.0 + 0.2 * i; var s := Vector3(cos(a), 0, sin(a)) * 0.17; var o := Vector3(-sin(a), 0, cos(a)) * (0.07 * (i - 1)); var k := v.size()
+		v.append_array([o - s, o + s, o + s + Vector3(0, 0.15, 0), o - s + Vector3(0, 0.15, 0)]); uv.append_array([Vector2(0, i + 1), Vector2(1, i + 1), Vector2(1, i), Vector2(0, i)]); ix.append_array([k, k + 1, k + 2, k, k + 2, k + 3])
 	return _from(v, uv, ix)
 
 func _lights(it: Dictionary) -> void:

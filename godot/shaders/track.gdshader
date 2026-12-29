@@ -1,40 +1,49 @@
 shader_type spatial;
-render_mode diffuse_burley;
 // UV: metres to the left of the middle, metres along. UV2: metres from the racing line, how hard the tyres work here. COLOR.r, .g: metres to the left and right edge over 8.
+#include "res://shaders/baked.gdshaderinc"
 uniform sampler2D asphalt : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D land : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_disable;   // From tools/marks.py: rubber, patches and dust, skid marks
 uniform float length_m = 1203.5;
-uniform float rubber = 0.75;
-varying vec3 w;
+varying vec3 w; varying float sun;
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float band(float x, float at, float wide) { float f = fwidth(x) + 0.004; return smoothstep(wide * 0.5 + f, wide * 0.5 - f * 0.2, abs(x - at)) * clamp(wide / f, 0.0, 1.0); }
+vec3 left_behind(float x, float s) {   // Four strips, a quarter of a lap each
+	float q = clamp(s / length_m, 0.0, 0.99999) * 4.0; float k = floor(q); vec2 u = vec2((k + clamp((5.5 - x) / 11.0, 0.006, 0.994)) * 0.25, clamp(q - k, 0.0002, 0.9998));
+	vec2 g = vec2(-0.25 / 11.0, 4.0 / length_m); return textureGrad(marks, u, vec2(dFdx(x), dFdx(s)) * g, vec2(dFdy(x), dFdy(s)) * g).rgb;
+}
 void fragment() {
-	vec2 p = w.xz; vec3 a = texture(asphalt, p * 0.42).rgb; vec3 mid = texture(noise, p * 0.031).rgb; vec3 fine = texture(noise, p * 0.21).rgb;
+	vec2 p = w.xz; float d = length(w - CAMERA_POSITION_WORLD); float far = smoothstep(5.0, 40.0, d);
+	vec3 a = texture(asphalt, p * 0.5).rgb; vec3 a2 = texture(asphalt, vec2(p.y, -p.x) * 0.137 + 0.3).rgb; vec3 mid = texture(noise, p * 0.031).rgb; vec3 fine = texture(noise, p * 0.21).rgb; vec3 tiny = texture(noise, p * 1.9).rgb;
 	float scan = texture(land, vec2((p.x + 215.0) / 290.0, (-p.y + 80.0) / 285.0)).b;
-	float d = length(w - CAMERA_POSITION_WORLD);
-	float grain = mix(a.b, 0.5, smoothstep(10.0, 50.0, d) * 0.6);
-	vec3 c = vec3(0.158, 0.156, 0.155) * (0.50 + grain) * (0.82 + 0.36 * mid.r) * (0.80 + 0.8 * clamp(scan - 0.2, 0.0, 0.5));
-	// Rubber goes down along the racing line, most where karts brake and turn. Beside it lie the marbles
-	float x = UV2.x; float streak = texture(noise, vec2(x * 0.55, UV.y * 0.006)).b * 0.65 + texture(noise, vec2(x * 1.9, UV.y * 0.011)).b * 0.35;
-	float laid = exp(-x * x / 1.5) * (0.45 + 0.75 * UV2.y) * (0.55 + 0.9 * streak) * rubber;
-	c = mix(c, vec3(0.040, 0.040, 0.043), clamp(laid, 0.0, 0.86));
-	float marbles = smoothstep(1.6, 2.6, abs(x)) * step(0.80, fine.b) * UV2.y; c *= 1.0 - 0.35 * marbles;
-	// Joins between two lanes of asphalt
-	c *= 1.0 - 0.35 * band(UV.x + (mid.g - 0.5) * 0.02, 0.12, 0.022);
+	vec3 m = left_behind(UV.x, UV.y); float rub = m.r; float skid = m.b; float dust = max(m.g - 0.52, 0.0) * 4.0; float tar = max(0.46 - m.g, 0.0) * 3.2;
+	// Grey stones in black binder. Traffic polishes the stones bright, rubber fills them up
+	float stone = a.b; float grain = mix(stone, a2.b, 0.35);
+	vec3 c = mix(vec3(0.050, 0.050, 0.052), vec3(0.258, 0.256, 0.250), smoothstep(0.10, 0.95, grain)) * (0.72 + 0.50 * mid.r) * (0.78 + 0.75 * clamp(scan - 0.2, 0.0, 0.5)) * 1.18;
+	c += vec3(0.20) * smoothstep(0.80, 1.0, stone) * (1.0 - far);
+	c = mix(c, vec3(0.275, 0.258, 0.225) * (0.6 + 0.7 * fine.g), clamp(dust * (0.45 + 0.8 * fine.r), 0.0, 0.50));
+	c = mix(c, vec3(0.030), clamp(tar, 0.0, 0.85));
+	float laid = clamp(rub * (0.80 + 0.35 * grain) * 1.05, 0.0, 0.90); c = mix(c, vec3(0.046, 0.045, 0.045) * (0.70 + 0.6 * stone), laid);
+	float s1 = clamp(skid * 1.35 * (0.60 + 0.75 * smoothstep(0.75, 0.30, stone)), 0.0, 0.92); c = mix(c, vec3(0.013), s1);
+	// Marbles: crumbs of rubber that lie beside the line
+	float x = UV2.x; float marbles = smoothstep(1.3, 2.2, abs(x)) * smoothstep(3.6, 2.4, abs(x)) * smoothstep(0.66, 0.74, tiny.b * 0.75 + fine.g * 0.25) * (0.25 + UV2.y) * (1.0 - far); c = mix(c, vec3(0.018), marbles * 0.9);
+	c *= 1.0 - 0.45 * band(UV.x + (mid.g - 0.5) * 0.02, 0.12, 0.022);   // The join between two lanes of asphalt
 	// White lines, worn where tyres run over them
-	float s = UV.y; float edge = max(band(COLOR.r * 8.0, 0.13, 0.11), band(COLOR.g * 8.0, 0.13, 0.11)); vec3 paint = vec3(0.72); float white = edge;
+	float s = UV.y; float edge = max(band(COLOR.r * 8.0, 0.14 + (fine.r - 0.5) * 0.02, 0.11), band(COLOR.g * 8.0, 0.14 + (fine.r - 0.5) * 0.02, 0.11)); vec3 paint = vec3(0.50, 0.49, 0.455); float white = edge;
 	if (s > length_m - 78.0) {
 		float back = length_m - s; float q = UV.x - (COLOR.b - 0.5) * 8.0; float lanes = band(q, 0.30, 0.09) + band(q, 2.30, 0.09) + band(q, -0.30, 0.09) + band(q, -2.30, 0.09);
 		white = max(white, lanes * step(back, 76.0));
 		// Grid boxes, eight rows of two
 		float row = fract((back - 2.0) / 7.0 + (q > 0.0 ? 0.0 : 0.5)) * 7.0; float in_lane = step(0.55, abs(q)) * step(abs(q), 2.05);
 		if (back > 1.5 && back < 60.0) white = max(white, in_lane * band(row, 0.6, 0.10) + band(abs(q), 0.62, 0.08) * step(0.6, row) * step(row, 1.7) + band(abs(q), 1.98, 0.08) * step(0.6, row) * step(row, 1.7));
-		float yellow = band(back, 25.0, 0.16) * step(abs(UV.x), 4.0); if (yellow > white) { white = yellow; paint = vec3(0.75, 0.52, 0.05); }
+		float yellow = band(back, 25.0, 0.16) * step(abs(UV.x), 4.0); if (yellow > white) { white = yellow; paint = vec3(0.60, 0.41, 0.05); }
 	}
 	if (s < 1.0 || s > length_m - 1.0) { float q = s < 1.0 ? s : s - length_m; white = max(white, band(q, 0.0, 0.34)); }
-	white *= clamp(1.05 - laid * 0.55 - smoothstep(0.62, 0.85, fine.b) * 0.7, 0.0, 1.0) * (0.75 + 0.5 * grain);
-	c = mix(c, paint, clamp(white, 0.0, 1.0));
-	ALBEDO = c; ROUGHNESS = mix(0.86, 0.60, clamp(laid, 0.0, 1.0)); SPECULAR = 0.42;
-	NORMAL_MAP = vec3(a.rg, 1.0); NORMAL_MAP_DEPTH = mix(0.9, 0.12, smoothstep(4.0, 32.0, d)) * (1.0 - 0.5 * clamp(laid, 0.0, 1.0));
+	float gone = smoothstep(0.30, 0.62, stone * 0.55 + fine.b * 0.45 - 0.10); white *= clamp(1.12 - gone * 0.75 - rub * 0.55 - smoothstep(0.60, 0.80, mid.b + fine.g * 0.15) * 0.5, 0.0, 1.0);
+	c = mix(c, paint * (0.70 + 0.45 * stone) * mix(vec3(1.0), vec3(0.45), clamp(rub * 0.6 + skid * 0.8, 0.0, 1.0)), clamp(white, 0.0, 1.0));
+	vec2 b = baked_at(w); sun = b.r; ALBEDO = c * mix(0.86, 1.0, b.g);
+	float smooth_ = clamp(laid + s1 * 0.5 + tar * 0.6, 0.0, 1.0); ROUGHNESS = mix(0.92, 0.76, smooth_) + 0.12 * (0.5 - stone) + dust * 0.1; SPECULAR = 0.26; AO = b.g;
+	NORMAL_MAP = vec3(mix(a.rg, a2.rg, 0.25), 1.0); NORMAL_MAP_DEPTH = mix(1.25, 0.20, far) * (1.0 - 0.55 * smooth_);
 }
+#include "res://shaders/lit.gdshaderinc"

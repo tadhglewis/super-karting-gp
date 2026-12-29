@@ -47,7 +47,7 @@ func _ready() -> void:
 	track = Track.new(); _progress(0.15); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.15 + 0.7 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
-	race = Race.new(); add_child(race); race.setup(track, world); effects = Effects.new(); add_child(effects); effects.setup(track); effects.dots.visible = false
+	race = Race.new(); add_child(race); race.setup(track, world); effects = Effects.new(); add_child(effects); effects.setup(track, light); effects.dots.visible = false
 	cam = Camera3D.new(); cam.near = 0.06; cam.far = 1000.0; add_child(cam); cam.current = true
 	sound = Sound.new(); sound.race = race; add_child(sound); controls = Controls.new(); add_child(controls)
 	_ui = CanvasLayer.new(); _ui.layer = 4; add_child(_ui); hud = Hud.new(); hud.race = race; hud.controls = controls; hud.visible = false; _ui.add_child(hud)
@@ -243,7 +243,7 @@ func _net_race(grid: Array, late: bool) -> void:
 	_begin(late)
 
 func _begin(late: bool) -> void:
-	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; race.line_up(); _count = 3.4 if not race.practice else 1.6; _place = race.me.place; _said = {}
+	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; race.line_up(); effects.clear_marks(); _head = Vector3.ZERO; _count = 3.4 if not race.practice else 1.6; _place = race.me.place; _said = {}
 	var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)
 	if late: race.join_late(race.me); race.phase = Race.ROLLING; _count = 0.0
@@ -293,18 +293,26 @@ func _debug() -> void:
 	if me: it.merge({kmh = roundf(me.sim.speed() * 3.6), steer = snappedf(me.sim.steer, 0.01), gas = me.sim.throttle, brake = snappedf(me.sim.brake, 0.01), s = roundf(me.s), lat = snappedf(me.lat, 0.1), place = me.place, lap = me.lap, phase = race.phase, time = snappedf(race.time, 0.1), pit = me.pit, penalty = me.penalty, camera = opt.camera, all = race.racers.map(func(r: Racer) -> Array: return [r.name, r.who, roundf(r.done), roundf(r.sim.pos.x * 10) / 10, roundf(r.sim.pos.z * 10) / 10, r.finished, r.place])})
 	JavaScriptBridge.eval("window.kw=" + JSON.stringify(it))
 
+var _ride := 0.0
+var _hum := 0.0
+var _head := Vector3.ZERO
+
 func _camera(delta: float) -> void:
 	var me := race.me; var v := me.view; var s := me.sim; var speed := s.speed(); var cam_kind: int = opt.camera; var shake: float = opt.shake / 5.0
 	if me.finished and _end_cam > 1.2 or race.phase == Race.OVER: cam_kind = 3
 	v.bare_head = cam_kind == 0; var look_back := controls.back and cam_kind != 3; var kart := v.global_transform.basis
 	_look = lerpf(_look, s.angle * 0.55, minf(delta * 5.0, 1.0)); _basis = _basis.slerp(kart.orthonormalized(), 1.0 - exp(-delta * (16.0 if cam_kind != 1 else 5.5))).orthonormalized()
-	var buzz := Vector3(randfn(0, 1), randfn(0, 1), 0) * (s.shake * 0.0035 + speed * 0.00003) * shake
+	# No springs under you: the road shakes the kart, the engine makes it hum, and your head is a weight on a neck
+	_ride += delta * (3.0 + speed * 1.35); _hum += delta * minf(s.rpm / 60.0, 47.0)
+	var road := Vector3(sin(_ride * 5.3) + 0.6 * sin(_ride * 8.9 + 1.0), sin(_ride * 6.7 + 2.0) + 0.7 * sin(_ride * 11.3), 0) * (0.00055 * clampf(speed / 14.0, 0.0, 1.5) + minf(s.shake, 1.2) * 0.0032)
+	var slide := clampf(maxf(s.slip[2], s.slip[3]) - 0.95, 0.0, 1.0) * clampf(speed / 8.0, 0.0, 1.0); var buzz := (road + Vector3(sin(_hum * TAU), cos(_hum * TAU * 0.5), 0) * 0.00035 + Vector3(sin(_ride * 17.0), sin(_ride * 21.0), 0) * slide * 0.0035) * shake
+	var g := Vector3(clampf(s.g_force.x, -2.6, 2.6), clampf(s.g_force.y, -2.0, 2.0), clampf(s.g_force.z, -1.6, 1.6)); _head = _head.lerp(g, 1.0 - exp(-delta * 7.0)); var sway := minf(shake, 1.5)
 	match cam_kind:
 		0:
-			var level := Basis.looking_at(-_basis.z); cam.global_basis = (_basis.slerp(level, 0.35)) * Basis(Vector3.UP, _look + (PI if look_back else 0.0)) * Basis(Vector3.RIGHT, -0.10); cam.position = v.eye() + buzz * 1.5; cam.fov = 80.0 + clampf(speed * 0.30, 0.0, 10.0)
+			var level := Basis.looking_at(-_basis.z); cam.global_basis = (_basis.slerp(level, 0.35)) * Basis(Vector3.UP, _look + (PI if look_back else 0.0)) * Basis(Vector3.RIGHT, -0.10 + (_head.z * 0.020 + road.y * 2.0) * sway) * Basis(Vector3.BACK, (_head.x * 0.028 + road.x * 1.5) * sway * (-1.0 if look_back else 1.0)); cam.position = v.eye() + buzz * 1.5 + kart * Vector3(-_head.x * 0.012, 0, _head.z * 0.012) * sway; cam.fov = 80.0 + clampf(speed * 0.30, 0.0, 10.0)
 		1:
 			var b := Basis.looking_at(Vector3(-_basis.z.x, 0, -_basis.z.z).normalized()); if look_back: b = b * Basis(Vector3.UP, PI)
-			var p := v.position + b * Vector3(0, 1.15, 2.9 + speed * 0.018); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p + buzz; cam.look_at(v.position + Vector3(0, 0.42, 0) - b.z * 2.0); cam.fov = 62.0 + clampf(speed * 0.45, 0.0, 16.0)
+			var p := v.position + b * Vector3(0, 1.15, 2.9 + speed * 0.018); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p + buzz * 0.8 + b * Vector3(0, 0, -_head.z * 0.10) * sway; cam.look_at(v.position + Vector3(0, 0.42, 0) - b.z * 2.0); cam.rotate_object_local(Vector3.BACK, _head.x * 0.010 * sway); cam.fov = 62.0 + clampf(speed * 0.45, 0.0, 16.0)
 		2: cam.global_basis = kart * Basis(Vector3.UP, _look * 0.6 + (PI if look_back else 0.0)); cam.position = v.position + kart * Vector3(0, 0.30, -0.62 if not look_back else 1.0) + buzz * 2.0; cam.fov = 86.0
 		3: _orbit += delta * 0.35; var p := v.position + Vector3(sin(_orbit) * 4.2, 1.3, cos(_orbit) * 4.2); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p; cam.look_at(v.position + Vector3(0, 0.3, 0)); cam.fov = 52.0
 

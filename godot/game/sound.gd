@@ -51,7 +51,7 @@ func begin() -> void:
 		var set: Array[AudioStreamPlayer3D] = []
 		for n: String in ["engine_6000_on", "engine_13500_on"]:
 			var p := AudioStreamPlayer3D.new(); p.stream = loop(n); p.unit_size = 5.0; p.max_distance = 90.0; p.volume_db = -80.0; p.attenuation_filter_cutoff_hz = 20500.0; r.view.add_child(p); p.play(randf()); set.append(p)
-		_others[r] = set
+		var q := AudioStreamPlayer3D.new(); q.stream = loop("squeal"); q.unit_size = 4.0; q.max_distance = 45.0; q.volume_db = -80.0; r.view.add_child(q); q.play(randf()); set.append(q); _others[r] = set
 
 func update(delta: float, inside: bool) -> void:
 	_speak(delta)
@@ -70,13 +70,14 @@ func update(delta: float, inside: bool) -> void:
 	var slide := 0.0; var grass := 0.0
 	for i in 4:
 		if s.load[i] <= 0.0: continue
-		if s.ground[i] in [Track.ASPHALT, Track.KERB, Track.PAVED]: slide = maxf(slide, clampf((s.slip[i] - 0.95) * 0.9, 0.0, 1.0) * clampf(v / 9.0, 0.0, 1.0))
+		if s.ground[i] in [Track.ASPHALT, Track.KERB, Track.PAVED]: slide = maxf(slide, (0.30 * smoothstep(0.62, 1.0, s.slip[i]) + 0.70 * smoothstep(0.95, 1.9, s.slip[i])) * clampf(v / 9.0, 0.0, 1.0) * clampf(s.load[i] / 300.0, 0.3, 1.0))
 		else: grass += 0.25
-	_level("squeal", slide * 0.20, 0.86 + v * 0.007); _level("rub", clampf(v / 28.0, 0.0, 1.0) * 0.10 + slide * 0.06, 0.7 + v * 0.02); _level("wind", pow(clampf(v / 32.0, 0.0, 1.0), 2.0) * (0.22 if inside else 0.10), 0.8 + v * 0.012)
+	_level("squeal", slide * 0.30, 0.80 + v * 0.006 + slide * 0.08); _level("rub", clampf(v / 28.0, 0.0, 1.0) * 0.10 + slide * 0.06, 0.7 + v * 0.02); _level("wind", pow(clampf(v / 32.0, 0.0, 1.0), 2.0) * (0.22 if inside else 0.10), 0.8 + v * 0.012)
 	_level("grass", grass * clampf(v / 12.0, 0.0, 1.0) * 0.40, 0.7 + v * 0.02); _level("kerb", s.kerb * clampf(v / 10.0, 0.0, 1.0) * 0.45, clampf(v / 14.0, 0.4, 2.4))
 	for r: Racer in _others:
 		var o: Array = _others[r]; var q := r.sim.rpm; var hi := clampf((q - 6500.0) / 5000.0, 0.0, 1.0); var on := 0.55 + 0.45 * r.sim.throttle
 		o[0].pitch_scale = clampf(q / 6000.0, 0.4, 2.2); o[1].pitch_scale = clampf(q / 13500.0, 0.4, 1.5); o[0].volume_db = db(volume * 0.9 * sqrt(1.0 - hi) * on); o[1].volume_db = db(volume * 0.9 * sqrt(hi) * on)
+		var skid := clampf(maxf(maxf(r.sim.slip[1], r.sim.slip[2]), r.sim.slip[3]) - 0.85, 0.0, 1.0) * clampf(r.sim.speed() / 9.0, 0.0, 1.0) if r.pit == Racer.TRACK else 0.0; o[2].volume_db = lerpf(o[2].volume_db, db(volume * 0.55 * skid), 0.3); o[2].pitch_scale = 0.84 + 0.006 * r.sim.speed()
 
 func _level(n: String, loud: float, pitch: float) -> void: _loops[n].volume_db = lerpf(_loops[n].volume_db, db(loud * volume), 0.35); _loops[n].pitch_scale = pitch
 

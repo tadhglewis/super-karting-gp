@@ -1,0 +1,133 @@
+"""Paints the driver's suit, gloves, boots and helmets. python3 driver_paint.py <folder of driver3.py> <godot/art>
+driver_paint: red = team colour one, green = team colour two, blue = grey ink where there is neither. driver_relief: normal (r, g), shade (b). driver_helmet: four designs under each other, painted the same way."""
+import sys,math,json,numpy as np,cv2
+from PIL import Image,ImageDraw,ImageFont,ImageFilter
+D,O=sys.argv[1:3]; N=2048; K=1.055; FT='/root/kart/godot/fonts/BarlowCondensed-'
+q=np.load(D+'/tris.npz'); uv,P,T,M=q['uv'],q['p'],q['t'],q['m']
+pos=np.zeros((N,N,3),np.float32); tpo=np.zeros((N,N,3),np.float32); reg=np.full((N,N),-1,np.int8)
+for u,p,t,m in zip(uv,P,T,M):       # every pixel learns its place on the standing and on the sitting driver
+    a=np.stack([u[:,0]*N-.5,(1-u[:,1])*N-.5],1); x0,y0=np.maximum(np.floor(a.min(0)-1.5),0).astype(int); x1,y1=np.minimum(np.ceil(a.max(0)+2.5),N).astype(int)
+    if x1<=x0 or y1<=y0: continue
+    X,Y=np.meshgrid(np.arange(x0,x1),np.arange(y0,y1)); d=(a[1,0]-a[0,0])*(a[2,1]-a[0,1])-(a[2,0]-a[0,0])*(a[1,1]-a[0,1])
+    if abs(d)<1e-9: continue
+    b=((X-a[0,0])*(a[2,1]-a[0,1])-(a[2,0]-a[0,0])*(Y-a[0,1]))/d; c=((a[1,0]-a[0,0])*(Y-a[0,1])-(X-a[0,0])*(a[1,1]-a[0,1]))/d; g=1.6/max(math.sqrt(abs(d)),1.); g=min(g,.6); k=(b>-g)&(c>-g)&(b+c<1+g); k2=k&((reg[y0:y1,x0:x1]<0)|((b>=0)&(c>=0)&(b+c<=1)))
+    w=np.stack([1-b-c,b,c],-1); reg[y0:y1,x0:x1][k2]=m; pos[y0:y1,x0:x1][k2]=(w@p)[k2]; tpo[y0:y1,x0:x1][k2]=(w@t)[k2]
+x,y,z=[tpo[...,i]/K for i in range(3)]; ax=np.abs(x); side=np.sign(x); S=reg==0; R=np.zeros((N,N)); G=np.zeros((N,N)); B=np.full((N,N),.055); H=np.zeros((N,N))    # H: height in millimetres
+sm=lambda a,b,v:np.clip((v-a)/(b-a),0,1)**2*(3-2*np.clip((v-a)/(b-a),0,1)); band=lambda v,c,w,f=.0006:sm(w/2+f,w/2-f,np.abs(v-c))
+def lay(mask,r=0,g=0,b=0):
+    global R,G,B
+    m=np.clip(mask,0,1); R=R*(1-m)+r*m; G=G*(1-m)+g*m; B=B*(1-m)+b*m
+def axis(a,b):    # along, around (0 is outward), for a limb
+    a,b=np.array(a,float),np.array(b,float); d=(b-a); L=np.linalg.norm(d); d/=L; v=np.stack([ax,y,z],-1)-a; s=v@d; v=v-s[...,None]*d; o=np.array([1,0,.35]); o-=d*(o@d); o/=np.linalg.norm(o); f=np.cross(d,o); return s,np.arctan2(v@f,v@o),L
+sh,el,wr=(.168,.015,.525),(.313,.013,.349),(.431,.176,.245); s1,a1,L1=axis(sh,el); s2,a2,L2=axis(el,wr); s3,a3,L3=axis((.110,.012,.049),(.158,.032,-.369)); s4,a4,L4=axis((.158,.032,-.369),(.22,0,-.745))
+arm=S&(ax>.185)&(z>.10); arm|=S&(ax>.15)&(z>.40)&(ax*.77+(z-.525)*-.64>.155*.77+.0); fore=arm&(s2>0); up=arm&~fore; leg=S&(z<-.02)&~arm; tor=S&~arm&~leg; front=y>.0
+# base colours: team colour one, the second colour on the sleeves, dark sides and insides
+lay(S,1,0,0)
+sidep=tor&(ax>.115+.05*np.abs(z-.12)); lay(sidep*1.,0,0,.045)
+lay(tor*sm(.405,.407,z+.10*ax-.0)*1.,0,1,0); lay(tor*band(z+.10*ax,.398,.008),0,0,.9)
+lay(up*1.,0,1,0); sw=np.sin(a1*1.0+s1*9); lay(up*sm(.0,.01,s1-.115-.02*np.cos(a1))*1.,1,0,0); lay(up*band(s1-.02*np.cos(a1),.110,.009),0,0,.9)
+lay(fore*1.,1,0,0); lay(fore*sm(.0,.004,s2-.135+.03*np.cos(a2)),0,0,.82); lay(fore*band(s2+.03*np.cos(a2),.128,.007),0,0,.05)
+inner=(np.cos(a1)*up+np.cos(a2)*fore)<-.55; lay((arm&inner)*1.,0,0,.05)
+lay(leg*1.,1,0,0); ca=np.where(z>-.369,np.cos(a3),np.cos(a4)); lay(leg*sm(.62,.64,ca),0,0,.82); lay(leg*sm(.80,.815,ca),0,1,0); lay(leg*sm(-.35,-.38,ca),0,0,.045); lay(leg*sm(-.475,-.479,z+.03*ca),0,0,.05)
+lay((tor&(z<.075)&(z>.045))*1.,0,0,.05)
+# sewing: a groove with a row of stitches at each side
+def seam(v,along,mask,w=.0012):
+    global H,B
+    H=H-mask*1.1*np.exp(-(v/.0016)**2)
+    for o in(-.0042,.0042): st=mask*np.exp(-((v-o)/.0007)**2)*(np.sin(along*2*math.pi/.0042)>-.2); H+=st*.35; H-=mask*.25*np.exp(-((v-o)/.0016)**2); B=np.maximum(B,st*.28)
+quilt=arm&~inner; 
+seam(z-.050,x,tor); seam(z-.078,x,tor); seam((ax-.115-.05*np.abs(z-.12)),z,tor&front); seam(z+.10*ax-.398,x,tor); seam(ax-.152,z,(S&(z>.42)&(z<.56))*1.)
+seam(s1-.02*np.cos(a1)-.110,a1*.05,up); seam(s2+.03*np.cos(a2)-.131,a2*.04,fore); seam((ca-.63)*.07,z,leg); seam(z+.03*ca+.477,ca*.08,leg); seam((np.cos(np.where(fore,a2,a1))+.55)*.045,np.where(fore,s2,s1),arm)
+# ribbed stretch panels: small of the back, knees, elbows, under the arms
+def rib(m,v,p=.0052,h=.55): global H; H+=m*h*np.sin(v*2*math.pi/p)
+kn=leg&(np.abs(z+.36)<.045)&(ca>-2)&(y>.02); lay(kn*1.,0,0,.06); rib(kn,z); rib(tor&~front&(z>.09)&(z<.20),z); lay((tor&~front&(z>.09)&(z<.20))*1.,0,0,.05); rib(arm&inner,np.where(fore,s2,s1)); seam(np.abs(z+.36)-.045,x,leg&(y>.02))
+# quilting on the shoulders
+sho=S&(z>.46)&(ax<.2)&(ax>.05); d1=(ax+z)*.7071; d2=(ax-z)*.7071
+for d in(d1,d2): H-=sho*.5*np.exp(-(((d/.016+.5)%1-.5)*.016/.0011)**2)
+# zip and its flap, belt loop
+zp=tor&front; H+=zp*.7*sm(.016,.0145,np.abs(x-.004)); seam(np.abs(x-.004)-.0145,z,zp&(z<.56)); H+=zp*(np.abs(x)<.003)*.6*np.sin(z*2*math.pi/.0034)*0
+# weave and the small dents every cloth has
+rs=np.random.RandomState(4)
+def nz(sz,k):
+    a=cv2.resize(rs.rand(sz,sz).astype(np.float32),(N,N),interpolation=cv2.INTER_CUBIC); return (a-.5)*k
+H+=S*(nz(90,1.0)+nz(420,.12))
+def word(t,f,size,ital=0):
+    F=ImageFont.truetype(FT+f+'.ttf',size); b=F.getbbox(t); im=Image.new('L',(b[2]-b[0]+8,b[3]-b[1]+8)); ImageDraw.Draw(im).text((4-b[0],4-b[1]),t,font=F,fill=255); return np.asarray(im)/255.
+def stamp(t,U,V,mask,w,col,f='ExtraBoldItalic',back=None,pad=.18):   # t a word or picture, U,V in metres from its middle, w its width
+    a=word(t,f,150) if isinstance(t,str) else t; h=w*a.shape[0]/a.shape[1]; pu,pv=(U/w+.5)*(a.shape[1]-1),(.5-V/h)*(a.shape[0]-1)
+    if back is not None:
+        e=h*pad; bx=mask*(sm(e*1.0+h/2,h/2+e*1.0-.0008,np.abs(V)))*(sm(w/2+e*1.4,w/2+e*1.4-.0008,np.abs(U))); lay(bx,*back); 
+        global H; H+=bx*.5; ed=np.minimum(h/2+e-np.abs(V),w/2+e*1.4-np.abs(U)); H+=mask*.35*np.exp(-((ed-.0012)/.0006)**2)
+    k=(pu>=0)&(pu<=a.shape[1]-1)&(pv>=0)&(pv<=a.shape[0]-1)&(mask>0); v=cv2.remap(cv2.GaussianBlur(a.astype(np.float32),(0,0),max(.4,a.shape[1]/(w*1500)/2.2)),pu.astype(np.float32),pv.astype(np.float32),cv2.INTER_LINEAR); lay(v*k,*col); H+=v*k*.12
+# made-up sponsors, the same as on the banners round the track
+f=tor&(y>.0); b=tor&(y<.0)
+lay(f*band(z,.345,.058)*(ax<.150),0,0,.045); seam(np.abs(z-.345)-.029,x,f&(ax<.15)); stamp('KERB WEIGHT',-x,z-.345,f,.215,(0,0,.93)); stamp('NOVA TYRES',-(x+.058),z-.283,f&(x<.0),.082,(0,0,.04),'Bold',(0,0,.90)); stamp('LOW SUN',-(x-.064),z-.283,f&(x>0),.072,(0,0,.93),'ExtraBoldItalic',(0,0,.05)); stamp('SLIPSTREAM OIL',-x,z-.225,f,.15,(0,0,.93),'ExtraBoldItalic',(0,0,.05)); stamp('GRIPP',-x,z-.150,f,.105,(0,0,.05),'ExtraBoldItalic',(0,0,.90))
+lay(b*band(z,.40,.060)*(ax<.150),0,0,.045); stamp('KERB WEIGHT',x,z-.40,b,.22,(0,0,.93)); stamp('GRIPP',x,z-.32,b,.13,(0,0,.92),'ExtraBoldItalic',(0,0,.05)); stamp('NOVA TYRES',x,z-.255,b,.15,(0,0,.05),'Bold',(0,0,.9))
+rr=.052
+for t,at,w,c,bk in(('GRIPP',.045,.066,(0,0,.92),(0,0,.045)),('NOVA',.078,.050,(0,0,.05),(0,0,.90)),('LOW SUN',.152,.066,(0,0,.92),None),('SLIPSTREAM',.190,.074,(0,0,.92),None)): stamp(t,a1*rr*-side,-(s1-at),up*(np.abs(a1)<1.2),w,c,'ExtraBoldItalic',bk)
+stamp('KERB WEIGHT',s2-.070,a2*.042*side,fore*(np.abs(a2)<1.2)*(x>0),.085,(0,0,.93)); stamp('KERB WEIGHT',-(s2-.070),a2*.042*-side*-1,fore*(np.abs(a2)<1.2)*(x<0),.085,(0,0,.93))
+for sg,t in((1,'NOVA TYRES'),(-1,'KERB WEIGHT')):      # read from in front of the kart, down the thigh
+    m=leg&(np.sign(x)==sg)&(z>-.30)&(y>.03); stamp(t,-(x-sg*.128),z+.19,m,.074,(0,0,.93),'ExtraBoldItalic',(0,0,.05))
+lay(S*(z>.575)*(ax<.12),0,0,.04)      # balaclava
+for s_,sg in(('L',-1),('R',1)):      # what shows past the gauntlet belongs to the glove
+    I_=json.load(open('/root/kart/art/driver.json')); w_=np.array(I_['hand'+s_]); d_=w_-np.array(I_['elbow'+s_]); d_/=np.linalg.norm(d_); q=S&(pos[...,0]*sg>0)&(((pos-w_)@d_)>-.012)&(np.linalg.norm(pos-w_,axis=-1)<.16); lay(q*1.,0,0,.045)
+# gloves: dark, a coloured back, printed grip, seams along the fingers
+g=reg==1; px,py,pz=[pos[...,i] for i in range(3)]; lay(g*1.,0,0,.045); s5,a5,_=axis(wr,(.461,.248,.189)); back=np.cos(a5-1.0); 
+lay(g*sm(.25,.35,back)*sm(.085,.080,s5),1,0,0); lay(g*sm(.25,.35,back)*band(s5-.012*np.cos(a5*2),.048,.012),0,0,.88); lay(g*sm(.25,.35,back)*band(s5-.012*np.cos(a5*2),.064,.007),0,1,0)
+seam((back-.30)*.03,s5,g*(s5<.095)); H+=g*(back<.1)*.45*((np.sin(x*2*math.pi/.0052)*np.sin((y+z)*2*math.pi/.0052))>.1); fi=g&(s5>.09); H-=fi*.8*np.exp(-(((s5/.021)%1-.5)*.021/.0012)**2); H+=g*(nz(600,.25))
+c=reg==4; lay(c*1.,0,0,.05); 
+for s,sg in(('L',-1),('R',1)):
+    I=json.load(open('/root/kart/art/driver.json')); w=np.array(I['hand'+s]); e=np.array(I['elbow'+s]); d=(w-e)/np.linalg.norm(w-e); v=(pos-w)@d; m=c&(px*sg>0); lay(m*band(v,-.018,.017),0,1,0); lay(m*band(v,-.052,.024),1,0,0); seam(v+.068,py,m); seam(v+.040,py,m); seam(v+.030,py,m); r=pos-w-v[...,None]*d; u=np.cross(d,[sg,0,0]); u/=np.linalg.norm(u); aa=np.arctan2(r@np.cross(d,u),r@u); stamp('GRIPP',aa*.04*sg,-(v+.052)*1.,m*(np.abs(aa)<1.2),.048,(0,0,.93))
+# boots
+t=reg==2; lay(t*1.,0,0,.04)
+for s,sg in(('L',-1),('R',1)):
+    an=np.array(I['ankle'+s]); d=np.array([sg*.03,.70,.71]); d/=np.linalg.norm(d); sn=np.array([0,.71,-.70]); v=(pos-an)@d; h=(pos-an)@sn; w=px-an[0]; m=t&(px*sg>0); lay(m*sm(.012,.0,h-.04-.25*v)*sm(.03,.035,v),1,0,0); lay(m*band(h-.25*v,.058,.007),0,0,.88); lay(m*band(v,.060,.026)*sm(.062,.058,h),0,0,.07); seam(np.abs(v-.060)-.013,w,m); H+=m*band(v,.060,.026)*1.2; seam(h-.052-.25*v,v,m); seam(v-.125,w,m)
+    for k in range(5): H+=m*(np.abs(w)<.017)*1.6*np.exp(-((v+.004-k*.010)/.0025)**2); B=np.maximum(B,m*(np.abs(w)<.017)*.5*np.exp(-((v+.004-k*.010)/.0022)**2))
+s=reg==5; lay(s*1.,0,0,.03); H+=s*1.5*np.sign(np.sin(py*2*math.pi/.010))
+br=reg==3; lay(br*1.,0,0,.04); a=np.arctan2(py-I['head'][1],px); H+=br*(nz(500,.6)); lay(br*(np.abs(np.sin(a*7))>.985),0,0,.12)
+# dust and wear
+dirt=np.clip(nz(60,1)+nz(200,.8)+.05,0,1); B=np.clip(B*(1-.25*dirt),0,1); wear=1-.13*np.clip(nz(90,1.6)+nz(300,1.),0,1); R*=wear; G*=wear
+im=np.clip(np.stack([R,G,B**(1/2.2)],-1),0,1)*255; ok=(reg>=0).astype(np.uint8)
+def spread(a,ok,n=8):
+    a=a.astype(np.float32); k=np.ones((3,3),np.float32); o=ok.astype(np.float32)
+    for _ in range(n): s=cv2.filter2D(a*o[...,None],-1,k); c=cv2.filter2D(o,-1,k); f=(o==0)&(c>0); a[f]=s[f]/c[f][:,None]; o[f]=1
+    return a
+Image.fromarray(spread(im,ok).astype(np.uint8)).save(O+'/driver_paint.png')
+# relief: the folds from the simulation, the sewing from the heights above. How many metres one pixel is comes from the triangles
+nm=np.asarray(Image.open(D+'/b_nrm.png').convert('RGB')).astype(np.float32)/127.5-1; bad=(nm[...,2]<.25)|(reg<0); nm[bad]=(0,0,1); ao=np.asarray(Image.open(D+'/b_ao.png').convert('L').resize((N,N),Image.BICUBIC)).astype(np.float32)/255
+gx=np.stack([cv2.Sobel(pos[...,i],cv2.CV_32F,1,0,ksize=1,scale=.5) for i in range(3)],-1); m=np.linalg.norm(gx,axis=-1); m=np.clip(cv2.medianBlur(m.astype(np.float32),5),.0002,.004)
+H=np.where(ok>0,H,0).astype(np.float32); H=cv2.GaussianBlur(H,(0,0),.6); dx=cv2.Sobel(H,cv2.CV_32F,1,0,ksize=1,scale=.5)/1000/m; dy=cv2.Sobel(H,cv2.CV_32F,0,1,ksize=1,scale=.5)/1000/m; er=cv2.erode(ok,np.ones((5,5),np.uint8)); dx=np.clip(dx,-1.2,1.2)*er; dy=np.clip(dy,-1.2,1.2)*er
+fx=nm[...,0]/nm[...,2]; fy=nm[...,1]/nm[...,2]; nx=fx*1.7-dx; ny=fy*1.7+dy; l=np.sqrt(nx*nx+ny*ny+1); shade=np.clip(ao*(1-.35*np.clip(-cv2.GaussianBlur(H,(0,0),1.2),0,1)),0,1)
+Image.fromarray(spread(np.stack([(nx/l*.5+.5)*255,(ny/l*.5+.5)*255,shade*255],-1),ok).astype(np.uint8)).save(O+'/driver_relief.png'); print('suit painted')
+# ---- helmets
+W_,h_=1024,512; U,V=np.meshgrid((np.arange(W_)+.5)/W_,1-(np.arange(h_)+.5)/h_); th=(U-.5)*2*math.pi; hz=V*.282-.150; at=np.abs(th); out=[]
+arc=np.where(hz>.05,.135*np.sqrt(np.clip(1-((hz-.0)/.134)**2,0,1)),.135); hx=np.sin(th)*arc; hy=np.cos(th)*arc
+def hw(t,cx,cz,w,col,f='ExtraBoldItalic',mir=False):
+    a=word(t,f,120); hh=w*a.shape[0]/a.shape[1]; uu=-(th-cx)*.135; pu,pv=(uu/w+.5)*(a.shape[1]-1),(.5-(hz-cz)/hh)*(a.shape[0]-1); k=(pu>=0)&(pu<=a.shape[1]-1)&(pv>=0)&(pv<=a.shape[0]-1); v=cv2.remap(a.astype(np.float32),pu.astype(np.float32),pv.astype(np.float32),cv2.INTER_AREA); lay(v*k,*col)
+def common():
+    lay(sm(-.128,-.132,hz),0,0,.03)
+    for c in(.17,-.17): lay(sm(.060,.052,np.abs(th-c))*sm(.0075,.006,np.abs(hz+.098)),0,0,.015)
+    for c in(.33,-.33): lay(sm(.035,.028,np.abs(th-c))*sm(.010,.008,np.abs(hz-.092)),0,0,.015)
+    for c in(math.pi*.93,-math.pi*.93): lay(sm(.05,.04,np.abs(th-c))*sm(.009,.007,np.abs(hz+.06)),0,0,.015)
+for k in range(4):
+    R=np.zeros((h_,W_)); G=R*0; B=R*0+.9
+    if k==0:    # swooshes, white chin
+        lay(1.*(hz>-.02+.0*at),1,0,0); e=hz-(-.045+.050*np.sin(at*1.15-.4)); lay(sm(-.001,.001,e),1,0,0); lay(band(e,-.010,.012),0,0,.03); lay(band(e,-.026,.006),0,1,0)
+        for j in range(3): lay(band(hz-.055-.035*np.sin(at*1.4+j*.5),.012*j,.006-.0015*j)*sm(.5,.9,at),0,0,.03 if j%2==0 else .9)
+        lay(sm(.030,.027,np.hypot(hx,(hy+.01)*.8))*(hz>.06),0,1,0)
+    if k==1:    # stripes over the top
+        lay(1.,0,1,0); lay(1.*(hz<-.06),1,0,0); 
+        for w,c in((.034,(0,0,.9)),(.028,(1,0,0)),(.006,(0,0,.9))): lay(sm(w,w-.0012,np.abs(hx))*((hz>.045)|(at>2.0)),*c)
+        lay(band(hz,-.06,.006),0,0,.9); lay(band(hz+.02*np.cos(th*2),.052,.005)*(at>1.6),0,0,.03)
+    if k==2:    # shards
+        lay(1.,0,0,.04); rs=np.random.RandomState(9)
+        for j in range(26):
+            c=rs.uniform(.2,3.1); z0=rs.uniform(-.11,.12); w=rs.uniform(.05,.35); sl=rs.uniform(-.09,.09); h=rs.uniform(.006,.026); d=(at-c); lay(sm(0,.004,w-np.abs(d))*sm(0,.0012,h*(1-np.abs(d)/w)-np.abs(hz-z0-sl*d)),*((1,0,0) if j%3 else (0,1,0)) if j%7 else (0,0,.9))
+        lay(sm(.10,.103,hz),1,0,0)
+    if k==3:    # bright, with rays at the back
+        lay(1.,1,0,0); bk=np.arctan2(hz-.0,(math.pi-at)*.135); rad=np.hypot(hz,(math.pi-at)*.135); lay((np.sin(bk*14)>0)*sm(.030,.032,rad)*sm(.125,.115,rad)*(at>1.7),0,1,0); lay(sm(.030,.028,rad),0,0,.93); lay(sm(.024,.022,rad),0,0,.04); lay(sm(.004,-.004,hz+.075-.02*np.cos(at*2)),0,0,.04); lay(band(hz-.02*np.cos(at*2),-.070,.005),0,0,.93)
+        lay(sm(.062,.060,np.hypot(hx*1.1,hy-.02))*(hz>.05)*(np.sin(np.arctan2(hx,hy)*10)>0),0,0,.93)
+    c=(0,0,.93) if k!=0 else (0,0,.05); hw('KERB WEIGHT',0,.068,.125,(0,0,.93)); 
+    for sg in(-1,1): hw('NOVA',sg*1.95,-.075,.060,c); hw('LOW SUN',sg*1.15,-.095,.060,c); hw('GRIPP',sg*2.35,.028,.070,(0,0,.93) if k!=1 else (1,0,0)) if k!=3 else None
+    common(); n=cv2.resize(np.random.RandomState(k).rand(64,128).astype(np.float32),(W_,h_),interpolation=cv2.INTER_CUBIC); R*=1-.05*n; out.append(np.clip(np.stack([R,G,B**(1/2.2)],-1),0,1))
+Image.fromarray((np.concatenate(out)*255).astype(np.uint8)).save(O+'/driver_helmet.png'); print('helmets painted')

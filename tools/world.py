@@ -52,7 +52,7 @@ for a in range(0,290,58):
     for b in range(0,285,57):
         s=np.s_[b:b+58,a:a+59]; x,y,z=X[s],Y[s],Z[s]; h,w=x.shape; inside=g[s]
         c=np.stack([inside[:-1,:-1],inside[1:,:-1],inside[1:,1:],inside[:-1,1:]],-1).max(-1)>-1.6
-        mesh('ground',np.stack([x,z,y],-1),NN[s],np.stack([x,y],-1).reshape(-1,2),grid_ix(w,h,c))
+        mesh('ground',np.stack([x,z,y],-1),NN[s],np.stack([x,y],-1).reshape(-1,2),grid_ix(w,h,c),uv2=np.stack([np.clip(inside,-2,30),0*inside],-1).reshape(-1,2))
 xf=np.arange(-400,401,8.); Xf,Yf=np.meshgrid(xf,xf); Zf=land(Xf,Yf); inner=(Xf>-215)&(Xf<75)&(Yf>-80)&(Yf<205); Zf=np.where(inner,Zf-1.2,Zf)
 q=np.stack([inner[:-1,:-1],inner[1:,:-1],inner[1:,1:],inner[:-1,1:]],-1).all(-1)
 mesh('far',np.stack([Xf,Zf,Yf],-1),normals(Xf,Yf),np.stack([Xf,Yf],-1).reshape(-1,2),grid_ix(101,101,~q))
@@ -138,7 +138,7 @@ def board(a,b,k,lift=.95,high=1.0,back=.75):
     if np.dot([-d[1],d[0]],o)<0: a,b=b,a       # o points away from the track: the picture reads left to right from the other side
     ha,hb=land(*a),land(*b); A=[a[0],ha+lift,a[1]]; BB=[b[0],hb+lift,b[1]]; up=np.array([0,high,0]); v0=k%8/8; v1=v0+1/8
     bn.quad([A,BB,BB+up,A+up],[(0,v1),(1,v1),(1,v0),(0,v0)]); of=np.array([o[0],0,o[1]])*.03
-    st.quad([BB+of,A+of,A+up+of,BB+up+of],col=(.5,.5,.52))
+    bn.quad([BB+of,A+of,A+up+of,BB+up+of],[(0,v1),(1,v1),(1,v0),(0,v0)])
     for t in (.06,.5,.94):
         p=a*(1-t)+b*t+o*.06; st.box([p[0],land(*p)-.1,p[1]],d,.05,lift+high+.1,.05,(.6,.6,.62))
 for i,(a,b) in enumerate(boards): board(a,b,i*3+i//8)
@@ -195,7 +195,7 @@ house([(-2,43),(3,39),(-8,22),(-14,26)],3.4,None,(.88,.88,.86),(.08,.09,.11),Tru
 house([(54,30),(64,25),(46,-8),(35,-2)],7.2,(6,4.2,4.0),(.60,.64,.68)); 
 # Awnings in the paddock
 cl=Kit('cloth')
-for i,(x0,n0) in enumerate([(20,38),(24.5,46),(29,54),(12,28),(7,18),(33.5,62.5),(38,70),(-24,-26),(-29,-35),(-34,-44)]):
+for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,19.2),(31.3,63.7),(35.8,71.2)]):
     c=np.array([x0,n0],float)
     if edge_gap(*c)<5: continue
     ax=np.array([.5,.866]); o=np.array([-ax[1],ax[0]]); h=land(*c); W=1.75; col=[(.75,.06,.05),(.08,.16,.40),(.85,.85,.83),(.06,.06,.07),(.90,.62,.06)][i%5]; q=[c-ax*W-o*W,c+ax*W-o*W,c+ax*W+o*W,c-ax*W+o*W]; top=np.array([c[0],h+3.3,c[1]])
@@ -203,6 +203,76 @@ for i,(x0,n0) in enumerate([(20,38),(24.5,46),(29,54),(12,28),(7,18),(33.5,62.5)
         a,b=q[k],q[(k+1)%4]; A=np.array([a[0],h+2.35,a[1]]); BB=np.array([b[0],h+2.35,b[1]]); nrm=(1,1,1); cl.quad([A,BB,top,top],col=col); cl.quad([A-[0,.28,0],BB-[0,.28,0],BB,A],col=col); st.box([a[0],h-.05,a[1]],ax,.045,2.4,.045,(.75,.75,.76))
         cl.quad([BB,A,top,top],col=np.array(col)*.45)
 for k in (iron,shut,con,glass,cl): k.done()
+# --- vans and trailers in the paddock, posts for the marshals and cones
+van=Kit('iron'); vg=Kit('glass'); rub=Kit('concrete')
+def side_on(kit,c,ax,prof,half,col,h):
+    """A shape cut from a side view: points against the clock, first and last on the floor."""
+    ax=np.array(ax,float); ax/=np.linalg.norm(ax); o=np.array([-ax[1],ax[0]]); P=lambda q,b:[c[0]+ax[0]*q[0]+o[0]*b,h+q[1],c[1]+ax[1]*q[0]+o[1]*b]
+    for a,b in zip(prof[:-1],prof[1:]): kit.quad([P(a,-half),P(a,half),P(b,half),P(b,-half)],col=col)
+    m=(sum(q[0] for q in prof)/len(prof),.5)
+    for a,b in zip(prof,prof[1:]+prof[:1]): kit.quad([P(a,-half),P(b,-half),P(m,-half),P(m,-half)],col=col); kit.quad([P(b,half),P(a,half),P(m,half),P(m,half)],col=col)
+    return P
+def wheel(P,x,b,r=.33):
+    t=np.linspace(0,2*np.pi,13); s_=1 if b>0 else -1
+    for i in range(12):
+        a,e=(x+r*np.cos(t[i]),r+r*np.sin(t[i])),(x+r*np.cos(t[i+1]),r+r*np.sin(t[i+1])); q=[P(a,b),P(e,b),P((x,r),b),P((x,r),b)]
+        rub.quad(q if s_<0 else [q[1],q[0],q[2],q[3]],col=(.07,.07,.07)); k=lambda z:(x+(z[0]-x)*.6,r+(z[1]-r)*.6); q=[P(k(a),b+.01*s_),P(k(e),b+.01*s_),P((x,r),b+.01*s_),P((x,r),b+.01*s_)]
+        rub.quad(q if s_<0 else [q[1],q[0],q[2],q[3]],col=(.55,.56,.58))
+def a_van(c,ax,col,long=0.,high=0.):
+    h=float(land(*c)); e=-2.6-long; T=2.25+high; P=side_on(van,c,ax,[(2.55,.32),(2.58,.72),(2.42,.98),(1.62,1.18),(.92,T-.14),(.6,T),(e+.12,T),(e,T-.15),(e,.32)],.98,col,h); w=1.01
+    for sd in (-1,1):
+        f=lambda q:q if sd<0 else q[::-1]
+        vg.quad(f([P((.30,1.22),w*sd),P((1.48,1.22),w*sd),P((.92,1.93),w*sd),P((.30,1.93),w*sd)]))
+        van.quad(f([P((e+.02,.30),w*sd),P((2.5,.30),w*sd),P((2.5,.52),w*sd),P((e+.02,.52),w*sd)]),col=(.05,.05,.055))
+        for x in (.18,-1.12): van.quad(f([P((x,.55),w*sd),P((x+.02,.55),w*sd),P((x+.02,T-.2),w*sd),P((x,T-.2),w*sd)]),col=(.08,.08,.08))
+        for x in (1.72,e+.95): wheel(P,x,1.0*sd)
+        vg.quad([P((2.585,.74),.88*sd-.16),P((2.585,.74),.88*sd+.16),P((2.45,.96),.88*sd+.16),P((2.45,.96),.88*sd-.16)])
+        van.quad([P((e-.03,.75),.86*sd+.08),P((e-.03,.75),.86*sd-.08),P((e-.03,1.25),.86*sd-.08),P((e-.03,1.25),.86*sd+.08)],col=(.5,.03,.02))
+        vg.quad([P((e-.03,1.3),.46*sd+.34),P((e-.03,1.3),.46*sd-.34),P((e-.03,T-.35),.46*sd-.34),P((e-.03,T-.35),.46*sd+.34)])
+    vg.quad([P((1.60,1.26),-.86),P((1.60,1.26),.86),P((1.0,T-.19),.78),P((1.0,T-.19),-.78)]); van.quad([P((2.60,.32),-.97),P((2.60,.32),.97),P((2.60,.60),.97),P((2.60,.60),-.97)],col=(.06,.06,.065))
+def a_trailer(c,ax,col):
+    h=float(land(*c)); P=side_on(van,c,ax,[(1.9,.45),(2.0,1.0),(1.75,2.2),(1.6,2.3),(-1.9,2.3),(-1.9,.45)],1.0,col,h)
+    for sd in (-1,1): wheel(P,-.15,1.03*sd,.28); wheel(P,-.80,1.03*sd,.28)
+    ax=np.array(ax,float); ax/=np.linalg.norm(ax); van.box([c[0]+ax[0]*2.5,h+.42,c[1]+ax[1]*2.5],ax,1.3,.08,.10,(.4,.4,.42),True)
+WHITE=(.86,.86,.85); COL=[WHITE,(.10,.11,.13),WHITE,(.52,.54,.56),(.10,.16,.34),WHITE,(.50,.05,.04),WHITE]
+a0,a1=np.array([-51.5,-55.5]),np.array([-17.5,1.5]); dv=(a1-a0)/np.linalg.norm(a1-a0); ov=np.array([-dv[1],dv[0]]); n_=0
+for k in range(14):
+    if k in (4,9): continue
+    c=a0+(a1-a0)*k/13+ov*R.normal(.6,.25); face_=ov*(1 if R.random()<.7 else -1)+dv*R.normal(.12,.06)
+    if edge_gap(*c)<6: continue
+    if k%5==2: a_trailer(c,-face_,[(.80,.80,.79),(.10,.10,.11)][k%2])
+    else: a_van(c,face_,COL[k%8],*[(0,0),(.7,.35),(.3,0)][k%3])
+    n_+=1
+for k,(x,n) in enumerate([(27,24),(24,18.5),(21,13),(31,33),(37,46),(41,53),(45,60)]): a_van((x,n),(-.866,.5) if k%3 else (.866,-.5),COL[(k*3+1)%8],*[(0,0),(.7,.35)][k%2])
+print('vans',n_)
+cone=Kit('cloth')
+def a_cone(x,n):
+    h=float(land(x,n)); cone.box([x,h-.01,n],(1,R.random()),.27,.035,.27,(.05,.05,.05)); t=np.linspace(0,2*np.pi,9)
+    for lo,hi,col in ((.03,.20,(.90,.17,.03)),(.20,.31,(.85,.85,.83)),(.31,.46,(.90,.17,.03))):
+        r=lambda y:.105*(1-y/.46)+.022
+        for i in range(8): 
+            g=lambda i,y:[x+r(y)*np.cos(t[i]),h+y,n+r(y)*np.sin(t[i])]; cone.quad([g(i,lo),g(i+1,lo),g(i+1,hi),g(i,hi)],col=col)
+posts=0
+for sm in range(60,int(LEN)-40,130):
+    done_=False
+    for ds in (0,12,-12,24,-24):
+        for sd in (1,-1):
+            i=int((sm+ds)%LEN/LEN*N)%N; o=(L[i] if sd>0 else RR[i])+4.2; p=C[i]+LF[i]*sd*o
+            if done_ or not(3.7<float(edge_gap(*p))<4.6): continue
+            jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4)
+            if ground[jy,ix_]!=0: continue
+            done_=True; posts+=1; g=float(land(*p)); inw=-LF[i]*sd; H_=H[i]; con2=(.62,.62,.60)
+            rub.box([p[0]-inw[0]*0,g-.1,p[1]],H_,1.9,.22,1.7,con2)
+            for q in (-.8,.8): van.box([p[0]+H_[0]*q-inw[0]*.0,g+.1,p[1]+H_[1]*q],inw,1.4,2.05,.05,(.84,.84,.82))
+            van.box([p[0]-inw[0]*.7,g+.1,p[1]-inw[1]*.7],H_,1.6,2.05,.05,(.84,.84,.82)); van.box([p[0]+inw[0]*.68,g+.1,p[1]+inw[1]*.68],H_,1.6,.95,.05,(.88,.36,.03)); van.box([p[0],g+2.12,p[1]],H_,1.9,.07,1.75,(.16,.17,.18),True)
+    i=int((sm+70)%LEN/LEN*N)%N
+    for sd in (1,-1):
+        for k in range(3):
+            j=(i+int(k*1.6/LEN*N)+k)%N; p=C[j]+LF[j]*sd*((L[j] if sd>0 else RR[j])+1.7+.05*R.normal())
+            if sd==(1 if (sm//130)%2 else -1) and float(edge_gap(*p))>1.4: a_cone(*p)
+for k in range(9): a_cone(*(np.array([-23.,2.])+np.array([-.53,-.85])*k*2.2+R.normal(0,.1,2)))
+print('posts',posts)
+for k in (van,vg,rub,cone): k.done()
 # --- paint in the pit lane
 pn=Kit('paint'); PIT=np.array([(-36,131),(-20,131),(0,127),(18,122),(30,115),(36,108),(36,98),(29,84),(18,64),(10,48),(1,28),(-6,15),(-14,10),(-24,8),(-32,-2),(-45,-22),(-58,-42),(-68,-53),(-80,-59),(-92,-57)],float)
 pit=along(smooth(PIT),1.0)
@@ -268,20 +338,21 @@ gx=edge_gap(tr[:,0],tr[:,1]); tr=tr[gx>2.5]
 ang=R.random(900)*6.283; rad=R.uniform(385,470,900); ring=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),0*ang,R.uniform(14,24,900)],1); ring[:,2]=land(ring[:,0],ring[:,1])
 tr=np.concatenate([tr,ring]); cells={}
 for x,n,b,h in tr:
-    k=R.choice([0,1,2,3,4],p=[.17,.17,.17,.14,.35]) if h>9 else R.choice([4,5,7]); cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h*1.04,(k,R.uniform(.86,1.12),R.uniform(.75,1.15),R.random())))
+    lone=(np.hypot(tr[:,0]-x,tr[:,1]-n)<9).sum()<3
+    k=R.choice([0,1,2,3,4],p=[.17,.17,.17,.14,.35]) if h>9 and not lone else R.choice([4,5,7]); cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h*1.04,(k,R.uniform(.86,1.12),R.uniform(.75,1.15),R.random())))
 for v in cells.values(): inst('tree',v)
 # --- grass that stands up beside the track
 cells={}; cnt=0
 for i in range(N):
     for side in (1,-1):
         w=(L[i] if side>0 else RR[i])+(1.0 if (KL if side>0 else KR)[i]>.4 else .05)
-        for _ in range(13):
-            o=w+R.exponential(1.7)+.12; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
+        for _ in range(30):
+            o=w+R.exponential(2.0)+.10; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
             jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4)
             if not(0<=jy<1140 and 0<=ix_<1160) or ground[jy,ix_]!=0: continue
             q=C-p; dd=np.einsum('ij,ij->i',q,q).argmin(); la=((p-C[dd])*LF[dd]).sum()
             if -RR[dd]-.05<la<L[dd]+.05: continue
-            cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.05,R.random()*6.3,R.uniform(.55,1.2),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
+            cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.022,R.random()*6.3,R.uniform(.6,1.05)*(1.5 if R.random()<.07 else 1),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
 for v in cells.values(): inst('tuft',v)
 import gzip
 open(D+'/world/world.gz','wb').write(gzip.compress(bytes(blob),9,mtime=0))

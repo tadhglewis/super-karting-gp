@@ -4,8 +4,8 @@ extends Node3D
 
 const WHEEL := Vector3(0, 0.555, -0.205)
 const COLUMN := Vector3(0, 0.76822, 0.64018)   ## Up out of the steering wheel, towards the driver
-const EYE := Vector3(0, 0.8228, 0.2716)
-const LIVERIES := [[Color(0.80, 0.04, 0.03), Color(0.92, 0.92, 0.90), Color(0.03, 0.03, 0.035)], [Color(0.02, 0.16, 0.62), Color(0.95, 0.80, 0.05), Color(0.02, 0.03, 0.08)], [Color(0.95, 0.40, 0.02), Color(0.05, 0.05, 0.06), Color(0.93, 0.93, 0.90)], [Color(0.03, 0.42, 0.20), Color(0.93, 0.93, 0.88), Color(0.02, 0.06, 0.04)],
+const EYE := Vector3(0, 0.8250, 0.2650)
+const LIVERIES := [[Color(0.80, 0.04, 0.03), Color(0.92, 0.92, 0.90), Color(0.03, 0.03, 0.035)], [Color(0.02, 0.16, 0.62), Color(0.95, 0.80, 0.05), Color(0.02, 0.03, 0.08)], [Color(0.93, 0.93, 0.92), Color(0.95, 0.30, 0.02), Color(0.09, 0.09, 0.10)], [Color(0.03, 0.42, 0.20), Color(0.93, 0.93, 0.88), Color(0.02, 0.06, 0.04)],
 	[Color(0.93, 0.93, 0.92), Color(0.05, 0.38, 0.80), Color(0.04, 0.05, 0.10)], [Color(0.05, 0.05, 0.06), Color(0.55, 0.90, 0.05), Color(0.30, 0.30, 0.32)], [Color(0.62, 0.05, 0.42), Color(0.98, 0.75, 0.15), Color(0.10, 0.02, 0.08)], [Color(0.10, 0.62, 0.68), Color(0.95, 0.95, 0.93), Color(0.90, 0.20, 0.10)],
 	[Color(0.95, 0.76, 0.04), Color(0.05, 0.05, 0.06), Color(0.75, 0.04, 0.03)], [Color(0.33, 0.35, 0.38), Color(0.90, 0.06, 0.05), Color(0.03, 0.03, 0.03)], [Color(0.40, 0.70, 0.92), Color(0.93, 0.35, 0.55), Color(0.95, 0.95, 0.95)], [Color(0.36, 0.02, 0.03), Color(0.85, 0.70, 0.40), Color(0.05, 0.02, 0.02)]]
 
@@ -15,6 +15,8 @@ static var _model: PackedScene
 var kart: Node3D
 var rig: Skeleton3D
 var paint: ShaderMaterial
+var suit: ShaderMaterial
+var shell: ShaderMaterial
 var tyre_paint: Array[ShaderMaterial] = []
 var wheels: Array[Node3D] = []
 var spots := [Vector3(-0.5, 0.127, -0.593), Vector3(0.5, 0.127, -0.593), Vector3(-0.5925, 0.1395, 0.447), Vector3(0.5925, 0.1395, 0.447)]
@@ -33,23 +35,46 @@ var _far := false
 
 func setup(livery: int, style: int, number: int) -> void:
 	if _model == null: _model = load("res://models/kart_fast.scn")
-	kart = _model.instantiate(); add_child(kart); rig = kart.get_node("rig"); kart.position.y = -KartSim.height()
-	for b in rig.get_bone_count(): _rest.append(rig.get_bone_global_rest(b))
+	kart = _model.instantiate(); add_child(kart); kart.position.y = -KartSim.height()
+	for old: String in ["rig", "helmet", "boots"]:
+		if kart.has_node(old): kart.get_node(old).free()
 	var scr: Node3D = kart.get_node("screen"); scr.owner = null; kart.remove_child(scr); kart.get_node("steering").add_child(scr); scr.position = -WHEEL + COLUMN * 0.006
 	paint = material(); colour(livery, style, number)
 	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).material_override = paint; (n as MeshInstance3D).lod_bias = 0.7
+	driver_setup(livery, style, number)
 	var f: Node3D = kart.get_node("wheel_front"); var r: Node3D = kart.get_node("wheel_rear")
 	for i in 4:
-		var w: MeshInstance3D = (f if i < 2 else r).duplicate(); var m := material(); m.set_shader_parameter("dirt", 0.25); w.material_override = m; tyre_paint.append(m); kart.add_child(w); w.position = spots[i]; wheels.append(w)
+		var w: MeshInstance3D = (f if i < 2 else r).duplicate(); var m := rubber(i < 2); w.material_override = m; tyre_paint.append(m); kart.add_child(w); w.position = spots[i]; wheels.append(w)
 	f.free(); r.free()
 	kart.get_node("steering/screen").material_override = World.plain(Color(0.02, 0.03, 0.025), 0.2); _blob()
 
+## The driver is a model of its own: folded suit, gloves, boots and helmet, with bones for body, head and arms.
+func driver_setup(livery: int, style: int, number: int) -> void:
+	if not _made.has("driver"): _made.driver = load("res://models/driver.scn")
+	var d: Node3D = _made.driver.instantiate(); rig = d.get_node("rig"); var helmet: MeshInstance3D = d.get_node("helmet")
+	suit = ShaderMaterial.new(); suit.shader = load("res://shaders/driver.gdshader"); suit.set_shader_parameter("paint", World.tex("driver_paint")); suit.set_shader_parameter("relief", World.tex("driver_relief")); suit.set_shader_parameter("cloth", World.tex("cloth"))
+	shell = ShaderMaterial.new(); shell.shader = load("res://shaders/helmet.gdshader"); shell.set_shader_parameter("paint", World.tex("driver_helmet")); shell.set_shader_parameter("noise", World.tex("noise"))
+	for n: Node in [rig, helmet]: n.owner = null; d.remove_child(n); kart.add_child(n)
+	var body: MeshInstance3D = rig.get_node("driver"); body.owner = null; body.material_override = suit; helmet.material_override = shell; body.lod_bias = 0.9; helmet.lod_bias = 0.9; d.free()
+	for b in rig.get_bone_count(): _rest.append(rig.get_bone_global_rest(b))
+	_dress(livery, style, number)
+
+func _dress(livery: int, style: int, number: int) -> void:
+	if suit == null: return
+	var c: Array = LIVERIES[livery % LIVERIES.size()]; var swap := (style + number) % 2 == 1
+	suit.set_shader_parameter("one", c[1] if swap else c[0]); suit.set_shader_parameter("two", c[0] if swap else c[1]); shell.set_shader_parameter("one", c[0]); shell.set_shader_parameter("two", c[1])
+	shell.set_shader_parameter("design", (number + style) % 4); shell.set_shader_parameter("tint", [Color(1.0, 0.50, 0.10), Color(0.25, 0.45, 1.0), Color(0.75, 0.78, 0.82), Color(0.95, 0.25, 0.12)][(number + livery) % 4])
+
 static func material() -> ShaderMaterial:
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/kart.gdshader"); m.set_shader_parameter("noise", World.tex("noise")); m.set_shader_parameter("cloth", World.tex("cloth")); m.set_shader_parameter("numbers", World.tex("numbers")); return m
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/kart.gdshader"); m.set_shader_parameter("noise", World.tex("noise")); m.set_shader_parameter("detail", World.tex("kart_detail")); m.set_shader_parameter("cloth", World.tex("cloth")); m.set_shader_parameter("numbers", World.tex("numbers")); return m
+
+## The material of one wheel. Effects keeps its wear, heat and dirt up to date.
+static func rubber(front: bool) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/tyre.gdshader"); m.set_shader_parameter("noise", World.tex("noise")); m.set_shader_parameter("letters", World.tex("tyre")); m.set_shader_parameter("radius", 0.127 if front else 0.1395); m.set_shader_parameter("half_width", 0.0585 if front else 0.09); return m
 
 func colour(livery: int, style: int, number: int) -> void:
 	var c: Array = LIVERIES[livery % LIVERIES.size()]
-	paint.set_shader_parameter("one", c[0]); paint.set_shader_parameter("two", c[1]); paint.set_shader_parameter("three", c[2]); paint.set_shader_parameter("style", style % 5); paint.set_shader_parameter("number", number % 100)
+	paint.set_shader_parameter("one", c[0]); paint.set_shader_parameter("two", c[1]); paint.set_shader_parameter("three", c[2]); paint.set_shader_parameter("style", style % 5); paint.set_shader_parameter("kit", World.tex("kart_kit%d" % (style % 3))); paint.set_shader_parameter("number", number % 100); _dress(livery, style, number)
 
 func _blob() -> void:
 	blob = MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2(1.9, 2.5); blob.mesh = q; var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(0, 0, 0, 0.62)
@@ -87,7 +112,6 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
 		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)), p)
-		tyre_paint[i].set_shader_parameter("worn", s.wear[i])
 	kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
 	blob.position = Vector3(0, -KartSim.height() + 0.022, 0.05); blob.visible = s.pos.y - s.track.land(s.pos.x, s.pos.z) < 0.5
 	_droop = lerpf(_droop, s.bumper, minf(delta * 8.0, 1.0)); var hang := smoothstep(0.35, 1.0, _droop); var buzz := s.shake * 0.010 * sin(_rattle * 2.1)

@@ -1,8 +1,8 @@
 extends SceneTree
 ## godot --headless -s tools/bake_kart.gd: melts the many parts of the Blender kart into a few that draw fast. What each bit is made of goes into the points.
-const KINDS := {paint = 1, trim = 2, suit = 3, glove = 4, number = 5, rubber = 6, helmet = 7, visor = 8, seat = 9, chain = 10}
-const ROUGH := {frame = 0.24, alu = 0.30, steel = 0.20, red = 0.42, trim = 0.52, seat = 0.30, tank = 0.42, dark = 0.6, radiator = 0.5, chain = 0.45, boot = 0.62, grip = 0.88, rim = 0.32, rubber = 0.8}
-const PARTS := {body = ["chassis", "pod_l", "pod_r", "rear_bumper", "brace", "boots", "number_rear", "number_left", "number_right", "tie_rods"], axle = ["axle"], fairing = ["fairing"], nassau = ["nassau", "number_front"], steering = ["steering/steering"], stub_l = ["stub_l"], stub_r = ["stub_r"],
+const KINDS := {paint = 1, suit = 3, glove = 4, number = 5, rubber = 6, helmet = 7, visor = 8, seat = 9, chain = 10, pipe = 11, cast = 12, alu = 13, frame = 14, trim = 2, tank = 15}
+const ROUGH := {frame = 0.24, alu = 0.30, steel = 0.20, red = 0.42, trim = 0.52, seat = 0.30, tank = 0.42, dark = 0.6, radiator = 0.5, chain = 0.45, boot = 0.62, grip = 0.88, rim = 0.38, rubber = 0.8, cast = 0.5, pipe = 0.36, hose = 0.3, steel_ = 0.2}
+const PARTS := {body = ["chassis", "pod_l", "pod_r", "rear_bumper", "number_rear", "tie_rods"], boots = ["brace", "boots"], axle = ["axle"], fairing = ["fairing"], nassau = ["nassau"], steering = ["steering/steering"], stub_l = ["stub_l"], stub_r = ["stub_r"],
 	wheel_front = ["wheel_front"], wheel_rear = ["wheel_rear"], helmet = ["helmet"], screen = ["screen"], driver = ["rig/Skeleton3D/driver"]}
 const OWN := ["axle", "fairing", "steering", "stub_l", "stub_r", "wheel_front", "wheel_rear", "helmet"]   ## Keep their own middle to turn about
 func _init() -> void:
