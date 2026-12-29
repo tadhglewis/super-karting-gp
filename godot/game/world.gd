@@ -48,7 +48,7 @@ func _materials() -> void:
 	noise = tex("noise"); var land := own("land"); var asphalt := tex("asphalt")
 	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise, baked = own("light"), window = track.window}
 	mats.ground = shader("ground", soil); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
-	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = own("marks"), baked = own("light"), window = track.window, length_m = track.length, grid = track.grid})
+	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = own("marks"), baked = own("light"), window = track.window, length_m = track.length, grid = track.grid, bricks = track.bricks, cable = track.cable})
 	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise, baked = own("light"), window = track.window})
 	mats.fence = shader("fence"); mats.water = shader("water", {noise = noise})
 	mats.tree = shader("tree", {trees = tex("trees")})

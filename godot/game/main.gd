@@ -2,7 +2,7 @@ extends Node3D
 ## Holds it all together: loading, menus, the camera, and the steps of a race.
 
 const SAVE := "user://kart.json"
-var opt := {track = "mooresville", name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 1, damage = true, sky = 0, hour = 0, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, most = 3, helmet = 0, plate = 0, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, quali = 0, gears = 0, own_gears = false, version = 2}
+var opt := {track = "mooresville", name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 1, damage = true, safety = true, sky = 0, hour = 0, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, most = 3, helmet = 0, plate = 0, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, quali = 0, gears = 0, own_gears = false, version = 2}
 var _gear := 0               ## Gear changes I heard
 var ghost := Ghost.new()
 var season := Season.new()
@@ -249,7 +249,7 @@ func _race_page() -> void:
 	menu.option("Kind", KINDS, opt.kind, func(i: int) -> void: opt.kind = i; save(); menu._sub.text = ["No stop. Straight to it.", "Tyres and fuel run down fast. You must stop once."][i])
 	menu.option("Laps", LAPS, LAPS.find(opt.laps), func(i: int) -> void: opt.laps = LAPS[i]; save()); menu.option("Other karts", range(1, 20), opt.cars - 1, func(i: int) -> void: opt.cars = i + 1; save()); menu.option("They are", LEVELS, opt.level, func(i: int) -> void: opt.level = i; save())
 	menu.option("Qualifying", ["Off", "One part", "Three parts"], opt.quali, func(i: int) -> void: opt.quali = i; save())
-	menu.option("Damage", ["Off", "On"], int(opt.damage), func(i: int) -> void: opt.damage = i == 1; save())
+	menu.option("Damage", ["Off", "On"], int(opt.damage), func(i: int) -> void: opt.damage = i == 1; save()); menu.option("Safety kart", ["Off", "On"], int(opt.safety), func(i: int) -> void: opt.safety = i == 1; save())
 	menu.option("Weather", Weather.KINDS, opt.sky, func(i: int) -> void: opt.sky = i; save()); menu.option("Time of day", Weather.HOURS, opt.hour, func(i: int) -> void: opt.hour = i; save()); menu.row("BACK", home); menu.focus()
 
 ## Alone against the clock, your own best lap or the one a friend sent.
@@ -458,7 +458,7 @@ func _start_alone(grid: Array = []) -> void:
 	var on: String = rival.track.trim_suffix(Ghost.GEARS) if _trial and rival else opt.track
 	if not await use_track(on): no_track(on); return
 	season.leave(); _beaten = false; _by_myself = true; if not "quick" in _debug_word: Engine.max_physics_steps_per_frame = 4
-	race.clear(); await _lighter(); race.judge = true; race.practice = _trial; race.long = opt.kind == 1 and not _trial; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage; race.gears = opt.gears == 1; ghost.gears = race.gears; race.sky = opt.sky; race.hour = opt.hour; race.seed_ = randi() % 100000
+	race.clear(); await _lighter(); race.judge = true; race.practice = _trial; race.long = opt.kind == 1 and not _trial; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage; race.safety = opt.safety; race.gears = opt.gears == 1; ghost.gears = race.gears; race.sky = opt.sky; race.hour = opt.hour; race.seed_ = randi() % 100000
 	if grid: _grid = grid; put(grid); _begin(false); return
 	_grid = []; var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
 	for i in n + 1:
@@ -474,7 +474,7 @@ func put(grid: Array) -> void:
 		if g.has("talent"): r.talent = g.talent
 
 func _net_race(grid: Array, late: bool) -> void:
-	season.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.damage = net.cfg.damage; race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
+	season.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.damage = net.cfg.damage; race.safety = bool(net.cfg.get("safety", false)); race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
 	if net.part: race.session = 1; race.parts = 1; race.stay = grid.size(); race.laps = 999; race.long = false
 	for g: Dictionary in grid:
 		var r := race.add(Racer.ME if g.id == DevsListened.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); r.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0)))
@@ -495,6 +495,7 @@ func _begin(late: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if state not in ["race", "result"] and not (state == "paused" and net.on): return
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos))
+	if race.guide.car: race.guide.car.set_meta("was", Transform3D(race.guide.car.sim.basis, race.guide.car.sim.pos))
 	if net.on:
 		net.tick(delta)
 		if race.me and state != "result": net.hands_off(delta, controls, state == "paused")
@@ -534,7 +535,7 @@ func _process(delta: float) -> void:
 	if moving:
 		for r in race.racers:
 			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
-		_crowd_sees(); world.air.update(delta, cam)
+		race.guide.show(delta, f, cam.position); _crowd_sees(); world.air.update(delta, cam)
 		boxes.update(delta, cam.position); _camera(delta); ghost.update(race.time - me.lap_from - (1.0 - f) / 60.0, me.done - (me.lap - 1) * track.length, race.practice and me.lap > 0 and me.pit == Racer.TRACK, me.sim.pos, cam.position, delta); effects.update(delta, race.racers, cam.position); backfire.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
 		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.revs()); me.view.show_gear(me.sim); me.view.show_speed(me.sim.speed() * 3.6, maxi(me.lap, 1), delta)
 	if me.view.clicks != _gear:      # When the lever reaches its end
@@ -712,6 +713,9 @@ func _heard(what: String, more: Dictionary) -> void:
 		"must_stop": hud.tell("PIT STOP STILL TO DO", "%d laps left. Follow the blue signs" % n, 0, 5.0); sound.say("must_stop")
 		"spin": if _cool("spin", 9.0): sound.say("spin")
 		"bumped": if _cool("bumped", 20.0): sound.say("bumped")
+		"safety": hud.tell("SAFETY KART", "Line up behind it. Nobody passes", 0, 4.5); sound.say("safety", true); sound.shot("beep", 0.5, 0.7)
+		"safety_last": sound.say("safety_last", true)
+		"safety_green": hud.big = "GREEN!"; hud.big_for = 1.1; hud.note_for = 0.0; sound.say("safety_green", true); sound.shot("beep", 0.7, 1.3)
 		"yellow", "blue": if _cool(what, 16.0): sound.say(what)
 		"grudge": if _cool("grudge" + str(more.name), 20.0): hud.tell(("%s WILL REMEMBER THAT" if more.long else "%s IS ANGRY WITH YOU") % str(more.name).to_upper(), "This one holds a grudge" if more.long else "Keep away for a bit and it passes", 1, 2.8); sound.say("grudge")
 		"payback": hud.tell("%s IS COMING FOR YOU" % str(more.name).to_upper(), "You started it" if int(more.lap) >= race.me.lap else "That's for lap %d" % int(more.lap), 1, 2.8); sound.say("payback", true)

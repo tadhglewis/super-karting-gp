@@ -32,7 +32,7 @@ Changed for fun: the gears change by themselves unless you ask for them (E and Q
 - Steering help (Settings) catches slides. "None" is the bare kart.
 - With steering help the kart keeps the pace before the lights by itself.
 - Damage slows you, but marshals can always put you back.
-- A bent nose, side pod or rear bumper stays on. Past half it hangs loose, flaps, and works itself free in 20 to 40 seconds of driving. Without its nose the kart holds a little less grip in front (`test/shed.gd` measures this, `test/crash.gd` makes pictures of it).
+- A bent nose, side pod or rear bumper stays on. Past half it hangs loose, drags, hops over the bumps, and works itself free in 20 to 40 seconds of driving. Without its nose the kart holds a little less grip in front (`test/shed.gd` measures this, `test/crash.gd` makes pictures of it).
 - Penalties are 3 to 10 seconds. Nobody is thrown out of a race.
 - Rain (`game/weather.gd`): showers come from a seed, and water on the road grows with the rain and dries afterwards, first on the racing line, where the karts sweep it away. Slicks lose up to 46% of their grip in deep water; rain tyres hold 16% less than slicks in the dry, hardly change in the wet, and overheat on a dry road. The two are even with the road about a third wet. In the wet the rubber on the line is the slippery part, wet kerb paint is worse, and karts float over puddles, which lie where the scan of the track is low. `test/rain.gd` measures laps for any amount of water. These numbers are our estimates, set so that a wet lap costs 3 to 4 seconds on rain tyres and 20 on slicks.
 - Not in the game: a slowed race after a crash, a stopped race (red flag), slippery-track flag, weighing.
