@@ -493,7 +493,7 @@ func hands_off(delta: float, controls: Controls, menu: bool) -> bool:
 	if auto:
 		_auto_for += delta; me.ai.skill = minf(me.ai.skill, 0.80)
 		_probe.track = race.track; _probe.vel = me.sim.vel; _probe.pos = me.sim.pos; _probe.basis = me.sim.basis; controls.read(delta, _probe)
-		if not menu and _auto_for > 0.7 and (absf(_probe.steer) > 0.3 or _probe.brake > 0.3 or (_probe.throttle > 0.3 and not controls.auto_gas)): drive_itself(false); me.sim.steer = controls.steer; return false
+		if not menu and _auto_for > 0.7 and (absf(controls.asked()) > 0.3 or _probe.brake > 0.3 or (_probe.throttle > 0.3 and not controls.auto_gas)): drive_itself(false); me.sim.steer = controls.steer; return false
 		if open_to_all and _auto_for > LEAVE: leave(); problem.emit("idle"); return true
 		return true
 	var hands := Vector3(me.sim.steer, me.sim.throttle, me.sim.brake); _still = 0.0 if hands.distance_to(_hands) > 0.01 or me.pit != Racer.TRACK else _still + delta; _hands = hands

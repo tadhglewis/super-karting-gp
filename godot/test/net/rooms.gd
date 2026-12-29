@@ -53,6 +53,12 @@ func tape() -> void:      # Not a test: writes how 19 people drive for 45 second
 func alone() -> void:      # Only me in a public race, and the page is loaded again
 	var a := player("Ada"); a.net.open(true); run(15.0, func() -> bool: return racing(a)); run(20.0); var was := a.race.racers.map(func(r: Racer) -> float: return r.done); a.link.close(); ps.erase(a); run(1.5)
 	var b := TestPlayer.new(root, room, "Ada", 0.05); ps.append(b); b.net.open(false); run(4.0); check(racing(b) and b.net.host(), "back in the race"); var on := range(was.size()).map(func(i: int) -> int: return int(b.race.racers[i].done - was[i])); check(on.all(func(d: int) -> bool: return d > 20 and d < 200), "and every kart is where it should be: %s m further" % [on])
+	var hands := Controls.new(); hands.help = 1; var me := b.race.me; b.net.drive_itself(true)
+	for i in 90: me.sim.vel = (-me.sim.basis.z * 16.0).rotated(Vector3.UP, 0.45); b.net.hands_off(1.0 / 60.0, hands, false)
+	check(absf(hands.steer) > 0.3 and b.net.auto, "a slide while the kart drives itself isn't a hand on the wheel")
+	hands.device = Controls.TOUCH; hands._touch = {0: ["right"]}
+	for i in 30: b.net.hands_off(1.0 / 60.0, hands, false)
+	check(not b.net.auto, "but a finger that steers is"); hands.free()
 
 func wreck() -> void:      # Someone drives straight into the fence with the gas down, and then leaves
 	var a := player("Ada"); a.net.open(true); run(1.0); var b := player("Ben"); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); a.drive = func(p: TestPlayer) -> void: p.race.me.ai = AiDriver.new(p.race.me.sim, 0.0); p.race.me.sim.throttle = 1.0; p.race.me.sim.steer = 0.0; p.race.me.sim.brake = 0.0
