@@ -45,6 +45,8 @@ var told_stop := -1
 # Pits
 var pit := TRACK
 var pit_i := 0
+var box := -1            ## The box it goes to when it came in too late for its own
+var in_pits := 0.0      ## Seconds it has been driving about where the pits are
 var pit_out := false      ## On the second lane, the way out
 var served := false
 var way: PackedVector2Array      ## The line into or out of the box, and how far and how fast along it

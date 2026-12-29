@@ -84,7 +84,8 @@ func update(delta: float, inside: bool) -> void:
 	# A tyre that comes apart flaps once a turn; a burst one lets the rim grind over the road
 	var loose := 0.0; var bare := 0.0
 	for i in 4: loose = maxf(loose, clampf((s.strain[i] - KartSim.WARN) * 2.5 + 0.35, 0.0, 1.0) if s.strain[i] > KartSim.WARN else s.puncture[i] * 0.55); bare = maxf(bare, s.puncture[i] * (1.0 if s.load[i] > 0.0 else 0.25))
-	_level("flap", loose * clampf(v / 9.0, 0.0, 1.0) * 0.55, clampf(v / 15.0, 0.3, 2.2)); _level("rim", bare * clampf(v / 12.0, 0.0, 1.0) * 0.34, 0.75 + v * 0.014)
+	var drag := smoothstep(0.45, 0.9, s.bumper) * (0.55 + 0.45 * _drift)      # A bumper that hangs down scrapes along
+	_level("flap", loose * clampf(v / 9.0, 0.0, 1.0) * 0.55, clampf(v / 15.0, 0.3, 2.2)); _level("rim", maxf(bare * 0.34, drag * 0.11) * clampf(v / 12.0, 0.0, 1.0), (0.75 if bare > 0.0 else 1.25) + v * 0.014)
 	for q: Racer in race.racers:
 		var flat := q.sim.puncture[0] + q.sim.puncture[1] + q.sim.puncture[2] + q.sim.puncture[3]
 		if flat > float(_flat.get(q, 0.0)): var near := 1.0 if q == race.me else clampf(14.0 / maxf(q.sim.pos.distance_to(s.pos), 1.0), 0.0, 0.8); if near > 0.12: shot("bang", near, randf_range(0.94, 1.06))
@@ -95,6 +96,7 @@ func update(delta: float, inside: bool) -> void:
 	_near = lerpf(_near, minf(1.0, 0.75 / sqrt(maxf(sum, 0.01))), minf(delta * 6.0, 1.0)); var theirs := _duck * volume * 0.30 * _near
 	for r: Racer in _others:
 		var o: Array = _others[r]; var q := r.sim.revs() * DEEP; var hi := clampf((q - 4600.0) / 4200.0, 0.0, 1.0); var on := 0.55 + 0.45 * r.sim.throttle
+		var way := r.sim.pos - s.pos; q *= 1.0 + clampf((s.vel - r.sim.vel).dot(way.normalized()) / 343.0, -0.16, 0.16) * smoothstep(2.0, 8.0, way.length())      # Higher as they come, lower as they go
 		o[0].pitch_scale = clampf(q / 4200.0, 0.4, 2.2); o[1].pitch_scale = clampf(q / 10200.0, 0.4, 1.5); o[0].volume_db = db(theirs * sqrt(1.0 - hi) * on); o[1].volume_db = db(theirs * sqrt(hi) * on)
 		var skid := clampf(maxf(maxf(r.sim.slip[1], r.sim.slip[2]), r.sim.slip[3]) - 0.85, 0.0, 1.0) * clampf(r.sim.speed() / 9.0, 0.0, 1.0) if r.pit == Racer.TRACK else 0.0; o[2].volume_db = lerpf(o[2].volume_db, db(theirs * 0.7 * skid), 0.3); o[2].pitch_scale = 0.84 + 0.006 * r.sim.speed()
 

@@ -86,12 +86,21 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag and _touch.has(e.index):
 		var t: Array = _touch[e.index]
 		if t[0] in ["gas", "brake"]:       # A thumb can roll from one pedal to the other
-			for k: String in ["gas", "brake"]: if _shape.has(k) and (_shape[k] as Rect2).grow(26).has_point(e.position): t[0] = k
+			var k := _pedal_at(e.position); if k: t[0] = k      # and one that slides off keeps pressing until it lifts
 		elif t[0] in ["left", "right"]: t[0] = "left" if e.position.x < (_shape.left as Rect2).end.x + 6 else "right"
 		t[2] = e.position
 
+## The pedal under a thumb. Everything in the lower corner belongs to one of them, so you never have to look: split halfway between the two.
+func _pedal_at(p: Vector2) -> String:
+	if not _shape.has("brake"): return ""
+	var b: Rect2 = _shape.brake; if auto_gas: return "brake" if b.grow(b.size.x * 0.35).has_point(p) else ""
+	var g: Rect2 = _shape.gas; var all := b.merge(g); var spare := g.size.x * 0.45; if p.y < g.position.y - g.size.y * 0.45 or p.x < all.position.x - spare or p.x > all.end.x + spare: return ""
+	var mid := (b.end.x + g.position.x) * 0.5 if b.position.x < g.position.x else (g.end.x + b.position.x) * 0.5
+	return "gas" if (p.x > mid) == (g.position.x > b.position.x) else "brake"
+
 func _finger(i: int, p: Vector2) -> void:
-	for k: String in ["pause", "camera", "rescue", "gas", "brake", "left", "right"]:
+	var pedal := _pedal_at(p); if pedal: _touch[i] = [pedal, p, p]; pressed.emit("tap"); return
+	for k: String in ["pause", "camera", "rescue", "left", "right"]:
 		if _shape.has(k) and (_shape[k] as Rect2).grow(16 if k in ["gas", "brake", "left", "right"] else 6).has_point(p):
 			if k in ["pause", "camera", "rescue"]: pressed.emit(k); return
 			_touch[i] = [k, p, p]; pressed.emit("tap"); return
@@ -117,8 +126,8 @@ func read(delta: float, s: KartSim) -> void:
 	elif device == TOUCH:
 		for f: Array in _touch.values():
 			match f[0]:
-				"gas": g = _depth("gas", f)
-				"brake": b = 0.9 * _depth("brake", f)
+				"gas": g = 1.0
+				"brake": b = 0.9
 				"left": want += 1.0; digital = true
 				"right": want -= 1.0; digital = true
 				"wheel": want = -clampf((f[2].x - f[1].x) / (_view.size.y * 0.20), -1.0, 1.0); want = signf(want) * pow(absf(want), 1.25)
@@ -192,11 +201,6 @@ func hint(what: String) -> String:
 
 # --- what a touchscreen shows
 
-## How far a pedal goes down: all the way from the middle up, less towards the heel.
-func _depth(k: String, f: Array) -> float:
-	if not _shape.has(k): return 1.0
-	var r: Rect2 = _shape[k]; return clampf(remap(f[2].y, r.end.y, r.position.y + r.size.y * 0.48, 0.25, 1.0), 0.25, 1.0)
-
 ## A drilled metal pedal with rubber studs. It fills from the heel with how hard it is pressed.
 func _pedal(r: Rect2, much: float, tone: Color, u: float, wide: bool) -> void:
 	var tip := 0.06 if wide else 0.13; var dip := much * 1.2 * u; var a := r.position + Vector2(r.size.x * tip, dip); var b := Vector2(r.end.x - r.size.x * tip, r.position.y + dip); var c := r.end; var d := Vector2(r.position.x, r.end.y); var q := PackedVector2Array()
@@ -213,7 +217,7 @@ func _pedal(r: Rect2, much: float, tone: Color, u: float, wide: bool) -> void:
 
 func _paint() -> void:
 	var z := _view.size; var u := minf(z.y, z.x * 0.62) / 100.0; var safe := 3.0 * u; _shape = {}
-	var gw := 19.0 * u; var gh := 34.0 * u; var bw := 23.0 * u; var bh := 22.0 * u; var right := not swap
+	var gw := 22.0 * u; var gh := 36.0 * u; var bw := 24.0 * u; var bh := 30.0 * u; var right := not swap
 	if auto_gas: _shape.brake = Rect2(z.x - safe - 28 * u if right else safe, z.y - 34 * u - safe, 28 * u, 34 * u)
 	else:
 		_shape.gas = Rect2(z.x - gw - safe if right else safe, z.y - gh - safe, gw, gh); _shape.brake = Rect2(z.x - gw - bw - safe - 3 * u if right else safe + gw + 3 * u, z.y - bh - safe, bw, bh)
@@ -224,7 +228,7 @@ func _paint() -> void:
 	for f: Array in _touch.values(): on[f[0]] = f
 	for k: String in _shape:
 		var r: Rect2 = _shape[k]
-		if k in ["gas", "brake"]: _pedal(r, _depth(k, on[k]) if on.has(k) else 0.0, Color(0.20, 0.72, 0.28) if k == "gas" else Color(0.88, 0.14, 0.09), u, k == "brake"); continue
+		if k in ["gas", "brake"]: _pedal(r, (gas if k == "gas" else brake / 0.9) if on.has(k) else 0.0, Color(0.20, 0.72, 0.28) if k == "gas" else Color(0.88, 0.14, 0.09), u, k == "brake"); continue
 		var small := k in ["pause", "camera", "rescue"]; var sb := StyleBoxFlat.new(); sb.set_corner_radius_all(int((2.0 if small else 3.5) * u)); sb.bg_color = Color(0.03, 0.035, 0.04, 0.52); sb.border_color = Color(1, 1, 1, 0.0 if small else 0.7); sb.set_border_width_all(maxi(int(0.35 * u), 1))
 		if on.has(k): sb.bg_color = Color(0.95, 0.72, 0.05, 0.75) if k != "brake" else Color(0.85, 0.10, 0.06, 0.75)
 		_view.draw_style_box(sb, r); var c := r.get_center(); var w := Color(1, 1, 1, 0.92)

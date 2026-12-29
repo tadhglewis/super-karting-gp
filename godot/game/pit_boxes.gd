@@ -65,7 +65,7 @@ func update(delta: float, eye: Vector3) -> void:
 	for t in _teams:
 		var b: Transform3D = t.box; if b.origin.distance_squared_to(eye) > 8100.0: continue
 		var r: Racer = null
-		for o in race.racers: if o.pit in [Racer.PARKING, Racer.SERVICE] and race.pits.boxes[o.slot % race.pits.boxes.size()].origin.is_equal_approx(b.origin) and (r == null or o.pit == Racer.SERVICE): r = o
+		for o in race.racers: if o.pit in [Racer.PARKING, Racer.SERVICE] and race.pits.boxes[race.box_of(o)].origin.is_equal_approx(b.origin) and (r == null or o.pit == Racer.SERVICE): r = o
 		var here := r != null and r.pit == Racer.SERVICE and is_instance_valid(r.view) and race.phase != Race.WAITING; t.since = t.since + delta if here else 0.0
 		var u: float = 0.0 if not here else clampf(t.since / 7.0, 0.0, 1.0) if r.who == Racer.REMOTE else clampf(r.clock / maxf(r.service, 0.1), 0.0, 1.0)
 		var wheels: bool = here and (r.who == Racer.REMOTE or "tyres" in r.jobs); var works: bool = here and (wheels or not r.jobs.is_empty()); var ready: bool = here and (u > 0.93 or not works)

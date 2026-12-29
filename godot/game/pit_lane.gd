@@ -13,6 +13,7 @@ var out_heads := PackedVector3Array()
 var fast: PackedFloat32Array         ## What each point can be taken at, with room to slow down for the next
 var out_fast: PackedFloat32Array
 var boxes: Array[Transform3D] = []
+var starts := PackedInt32Array()     ## The point of the lane where the bend into each box begins
 var box_at := PackedInt32Array()     ## The point of the lane next to each box
 var from := 0.0          ## Metres along the track where the way in begins and the way out ends
 var to := 0.0
@@ -34,6 +35,7 @@ func _init(t: Track, points: PackedVector3Array, marks: Array) -> void:
 	for b: Array in marks:
 		var p := Vector3(b[0], 0, -b[1]); p.y = t.land(p.x, p.z); boxes.append(Transform3D(Basis(Vector3.UP, b[2] - PI / 2), p))
 		box_at.append(near(p - Vector3(-sin(b[2]), 0, -cos(b[2])).rotated(Vector3.UP, -turn) * over * 0.5))
+	for k in boxes.size(): var a := way_in(k)[0]; starts.append(near(Vector3(a.x, 0, a.y)) - 4)
 
 static func _heads(p: PackedVector3Array) -> PackedVector3Array:
 	var h := PackedVector3Array()
