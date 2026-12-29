@@ -1,0 +1,446 @@
+[
+ {
+  "at": [
+   -167.0,
+   -213.8
+  ],
+  "wall": "plaster",
+  "colour": "#b4b9c8",
+  "trim": "#e8e8ea",
+  "pale": true,
+  "bays": 1,
+  "garage": 0,
+  "square": true,
+  "flat": true,
+  "seen": [
+   "San Francisco cable car No 13 in 2022.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -147.6,
+   -217.6
+  ],
+  "parts": [
+   {
+    "share": 9,
+    "wall": "plaster",
+    "colour": "#d3d4d6",
+    "trim": "#eceae4",
+    "pale": true,
+    "bays": 1,
+    "garage": 0,
+    "flat": true,
+    "parapet": true,
+    "seen": [
+     "Lombard Street San Francisco 2019 5.jpg",
+     "Lombart Street (5102863455).jpg"
+    ],
+    "paint": "none",
+    "gallery": [],
+    "sash": 1,
+    "ground": "plain"
+   },
+   {
+    "share": 8,
+    "wall": "plaster",
+    "colour": "#a5583d",
+    "trim": "#8d4a34",
+    "bays": 1,
+    "garage": 1,
+    "flat": true,
+    "parapet": true,
+    "seen": [
+     "Lombard Street San Francisco 2019 5.jpg",
+     "San Francisco cable car No 13 in 2022.jpg"
+    ],
+    "paint": "none",
+    "gallery": [],
+    "sash": 1,
+    "ground": "plain"
+   }
+  ],
+  "seen": [
+   "Lombard Street San Francisco 2019 5.jpg",
+   "San Francisco cable car No 13 in 2022.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -132.9,
+   -211.1
+  ],
+  "wall": "plaster",
+  "colour": "#e4e2dc",
+  "trim": "#efeee9",
+  "pale": true,
+  "bays": 1,
+  "garage": 0,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombart Street (5102863455).jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -117.0,
+   -204.0
+  ],
+  "wall": "plaster",
+  "colour": "#bcc0b5",
+  "trim": "#c2c5bb",
+  "pale": true,
+  "bays": 2,
+  "garage": 0,
+  "square": true,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombart Street (5102863455).jpg",
+   "DSCN0986 (207608146).jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -106.4,
+   -203.0
+  ],
+  "wall": "plaster",
+  "colour": "#c0a79b",
+  "trim": "#8f7468",
+  "pale": true,
+  "bays": 0,
+  "garage": 1,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "DSCN0986 (207608146).jpg",
+   "Lombard Street in 2020 01.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -96.2,
+   -200.7
+  ],
+  "wall": "plaster",
+  "colour": "#dcb0a2",
+  "trim": "#a5583c",
+  "pale": true,
+  "arched": true,
+  "bays": 1,
+  "garage": 0,
+  "square": true,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "DSCN0986 (207608146).jpg",
+   "Lombard Street in 2020 01.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -83.4,
+   -202.3
+  ],
+  "wall": "plaster",
+  "colour": "#d6bbb4",
+  "trim": "#8d706a",
+  "bays": 1,
+  "garage": 0,
+  "square": true,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "DSCN0986 (207608146).jpg",
+   "Lombard St. - San Francisco - panoramio.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -69.4,
+   -195.6
+  ],
+  "wall": "plaster",
+  "colour": "#d2d6c9",
+  "trim": "#e2e4da",
+  "bays": 2,
+  "garage": 0,
+  "square": true,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street San Francisco 2004.jpg",
+   "Lombard St. - San Francisco - panoramio.jpg",
+   "Lombard Street in 2020 07.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -55.4,
+   -194.7
+  ],
+  "wall": "plaster",
+  "colour": "#cfd5c8",
+  "trim": "#e0e4d9",
+  "bays": 0,
+  "garage": 2,
+  "door": 0,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street in 2020 07.jpg",
+   "Lombard Street San Francisco 2004.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -168.5,
+   -177.7
+  ],
+  "wall": "plaster",
+  "colour": "#e6d39c",
+  "trim": "#efe2b8",
+  "pale": true,
+  "bays": 0,
+  "garage": 2,
+  "roof": "#a5583c",
+  "seen": [
+   "Sfcablecar at lombardst.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -174.5,
+   -159.6
+  ],
+  "wall": "plaster",
+  "colour": "#dcb3a8",
+  "trim": "#ecd8d0",
+  "pale": true,
+  "bays": 1,
+  "garage": 1,
+  "roof": "#a5583c",
+  "seen": [
+   "Sfcablecar at lombardst.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -138.2,
+   -169.5
+  ],
+  "wall": "plaster",
+  "colour": "#8f6a57",
+  "trim": "#5e4437",
+  "bays": 2,
+  "garage": 0,
+  "square": true,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street - panoramio (13).jpg",
+   "Lombard Street San Francisco 2004.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -115.9,
+   -165.4
+  ],
+  "wall": "plaster",
+  "colour": "#e2dfd3",
+  "trim": "#8b8678",
+  "pale": true,
+  "bays": 0,
+  "garage": 0,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street - panoramio (13).jpg",
+   "Lombard Street (10064415846).jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -105.8,
+   -166.1
+  ],
+  "wall": "plaster",
+  "colour": "#b39e7c",
+  "trim": "#2d3138",
+  "bays": 0,
+  "garage": 0,
+  "roof": "#8a8f95",
+  "seen": [
+   "Lombard Street (10064415846).jpg",
+   "Lombard Street in 2020 01.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -96.3,
+   -157.1
+  ],
+  "wall": "painted",
+  "colour": "#79a9d0",
+  "trim": "#27375a",
+  "pale": true,
+  "bays": 1,
+  "garage": 1,
+  "square": true,
+  "beams": "#27375a",
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "1040 Lombard Street, San Francisco (August 2013).jpg",
+   "Lombard Street (10064415846).jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -86.2,
+   -157.2
+  ],
+  "wall": "plaster",
+  "colour": "#dedbd0",
+  "trim": "#eeece4",
+  "pale": true,
+  "bays": 1,
+  "garage": 0,
+  "square": true,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street in 2020 07.jpg",
+   "Lombard Street in 2020 01.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -73.9,
+   -156.1
+  ],
+  "wall": "plaster",
+  "colour": "#b9a192",
+  "trim": "#c0aa9c",
+  "bays": 0,
+  "garage": 0,
+  "arched": "ground",
+  "ground": "doors",
+  "roof": "#a5583c",
+  "seen": [
+   "Lombard Street in 2020 07.jpg",
+   "Lombard Street in 2020 01.jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1
+ },
+ {
+  "at": [
+   -23.4,
+   -188.7
+  ],
+  "wall": "brick",
+  "colour": "#a8452c",
+  "trim": "#5d574e",
+  "bays": 1,
+  "garage": 0,
+  "square": true,
+  "roof": "#3a3835",
+  "seen": [
+   "Coit tower view from Lombard str., San Francisco, CA, USA (9482170416) (2).jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   -27.9,
+   -155.3
+  ],
+  "wall": "plaster",
+  "colour": "#a2a99c",
+  "trim": "#a9afa2",
+  "bays": 1,
+  "garage": 1,
+  "square": true,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Coit tower view from Lombard str., San Francisco, CA, USA (9482170416) (2).jpg"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ }
+]

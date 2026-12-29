@@ -193,6 +193,10 @@ for hi,H_ in enumerate(houses):
         a,b=q[i],q[(i+1)%len(q)]; w=np.hypot(*(b-a))
         if w<.05: continue
         d=(b-a)/w; o=np.array([d[1],-d[0]]); m=(a+b)/2; low=base if not HILL else min(float(land(*z)) for z in (a,m,b))-.15; hh=base+h-low; wall_face(fk,a,b,low,hh+.15,col,seed,high_code(lk) if high else cd)
+        if 'beams' in lk and w>3:      # Timber on the walls, between the windows and at every floor
+            s=kit('steel',m); bc=hexed(lk['beams']); nf,k=floors(hh,lk.get('floors',0)); q0=max(1,int(w/2.55+.5)); fl_=[.25+(4.1+3.7*f)*k for f in range(nf)]+[hh]
+            for i_ in range(q0+1): c_=a+d*(.08+(w-.16)*i_/q0)+o*.03; s.box([c_[0],low+fl_[0],c_[1]],d,.17,hh-fl_[0],.07,bc)
+            for y_ in fl_: c_=m+o*.03; s.box([c_[0],low+y_-.1,c_[1]],d,w,.19,.08,bc,True)
         if lk.get('parapet') and w>1: t_=m-o*.12; kit('concrete',m).box([t_[0],base+h,t_[1]],d,w,.85,.24,tuple(np.minimum(np.array(trim or col)*(1.35 if lk.get('auto') else .95),1.15)))
         if H_['near']<22 and w>3:
             g=float(edge_gap(*m)); i_=int(RT.query(m)[1]); to=C[i_]-m; to/=np.hypot(*to)+1e-9
@@ -318,15 +322,28 @@ BUSH=[]
 if 'beds' in W:      # Flower beds along a street: round bushes, some of them in bloom
     r_=np.random.default_rng(8); a_,b_=[np.array(q,float) for q in W['beds']]; L_=np.hypot(*(b_-a_)); e_=(b_-a_)/L_; o_=np.array([-e_[1],e_[0]]); free_=drive.buffer(1.15); shut=unary_union([ALL[j] for j in TREE.query(LineString([a_,b_]).buffer(12))]).buffer(.6); done_=[]
     for _ in range(9000):
-        if len(done_)>=520: break
+        if len(done_)>=950: break
         p=a_+e_*r_.uniform(0,L_)+o_*r_.uniform(-10.5,10.5); shrub=len(done_)<110; w=r_.uniform(.8,1.1) if shrub else r_.uniform(.22,.38)
         if free_.distance(Point(p))<w*.35 or free_.contains(Point(p)) or shut.contains(Point(p)) or (done_ and min(np.hypot(*(p-q)) for q in done_)<(1.25 if shrub else .45)): continue
         done_.append(p); g=float(land(*p))-.05
         if shrub: BUSH.append((p[0],p[1],r_.uniform(1.7,2.5))); continue
-        k=kit('concrete',p); col=(.07,.16,.045); top_=[(.70,.26,.36),(.72,.42,.54),(.42,.44,.70),(.78,.74,.70),(.74,.50,.20)][int(r_.integers(5))]; an=np.arange(6)*np.pi/2.5+r_.random()
+        k=kit('concrete',p); col=(.11,.24,.06); top_=[(.70,.26,.36),(.72,.42,.54),(.42,.44,.70),(.78,.74,.70),(.74,.50,.20)][int(r_.integers(5))]; an=np.arange(6)*np.pi/2.5+r_.random()
         ring_=lambda rr,y:[[p[0]+rr*w*np.cos(t),g+y*w,p[1]+rr*w*np.sin(t)] for t in an]
         for A,B_,c_ in ((ring_(.7,-.7),ring_(1,.6),col),(ring_(1,.6),ring_(.1,1.2),top_)):
             for i in range(5): k.quad([A[i],A[i+1],B_[i+1],B_[i]],col=tuple(v*r_.uniform(.8,1.15) for v in c_))
+    a_=int(np.argmin(((C-a_)**2).sum(1))); b_=int(np.argmin(((C-b_)**2).sum(1)))      # And a clipped hedge behind the barriers
+    for sd in (1,-1):
+        run=[]
+        for i in [*range(a_,b_,2),None]:
+            p=None if i is None else C[i]+LF[i]*sd*((L if sd>0 else RR)[i]+1.95)
+            if p is None or float(edge_gap(*p))<1.8 or shut.distance(Point(p))<.5 or (run and np.hypot(*(p-run[-1]))<.7):
+                if p is not None and run and np.hypot(*(p-run[-1]))<.7: continue
+                run=[]; continue
+            if run:
+                a,b=run[-1],p; d=(b-a)/np.hypot(*(b-a)); o=np.array([d[1],-d[0]])*.42; k=kit('concrete',p); ha,hb=float(land(*a))-.1,float(land(*b))-.1; g_=lambda q,h: [q[0],h,q[1]]; c_=tuple(v*r_.uniform(.72,1.28) for v in (.15,.31,.07))
+                for u,v,x,y in ((a+o,b+o,ha,hb),(b-o,a-o,hb,ha)): k.quad([g_(u,x),g_(v,y),g_(v,y+.95),g_(u,x+.95)],col=c_)
+                k.quad([g_(a+o,ha+.95),g_(b+o,hb+.95),g_(b-o,hb+.95),g_(a-o,ha+.95)],col=tuple(v*1.25 for v in c_))
+            run.append(p); stand.append((float(p[0]),float(p[1])))
     print('bushes',len(done_))
 def lantern(p):
     g=float(land(*p)); G=(.025,.05,.042)
