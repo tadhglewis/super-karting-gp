@@ -59,7 +59,7 @@ func _materials() -> void:
 	mats.concrete = shader("pack", {pack = tex("concrete"), noise = noise, scale = 0.5, colour = Color(0.72, 0.71, 0.68), rough = 0.85, dirt = 0.5})
 	mats.cone = shader("cone")
 	if track.city: for k: String in ["track", "ground", "far", "kerb"]: mats[k].set_shader_parameter("bounce", Color(0.75, 0.63, 0.50))
-	if track.city: mats.facade = shader("facade", {noise = noise}); mats.plant = shader("plant", {sheet = tex("plants")}); mats.palm = shader("plant", {sheet = tex("palm")}); mats.hedge = shader("plant", {sheet = tex("hedge"), solid = true}); mats.home = shader("home", {noise = noise, plaster = tex("concrete")}); mats.tower = shader("tower", {noise = noise}); mats.lace = shader("lace"); mats.lampglass = shader("lampglass"); mats.roof = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.9, colour = Color(1.0, 1.0, 1.0), rough = 0.8, dirt = 0.4})
+	if track.city: mats.facade = shader("facade", {noise = noise}); var sg := StandardMaterial3D.new(); sg.albedo_texture = tex("shops"); sg.roughness = 0.6; mats.shops = sg; mats.plant = shader("plant", {sheet = tex("plants")}); mats.palm = shader("plant", {sheet = tex("palm")}); mats.hedge = shader("plant", {sheet = tex("hedge"), solid = true}); mats.home = shader("home", {noise = noise, plaster = tex("concrete")}); mats.tower = shader("tower", {noise = noise}); mats.lace = shader("lace"); mats.lampglass = shader("lampglass"); mats.roof = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.9, colour = Color(1.0, 1.0, 1.0), rough = 0.8, dirt = 0.4})
 	mats.cloth = shader("tent", {cloth = tex("cloth"), noise = noise}); 
 	mats.steel = plain(Color.WHITE, 0.42, 0.6)
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0

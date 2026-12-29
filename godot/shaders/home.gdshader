@@ -23,7 +23,7 @@ void fragment() {
 		c = mix(c, vec3(0.62, 0.61, 0.57), bar); e *= 1.0 - bar; r = mix(0.08, 0.6, bar); SPECULAR = mix(0.6, 0.3, bar);
 	} else {
 		vec3 n = texture(noise, wp.xz * 0.045 + wp.y * vec2(0.031, 0.017)).rgb; vec3 fine = texture(noise, p * 0.6 + seed).rgb; 
-		if (k == 0) { vec3 a = texture(plaster, p * 0.55).rgb; nrm = vec3(mix(vec2(0.5), a.rg, 0.55), 1.0); c *= 0.86 + 0.16 * a.b + 0.10 * (fine.g - 0.5); }
+		if (k == 0) { vec3 a = texture(plaster, p * 0.55).rgb; nrm = vec3(mix(vec2(0.5), a.rg, 0.9), 1.0); c *= 0.88 + 0.16 * a.b + 0.10 * (fine.g - 0.5); }
 		else if (k == 1) { float b = fract(p.y / 0.135); float see = 1.0 - smoothstep(0.10, 0.32, px.y / 0.135); c *= mix(0.95, 0.62 + 0.40 * smoothstep(0.0, 0.16, b) , see); nrm = vec3(0.5, 0.5 + 0.10 * see, 1.0); r = 0.7; c *= 0.94 + 0.12 * fine.r; }
 		else if (k == 2) { vec2 q = p / vec2(0.215, 0.075); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q); vec2 fw = px / vec2(0.215, 0.075); float see = 1.0 - smoothstep(0.35, 0.9, max(fw.x, fw.y)); float j = 1.0 - slab(f.x, 0.05, 0.95, fw.x * 0.5) * slab(f.y, 0.12, 0.88, fw.y * 0.5); c = mix(c * mix(1.0, 0.70 + 0.6 * hash(floor(q)), see), c * 0.6 + vec3(0.16, 0.15, 0.135), mix(0.18, j * 0.8, see)); }
 		else if (k == 4) { vec2 g = vec2(seed / max(round(seed / 0.62), 1.0), 0.52); vec2 q = abs(fract(p / g) - 0.5) * g; vec2 h = g * 0.5; float line = smoothstep(0.012 + px.y, 0.0, h.y - q.y); float pan = slab(q.x, -1.0, h.x - 0.07, px.x) * slab(q.y, -1.0, h.y - 0.08, px.y); float rim = pan * (1.0 - slab(q.x, -1.0, h.x - 0.10, px.x) * slab(q.y, -1.0, h.y - 0.11, px.y)); c *= (1.0 - 0.65 * line) * (1.0 - 0.32 * rim) * (0.94 + 0.08 * pan); r = 0.55; }
@@ -36,8 +36,8 @@ void fragment() {
 		else if (k == 12) { float f = fract(p.y / 0.62); float see = 1.0 - smoothstep(0.10, 0.45, px.y / 0.62); float g = smoothstep(0.10 + px.y, 0.0, abs(f - 0.05) * 0.62); c *= 1.0 - 0.48 * g * see; nrm = vec3(0.5, 0.5 + 0.35 * see * (smoothstep(0.10, 0.16, f) - smoothstep(0.0, 0.10, f)) * step(f, 0.16), 1.0); c *= 0.92 + 0.12 * fine.g; r = 0.8; }
 		else if (k == 13) { float run_ = texture(noise, vec2(p.x * 0.55 + seed, wp.y * 0.05)).g; float old = texture(noise, wp.xz * 0.11 + wp.y * 0.07).r; c = mix(c, vec3(0.150, 0.098, 0.066), smoothstep(0.46, 0.66, run_ * 0.6 + old * 0.4) * 0.85); c *= 0.80 + 0.4 * fine.g; r = 0.55; }
 		else { c *= 0.75 + 0.4 * fine.g; }
-		if (k < 3 || k == 5 || k == 12) { c *= mix(1.0, 0.86 + 0.20 * n.r, 0.8); c *= 1.0 - 0.10 * smoothstep(0.50, 0.75, texture(noise, vec2(wp.x + wp.z, wp.y * 0.12) * 0.30).g); }      // Weather
-		c *= mix(0.55, 1.0, light_); e = c * vec3(0.86, 0.81, 0.74) * daylight * (1.0 - night) * light_;      // Light from the street and the houses across
+		if (k < 3 || k == 5 || k == 12) { c *= mix(1.0, 0.86 + 0.20 * n.r, 0.8); float run = texture(noise, vec2((wp.x + wp.z) * 0.42, wp.y * 0.035)).g; float old = texture(noise, wp.xz * 0.013 + wp.y * 0.011).b; c *= 1.0 - (0.05 + 0.11 * old) * smoothstep(0.46, 0.80, run); vec3 blot = texture(noise, vec2(wp.x + wp.z, wp.y) * 0.11).rgb; c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(1.04, 1.0, 0.92) * 0.86, 0.22 * smoothstep(0.50, 0.70, blot.r * 0.6 + old * 0.4)); c *= mix(0.72, 1.0, smoothstep(0.0, 0.9, light_ - 0.72 + 0.6 * blot.b)); }      // Weather: rain that ran down, patches that have faded, dirt near the ground
+		c *= mix(0.55, 1.0, light_); e = c * vec3(1.12, 1.07, 1.0) * daylight * (1.0 - night) * light_ * mix(1.0, 0.25, smoothstep(0.0, 0.35, dot(normalize(wn), vec3(-0.72, 0.40, 0.58))) * sky_day.x);      // Light from the street and the houses across
 	}
 	r = mix(r, r * 0.55, sky_wet.w * step(0.3, r)); ALBEDO = c; ROUGHNESS = r; EMISSION = e; AO = light_; AO_LIGHT_AFFECT = 0.55; NORMAL_MAP = nrm; NORMAL_MAP_DEPTH = 0.7;
 }
