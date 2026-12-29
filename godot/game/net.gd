@@ -20,6 +20,7 @@ const KARTS := 20                    ## On the grid, with the computer drivers
 const SEND := 0.05                   ## Seconds between two times that we tell where we are
 const SILENT := 3000.0               ## A computer takes over a kart after this many ms without a word
 const BREAK := 14000.0               ## Between two public races
+const TO_GRID := 9000.0              ## Between the qualifying and its race, in ms
 const IDLE := 12.0                   ## Seconds without touching anything until the kart drives itself
 const LEAVE := 60.0                  ## And until someone in a public race gives up the seat
 const STEPS := 12                    ## In one frame. Nobody waits for a slow device here, so it has to keep up from 5 frames a second on
@@ -30,11 +31,12 @@ var on := false
 var open_to_all := false
 var look := {}                       ## name, number, livery, style
 var run := 0
-const PLAIN := {laps = 3, long = false, level = 2, damage = true, cars = 8, track = Track.FIRST, sky = 0, hour = 0, gears = false}
+const PLAIN := {laps = 3, long = false, level = 2, damage = true, cars = 8, track = Track.FIRST, sky = 0, hour = 0, gears = false, quali = false}
 const VERSION := 2                   ## Goes up when a page from before can't take part in every race any more
 var cfg := PLAIN.duplicate()
 var track := Track.FIRST             ## The one this device has ready. Nobody gets a kart on a track that they haven't loaded
 var seed_ := 0                       ## For what has to come out the same on every screen, such as the weather. Made of the start time: a value of its own can arrive after the race has begun
+var part := 0                         ## 1 when what is on is the qualifying. Its order is `line` in the shared state until the race starts from it, so that a new host can go on too
 var starts_by := 0.0                 ## The host pressed start, and waits no longer than this for those who are still loading
 var racing := false                  ## I have a kart in the race that is on
 var auto := false                    ## My kart drives itself, until I touch something
@@ -84,7 +86,9 @@ func with_computers() -> bool: return int(cfg.cars) > 1
 ## A race is on in this room, with or without me.
 func busy() -> bool: var s: Dictionary = dl.shared; return on and int(s.get("run", 0)) > 0 and int(s.get("over", 0)) != int(s.run)
 ## Seconds until the next public race. 0 when there is none planned.
-func next_in() -> float: return maxf((float(dl.shared.get("next", 0.0)) - now()) / 1000.0, 0.0) if on and open_to_all and not busy() else 0.0
+func next_in() -> float: return maxf((float(dl.shared.get("next", 0.0)) - now()) / 1000.0, 0.0) if on and (open_to_all or lined_up()) and not busy() else 0.0
+## The qualifying is over, and its race comes by itself.
+func lined_up() -> bool: return on and dl.shared.get("line") is Array and not dl.shared.line.is_empty() and not busy()
 
 func _options() -> Dictionary:
 	var o := {maxPlayers = SEATS, runHidden = true}; if look.get("name"): o.name = look.name      # Without one, the name they have on the site
@@ -167,7 +171,7 @@ func loaded(id: String) -> void:
 	track = id
 	if on: dl.set_mine({t = id}); _shared()
 
-func can_race(p: Dictionary) -> bool: return str(p.get("t", Track.FIRST)) == str(cfg.track) and (int(p.get("v", 1)) >= VERSION or int(cfg.sky) == 0)
+func can_race(p: Dictionary) -> bool: return str(p.get("t", Track.FIRST)) == str(cfg.track) and int(p.get("v", 1)) >= VERSION
 func loading() -> Array: return here().filter(func(p: Dictionary) -> bool: return not p.get("away", false) and not can_race(p))
 
 ## The host starts, once everyone has the track. Someone who takes too long comes in later, in a kart that is going.
@@ -179,10 +183,30 @@ func start() -> void:
 
 ## Everyone who is here, in a random order among the computer drivers.
 func _start() -> void:
-	var grid := []; for p: Dictionary in here(): if not p.get("away", false) and can_race(p) and grid.size() < SEATS: grid.append(_entry(p, grid))
+	var line := _line() if lined_up() else []; var first: bool = cfg.quali and not open_to_all and line.is_empty()
+	var grid := line; if line.is_empty(): for p: Dictionary in here(): if not p.get("away", false) and can_race(p) and grid.size() < SEATS: grid.append(_entry(p, grid))
 	var names := Race.NAMES.duplicate(); names.shuffle(); var k := 0
 	while grid.size() < mini(int(cfg.cars), KARTS): grid.append({id = "c%d" % k, name = names[k % names.size()], number = randi_range(2, 98), livery = _colours(KartView.OPEN[(k * 5 + 3) % 12], grid), style = k % 5}); k += 1
-	grid.shuffle(); var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, go = go, lights = go + randf_range(4450.0, 5650.0), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
+	if not lined_up(): grid.shuffle()
+	var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, line = [], part = int(first), go = go, lights = go + (0.0 if first else randf_range(4450.0, 5650.0)), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
+
+## The grid as the qualifying left it. Who left since is gone, and who is new starts at the back, for a computer kart if there are enough.
+func _line() -> Array:
+	var old: Array = dl.shared.get("grid", []); var grid := []; var people := {}; for p: Dictionary in here(): if not p.get("away", false) and can_race(p): people[p.id] = p
+	for id: Variant in dl.shared.line:
+		var i := _slot(old, str(id)); if i < 0: continue
+		var e: Dictionary = old[i].duplicate(); if people.has(e.get("was", "")): e.id = e.was
+		if people.has(e.id): people.erase(e.id)
+		elif not with_computers(): continue
+		else: e.id = "c"
+		for k: String in ["car", "back", "was", "gone"]: e.erase(k)
+		grid.append(e)
+	for id: String in people:
+		if grid.filter(func(g: Dictionary) -> bool: return g.id != "c").size() >= SEATS: break
+		if grid.size() >= int(cfg.cars): for i in range(grid.size() - 1, -1, -1): if grid[i].id == "c": grid.remove_at(i); break
+		grid.append(_entry(people[id], grid))
+	for i in grid.size(): if grid[i].id == "c": grid[i].id = "c%d" % i
+	return grid
 
 func _shared() -> void:
 	if not on: return
@@ -192,7 +216,7 @@ func _shared() -> void:
 	if n > 0 and s.get("grid") is Array:
 		if (n != run or not racing) and busy() and _over != n:
 			if _slot(s.grid, dl.me.id) >= 0 and track == str(cfg.track):
-				run = n; _go = s.go; _lights = s.lights; seed_ = int(_go) % 1000000; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _out.clear(); _where.clear()
+				run = n; part = int(s.get("part", 0)); _go = s.go; _lights = s.lights; seed_ = int(_go) % 1000000; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _out.clear(); _where.clear()
 				var e: Dictionary = s.grid[_slot(s.grid, dl.me.id)]; late_car = e.get("car", {}); race_on.emit(s.grid.duplicate(true), now() > _lights + 1500.0)
 		elif n == run and racing: _regrid(s.grid)
 		if int(s.get("over", 0)) == run and racing and _over != run: _over = run; race.finish_now(); race_over.emit()
@@ -228,7 +252,7 @@ func _regrid(grid: Array) -> void:
 func _drive_for(r: Racer, was: String) -> void:
 	_far.erase(r)
 	for p: Dictionary in here(): if p.id == was and p.get("w") is Array: _put_wear(r.sim, p.w)
-	race.give_to_computer(r)
+	r.half = true; race.give_to_computer(r)
 
 ## Everything about a kart, for whoever drives it next.
 func _car(r: Racer) -> Dictionary: return {k = pack(r, now()), w = pack_wear(r.sim)}
@@ -280,7 +304,7 @@ func _free_seat(grid: Array) -> int:
 	return free[free.size() / 2].slot if free else -1
 
 func over() -> void:
-	if host(): dl.share({over = run, next = now() + BREAK if open_to_all else 0.0})
+	if host(): dl.share({over = run, line = race.order.map(func(r: Racer) -> String: return r.id) if race.session else [], next = now() + (TO_GRID if race.session else (BREAK if open_to_all else 0.0))})
 	_over = run; race_over.emit()
 
 func done() -> void: racing = false; dl.set_mine({s = 1})
@@ -295,7 +319,7 @@ func duty(delta: float) -> void:
 	if starts_by > 0.0: start()
 	if not host(): return
 	_seats()
-	if not open_to_all or busy(): return
+	if busy() or not (open_to_all or lined_up()): return
 	if now() >= float(dl.shared.get("next", 0.0)): start(); return
 	_merge_in -= 0.25
 	if _merge_in <= 0.0: _merge_in = 5.0; _find_others()
@@ -333,7 +357,7 @@ func begin(late: bool) -> void:
 		if r.who == Racer.REMOTE: _far[r] = FarKart.new(r, race.track, [], now())
 	race.touched = _touched
 	if not late: return
-	race.phase = Race.GREEN; race.time = maxf((now() - _lights) / 1000.0, 0.0); race.world.start_lights(0); _rolled = true
+	race.until = race.quali_time(); race.phase = Race.GREEN; race.time = maxf((now() - _lights) / 1000.0, 0.0); race.world.start_lights(0); _rolled = true
 	var ai: Variant = dl.me.get("ai")      # I drove the computer karts before my page was loaded again
 	if host() and ai is Dictionary and int(dl.me.get("r", 0)) == run:
 		for r in race.racers:
@@ -347,7 +371,7 @@ func begin(late: bool) -> void:
 func _wake(car: Dictionary) -> void:
 	var r := race.me; var k: Array = car.get("k", [])
 	if k.size() != FarKart.SIZE: return
-	var f := FarKart.new(r, race.track, k, now()); f.sit(); _put_wear(r.sim, car.get("w", [])); r.finished = false; r.out = false; r.lap_from = race.time; r.pit = Racer.TRACK
+	var f := FarKart.new(r, race.track, k, now()); f.sit(); _put_wear(r.sim, car.get("w", [])); r.finished = false; r.out = false; r.lap_from = race.time; r.half = true; r.pit = Racer.TRACK
 	drive_itself(true); _forward(clampf(f.age(now()), 0.0, 3.0), [r]); news.emit("P%d IS YOURS" % r.place, "Press the gas to take the wheel")
 
 ## Lets a computer catch up on time that this device missed, for my kart and the computer karts that it drives.

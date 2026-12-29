@@ -23,7 +23,7 @@ func _go() -> void:
 	await push("GO ON"); check(main.state == "menu" and main.menu.page == "season" and Season.round_of(s) == 1, "back at the table"); s.harm = {steering = 0.3}; s.dents = [[0.6, 0.1, 0.05, 1.0]]
 	await push("RACE"); check(absf(main.race.me.sim.steering - 0.3) < 0.01 and main.race.me.sim.dents.size() == 1, "carried damage is on the kart"); await wait(300); main._out(); await push("CAMPAIGN"); await push("GIVE UP"); await push("GIVE UP"); check(main.season.career.series.is_empty() and main.menu.page == "season", "given up")
 	await push("YOUR OWN"); await push("START"); await push("RACE"); check(main.race.racers.size() == main.season.last_cup.cars + 1, "a championship of my own"); main._out()
-	main.season.career.best = 2; await push("CAMPAIGN"); await push("STREET SERIES"); await push("RACE"); main.seasons._go(main.season.career.series)      # The second press comes while the track changes
+	main.season.career.best = 2; await push("CAMPAIGN"); await push("STREET SERIES"); main.season.career.series.quali = 0; main.seasons.table(main.season.career.series); await push("RACE"); main.seasons._go(main.season.career.series)      # The second press comes while the track changes
 	for i in 6000:
 		if main.state == "race": break
 		await process_frame

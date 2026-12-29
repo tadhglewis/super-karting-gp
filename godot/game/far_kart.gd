@@ -48,7 +48,8 @@ func believe(n: Array, now: float, race: Race) -> bool:
 	if at > now + 250.0 or not Rect2(track.window.x, track.window.y, track.window.z, track.window.w).grow(40.0).has_point(Vector2(p.x, -p.z)) or v > TOP or absf(n[10]) > 2500.0: return false
 	var done: float = n[16] / 10.0; var i := track.nearest(p.x, p.z); var along := track.locate(p, i).x
 	if int(n[20]) == Racer.TRACK and absf(fposmod(along - done + track.length * 0.5, track.length) - track.length * 0.5) > 60.0: return false
-	if n[18] > 0 and (done < race.laps * track.length - 6.0 or absf(n[18] / 1000.0 - (race.time - maxf(now - at, 0.0) / 1000.0)) > 2.5) and not r.finished: return false
+	if race.session and (n[19] > 0 and n[19] / 1000.0 < 40.0 * track.lap or n[18] > 0 and n[18] / 1000.0 < race.until - 1.0): return false
+	if n[18] > 0 and (not race.session and done < race.laps * track.length - 6.0 or absf(n[18] / 1000.0 - (race.time - maxf(now - at, 0.0) / 1000.0)) > 2.5) and not r.finished: return false
 	if k.is_empty() or race.phase != Race.GREEN: return true
 	var secs := maxf((at - t) / 1000.0, 0.0)
 	var over := maxf(p.distance_to(_pos), done - k[16] / 10.0 - 3.0) - TOP * secs
@@ -102,7 +103,7 @@ func _hear(n: Array, now: float, then: float, race: Race) -> void:
 	s.wets = int(k[23]) & 64 != 0; r.box = (int(k[23]) >> 7 & 31) - 1; s.gear = clampi(int(k[23]) >> 21 & 7, 1, 6)
 	for i in 4: s.puncture[i] = 1.0 if int(k[23]) & (4 << i) else 0.0
 	_loose(s)
-	if int(k[18]) > 0 and not r.finished: r.finished = true; r.time = k[18] / 1000.0; if race.closing < 0.0: race.closing = race.WAIT
+	if int(k[18]) > 0 and not r.finished: r.finished = true; r.time = k[18] / 1000.0; if race.closing < 0.0: race.closing = race.patience()
 
 ## What others see and hear of it: the wheel, the pedals, the engine, the tyres.
 func _dress(delta: float) -> void:

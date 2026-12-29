@@ -21,6 +21,7 @@ var lap := 0             ## Laps begun. 0 is before the line
 var done := 0.0          ## Metres in all: what the order is made from
 var place := 1
 var lap_from := 0.0
+var half := false         ## Someone took over the kart in the middle of a lap, so that lap has no time
 var last_lap := 0.0
 var best_lap := 0.0
 var foul := false       ## This lap was cut short, or marshals or the pits had a hand in it: it can't be a best lap
