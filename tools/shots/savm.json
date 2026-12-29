@@ -1,0 +1,1 @@
+{"out": "/home/user/s2", "level": 3, "size": [2560, 1440], "seed": 5, "opt": {"cars": 13, "laps": 3, "level": 2, "camera": 1, "livery": 11, "style": 0, "number": 20, "line": false, "track": "savannah", "sky": 0, "hour": 1}, "shots": [{"n": "savm", "t": 8, "eye": [-1.6, 0.4, 3.4], "at": [0.5, 0.4, -2], "fov": 42, "who": 0, "blur": [0.01, 12]}]}

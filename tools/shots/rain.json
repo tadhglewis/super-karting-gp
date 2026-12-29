@@ -1,0 +1,1 @@
+{"out": "/home/user/s2", "level": 3, "size": [2560, 1440], "seed": 3, "opt": {"cars": 13, "laps": 3, "level": 2, "camera": 1, "livery": 11, "style": 0, "number": 20, "line": false, "track": "mooresville", "sky": 2, "hour": 0}, "shots": [{"n": "rain", "t": 5, "eye": [1.6, 0.45, 3.4], "at": [-0.3, 0.35, -1.5], "fov": 40, "who": "me", "blur": [0.01, 12]}]}

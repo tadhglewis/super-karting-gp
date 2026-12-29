@@ -1,6 +1,6 @@
 # Pictures for the page on Devs Listened
 
-The moving cover in `cover/` and six screenshots, which are drawn by the game at commit 6c06ea3 with the textures of `tools/cover/art`, so that they carry the new name. To put them on the page, run `node --env-file=.env.production <path>/set-pictures.mjs super-karting-gp` with Node 22 or newer in `convex/` of a devslistened checkout.
+The moving cover in `cover/` and nine screenshots. 04, 08 and 09 are drawn by the game at commit 6c06ea3 with the textures of `tools/cover/art`, the other six at df1818a with the plans in `tools/shots`. To put them on the page, run `node --env-file=.env.production <path>/set-pictures.mjs super-karting-gp` with Node 22 or newer in `convex/` of a devslistened checkout.
 
 To make them again, copy `tools/ad.gd` to `godot/test/` and see `tools/run.sh`. Each `.json` is one race and the moments to keep. The old still cover, which the moving one opens on, is 24 pictures of one moment while the karts move on, averaged by `tools/avg.py`, so the wheels and the kerb blur as in a photo.
 
