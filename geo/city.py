@@ -53,6 +53,7 @@ def cross(p,q,a,b):
     r,s=q-p,b-a; t=((a-p)[0]*s[1]-(a-p)[1]*s[0])/(r[0]*s[1]-r[1]*s[0]); return p+r*t
 for k in range(len(L2)): prev=L2[k-1]; sh.append(len(V2)); V2.append(cross(prev[-2],prev[-1],L2[k][0],L2[k][1])); V2+=list(L2[k][1:-1])
 TRACED=np.load(os.path.join(IN,W['trace'])) if W.get('trace') else None      # trace: a real circuit, its middle and half widths from geo/circuits/trace.py, in place of streets and corners
+if W.get('backwards'): TRACED=dict(C=TRACED['C'][::-1],a=TRACED['b'][::-1],b=TRACED['a'][::-1])      # The trace was drawn against the way they race
 C=even(arcs(np.array(V2),sh,W['radius']),.25) if TRACED is None else even(TRACED['C'],.25)
 for _ in range(2 if TRACED is None else 1): C=np.c_[g1(C[:,0],8,mode='wrap'),g1(C[:,1],8,mode='wrap')]
 C=even(C); k=np.argmin(np.hypot(*(C-np.array(W['start'],float)).T)); C=np.roll(C,-k,0); n=len(C); T,N=nrm(C); LEN=np.hypot(*(np.roll(C,-1,0)-C).T).sum(); step=LEN/n

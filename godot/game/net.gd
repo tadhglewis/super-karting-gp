@@ -222,7 +222,7 @@ func _shared() -> void:
 				run = n; part = int(s.get("part", 0)); _go = s.go; _lights = s.lights; seed_ = int(_go) % 1000000; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _out.clear(); _where.clear()
 				var e: Dictionary = s.grid[_slot(s.grid, dl.me.id)]; late_car = e.get("car", {}); race_on.emit(s.grid.duplicate(true), now() > _lights + 1500.0)
 		elif n == run and racing: _regrid(s.grid)
-		if int(s.get("over", 0)) == run and racing and _over != run: _over = run; race.finish_now(); race_over.emit()
+		if int(s.get("over", 0)) == run and racing and _over != run: _over = run; _ends(s.get("ends")); race.finish_now(); race_over.emit()
 	changed.emit()
 
 static func _slot(grid: Array, id: String) -> int:
@@ -306,8 +306,15 @@ func _free_seat(grid: Array) -> int:
 	var going := free.filter(func(r: Racer) -> bool: return r.sim.speed() > 8.0 and not 1.0 in r.sim.puncture); if going: free = going      # Not one that just ran into something
 	return free[free.size() / 2].slot if free else -1
 
+## The host's times count for everyone: the race is over as soon as the last kart is in, before the others have heard of that.
+func _ends(e: Variant) -> void:
+	if host() or not (e is Array and e.size() == 2 and int(e[0]) == run and e[1] is Array): return
+	for i in mini(e[1].size(), race.racers.size()):
+		var x: Variant = e[1][i]; var r := race.racers[i]
+		if x is Array and x.size() == 4 and x.all(func(n: Variant) -> bool: return n is float or n is int): r.finished = true; r.time = x[0] / 1000.0; r.penalty = int(x[1]); r.best_lap = x[2] / 1000.0; r.out = int(x[3]) == 1
+
 func over() -> void:
-	if host(): dl.share({over = run, line = race.order.map(func(r: Racer) -> String: return r.id) if race.session else [], next = now() + (TO_GRID if race.session else (BREAK if open_to_all else 0.0))})
+	if host(): dl.share({ends = [run, race.racers.map(func(r: Racer) -> Array: return [roundi(r.time * 1000), r.penalty, roundi(r.best_lap * 1000), int(r.out)])], over = run, line = race.order.map(func(r: Racer) -> String: return r.id) if race.session else [], next = now() + (TO_GRID if race.session else (BREAK if open_to_all else 0.0))})
 	_over = run; race_over.emit()
 
 func done() -> void: racing = false; dl.set_mine({s = 1})

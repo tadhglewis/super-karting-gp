@@ -14,4 +14,4 @@ func _go() -> void:
 		if a.size() > 3 and race.time > float(a[2]) and race.time < float(a[3]):
 			n += 1; RenderingServer.render_loop_enabled = n % 2 == 0
 			if n % 2 == 0: await RenderingServer.frame_post_draw; root.get_texture().get_image().save_jpg("%s/f%04d.jpg" % [a[1], n / 2], 0.93)
-	lags.sort(); print("shifts ", shifts, " pulled ", lags.size(), " left ", due.size(), " late by ms: median ", lags[lags.size() / 2], " 90% ", lags[int(lags.size() * 0.9)], " all ", lags); print("hand off the wheel %.0f%% of the time" % (away / t * 100.0)); quit()
+	print("at the end %.0f km/h, pit %d, phase %d, out %s" % [s.speed() * 3.6, race.me.pit, race.phase, str(race.me.get("dead_for"))]); lags.sort(); print("shifts ", shifts, " pulled ", lags.size(), " left ", due.size(), " late by ms: median ", lags[lags.size() / 2], " 90% ", lags[int(lags.size() * 0.9)], " all ", lags); print("hand off the wheel %.0f%% of the time" % (away / t * 100.0)); quit()

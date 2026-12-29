@@ -52,7 +52,7 @@ if PL.get('setback'):      # Tall houses: `eave` is the height of the roof right
     out+=more; print(len(more),'towers on top')
 json.dump(out,open(OUT+'/buildings.json','w'),separators=(',',':'))
 # Trees: high points that let some light through and are no roof
-veg=np.where(roofs,0,top); s=gf(np.minimum(veg,25),1.); pk=(s==maximum_filter(s,7))&(s>3.0)&(s<24); j,i=np.nonzero(pk); json.dump([[int(i_-R),int(j_-R),round(float(s[j_,i_]*1.15),1)] for j_,i_ in zip(j,i)],open(OUT+'/trees.json','w'),separators=(',',':'))
+veg=np.where(roofs,0,top); s=gf(np.minimum(veg,25),1.); pk=(s==maximum_filter(s,7))&(s>3.0)&(s<24); pk&=gf((veg>2).astype(float),1.2)>PL.get('lone',0); j,i=np.nonzero(pk); json.dump([[int(i_-R),int(j_-R),round(float(s[j_,i_]*1.15),1)] for j_,i_ in zip(j,i)],open(OUT+'/trees.json','w'),separators=(',',':'))
 names=set(json.load(open(OUT+'/place.json'))['streets']); st=[]
 for q in json.load(open(IN+'/segment.json')):
     if q['g']['type']!='LineString': continue
