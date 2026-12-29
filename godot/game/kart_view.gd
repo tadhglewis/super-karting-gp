@@ -44,6 +44,7 @@ var lights: Array[ColorRect] = []   ## Over the screen: when to brake for the re
 var small: Array[Label] = []         ## Revs, water, lap
 var blob: MeshInstance3D
 var _rest: Array[Transform3D] = []
+var _chest := 0
 var _bone: Array[int] = []                       ## Upper arm, forearm, hand and the two bones that twist the forearm, left and then right
 var _dents := 0.0
 var _rattle := 0.0
@@ -90,6 +91,7 @@ func setup(livery: int, style: int, number: int) -> void:
 	for q: String in ["body", "axle", "fairing", "nassau", "stub_l", "stub_r", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r", "chain"]: _parts.append(kart.get_node(q))
 	for q: String in ["stub_l", "stub_r", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r", "chain"]: (kart.get_node(q) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # They lie within the shadow of the frame
 	kart.get_node("steering/screen").material_override = World.plain(Color(0.02, 0.03, 0.025), 0.2); _blob()
+	_shade()
 
 ## The driver is a model of its own: folded suit, gloves, boots and helmet, with bones for body, head and arms.
 func driver_setup(livery: int, style: int, number: int) -> void:
@@ -101,6 +103,7 @@ func driver_setup(livery: int, style: int, number: int) -> void:
 	var body: MeshInstance3D = rig.get_node("driver"); body.owner = null; body.material_override = suit; helmet.material_override = shell; body.lod_bias = 5.0; helmet.lod_bias = 3.0; d.free()
 	for b in rig.get_bone_count(): _rest.append(rig.get_bone_global_rest(b))
 	for q in ["L", "R"]: for n in ["upperarm_", "forearm_", "hand_", "twist1_", "twist2_"]: _bone.append(rig.find_bone(n + q))
+	_chest = rig.find_bone("chest"); _learn_hand()
 	_dress(livery, style, number)
 
 func _dress(livery: int, style: int, number: int) -> void:
@@ -123,6 +126,36 @@ static func rubber(front: bool) -> ShaderMaterial:
 func colour(livery: int, style: int, number: int) -> void:
 	var c: Array = LIVERIES[livery % LIVERIES.size()]
 	paint.set_shader_parameter("one", c[0]); paint.set_shader_parameter("two", c[1]); paint.set_shader_parameter("three", c[2]); paint.set_shader_parameter("style", style % 5); paint.set_shader_parameter("kit", World.tex("kart_kit%d" % (style % 3))); paint.set_shader_parameter("number", number % 100); paint.set_shader_parameter("flake", float(livery >= FREE)); _dress(livery, style, number)
+
+## On Low one simple shape throws the shadow of a whole kart. The real parts would all be drawn twice, which is most of what a phone has to do with twenty karts.
+static var plain_shadows := false
+var _plain := false
+var _caster: MeshInstance3D
+func _shade() -> void:
+	if _plain == plain_shadows: return
+	_plain = plain_shadows
+	if _caster == null: _caster = MeshInstance3D.new(); _caster.mesh = _shape(); _caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; kart.add_child(_caster)
+	_caster.visible = _plain
+	for n: Node in kart.find_children("*", "MeshInstance3D", true, false):
+		if n == _caster: continue
+		if _plain: n.set_meta("shadow", n.cast_shadow); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif n.has_meta("shadow"): n.cast_shadow = n.get_meta("shadow")
+
+## A kart and its driver in boxes and a few round things, everywhere a bit inside the real ones, so that they never put a shadow on themselves.
+static func _shape() -> Mesh:
+	if _made.has("caster"): return _made.caster
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var put := func(m: Mesh, at: Transform3D) -> void: st.append_from(m, 0, at)
+	var box := func(size: Vector3, at: Vector3, turn := Vector3.ZERO) -> void: var b := BoxMesh.new(); b.size = size; put.call(b, Transform3D(Basis.from_euler(turn), at))
+	for i in 4:
+		var c := CylinderMesh.new(); c.height = 0.11 if i < 2 else 0.17; c.top_radius = 0.120 if i < 2 else 0.132; c.bottom_radius = c.top_radius; c.radial_segments = 10; c.rings = 0
+		put.call(c, Transform3D(Basis(Vector3.BACK, PI / 2), Vector3((0.5 if i < 2 else 0.5925) * (-1 if i % 2 else 1), 0.127 if i < 2 else 0.1395, -0.593 if i < 2 else 0.447)))
+	box.call(Vector3(0.60, 0.03, 1.25), Vector3(0, 0.06, -0.12)); box.call(Vector3(0.95, 0.03, 0.03), Vector3(0, 0.14, 0.447)); box.call(Vector3(0.90, 0.05, 0.05), Vector3(0, 0.12, -0.593))
+	for d in [-1.0, 1.0]:
+		box.call(Vector3(0.14, 0.14, 0.62), Vector3(0.55 * d, 0.14, -0.06)); box.call(Vector3(0.10, 0.11, 0.62), Vector3(0.13 * d, 0.19, -0.32), Vector3(0.12, 0, 0)); box.call(Vector3(0.07, 0.07, 0.46), Vector3(0.22 * d, 0.50, 0.05), Vector3(-0.25, 0.12 * d, 0))
+	box.call(Vector3(1.02, 0.12, 0.18), Vector3(0, 0.12, -0.86)); box.call(Vector3(0.22, 0.46, 0.05), Vector3(0, 0.40, -0.66), Vector3(0.75, 0, 0)); box.call(Vector3(1.22, 0.10, 0.06), Vector3(0, 0.17, 0.65)); box.call(Vector3(0.22, 0.26, 0.28), Vector3(0.38, 0.22, 0.20))
+	box.call(Vector3(0.36, 0.44, 0.18), Vector3(0, 0.42, 0.26), Vector3(0.25, 0, 0)); var head := SphereMesh.new(); head.radius = 0.115; head.height = 0.25; head.radial_segments = 10; head.rings = 5; put.call(head, Transform3D(Basis(), Vector3(0, 0.79, 0.36)))
+	_made.caster = st.commit(); return _made.caster
 
 func _blob() -> void:
 	blob = MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2(1.9, 2.5); blob.mesh = q; var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(0, 0, 0, 0.62)
@@ -186,7 +219,6 @@ var _stroke := 0.0           ## Seconds since the hand began to pull, 0 when it 
 var _stay := 0.0
 var _rpm := 0.0
 var _rise := 0.0
-var _open := 0.0
 var _hold := 0.0             ## How far the clutch is pulled
 func _gears(s: KartSim, delta: float) -> void:
 	if not s.gears:
@@ -258,6 +290,7 @@ func _choose(s: KartSim, distance: float) -> void:
 	for w in wheels: w.visible = to != STILL
 
 func update(s: KartSim, delta: float, distance := 0.0) -> void:
+	if _plain != plain_shadows: _shade()
 	if _joined: _choose(s, distance)
 	settle(s.angle, delta); _flap(s, delta, distance); _lean(s, delta)
 	transform = Transform3D(s.basis, s.pos)
@@ -369,10 +402,10 @@ func _driver(s: KartSim, delta: float) -> void:
 	var angle := steered * LOCK + s.kick * 0.000015; var turn := Basis(COLUMN, angle); _linkage(s, angle, delta); (kart.get_node("steering") as Node3D).basis = turn
 	# Hips and legs are held by the seat. Only the back leans a little, and the arms do the steering
 	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, steered * 1.1, minf(delta * 5.0, 1.0))
-	var o := _rest[12].origin; var jolt := minf(s.shake, 1.0) * 0.0022 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.BACK, lean.x * 0.6) * Basis(Vector3.RIGHT, lean.y * 0.7 + jolt), Vector3.ZERO); b.origin = o - b.basis * o
-	rig.set_bone_global_pose(12, b * _rest[12])
+	var o := _rest[_chest].origin; var jolt := minf(s.shake, 1.0) * 0.0022 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.BACK, lean.x * 0.6) * Basis(Vector3.RIGHT, lean.y * 0.7 + jolt), Vector3.ZERO); b.origin = o - b.basis * o
+	rig.set_bone_global_pose(_chest, b * _rest[_chest])
 	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
-	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.visible = not (bare_head and _plain); if not _plain: helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for a in 2: _arm(a, b, turn)
 
 ## One arm. The hand stays where it holds the rim, and the arm follows it: the elbow hangs down and out, the shoulder gives when
@@ -381,15 +414,15 @@ func _arm(a: int, b: Transform3D, turn: Basis) -> void:
 	var u := _bone[a * 5]; var f := _bone[a * 5 + 1]; var w := _bone[a * 5 + 2]; var side := -1.0 if a == 0 else 1.0; var s0 := _rest[u].origin; var e0 := _rest[f].origin; var h0 := _rest[w].origin
 	var l1 := s0.distance_to(e0); var l2 := e0.distance_to(h0); var sh := b * s0
 	var out := (h0 - WHEEL) - COLUMN * COLUMN.dot(h0 - WHEEL); var g0 := WHEEL + out.normalized() * RIM; var grip := WHEEL + turn * (g0 - WHEEL); var along := (turn * COLUMN.cross(out)).normalized()
-	var at_lever := reach if a == 1 else 0.0; var hold_way := Basis(); var hold_at := Vector3.ZERO
+	var at_lever := reach if a == 1 else 0.0; var hold_way := Basis(); var hold_at := Vector3.ZERO; var palm := Vector3.ZERO
 	if at_lever > 0.0:      # How the hand holds the lever: the same fist, round the grip instead of the rim, with the wrist towards the elbow
-		var swing := Basis(GearKit.AXIS.normalized(), -lever * GearKit.STROKE); var d := swing * GearKit.GRIP_WAY.normalized(); var n := Vector3(0.10, 0.02, 1.0); n = (n - d * n.dot(d)).normalized(); var al := COLUMN.cross(out).normalized(); var o0 := al.cross(COLUMN)
-		hold_way = Basis(d, n, d.cross(n)) * Basis(al, COLUMN, o0).inverse(); hold_at = GearKit.PIVOT + swing * (GearKit.GRIP - GearKit.PIVOT) - d * 0.030
+		var swing := Basis(GearKit.AXIS.normalized(), -lever * GearKit.STROKE); var d := swing * GearKit.GRIP_WAY.normalized(); var n := Vector3(0.10, 0.02, 1.0); n = (n - d * n.dot(d)).normalized()
+		hold_way = Basis(d, n, d.cross(n)) * _fist.basis.inverse(); hold_at = GearKit.PIVOT + swing * (GearKit.GRIP - GearKit.PIVOT) + d * HOLD.x + n * HOLD.y + d.cross(n) * HOLD.z + hold_way * (h0 - _fist.origin); palm = d.cross(n)
 	var roll := 0.0; var hand := Vector3.ZERO; var e := Vector3.ZERO; var hb := turn; var pole := Vector3.ZERO
 	for k in 4:
 		hb = Basis(along, roll) * turn; hand = grip + hb * (h0 - g0)
-		if at_lever > 0.0:      # From the rim to the lever: first up off the rim, then across
-			var u_ := smoothstep(0.0, 1.0, at_lever); hb = Basis(hb.get_rotation_quaternion().slerp(hold_way.get_rotation_quaternion(), u_)); hand = hand.lerp(hold_at + hold_way * (h0 - g0), u_) + (turn * (COLUMN * 0.040 + out.normalized() * 0.030)) * sin(PI * at_lever)
+		if at_lever > 0.0:      # From the rim to the lever: back off the rim towards the driver, and round the outside of the lever with straight fingers, so that they close on it from there
+			var u_ := smoothstep(0.0, 1.0, at_lever); hb = Basis(hb.get_rotation_quaternion().slerp(hold_way.get_rotation_quaternion(), smoothstep(0.05, 0.75, at_lever))); hand = hand.bezier_interpolate(hand + turn * OFF_RIM, hold_at + palm * TO_GRIP.x + Vector3(0, TO_GRIP.y, TO_GRIP.z), hold_at, u_)
 		var to := hand - sh; var far := to.length(); if k == 0: sh += to / far * clampf((far - (l1 + l2) * 0.93) * 0.8, 0.0, 0.07); to = hand - sh; far = to.length()
 		var d := clampf(far, absf(l1 - l2) + 0.02, l1 + l2 - 0.004); var dir := to / far; var x := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d); var y := sqrt(maxf(l1 * l1 - x * x, 0.0))
 		pole = Vector3(side * 0.62, -0.80, 0.10); pole = (pole - dir * pole.dot(dir)).normalized(); e = sh + dir * x + pole * y
@@ -404,10 +437,51 @@ func _arm(a: int, b: Transform3D, turn: Basis) -> void:
 	for i in 2:
 		var t := _bone[a * 5 + 3 + i]; var part := Basis(axis, twist * (0.38 + 0.38 * i)); rig.set_bone_global_pose(t, Transform3D(fore * part * _rest[t].basis, e + fore * (_rest[t].origin - e0)))
 	rig.set_bone_global_pose(w, Transform3D(hb * _rest[w].basis, hand))
-	if a == 1:      # It is open on the way, and closed round the rim or the grip
-		var open := smoothstep(0.02, 0.30, at_lever) * (1.0 - smoothstep(0.72, 0.98, at_lever)) if at_lever > 0.0 else 0.0
-		if open > 0.0: var al := COLUMN.cross(out).normalized(); suit.set_shader_parameter("fist", Transform3D(hb * Basis(al, COLUMN, al.cross(COLUMN)), hand - hb * (h0 - g0)))
-		if open != _open: _open = open; suit.set_shader_parameter("open", open)
+	if a == 1: _fingers(at_lever)
+
+# --- the fingers of the right hand
+
+## Three bones in each finger, thumb first. As they are modelled they go round the rim of the steering wheel. Two other shapes are worked out from that once: open, on the way, and closed round the grip of the lever, with the thumb over it.
+const HOLD := Vector3(-0.006, 0.0, 0.0)            ## Metres that the fist sits off the middle of the grip: along it, to the driver, to the palm
+const OFF_RIM := Vector3(0.176, -0.076, 0.194)     ## Which way the hand leaves the rim, and from where it comes to the grip: off the palm, up, to the driver. Tried out in test/grip.gd so that no finger goes through the lever
+const TO_GRIP := Vector3(0.065, 0.025, 0.015)
+var _fist := Transform3D()
+static var _shapes: Array = []       ## [open, grip]: fifteen turns each
+var _finger: Array[int] = []
+var _shut := -1.0
+func _learn_hand() -> void:
+	for f in 5: for j in 3: _finger.append(rig.find_bone("finger%d%d_R" % [f + 1, j + 1]))
+	var h0 := _rest[_bone[7]].origin; var out := ((h0 - WHEEL) - COLUMN * COLUMN.dot(h0 - WHEEL)).normalized().rotated(COLUMN.normalized(), 0.040 / RIM); var g0 := WHEEL + out * RIM; var al := COLUMN.cross(out).normalized()
+	_fist = Transform3D(Basis(al, COLUMN, al.cross(COLUMN)), g0)      # The middle of what the fist holds. The rim bends and the grip does not, so this is under the middle finger
+	var spot := func(degrees: float, r: float, along: float) -> Vector3: return g0 + (out * cos(deg_to_rad(degrees)) + COLUMN * sin(deg_to_rad(degrees))) * r * 0.001 + al * along * 0.001      # Round what the hand holds: 0 is away from the wheel, 90 to the driver, 180 inside
+	var open := []; var grip := []; var ends := []
+	for f in 5:
+		var at := []; for j in 3: at.append(_rest[_finger[f * 3 + j]].origin)
+		at.append(at[2] + (_rest[_finger[f * 3 + 2]].basis.y).normalized() * (0.021 if f else 0.024)); ends.append(at)
+	for f in 5:
+		var at: Array = ends[f]
+		if f == 0:
+			open.append_array(_aim(f, at, [COLUMN * 0.55 + al * 0.70 + out * 0.35, COLUMN * 0.35 + al * 0.95 + out * 0.10, COLUMN * 0.10 + al * 1.0 - out * 0.10], true))
+			grip.append_array(_aim(f, at, THUMB.map(func(q: Vector3) -> Vector3: return spot.call(q.x, q.y, q.z)), false))
+		else:
+			var fan := (f - 2.4) * -0.07; open.append_array(_aim(f, at, [-COLUMN * 0.93 + out * 0.36 + al * fan, -COLUMN * 0.98 + out * 0.10 + al * fan, -COLUMN * 0.95 - out * 0.22 + al * fan], true)); grip.append_array([Quaternion.IDENTITY, Quaternion.IDENTITY, Quaternion.IDENTITY])
+	_shapes = [open, grip]
+const THUMB := [Vector3(100, 33, 12), Vector3(165, 26, 18), Vector3(235, 25, 18)]      ## Where the two joints and the tip of the thumb go round the grip: degrees, mm from the middle, mm along it
+
+## The turns that point the three bones of a finger at these places, or along these ways.
+func _aim(f: int, at: Array, to: Array, ways: bool) -> Array:
+	var q := Quaternion.IDENTITY; var p: Vector3 = at[0]; var all := []
+	for j in 3:
+		var was := q; var now: Vector3 = q * ((at[j + 1] as Vector3) - (at[j] as Vector3)); var want: Vector3 = to[j] if ways else (to[j] as Vector3) - p
+		q = Quaternion(now.normalized(), want.normalized()) * q; p += q * ((at[j + 1] as Vector3) - (at[j] as Vector3))
+		var g := _rest[_finger[f * 3 + j]].basis.get_rotation_quaternion(); all.append(g.inverse() * (was.inverse() * q) * g)
+	return all
+
+func _fingers(u: float) -> void:
+	if u == _shut or _finger[0] < 0: return
+	_shut = u; var open := smoothstep(0.0, 0.22, u); var close := smoothstep(0.80, 1.0, u)
+	for i in 15:
+		var q: Quaternion = Quaternion.IDENTITY.slerp(_shapes[0][i], open).slerp(_shapes[1][i], close); rig.set_bone_pose_rotation(_finger[i], rig.get_bone_rest(_finger[i]).basis.get_rotation_quaternion() * q)
 
 static func _frame(way: Vector3, across: Vector3) -> Basis:
 	var x := way.normalized(); var z := (across - x * across.dot(x)).normalized(); return Basis(x, z.cross(x), z)
