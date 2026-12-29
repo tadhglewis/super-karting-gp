@@ -67,10 +67,11 @@ func _ready() -> void:
 	_read(); _loading(); await get_tree().process_frame; await get_tree().process_frame
 	light = _is_slow()
 	if OS.has_feature("web"):
-		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??({'#speed':'1','#watch':'watch'}[location.hash]??'')"))
+		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??({'#speed':'1','#watch':'watch','#tracks':'tracks'}[location.hash]??'')"))
 		_debug_word = q
 		if q: _tests = true; light = q in ["plain", "blind", "speed-blind"] or (light and not "full" in q)
 		if "watch" in q: _show_race = true
+		if "tracks" in q: Track.all_of_them = true
 		if "speed" in q: _test_speed = true
 		if "level" in q: opt.quality = int(q.substr(q.find("level") + 5, 1))
 		if "karts" in q: opt.cars = int(q.substr(q.find("karts") + 5, 2))
@@ -554,6 +555,9 @@ func _process(delta: float) -> void:
 
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.
 func _debug() -> void:
+	if net.on and net.host():      # A test chooses what is raced: tools/friends.py
+		var want: Variant = JSON.parse_string(str(JavaScriptBridge.eval("(()=>{const c=window.kwCfg;window.kwCfg=null;return JSON.stringify(c??null)})()")))
+		if want is Dictionary: net.set_cfg(want); _room_page(false); _room_track()
 	var me := race.me; var it := {state = state, track = track.id, page = menu.page, fps = roundf(picture.fps), look = picture.label(), ease = picture.ease, light = light, device = controls.device, msaa = picture.view.msaa_3d, scale = snappedf(float(picture.view.size.x) / get_window().size.x, 0.01), physics = snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1), process = snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}
 	if net.on: it.net = {track = net.cfg.track, code = net.code(), host = net.host(), run = net.run, part = net.part, racing = net.racing, here = net.here().size(), auto = net.auto, next = roundf(net.next_in())}
 	if race.weather and me: it.sky = {kind = race.weather.kind, hour = race.hour, rain = snappedf(race.weather.rain, 0.01), film = snappedf(race.weather.film, 0.001), wets = race.racers.map(func(r: Racer) -> int: return int(r.sim.wets))}

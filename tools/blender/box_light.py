@@ -1,4 +1,4 @@
-# The signal beside each pit box and the parts of the lift. python3 tools/blender/signal.py ; then godot --headless -s tools/bake_signal.gd
+# The signal beside each pit box and the parts of the lift. python3 tools/blender/box_light.py ; then godot --headless -s tools/bake_signal.gd
 # Z up, the front looks to -Y. Vertex colour: what it is made of (r = kind / 16), shade (g)
 import bpy,bmesh,math,struct,os,numpy as np
 from mathutils import Vector,Matrix

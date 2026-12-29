@@ -26,8 +26,10 @@ var kit := {}       ## Meshes others may use
 var _crowd: Node3D          ## The people beside the track, one mesh each
 var _lit_road: ShaderMaterial
 const CLOSE := 14.0      # How far from a row of tyres its plainer copy takes over
+const CLEAR := [26.0, 36.0, 48.0, 48.0]       ## The same for people, who are pictures beyond
 const REACH := [40.0, 70.0, 115.0, 115.0]     ## How far from the camera trees are real, and pictures beyond, at each graphics setting
 var _trees: Array[ShaderMaterial] = []       ## Everything that has to know that
+var _mobs := []      ## Groups of people close by, and how far each reaches from its middle
 var _groves: Array[MultiMeshInstance3D] = []
 var _bits: Array[MultiMeshInstance3D] = []   ## Things and cars that stand about
 var _stacks := []        ## Tyres and blocks: [where they are, whole, plain]
@@ -179,8 +181,11 @@ func _people(b: PackedFloat32Array) -> void:
 		var y := atan2(-to.x, -to.z) + (b[i + 15] - 0.5) * 0.9; var s := size * b[i + 13]
 		kinds[k].append_array(PackedFloat32Array([cos(y) * s, 0.0, sin(y) * s, at.x, 0.0, size, 0.0, at.y, -sin(y) * s, 0.0, cos(y) * s, at.z, k, b[i + 13], b[i + 14], b[i + 15]]))
 	for k: int in kinds:
+		if kinds[k].is_empty(): continue
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = _crowd.get_child(k).mesh; mm.instance_count = kinds[k].size() / 16; mm.buffer = kinds[k]
-		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.crowd; n.visibility_range_end = _near() + 70.0; add_child(n)
+		var b_ := AABB(Vector3(kinds[k][3], kinds[k][7], kinds[k][11]), Vector3.ZERO); for i in range(0, kinds[k].size(), 16): b_ = b_.expand(Vector3(kinds[k][i + 3], kinds[k][i + 7], kinds[k][i + 11]))
+		mm.custom_aabb = b_.grow(1.0).expand(b_.end + Vector3.UP * 2.0)
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.crowd; n.visibility_range_end = _near() + mm.custom_aabb.size.length() * 0.5; _mobs.append(n); add_child(n)      # Godot measures to the middle of the group; nobody in it is close by from farther than this
 
 static func _v3(b: PackedByteArray) -> PackedVector3Array: return b.to_vector3_array()
 static func _v2(b: PackedByteArray) -> PackedVector2Array: return b.to_vector2_array()
@@ -229,6 +234,8 @@ func detail(level: int, grass: float) -> void:
 	for t in _bits: t.visibility_range_end = 130.0 if level == 0 else 0.0; t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if level == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for t in _shades: t.visible = level > 0      # Rows of tyres are low, and what they stand on is dark already
 	for m in _trees: m.set_shader_parameter("reach", REACH[level])
+	var near: float = minf(_near(), CLEAR[level]); mats.folk.set_shader_parameter("near", near); mats.crowd.set_shader_parameter("near", near)
+	for n: MultiMeshInstance3D in _mobs: n.visibility_range_end = near + n.multimesh.custom_aabb.size.length() * 0.5
 	for m: Array in _stacks: m[0].mesh = m[2 if level == 0 else 1]
 
 func _single(grove: MultiMeshInstance3D) -> void:

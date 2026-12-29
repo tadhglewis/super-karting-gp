@@ -14,9 +14,11 @@ static func kerb_height(over: float) -> float:
 	return 0.018 * smoothstep(0.0, 0.40, over) + 0.022 * smoothstep(0.46, 0.68, over) * (1.0 if over < 0.80 else maxf((KERB_WIDTH - over) / 0.15, 0.0)) - 0.018 * smoothstep(0.80, 0.95, over)
 
 ## Every track there is. The first is at the root of the project, the others each in a folder of their own in tracks/, laid out the same.
-const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans", savannah = "Savannah", chicago = "Chicago", san_francisco = "San Francisco", melbourne = "Melbourne"}
+const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans", savannah = "Savannah", chicago = "Chicago", san_francisco = "San Francisco"}
+const LATER: Array[String] = ["san_francisco", "melbourne"]      ## Still being rebuilt: players don't see them yet. #tracks behind the address of a web build shows them, and outside a browser they are always there
+static var all_of_them := not OS.has_feature("web")
 const FIRST := "mooresville"
-const STREET := ["new_orleans", "savannah", "chicago", "san_francisco", "melbourne"]      ## Raced between houses
+const STREET := ["new_orleans", "savannah", "chicago", "san_francisco"]      ## Raced between houses
 var id := FIRST
 var n := 0
 var length := 0.0
@@ -70,7 +72,7 @@ func _on_line(i: int) -> Vector2: i = posmod(i, n); var p := points[i] + lefts[i
 
 static func file(which: String, path: String) -> String: return "res://" + path if which == FIRST else "res://tracks/%s/%s" % [which, path]
 ## Can it be raced here? True for one that still has to be fetched too: main.use_track does that.
-static func here(which: String) -> bool: return loaded(which) or (ALL.has(which) and packs().has(which))
+static func here(which: String) -> bool: return (all_of_them or not which in LATER) and (loaded(which) or (ALL.has(which) and packs().has(which)))
 ## Is it on this device already?
 static func loaded(which: String) -> bool: return ALL.has(which) and FileAccess.file_exists(file(which, "data/track.json"))
 ## The tracks of this build that come as a file of their own: {id: {file, size, sha}}. Written by tools/packs.sh.
