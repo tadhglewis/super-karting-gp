@@ -205,9 +205,9 @@ var _gear_num: Label
 
 ## The driver's right hand and the gear lever. A hand can't be at the lever the moment you press the button, so it goes there when a change is near, as a driver's does: at high revs, or while braking.
 ## Pulled for a gear up, pushed for one down, and the spring brings the lever back to the middle.
-const HAND_OUT := 0.13       ## Seconds from the wheel to the lever
-const HAND_BACK := 0.17
-const STAYS := 0.10          ## and this long it stays there afterwards, in case another gear follows
+const HAND_OUT := 0.30       ## Seconds from the wheel to the lever
+const HAND_BACK := 0.36
+const STAYS := 0.30          ## and this long it stays there afterwards, because another gear often follows
 var reach := 0.0             ## Where the right hand is: 0 on the wheel, 1 on the lever
 var lever := 0.0             ## Where the lever is: 1 pulled, -1 pushed
 var _clicked := false
@@ -217,6 +217,7 @@ var _had := 0
 var _todo := 0               ## Gears that the hand still has to change
 var _stroke := 0.0           ## Seconds since the hand began to pull, 0 when it does not
 var _stay := 0.0
+var _going := 0.0            ## How fast the hand is on its way, 1 is all of it in a second
 var _rpm := 0.0
 var _rise := 0.0
 var _hold := 0.0             ## How far the clutch is pulled
@@ -229,10 +230,11 @@ func _gears(s: KartSim, delta: float) -> void:
 	if delta > 0.0: _rise = lerpf(_rise, clampf((s.rpm - _rpm) / delta, -30000.0, 30000.0), minf(delta * 18.0, 1.0)); _rpm = s.rpm
 	var moving := not s.held and s.speed() > 4.0; var soon := false
 	if moving and s.shifting <= 0.0:
-		if s.throttle > 0.3 and s.gear < 6: soon = s.rpm > 11500.0 and s.rpm + maxf(_rise, 0.0) * 0.20 > KartSim.UP_AT
-		elif s.brake > 0.15 and s.gear > 1: soon = s.speed() / KartSim.RADIUS_R * s.in_gear(s.gear - 1) * 9.5493 < 14300.0
-	_stay = STAYS if _todo != 0 or _stroke > 0.0 or soon else _stay - delta; var out := _stay > 0.0 and moving
-	reach = move_toward(reach, 1.0 if out else 0.0, delta / ((HAND_OUT if _todo == 0 else HAND_OUT * 0.55) if out else HAND_BACK))
+		if s.throttle > 0.3 and s.gear < 6: soon = s.rpm > 10500.0 and s.rpm + clampf(_rise, 0.0, 6000.0) * (HAND_OUT + 0.08 if reach < 1.0 else 0.85) > KartSim.UP_AT and (not s.by_itself or s.worth())
+		elif s.brake > 0.2 and s.gear > 1: soon = s.too_high()
+	# Once the hand leaves the wheel it goes all the way, and once it goes back it only turns round for a gear that has really changed
+	var out := _todo != 0 or _stroke > 0.0 or (soon and (_going >= 0.0 or reach == 0.0)); _stay = STAYS if out or (_going > 0.0 and reach < 1.0) else _stay - delta; out = _stay > 0.0 and moving
+	var pace := (1.0 / HAND_OUT if _todo == 0 else 1.5 / HAND_OUT) if out else -1.0 / HAND_BACK; _going = move_toward(_going, pace, delta * 60.0); reach = clampf(reach + _going * delta, 0.0, 1.0); if reach == (1.0 if _going > 0.0 else 0.0): _going = 0.0
 	if not moving: _todo = 0
 	if _todo != 0 and _stroke == 0.0 and reach > 0.92: _stroke = 0.0001
 	if _stroke > 0.0:      # In 45 ms to the end, held for a moment, and back
@@ -421,8 +423,8 @@ func _arm(a: int, b: Transform3D, turn: Basis) -> void:
 	var roll := 0.0; var hand := Vector3.ZERO; var e := Vector3.ZERO; var hb := turn; var pole := Vector3.ZERO
 	for k in 4:
 		hb = Basis(along, roll) * turn; hand = grip + hb * (h0 - g0)
-		if at_lever > 0.0:      # From the rim to the lever: back off the rim towards the driver, and round the outside of the lever with straight fingers, so that they close on it from there
-			var u_ := smoothstep(0.0, 1.0, at_lever); hb = Basis(hb.get_rotation_quaternion().slerp(hold_way.get_rotation_quaternion(), smoothstep(0.05, 0.75, at_lever))); hand = hand.bezier_interpolate(hand + turn * OFF_RIM, hold_at + palm * TO_GRIP.x + Vector3(0, TO_GRIP.y, TO_GRIP.z), hold_at, u_)
+		if at_lever > 0.0:      # From the rim to the lever: off the rim, over the top of the lever with the palm down, and onto the grip from above
+			var u_ := smoothstep(0.0, 1.0, at_lever); hb = Basis(hb.get_rotation_quaternion().slerp(hold_way.get_rotation_quaternion(), smoothstep(0.05, 0.60, at_lever))); hb = Basis(Vector3.BACK, ROLL * (smoothstep(0.05, 0.40, at_lever) - smoothstep(0.55, 0.95, at_lever))) * hb; hand = hand.bezier_interpolate(hand.lerp(h0, 0.7) + OFF_RIM, hold_at + GearKit.GRIP_WAY.normalized() * TO_GRIP.x + Vector3(TO_GRIP.y, 0, TO_GRIP.z), hold_at, u_)
 		var to := hand - sh; var far := to.length(); if k == 0: sh += to / far * clampf((far - (l1 + l2) * 0.93) * 0.8, 0.0, 0.07); to = hand - sh; far = to.length()
 		var d := clampf(far, absf(l1 - l2) + 0.02, l1 + l2 - 0.004); var dir := to / far; var x := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d); var y := sqrt(maxf(l1 * l1 - x * x, 0.0))
 		pole = Vector3(side * 0.62, -0.80, 0.10); pole = (pole - dir * pole.dot(dir)).normalized(); e = sh + dir * x + pole * y
@@ -443,8 +445,10 @@ func _arm(a: int, b: Transform3D, turn: Basis) -> void:
 
 ## Three bones in each finger, thumb first. As they are modelled they go round the rim of the steering wheel. Two other shapes are worked out from that once: open, on the way, and closed round the grip of the lever, with the thumb over it.
 const HOLD := Vector3(-0.006, 0.0, 0.0)            ## Metres that the fist sits off the middle of the grip: along it, to the driver, to the palm
-const OFF_RIM := Vector3(0.176, -0.076, 0.194)     ## Which way the hand leaves the rim, and from where it comes to the grip: off the palm, up, to the driver. Tried out in test/grip.gd so that no finger goes through the lever
-const TO_GRIP := Vector3(0.065, 0.025, 0.015)
+const OFF_RIM := Vector3(-0.037, 0.007, 0.011)      ## How the hand leaves the rim. These four are tried out in test/grip.gd, so that no finger goes through the lever at any place of the wheel
+const TO_GRIP := Vector3(0.259, 0.061, -0.018)      ## and from where it comes down on the grip: metres along the grip, to the right, to the driver
+const ROLL := 0.9       ## On the way the back of the hand is up, as when you reach for any gear stick
+const LOOSE := 0.30     ## and the fingers are only loose. Straight ones look as if they fly about
 var _fist := Transform3D()
 static var _shapes: Array = []       ## [open, grip]: fifteen turns each
 var _finger: Array[int] = []
@@ -479,7 +483,7 @@ func _aim(f: int, at: Array, to: Array, ways: bool) -> Array:
 
 func _fingers(u: float) -> void:
 	if u == _shut or _finger[0] < 0: return
-	_shut = u; var open := smoothstep(0.0, 0.22, u); var close := smoothstep(0.80, 1.0, u)
+	_shut = u; var open := LOOSE * smoothstep(0.0, 0.20, u); var close := smoothstep(0.65, 1.0, u)
 	for i in 15:
 		var q: Quaternion = Quaternion.IDENTITY.slerp(_shapes[0][i], open).slerp(_shapes[1][i], close); rig.set_bone_pose_rotation(_finger[i], rig.get_bone_rest(_finger[i]).basis.get_rotation_quaternion() * q)
 

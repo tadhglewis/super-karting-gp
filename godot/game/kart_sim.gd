@@ -23,6 +23,7 @@ const RPM := [0.0, 2000.0, 4000.0, 6000.0, 8000.0, 9000.0, 10000.0, 11000.0, 117
 ## The kart with gears: a 125 cc engine with six of them, 48 hp, and brakes on the front wheels too
 const TEETH := [33.0 / 13.0, 29.0 / 16.0, 27.0 / 18.0, 26.0 / 21.0, 31.0 / 29.0, 29.0 / 31.0]
 const PRIMARY := 70.0 / 18.0
+const FINAL := 25.0 / 19.0   ## The chain: a long one, so that every gear lasts
 const RPM_G := [0.0, 3000.0, 6000.0, 8000.0, 9500.0, 10500.0, 11500.0, 12500.0, 13500.0, 14200.0, 14800.0, 15400.0]
 const NM_G := [6.0, 8.0, 11.0, 15.5, 20.5, 24.0, 26.6, 26.8, 25.0, 21.5, 14.0, 0.0]
 const LIMIT_G := 14700.0
@@ -46,6 +47,7 @@ var gear := 1             ## 1 to 6. The kart without gears stays in 1
 var by_itself := true     ## The gears change without you
 var shifting := 0.0       ## Seconds until the next gear is in
 var _spun := 0.0
+var _braked := 0.0
 var _low := 0.0           ## Until it may go down again after going up
 var _wait := 0.0          ## Until it may change by itself again
 
@@ -120,7 +122,7 @@ func mass() -> float: return (96.0 if gears else 84.0) + driver_mass + fuel * 0.
 func speed() -> float: return vel.length()
 func forward() -> Vector3: return -basis.z
 func ratio() -> float: return sprocket / 11.0 if not gears else in_gear(gear)
-func in_gear(g: int) -> float: return PRIMARY * TEETH[g - 1] * (sprocket / 78.0) * (28.0 / 18.0)
+func in_gear(g: int) -> float: return PRIMARY * TEETH[g - 1] * (sprocket / 78.0) * FINAL
 func most_revs() -> float: return LIMIT_G if gears else RPM_MAX
 
 ## One gear up or down. A gear that would burst the engine does not go in.
@@ -136,16 +138,32 @@ func settle() -> void:
 	gear = 1; shifting = 0.0
 	while gear < 6 and speed() / RADIUS_R * in_gear(gear) * 9.5493 > 12600.0: gear += 1
 
-## A good hand on the lever: up near the top of the revs, down while you brake, and never back and forth.
+## The slowest that the road ahead lets you go, within this many seconds.
+func _slowest(secs: float) -> float:
+	var v := speed(); var here := track.locate(pos, at).x; var pace := track.pace(true); var least := 99.0
+	for k in 6: least = minf(least, track.at(pace, here + v * secs * (k + 1) / 6.0))
+	return least
+
+## While braking: is this gear too high to pull out of the corner that comes?
+func too_high() -> bool: return gear > 1 and minf(_slowest(1.6), speed()) / RADIUS_R * 9.5493 * in_gear(gear) < (8500.0 if gear > 2 else 6200.0)      # First is for the start
+
+## Is there road enough for the next gear, or does a corner come first?
+func worth() -> bool: return _slowest(1.5) >= speed() * 0.96
+
+## A good hand on the lever. Up near the top of the revs, but not for the last metres before a corner, where a driver lets the engine sing. Down in one row while braking, to the gear
+## that pulls out of this corner, and no lower: every gear covers a wide piece of the speed, so you are in one for a while. Never back and forth.
 func _pick(delta: float) -> void:
-	_wait -= delta; _low -= delta
+	_wait -= delta; _low -= delta; _braked = _braked + delta if brake > 0.2 else 0.0
 	if _wait > 0.0 or shifting > 0.0 or held: return
-	var turn := vel.dot(-basis.z) / RADIUS_R * 9.5493
+	var turn := vel.dot(-basis.z) / RADIUS_R * 9.5493; var now := turn * in_gear(gear)
 	_spun = _spun + delta if rpm > LIMIT_G - 250.0 else 0.0      # Wheels that only spin for a moment are no reason for the next gear
-	if gear < 6 and (turn * in_gear(gear) > UP_AT or _spun > 0.30 and turn * in_gear(gear + 1) > 8000.0) and throttle > 0.3 and brake < 0.1:
-		if shift(1): _wait = 0.14; _low = 0.45
-	elif gear > 1 and (_low <= 0.0 or brake > 0.3) and turn * in_gear(gear - 1) < (12600.0 if brake > 0.1 or throttle < 0.3 else 11200.0):
-		if shift(-1): _wait = 0.12
+	if gear < 6 and throttle > 0.3 and brake < 0.1 and (now > UP_AT or _spun > 0.30 and turn * in_gear(gear + 1) > 8000.0):
+		if not worth(): _wait = 0.05
+		elif shift(1): _wait = 0.14; _low = 0.8
+	elif gear > 1 and turn * in_gear(gear - 1) < 12800.0:
+		var low := now < (8300.0 if gear > 2 else 6200.0) and (_low <= 0.0 or brake > 0.3)
+		if not low and _braked > 0.26: low = too_high()      # First the foot, then the hand
+		if low and shift(-1): _wait = 0.13
 static func height() -> float: return 0.235
 const SAG := 0.028         ## How far a burst tyre drops the kart
 
