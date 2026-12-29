@@ -126,7 +126,7 @@ func play(yes: bool) -> void:
 func seek(to: float) -> void:
 	to = clampf(to, tape.start(), tape.now())
 	if to < t: main.effects.clear_marks()
-	elif to > t + 0.5: main.effects._last.clear()
+	elif to > t + 0.5: main.effects._last.clear(); main.effects.wreck._seen.clear()      # What came off in what was skipped doesn't come off here
 	t = to; _was = to; _still = false; main.backfire.clear()
 
 ## To the next thing worth seeing, or the one before: a little earlier, so that you see it come.
