@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|many|late|loading|qualifying|damage|safety|rain|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|full|many|late|loading|qualifying|damage|safety|rain|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -33,6 +33,15 @@ func public() -> void:
 	t = run(230.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER)); check(ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER), "over for everyone after %.0f s more" % t)
 	var ends := ps.map(func(p: TestPlayer) -> Array: return p.race.order.map(func(r: Racer) -> int: return r.slot)); check(ends.all(func(e: Array) -> bool: return e == ends[0]), "everyone sees the same result %s" % [ends[0]])
 	var first := a.net.run; t = run(25.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return p.net.run > first and racing(p))); check(t < 24.0, "and the next race is on after %.0f s" % t)
+
+func full() -> void:      # Twenty people and no computer: does everyone get a kart, look smooth to the others, and how much does the server send?
+	for i in 20: var p := player("P%d" % i, 0.03 + 0.006 * (i % 10)); p.net.open(true); run(0.4 if i else 1.0)
+	run(30.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return racing(p))); check(ps.all(func(p: TestPlayer) -> bool: return racing(p)), "all 20 race: %s" % [ps.filter(func(p: TestPlayer) -> bool: return not racing(p)).map(func(p: TestPlayer) -> String: return p.name)])
+	run(5.0); check(room.state.grid.size() == 20 and not grid_ids().any(func(i: String) -> bool: return i.begins_with("c")), "20 karts, no computer"); jumps.clear(); room.bytes = 0; run(30.0); print("  the server sends %.0f KB a second to each" % (room.bytes / 30.0 / 20.0 / 1000.0)); check(room.bytes / 30.0 / 20.0 < 45000.0, "not too much for the server")
+	var ds := []; for p in ps: for o in ps: if o != p: ds.append(o.race.me.sim.pos.distance_to(p.of(o.link.id).sim.pos))
+	ds.sort(); check(ds.size() == 380 and ds[ds.size() * 95 / 100] < 1.0, "others are where they say: %.2f m off in the middle, %.2f m for the worst of 20, %.2f m at most, %d pairs" % [ds[ds.size() / 2], ds[ds.size() * 95 / 100], ds[-1], ds.size()])
+	for i in 6: ps[-1].net.leave(); run(0.2); ps.pop_back()
+	run(3.0); var live: int = room.state.grid.filter(func(g: Dictionary) -> bool: return not g.get("gone", false)).size(); check(live == 14, "six left, and %d karts are still racing" % live)
 
 func alone() -> void:      # Only me in a public race, and the page is loaded again
 	var a := player("Ada"); a.net.open(true); run(15.0, func() -> bool: return racing(a)); run(20.0); var was := a.race.racers.map(func(r: Racer) -> float: return r.done); a.link.close(); ps.erase(a); run(1.5)

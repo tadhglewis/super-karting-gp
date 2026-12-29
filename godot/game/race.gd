@@ -117,6 +117,7 @@ func rival(r: Racer) -> Racer:
 ## Gives a kart to a computer driver, for instance when its player leaves.
 func give_to_computer(r: Racer) -> void:
 	r.who = Racer.COMPUTER; _make_ai(r)
+	if r.pit in [Racer.LANE, Racer.PARKING, Racer.LEAVING] and r.way.is_empty(): join_late_from(r)      # Only their own browser knew the way it was taking in there
 	if phase == GREEN: r.ai.hold = false
 
 func _make_ai(r: Racer) -> void:
@@ -185,6 +186,9 @@ func quali_time() -> float: return 58.0 * track.lap * 1.75
 static func grid_back(slot: int) -> float: return 1.9 + floorf(slot / 2.0) * ROW + (ROW * 0.5 if slot % 2 else 0.0)
 
 ## Joins a race that is already on, from the pits.
+## Someone left while their kart was in the pit lane: it goes on from its box, with the laps it has.
+func join_late_from(r: Racer) -> void: var done := r.done; join_late(r); r.done = maxf(done, r.done)
+
 func join_late(r: Racer) -> void:
 	r.sim.reset(pits.boxes[r.slot % pits.boxes.size()].origin, 0.0); r.sim.held = true; r.pit = Racer.SERVICE; r.pit_i = pits.box_at[r.slot % pits.boxes.size()]; r.service = 0.5; r.clock = 0.0; r.from_pose = _box_pose(r); r.sim.wear_rate = rate(); r.s = track.locate(r.sim.pos, track.nearest(r.sim.pos.x, r.sim.pos.z)).x; r.done = r.s - track.length; r.jobs = []
 

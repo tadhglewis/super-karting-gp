@@ -47,22 +47,22 @@ for _ in range(70):      # Cracks, filled with tar
 out=np.clip(np.dstack([rub,pl,sk]),0,1); out=np.concatenate([out[i*H:(i+1)*H] for i in range(4)],1); Image.fromarray((out*255).astype('u1')).save(D+'/art/marks.png')
 if len(sys.argv)>2: sys.exit()      # A city works its light out itself (tools/city.py)
 # --- light on the land
-S=7; X0,N0=-215,-80; w,h=290*S,285*S; J=json.load(open(D+'/world/world.json')); sun=np.array([-.52,.29,.42]); sun/=np.linalg.norm(sun); per=-sun/sun[1]     # metres along the ground for each metre of height, in x and south
-near=np.fromfile(D+'/data/near.u16','<u2').reshape(570,580)*.001-20; tall=np.zeros((h,w),'f4')      # rows go south to north
+X0,X1,N0,N1=[int(v) for v in T['near'][:4]]; S=7 if X1-X0<300 else 5; w,h=(X1-X0)*S,(N1-N0)*S; J=json.load(open(D+'/world/world.json')); sun=np.array([-.52,.29,.42]); sun/=np.linalg.norm(sun); per=-sun/sun[1]     # metres along the ground for each metre of height, in x and south
+tall=np.zeros((h,w),'f4')      # rows go south to north
 P=lambda a,b:((a-X0)*S,(b-N0)*S)
 for x1,n1,x2,n2,k,t in J['walls']:
     if k==3: continue
     cv2.line(tall,tuple(int(v) for v in P(x1,n1)),tuple(int(v) for v in P(x2,n2)),float({0:.62,1:.56,2:.95 if .06<t<.11 else (4 if t<.06 else 0)}[int(k)]),max(int(t*2*S),1))
 for x,n,a,b,ht,g in J['feet']:
     c,t=np.cos(g),np.sin(g); q=[(x+c*u*a/2-t*v*b/2,n+t*u*a/2+c*v*b/2) for u,v in ((-1,-1),(1,-1),(1,1),(-1,1))]; cv2.fillPoly(tall,[np.array([P(*e) for e in q]).round().astype('i4')],float(ht))
-raw=np.frombuffer(__import__('zstandard').ZstdDecompressor().decompress(open(D+'/world/world.zst','rb').read()),'u1'); TR=Image.open(D+'/art/trees.png'); al=np.array(TR)[...,3].astype('f4')/255
+raw=np.frombuffer(__import__('zstandard').ZstdDecompressor().decompress(open(D+'/world/world.zst','rb').read()),'u1'); TR=Image.open(__file__.rsplit('/',2)[0]+'/godot/art/trees.png' if '/' in __file__ else '../godot/art/trees.png'); al=np.array(TR)[...,3].astype('f4')/255
 sunv=np.ones((h,w),'f4'); cover=np.zeros((h,w),'f4')
 for m in J['insts']:
     if m['kind']!='tree': continue
     b=raw[m['b'][0]:m['b'][0]+m['b'][1]].view('<f4').reshape(-1,16)
     for r in b:
         tx,tn,ht=r[3],-r[11],r[5]; k=int(r[12]+.5)%16
-        if not(-240<tx<100 and -110<tn<230): continue
+        if not(X0-25<tx<X1+25 and N0-30<tn<N1+25): continue
         c=al[k//4*640:k//4*640+640,k%4*640:k%4*640+640]; c=cv2.resize(c,(96,96),interpolation=cv2.INTER_AREA)[::-1]   # from the ground up
         q=np.array([-sun[2],sun[0]]); q=np.array([sun[2],sun[0]]); q/=np.linalg.norm(q); q=q*r[13]     # across the light: east, north
         o=np.array(P(tx,tn)); up=np.array([per[0],-per[2]])*ht*S; sd=q*ht*S*.5
@@ -75,5 +75,4 @@ for m in J['insts']:
 occ=np.zeros((h,w),'f4')
 for rad,wt in ((.25,.30),(.7,.30),(1.8,.25),(5,.25)): b=cv2.GaussianBlur(tall,(0,0),rad*S); occ+=wt*np.clip(b/(rad*1.1+.15),0,1)
 sky=np.clip(1-.75*occ,0,1)*(1-.55*cv2.GaussianBlur(cover,(0,0),2.5*S))
-g=np.array(Image.open(D+'/data/ground.png'))
 print('sun',sunv.mean(),'sky',sky.mean(),out.shape); Image.fromarray((np.dstack([sunv,sky,np.zeros_like(sky)])*255).astype('u1')).save(D+'/art/light.png')
