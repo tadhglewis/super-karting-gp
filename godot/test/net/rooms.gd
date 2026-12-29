@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|many|loading|rain|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|many|late|loading|rain|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -20,7 +20,7 @@ func player(who: String, lag := 0.05) -> TestPlayer: var p := TestPlayer.new(roo
 func racing(p: TestPlayer) -> bool: return p.in_race and p.net.racing and p.race.phase == Race.GREEN
 func grid_ids() -> Array: return room.state.get("grid", []).map(func(g: Dictionary) -> String: return g.id)
 func _go() -> void:
-	seed(3); var o := OS.get_cmdline_user_args(); print(o[0].to_upper()); await call(o[0]); print("  jumps seen: ", jumps); print("DONE ", "with %d FAIL" % bad if bad else "ok"); quit()
+	seed(3 + int(OS.get_environment("SEED"))); var o := OS.get_cmdline_user_args(); print(o[0].to_upper()); await call(o[0]); print("  jumps seen: ", jumps); print("DONE ", "with %d FAIL" % bad if bad else "ok"); quit()
 
 func public() -> void:
 	var a := player("Ada"); a.net.open(true); var t := run(15.0, func() -> bool: return racing(a)); check(racing(a) and t < 10.0, "alone in a public race: green after %.1f s, %d karts" % [t, a.race.racers.size()])
@@ -47,6 +47,14 @@ func many() -> void:      # Twenty karts, and a host who leaves
 	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(false); run(1.0); b.net.enter("FAKES"); c.net.enter("FAKES"); run(1.0); a.net.set_cfg({laps = 3, long = false, level = 1, damage = true, cars = 20}); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c)); check(b.race.racers.size() == 20, "twenty on the grid"); run(14.0)
 	check(_apart(b, c) < 2.0, "Ben and Cat see the same, at most %.2f m apart" % _apart(b, c)); print("  the host's own state: %d bytes" % JSON.stringify(a.link.me).length())
 	a.link.close(); ps.erase(a); run(9.0); check(b.race.racers.filter(func(r: Racer) -> bool: return r.who == Racer.COMPUTER).size() == 18, "Ben drives the other eighteen"); check(_apart(b, c) < 2.0, "still the same, at most %.2f m apart" % _apart(b, c))
+
+func late() -> void:      # Someone comes in while everyone fights: do they see the karts where the others see them? SEED and TRACK change the race
+	var a := player("Ada"); var b := player("Ben"); a.net.open(false); run(1.0); b.net.enter("FAKES"); run(1.0); a.net.set_cfg({cars = 8}); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b)); run(12.0 + float(OS.get_environment("SEED"))); var c := player("Cat"); c.net.enter("FAKES"); run(8.0, func() -> bool: return racing(c)); run(0.7)
+	var most := 0.0; var say := ""
+	for i in 40:
+		run(0.25)
+		for k in b.race.racers.size(): var x := b.race.racers[k]; var y := c.race.racers[k]; var d := x.sim.pos.distance_to(y.sim.pos); if d > most and k < c.race.racers.size(): most = d; say = "%s after %.1f s: %.0f and %.0f m, %.0f and %.0f km/h, pit %d %d, ghost %.1f" % [x.name, 0.7 + i * 0.25, x.done, y.done, x.sim.speed() * 3.6, y.sim.speed() * 3.6, x.pit, y.pit, x.ghost]
+	check(racing(c) and most < 4.0, "at most %.1f m apart: %s" % [most, say])
 
 func loading() -> void:      # The host picks another track, and one player takes long to load it
 	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(false); run(1.0); b.net.enter("FAKES"); c.net.enter("FAKES"); run(1.0); a.net.set_cfg(a.net.cfg.merged({track = "other"}, true)); a.net.track = "other"; a.link.set_mine({t = "other"}); a.net.start(); run(3.0); check(not a.net.busy() and a.net.loading().size() == 2, "waits for those who are loading")

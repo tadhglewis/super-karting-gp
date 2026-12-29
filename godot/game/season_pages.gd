@@ -12,7 +12,7 @@ var menu: Menu:
 var all: Season:
 	get: return main.season
 
-func _init(m: Node) -> void: main = m; Season.switches = m.has_method("use_track")
+func _init(m: Node) -> void: main = m
 
 func _me() -> String: return main.opt.name if main.opt.name else "You"
 static func _th(n: int) -> String: return "%d%s" % [n, "th" if n % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
@@ -91,15 +91,15 @@ func _end(s: Dictionary) -> void:
 
 var _coming := {}
 func _go(s: Dictionary) -> void:
-	var id: String = Season.next(s).track
-	if main.track.id != id and main.has_method("use_track"): await main.call("use_track", id)
+	if main.state != "menu": return      # Pressed twice while the track is changing
+	if not await main.use_track(Season.next(s).track): menu._sub.text = "That track isn't here. Load the page again, and it should be."; return
 	_coming = s; race()
 
 ## Puts everyone on the grid. Also for starting the same race again.
 func race() -> void:
 	var s := _coming; var next := Season.next(s); var r: Race = main.race; var o: Dictionary = main.opt; var paint := Season.colours(s, o.livery); main._trial = false; main._by_myself = true; main._beaten = false; if not "quick" in main._debug_word: Engine.max_physics_steps_per_frame = 4
 	r.clear(); r.judge = true; r.practice = false; r.long = next.long; r.laps = int(next.laps); r.level = roundi(float(s.level) * (main.LEVELS.size() - 1)); r.damage = o.damage
-	if Season.rains: r.sky = _sky(next); r.seed_ = int(next.get("seed", 1))
+	r.sky = _sky(next); r.seed_ = int(next.get("seed", 1)); r.hour = int(next.get("hour", 0))
 	for n: String in Season.grid(s):
 		if n == "": r.add(Racer.ME, _me(), o.number, o.livery, o.style)
 		else: r.add(Racer.COMPUTER, n, Season.PEOPLE[n].number, paint[n], Season.PEOPLE[n].style)

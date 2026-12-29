@@ -15,17 +15,19 @@ var seed_ := 0
 var rain := 0.0           ## 0 none to 1 pouring
 var film := 0.0           ## Water on the road, 0 dry to 1 standing
 var line := 0.0           ## and on the racing line, where the karts sweep it away
+var cloud := 0.0          ## How much of the sky has closed up: it does so before the rain comes
 var pools := PackedVector4Array()    ## Where water stands: x, z, how wide, and 1. The low places of the scan
 var _rain := PackedFloat32Array()    ## One a second
 var _film := PackedFloat32Array()
 var _line := PackedFloat32Array()
+var _cloud := PackedFloat32Array()
 var _speeds: Array[PackedFloat32Array] = []
 
 func dry() -> bool: return kind == DRY
 
 ## `secs`: about how long the race takes.
 func begin(t: Track, what: int, number: int, secs: float) -> void:
-	track = t; kind = clampi(what, DRY, WET); seed_ = number; rain = 0.0; film = 0.0; line = 0.0; _rain.clear(); _film.clear(); _line.clear()
+	track = t; kind = clampi(what, DRY, WET); seed_ = number; rain = 0.0; film = 0.0; line = 0.0; cloud = 0.0; _cloud.clear(); _rain.clear(); _film.clear(); _line.clear()
 	if kind == DRY: return
 	if _speeds.is_empty(): _speeds_for_wet(); _find_pools()
 	var rng := RandomNumberGenerator.new(); rng.seed = number * 7919 + 17; var showers: Array[Vector4] = []      # From, until, how hard, how long it takes to come and go
@@ -44,12 +46,16 @@ func begin(t: Track, what: int, number: int, secs: float) -> void:
 		f = clampf(f + r * 0.050 * (1.0 - f) - 0.0060 * (1.0 - r), 0.0, 1.0)
 		l = clampf(l + r * 0.050 * (1.0 - l) - 0.0060 * (1.0 - r) - 0.0110 * clampf(1.0 - r * 3.0, 0.0, 1.0), 0.0, f)
 		if i >= 0: _rain.append(r); _film.append(f); _line.append(l)
+	for i in _rain.size():      # Clouds come half a minute before the rain and take a minute to go
+		var most := 0.0
+		for q in showers: most = maxf(most, smoothstep(q.x - 35.0, q.x + 5.0, i) * (1.0 - smoothstep(q.y + fade * 0.5, q.y + fade + 60.0, i)))
+		_cloud.append(maxf(0.30, most) if kind == CHANGING else 1.0)
 	at(0.0)
 
 ## Moves to this moment of the race.
 func at(time: float) -> void:
 	if kind == DRY: return
-	rain = _read(_rain, time); film = _read(_film, time); line = _read(_line, time)
+	rain = _read(_rain, time); film = _read(_film, time); line = _read(_line, time); cloud = _read(_cloud, time)
 
 static func _read(a: PackedFloat32Array, time: float) -> float:
 	var x := clampf(time, 0.0, a.size() - 1.001); var i := int(x); return lerpf(a[i], a[i + 1], x - i)

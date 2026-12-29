@@ -410,9 +410,10 @@ for sm in range(35,int(LEN)-10,100):
     for u_ in(1.74,2.26): st.box([p[0]+h[0]*.125,g+u_,p[1]+h[1]*.125],h,.03,.05,.95,(.34,.35,.37),True)      # Bare metal behind, with two rails
     panels.append([float(p[0]-h[0]*.01),g+2.02,float(p[1]-h[1]*.01),float(h[0]),float(h[1]),float(sm2%LEN)])
 poles=[(-98,149),(-138,96),(-88,65),(-166,37),(-42,33),(-1,98),(-76,-24),(13,81),(9.5,66),(-121,6),(-55,129)]
+masts=[]
 for p in poles:
     if edge_gap(*p)<2.6: continue
-    g=float(land(*p)); st.box([p[0],g-.1,p[1]],(1,0),.22,11.,.22,(.55,.56,.57)); st.box([p[0],g+10.8,p[1]],(1,0),2.4,.10,.10,(.5,.5,.52),True)
+    masts.append([p[0],p[1],10.9]); g=float(land(*p)); st.box([p[0],g-.1,p[1]],(1,0),.22,11.,.22,(.55,.56,.57)); st.box([p[0],g+10.8,p[1]],(1,0),2.4,.10,.10,(.5,.5,.52),True)
     for o in (-.9,-.3,.3,.9): st.box([p[0]+o,g+10.9,p[1]],(1,0),.42,.34,.14,(.35,.36,.38),True)
     walls.append([p[0]-.12,p[1],p[0]+.12,p[1],2,.12])
 # The real roads around (geo/roads.json, from OpenStreetMap)
@@ -635,7 +636,7 @@ for v in bloom.values(): inst('bloom',v)
 print('long grass',long_,'leaves',sum(map(len,leaf.values())),'flowers',sum(map(len,bloom.values())))
 import gzip
 open(D+'/world/world.zst','wb').write(__import__('zstandard').ZstdCompressor(level=22).compress(bytes(blob)))
-json.dump(dict(gate=gate_,feet=feet,meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels),open(D+'/world/world.json','w'))
+json.dump(dict(gate=gate_,feet=feet,meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels,masts=masts),open(D+'/world/world.json','w'))
 from collections import Counter
 c=Counter(); 
 for m in meshes: c[m['mat']]+=m['tris']

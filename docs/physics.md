@@ -26,4 +26,5 @@ A single-cylinder two-stroke fires once a turn, so the note is the revs divided 
 - With steering help the kart keeps the pace before the lights by itself.
 - Damage slows you, but marshals can always put you back.
 - Penalties are 3 to 10 seconds. Nobody is thrown out of a race.
-- Not in the game: a slowed race after a crash, a stopped race (red flag), slippery-track flag, rain, weighing.
+- Rain (`game/weather.gd`): showers come from a seed, and water on the road grows with the rain and dries afterwards, first on the racing line, where the karts sweep it away. Slicks lose up to 46% of their grip in deep water; rain tyres hold 16% less than slicks in the dry, hardly change in the wet, and overheat on a dry road. The two are even with the road about a third wet. In the wet the rubber on the line is the slippery part, wet kerb paint is worse, and karts float over puddles, which lie where the scan of the track is low. `test/rain.gd` measures laps for any amount of water. These numbers are our estimates, set so that a wet lap costs 3 to 4 seconds on rain tyres and 20 on slicks.
+- Not in the game: a slowed race after a crash, a stopped race (red flag), slippery-track flag, weighing.

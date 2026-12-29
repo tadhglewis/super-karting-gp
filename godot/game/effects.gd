@@ -3,7 +3,7 @@ extends Node3D
 ## Tyre marks, smoke, dust, grass, bits of rubber and sparks, what the tyres look like, and the dots that show the racing line.
 ## Marks begin where a kart tyre really starts to draw a line: well before it lets go. They stay for the whole race.
 
-const PUFFS := 260
+const PUFFS := 340
 const SEE := 95.0           ## Karts further away than this leave nothing
 const WIND := Vector3(0.9, 0.0, 0.35)
 const BEGIN := 0.56         ## Slip where a faint mark starts. 1 is the most grip
@@ -13,6 +13,7 @@ var _marks: MultiMesh
 var _mk := 0
 var _last := {}             ## Per kart and tyre: where its mark is now
 var _puffs: MultiMesh
+var haze: ShaderMaterial    ## What smoke, dust and spray are drawn with
 var _pk := 0
 var _p: Array = []
 var _dots: MultiMesh
@@ -27,7 +28,7 @@ func setup(t: Track, light := false) -> void:
 	if light: marks_max = 5000
 	var strip := ArrayMesh.new(); var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(-0.5, 0, 1), Vector3(0.5, 0, 1)]); a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]); a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]); a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 2, 1, 1, 2, 3]); strip.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/skid.gdshader"); sm.set_shader_parameter("noise", World.tex("noise")); sm.render_priority = -2; _marks = _many(strip, marks_max, sm)
-	var pq := QuadMesh.new(); pq.size = Vector2.ONE; var pm := ShaderMaterial.new(); pm.shader = load("res://shaders/smoke.gdshader"); pm.set_shader_parameter("noise", World.tex("noise")); pm.set_shader_parameter("sun_way", World.SUN_FROM.normalized()); _puffs = _many(pq, PUFFS, pm)
+	var pq := QuadMesh.new(); pq.size = Vector2.ONE; var pm := ShaderMaterial.new(); pm.shader = load("res://shaders/smoke.gdshader"); pm.set_shader_parameter("noise", World.tex("noise")); pm.set_shader_parameter("sun_way", World.SUN_FROM.normalized()); haze = pm; _puffs = _many(pq, PUFFS, pm)
 	for i in PUFFS: _p.append({t = 9.0, life = 1.0, pos = Vector3.ZERO, vel = Vector3.ZERO, size = 0.1, grow = 1.0, c = Color.WHITE, seed = randf(), solid = false, floor = 0.0})
 	var d := PlaneMesh.new(); d.size = Vector2(0.24, 1.1); var dm := StandardMaterial3D.new(); dm.vertex_color_use_as_albedo = true; dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _dots = _many(d, 34, dm); dots = get_child(get_child_count() - 1)
 
@@ -76,6 +77,8 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 		if away > SEE: _lift(r); continue
 		if (_slow + r.slot) % 6 == 0: _tyres(r, delta * 6.0)
 		var up := track.normal(s.pos.x, s.pos.z) if absf(r.lat) < 7.5 else Vector3.UP; var dirt: Array = _dirt[r]
+		var water: float = 0.0 if s.weather == null or s.weather.dry() else (s.water if r.who != Racer.REMOTE else (s.weather.line if absf(r.lat - track.at(track.line, r.s)) < 1.8 else s.weather.film)); var dry := 1.0 - smoothstep(0.05, 0.35, water)
+		if water > 0.06 and v > 5.0 and away < 75.0: _spray(s, v, water, away, delta)
 		var side_slip := absf(s.vel.dot(s.basis.x)) / maxf(v, 3.0) / 0.115 if r.who == Racer.REMOTE else 0.0
 		for i in 4:
 			var half := (s.width_f if i < 2 else s.width_r) * 0.5; var at := s.pos + s.basis.x * (-half if i % 2 == 0 else half) - s.basis.z * (KartSim.A if i < 2 else -KartSim.B); at.y = track.land(at.x, at.z) + 0.006
@@ -86,7 +89,7 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 			else: slip += s.brake * clampf(v / 12.0, 0.0, 1.0) * 0.30
 			var down := weight > 60.0 and v > 2.0; var dark := 0.0; var mud := 0.0
 			if hard:
-				dark = darkness(slip, weight) * clampf(v / 5.0, 0.0, 1.0) if down else 0.0
+				dark = darkness(slip, weight) * clampf(v / 5.0, 0.0, 1.0) * dry if down else 0.0
 				if dirt[i] > 0.04: mud = clampf(float(dirt[i]) * 1.6, 0.0, 1.0); dark = maxf(dark, float(dirt[i]) * 0.55) if down else 0.0
 				dirt[i] = maxf(dirt[i] - v * delta * 0.022, 0.0)
 			else:
@@ -103,12 +106,12 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 			_mark([r, i], at, up, dark, mud, (0.092 if i < 2 else 0.150) * (0.80 + 0.25 * minf(weight / 500.0, 1.0)))
 			if away > 70.0: continue
 			if hard and down:
-				var hot := clampf((slip - 1.15) * 0.75, 0.0, 1.0) * clampf(v / 8.0, 0.0, 1.0)
+				var hot := clampf((slip - 1.15) * 0.75, 0.0, 1.0) * clampf(v / 8.0, 0.0, 1.0) * dry
 				if hot > 0.03 and randf() < delta * (14.0 + 34.0 * hot): puff(at + Vector3(randfn(0, 0.05), 0.07, randfn(0, 0.05)), s.vel * randf_range(0.18, 0.42) + Vector3(randfn(0, 0.35), 0.35, randfn(0, 0.35)), 0.20, 0.85 + 0.9 * hot, 0.7 + 1.3 * hot, Color(0.80, 0.81, 0.83, 0.10 + 0.34 * hot))
 				if away < 25.0 and slip > 0.75 and randf() < delta * 7.0 * slip: puff(at + Vector3(0, 0.05, 0), s.vel * 0.55 + Vector3(randfn(0, 0.9), randf_range(0.8, 2.4), randfn(0, 0.9)), randf_range(0.012, 0.026), 0.0, 0.6, Color(0.012, 0.012, 0.013, 1.0))
-				if dirt[i] > 0.15 and randf() < delta * 22.0 * dirt[i]: puff(at + Vector3(0, 0.06, 0), s.vel * 0.35 + Vector3(randfn(0, 0.4), 0.4, randfn(0, 0.4)), 0.16, 0.9, 0.8, Color(0.52, 0.45, 0.33, 0.20))
+				if dirt[i] > 0.15 and randf() < delta * 22.0 * dirt[i] * dry: puff(at + Vector3(0, 0.06, 0), s.vel * 0.35 + Vector3(randfn(0, 0.4), 0.4, randfn(0, 0.4)), 0.16, 0.9, 0.8, Color(0.52, 0.45, 0.33, 0.20))
 			elif down and v > 3.0 and randf() < delta * v * 1.6:
-				if randf() < 0.5: puff(at + Vector3(0, 0.06, 0), s.vel * 0.35 + Vector3(randfn(0, 0.7), randf_range(0.5, 1.4), randfn(0, 0.7)), 0.20, 1.3, 1.2, Color(0.50, 0.43, 0.31, 0.32))
+				if randf() < 0.5 * dry: puff(at + Vector3(0, 0.06, 0), s.vel * 0.35 + Vector3(randfn(0, 0.7), randf_range(0.5, 1.4), randfn(0, 0.7)), 0.20, 1.3, 1.2, Color(0.50, 0.43, 0.31, 0.32))
 				else: puff(at + Vector3(0, 0.05, 0), s.vel * 0.45 + Vector3(randfn(0, 0.9), randf_range(1.0, 3.2), randfn(0, 0.9)), randf_range(0.03, 0.07), 0.0, 0.8, Color(0.10, 0.16, 0.035, 1.0) if randf() < 0.7 else Color(0.13, 0.09, 0.05, 1.0))
 		if away < 30.0:
 			# Two-stroke oil in the exhaust: a thin blue haze, most when it gets on the gas
@@ -121,6 +124,14 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 				glow(s.pos + s.basis * Vector3(randf_range(-0.3, 0.3), -0.19, randf_range(-0.2, 0.4)), s.vel * randf_range(0.5, 0.75) + Vector3(0, 0.7, 0), randi_range(5, 9), 1.6)
 		if s.engine > 0.35 and randf() < delta * 16.0 * s.engine: puff(s.pos + s.basis * Vector3(0.45, 0.1, 0.45), s.vel * 0.3 + Vector3(0, 0.9, 0), 0.18, 1.1, 1.5, Color(0.30, 0.31, 0.33, 0.40))
 		if s.bumper > 0.55 and v > 9.0 and away < 60.0 and s.ground[0] != Track.GRASS and s.ground[1] != Track.GRASS and sin(Time.get_ticks_msec() * 0.011 + r.slot) > -0.2 and randf() < delta * 34.0: glow(s.pos + s.basis * Vector3(0.38 * s.steering_side + randfn(0, 0.05), -0.17, -0.90), s.vel * 0.5 + s.basis.x * s.steering_side * 1.2 + Vector3(0, 0.8, 0), randi_range(2, 5), 1.4)     # What holds it is steel, and drags along in fits and starts
+
+## Water that the tyres throw up: a veil behind the back wheels, and drops when you are close. It hides what is in front of whoever follows.
+func _spray(s: KartSim, v: float, water: float, away: float, delta: float) -> void:
+	var much := water * clampf((v - 4.0) / 16.0, 0.0, 1.3)
+	for side: float in [-1.0, 1.0]:
+		var at := s.pos + s.basis.x * side * s.width_r * 0.5 + s.basis.z * (KartSim.B + 0.12); at.y = track.land(at.x, at.z) + 0.05
+		if randf() < delta * (22.0 if away < 30.0 else 12.0) * much: puff(at + Vector3(randfn(0, 0.05), randf_range(0.0, 0.10), randfn(0, 0.05)), s.vel * randf_range(0.45, 0.72) + s.basis.x * side * randf_range(0.0, 0.9) + Vector3(randfn(0, 0.3), randf_range(0.7, 1.7), randfn(0, 0.3)), 0.16, 1.25 + 0.6 * much, randf_range(0.55, 1.05), Color(0.74, 0.78, 0.83, 0.17 + 0.24 * much))
+		if away < 16.0 and randf() < delta * 26.0 * much: puff(at + Vector3(0, 0.08, 0), s.vel * randf_range(0.5, 0.8) + s.basis.x * side * randf_range(0.0, 1.6) + Vector3(randfn(0, 0.5), randf_range(1.0, 3.4), randfn(0, 0.5)), randf_range(0.007, 0.018), 0.0, randf_range(0.3, 0.6), Color(0.80, 0.86, 0.92, 0.55))
 
 ## Bits of bodywork in the colours of whoever was there, and a slap of dust.
 func shards(where: Vector3, hard: float, racers: Array[Racer]) -> void:
@@ -194,14 +205,14 @@ func _tyres(r: Racer, delta: float) -> void:
 		var km: float = m.get_meta("km", 0.0) + s.speed() * delta * 0.001
 		if s.wear[i] < float(m.get_meta("had", 0.0)) - 0.0001: b = 0.0; km = 0.0
 		m.set_meta("km", km); m.set_meta("had", s.wear[i]); var shown := maxf(s.wear[i], 0.16 * (1.0 - exp(-km / 0.35)) + minf(km * 0.045, 0.26))
-		m.set_meta("blister", b); m.set_shader_parameter("worn", shown); m.set_shader_parameter("hot", clampf((s.temp[i] - 50.0) / 60.0, 0.0, 1.0)); m.set_shader_parameter("blister", maxf(b, smoothstep(0.55, 0.9, s.wear[i]) * 0.75)); m.set_shader_parameter("dirt", dirt[i]); m.set_shader_parameter("burst", s.puncture[i]); m.set_shader_parameter("spin", (s.wheel_l if i < 2 else s.axle) / 60.0)
+		m.set_meta("blister", b); m.set_shader_parameter("worn", shown); m.set_shader_parameter("hot", clampf((s.temp[i] - 50.0) / 60.0, 0.0, 1.0)); m.set_shader_parameter("blister", maxf(b, smoothstep(0.55, 0.9, s.wear[i]) * 0.75)); m.set_shader_parameter("dirt", dirt[i]); m.set_shader_parameter("burst", s.puncture[i]); m.set_shader_parameter("grooved", 1.0 if s.wets else 0.0); m.set_shader_parameter("soaked", s.water); m.set_shader_parameter("spin", (s.wheel_l if i < 2 else s.axle) / 60.0)
 
 ## Green where you can stay on the gas, amber and red where to slow down.
 func line(me: Racer, on: bool) -> void:
 	dots.visible = on
 	if not on: return
-	var v := me.sim.speed(); var first := ceilf((me.s + 5.0) / 2.6) * 2.6
+	var v := me.sim.speed(); var first := ceilf((me.s + 5.0) / 2.6) * 2.6; var sky := me.sim.weather; var g := 1.0 if sky == null else minf(sky.here(true, me.sim.wets), 1.0)
 	for i in _dots.instance_count:
-		var s := first + i * 2.6; var p := track.place(s, track.at(track.line, s)); var next := track.place(s + 0.8, track.at(track.line, s + 0.8)); var room := s - me.s; var could := sqrt(maxf(v * v - 2.0 * 7.5 * room, 0.0)); var limit := track.at(track.speed, s) * 0.98; var over := clampf((could - limit) / 3.0 + (0.35 if v > limit and could > limit - 2.5 else 0.0), 0.0, 1.0)
+		var s := first + i * 2.6; var p := track.place(s, track.at(track.line, s)); var next := track.place(s + 0.8, track.at(track.line, s + 0.8)); var room := s - me.s; var could := sqrt(maxf(v * v - 2.0 * 7.5 * g * room, 0.0)); var limit := (track.at(track.speed, s) if g > 0.999 else sky.speed(s, g)) * 0.98; var over := clampf((could - limit) / 3.0 + (0.35 if v > limit and could > limit - 2.5 else 0.0), 0.0, 1.0)
 		var c := Color(0.12, 0.85, 0.25).lerp(Color(1.0, 0.70, 0.05), minf(over * 2.0, 1.0)).lerp(Color(0.95, 0.10, 0.05), maxf(over * 2.0 - 1.0, 0.0)); c = c * 1.7; c.a = 0.85 * clampf((i + 1) / 4.0, 0.0, 1.0) * clampf((_dots.instance_count - i) / 10.0, 0.0, 1.0)
 		var d := (next - p).normalized(); _dots.set_instance_transform(i, Transform3D(Basis.looking_at(d), p + Vector3(0, 0.02, 0))); _dots.set_instance_color(i, c)
