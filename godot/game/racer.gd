@@ -74,6 +74,9 @@ var spun := false
 var ghost := 0.0         ## Seconds in which nobody can hit it, after a rescue
 var hurry := 0.0
 # What kind of driver this is, for the computer ones
+var whole_for := 0.0     ## Seconds that it must have the whole physics, because something touched it
+var short := false       ## Far from everybody: KartSim.glide() moves it
+var trim := 0.0         ## What a computer driver steers against a kart that pulls to one side
 var talent := 0.0        ## Quicker or slower than the level says. A season sets its own, so that a rival stays who they are
 var guard := 0.5         ## How much it covers the inside when someone is close behind
 var calm := 0.5          ## How long it stands someone on its bumper before it makes a mistake

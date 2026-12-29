@@ -359,3 +359,40 @@ func new_tyres() -> void:
 	for i in 4: new_tyre(i)
 
 func new_tyre(i: int) -> void: wear[i] = 0.0; temp[i] = 42.0; puncture[i] = 0.0; strain[i] = 0.0; cut[i] = false
+
+# --- far away
+
+## Whether nobody could tell the short way from the whole one now: it rolls upright on the road, in one piece.
+func can_glide() -> bool:
+	if held or hang > 0.0 or puncture[0] + puncture[1] + puncture[2] + puncture[3] > 0.0 or basis.y.y < 0.95 or maxf(maxf(strain[0], strain[1]), maxf(strain[2], strain[3])) > WARN: return false
+	var f := vel.dot(-basis.z); if f < 7.0 or absf(vel.dot(basis.x)) > f * 0.13 or absf(vel.y) > 2.0: return false
+	var lat := track.locate(pos, at).y; return lat < track.half_l[at] - 0.45 and -lat < track.half_r[at] - 0.45
+
+var _light_t := 0.0
+var _light_heat := PackedFloat32Array([0, 0, 0, 0])
+## The short way for a kart that nobody is near: the same engine, brakes, weight, grip and tyres, but the kart as one piece instead of four wheels on a frame. It costs about an eighth.
+func glide(delta: float) -> void:
+	at = track.nearest(pos.x, pos.z, at); var m := mass(); var up := track.normal(pos.x, pos.z); var ahead := (-basis.z).slide(up).normalized(); var right := ahead.cross(up); var v := maxf(vel.dot(ahead), 0.0); var r := ratio()
+	angle += clampf(steer * 0.40 + steering * steering_side * 0.05 - angle, -7.0 * delta, 7.0 * delta)
+	var hold_ := grip * heat_grip((temp[2] + temp[3]) * 0.5) * wear_grip((wear[2] + wear[3]) * 0.5) * _pressure_grip(2) * G; var side := hold_ * 2.12
+	var ask := tan(angle) / (A + B) * v / (1.0 + v * v * 0.0011); ask = clampf(ask, -side / maxf(v, 1.0), side / maxf(v, 1.0)); spin = Vector3(0, lerpf(spin.y, ask, 1.0 - exp(-16.0 * delta)), 0); var lean := v * spin.y      # m/s² to the left
+	# Along the road: engine and clutch as in advance(), brakes, air, slope, and what cornering costs
+	var want := (torque(rpm) * throttle * ((1.0 - 0.6 * engine) if fuel > 0.0 else 0.0) - (1.0 - throttle) * (0.6 + rpm * 0.00016)) if rpm <= RPM_MAX else -3.0
+	var turning := v / RADIUS_R * r * 9.5493; var hold := lerpf(1800.0, CLUTCH, minf(throttle * 1.15, 1.0)); var drive := 0.0
+	if turning > hold and turning > 3600.0: rpm = turning; drive = want * r * 0.92
+	else: rpm = lerpf(rpm, maxf(turning, hold), minf(delta * 11.0, 1.0)); drive = maxf(want, 0.0) * r * 1.15 * clampf((rpm - 2600.0) / 2400.0, 0.0, 1.0) if throttle > 0.02 else (want * r * 0.92 if turning > 3600.0 else 0.0)
+	var share := absf(lean) / maxf(side, 1.0); var most := hold_ * 1.25 * sqrt(maxf(1.0 - share * share, 0.04)) * m; var push := clampf((drive - brake * 260.0) / RADIUS_R, -most, most)
+	var air := 0.36 * (1.0 - 0.45 * tow) * v * v + 30.0 + 0.0077 * m * G + m * absf(lean) * share * SCRUB
+	var a := (push - air) / (m + (0.135 + 0.00095 * r * r) / (RADIUS_R * RADIUS_R)) - G * ahead.y; var was := v; v = maxf(v + a * delta, 0.0)
+	var turned := Basis(up, spin.y * delta); ahead = turned * ahead; right = turned * right; up = basis.y.lerp(up, 0.35).normalized(); right = ahead.cross(up).normalized(); basis = Basis(right, up, -up.cross(right))
+	var out := B * spin.y - lean / 21.0 * 0.075 * v; vel = ahead * v - right * out; pos += vel * delta; pos.y = lerpf(pos.y, track.land(pos.x, pos.z) + height() - 0.004, 0.35)
+	axle = v / RADIUS_R + push / m * 0.10; wheel_l = v / RADIUS_F; wheel_r = wheel_l; _phase += axle * delta; twist *= 0.8; twist_speed = 0.0; kerb = 0.0; kick *= 0.8; shake = lerpf(shake, 0.02 * v / 20.0, 0.1); _last_vel = vel; bite = side
+	g_force = g_force.lerp(Vector3(-lean, 0.0, (v - was) / delta) / G, 0.35)
+	for i in 4:
+		var way := 1.0 if i & 1 else -1.0; load[i] = maxf(m * G * (0.215 if i < 2 else 0.285) + way * lean * m * (0.105 if i < 2 else 0.145) - (v - was) / delta * m * 0.11 * (1.0 if i < 2 else -1.0), 0.0); _press[i] = load[i]; squash[i] = load[i] / (KF if i < 2 else KR); slip[i] = share * 0.92 + (0.35 * absf(push) / most if i > 1 else 0.0); ground[i] = Track.ASPHALT; _slip_y[i] = -lean / 21.0 * 0.07
+		_light_heat[i] += (load[i] if i > 1 else m * G * 0.28) * WARMS * (share * share * 0.115 * v + (absf(push) / most * 0.03 * v if i > 1 else 0.0)) * delta
+	_light_t += delta
+	if _light_t > 0.06: _tyres(_light_t, _light_heat); _light_t = 0.0; _light_heat.fill(0.0)
+	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * 0.00245) * wear_rate, 0.0)
+const SCRUB := 0.24       ## How much of the push to the side holds the kart back
+const WARMS := 1.5        ## Heat and wear against the whole way, over a lap
