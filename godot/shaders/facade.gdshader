@@ -11,7 +11,7 @@ void fragment() {
 	vec2 p = UV; vec2 px = fwidth(p) + 1e-4; float seed = own.a; float h = size.y; float w = size.x; vec3 n = texture(noise, p * 0.05 + seed * 7.0).rgb; vec3 fine = texture(noise, p * 0.55 + seed * 3.0).rgb;
 	// As tools/city.py counts them: a ground floor of 4.1 m and floors of 3.7 m above, all stretched by the same bit
 	float floors = look.x > 0.5 ? look.x : max(1.0, floor((h - 4.7) / 3.7 + 0.5) + 1.0); float k = (h - 0.6) / (4.1 + 3.7 * (floors - 1.0)); float y = p.y / k; float at = y < 4.1 ? 0.0 : floor((y - 4.1) / 3.7) + 1.0; float up = at < 0.5 ? y : y - 4.1 - 3.7 * (at - 1.0);
-	float bays = max(1.0, floor(w / 2.55 + 0.5)); float bw = w / bays; float bay = floor(p.x / bw); float x = (fract(p.x / bw) - 0.5) * bw; float has = step(1.9, w) * step(at, floors - 0.5) * step(4.0, h);
+	float bays = max(1.0, floor(w / 2.55 + 0.5)); float bw = w / bays; float bay = floor(p.x / bw); float x = (fract(p.x / bw) - 0.5) * bw; float has = step(look.z > 2.5 && sash > 0.5 ? 0.95 : 1.9, w) * step(at, floors - 0.5) * step(4.0, h);
 	float tall = at < 0.5 ? 2.95 : 2.55; float low = at < 0.5 ? 0.18 : 0.22; float shop = at < 0.5 ? (look.z > 0.5 ? step(1.5, look.z) * step(look.z, 2.5) : step(0.62, hash(vec2(seed * 91.0, 3.0)))) : 0.0; has *= at < 0.5 ? step(look.z, 2.5) : 1.0; float half_ = mix(0.52, bw * 0.40, shop); if (sash > 0.5 && at > sash - 0.5) { tall = 1.75; low = 0.95; half_ = 0.50; }
 	vec3 c = own.rgb; float r = 0.9; float clay = look.w > 0.5 ? step(1.5, look.w) * step(look.w, 2.5) : step(0.8, seed);
 	// Plaster that has come off here and there, or brick with pale joints

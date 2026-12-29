@@ -14,9 +14,9 @@ static func kerb_height(over: float) -> float:
 	return 0.018 * smoothstep(0.0, 0.40, over) + 0.022 * smoothstep(0.46, 0.68, over) * (1.0 if over < 0.80 else maxf((KERB_WIDTH - over) / 0.15, 0.0)) - 0.018 * smoothstep(0.80, 0.95, over)
 
 ## Every track there is. The first is at the root of the project, the others each in a folder of their own in tracks/, laid out the same.
-const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans", savannah = "Savannah", chicago = "Chicago"}
+const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans", savannah = "Savannah", chicago = "Chicago", san_francisco = "San Francisco"}
 const FIRST := "mooresville"
-const STREET := ["new_orleans", "savannah", "chicago"]      ## Raced between houses
+const STREET := ["new_orleans", "savannah", "chicago", "san_francisco"]      ## Raced between houses
 var id := FIRST
 var n := 0
 var length := 0.0
@@ -43,6 +43,9 @@ var window := Vector4(-215, -80, 290, 285)   ## The part the scan is fine in: we
 var _nw := 580
 var _nh := 570
 var _fine := 2.0         ## Heights to a metre there
+var bricks := -Vector2.ONE      ## From where to where, in metres along the lap, the road is laid with bricks, and has cable car rails in it
+var cable := -Vector2.ONE
+var _tick := 0.001        ## Metres in one step of the stored heights
 var _gw := 1160
 var _gh := 1140
 var _x0 := -215.0
@@ -91,7 +94,9 @@ func _init(which := FIRST) -> void:
 	for i in n:
 		var d := points[(i + 1) % n] - points[(i - 1 + n) % n]; d.y = 0.0; d = d.normalized()
 		heads.append(d); lefts.append(Vector3(d.z, 0, -d.x))
-	_near = _read(path("data/near.gz"), _nw * _nh); _far = _read(path("data/far.gz"), 200 * 200)
+	if it.has("bricks"): bricks = Vector2(it.bricks[0], it.bricks[1])
+	if it.has("cable"): cable = Vector2(it.cable[0], it.cable[1])
+	_tick = it.get("tick", 0.001); _near = _read(path("data/near.gz"), _nw * _nh); _far = _read(path("data/far.gz"), 200 * 200)
 	_ground = FileAccess.get_file_as_bytes(path("data/ground.gz")).decompress(_gw * _gh, FileAccess.COMPRESSION_GZIP)
 	for i in n:
 		var key := _cell(points[i].x, points[i].z)
@@ -104,7 +109,7 @@ static func _cell(x: float, z: float) -> int: return int(floorf((x + 500.0) / 16
 
 func _read(from: String, count: int) -> PackedFloat32Array:
 	var raw := FileAccess.get_file_as_bytes(from).decompress(count * 2, FileAccess.COMPRESSION_GZIP); var out := PackedFloat32Array(); out.resize(count); var v := 0      # tools/pits.py packs them: each a step from the one before
-	for i in count: v = (v + raw[i] + (raw[count + i] << 8)) & 0xffff; out[i] = v * 0.001 - 20.0
+	for i in count: v = (v + raw[i] + (raw[count + i] << 8)) & 0xffff; out[i] = v * _tick - 20.0
 	return out
 
 ## Smooth height of the land, without kerbs.
