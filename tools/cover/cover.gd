@@ -9,6 +9,15 @@ class Early extends Node:
 class Painter extends Node:
 	var on := false
 	func _process(_d: float) -> void: if on: RenderingServer.force_draw(true, Engine.time_scale / 60.0)
+## Drives as the computer does, until it is time to slide: [seconds, steering, brake], the last one that has begun counts
+class Stunt extends AiDriver:
+	var says := []
+	var t := -1.0
+	func drive(delta: float) -> void:
+		super.drive(delta)
+		if t < 0.0: return
+		for x: Array in says: if t >= x[0]: sim.throttle = 0.0; sim.steer = x[1]; sim.brake = x[2]
+		t += delta
 var main: Node
 var p: Dictionary
 var was := {}
@@ -29,6 +38,8 @@ func _go() -> void:
 	for k: String in p.opt: main.opt[k] = type_convert(p.opt[k], typeof(main.opt[k]))
 	seed(int(p.seed)); await main._solo(); main.world.sun.shadow_enabled = true; var R: Race = main.race; var me: Racer = R.me; R._make_ai(me); var q: Dictionary = p.clip; main.hud.modulate.a = 0.0
 	if p.has("skill"): me.ai.skill = p.skill
+	if q.has("slide"):
+		var stunt := Stunt.new(me.sim, me.ai.skill); stunt.nerve = me.ai.nerve; stunt.offset = me.ai.offset; stunt.want_offset = me.ai.want_offset; stunt.says = q.slide; me.ai = stunt
 	while R.phase != Race.GREEN or R.time < q.t: await process_frame
 	var r: Racer = me if str(q.get("who", "me")) == "me" else R.order[int(q.who)]; var c: Camera3D = main.cam; var state := {t = 0.0, way = Vector3.ZERO, steer = r.view.steered, v = r.view._steer_v, off = 0.0}
 	if q.has("steer"): state.off = q.steer - r.view.steered
@@ -37,10 +48,15 @@ func _go() -> void:
 	var first := Early.new(); first.process_priority = -1000; root.add_child(first); first.f = func(_d: float) -> void: r.view.steered = state.steer; r.view._steer_v = state.v
 	var last := Early.new(); last.process_priority = 1000; root.add_child(last)
 	var paint := Painter.new(); paint.process_priority = 2000; root.add_child(paint)
+	if q.has("slide"):
+		me.ai.t = 0.0
+		for z: Racer in R.racers.duplicate(): if z != me and (me.sim.basis.inverse() * (z.sim.pos - me.sim.pos)).z > 0.5: R.retire(z)      # Whoever is behind would drive through the camera
 	var hold: float = q.get("hold", 0.0); var swing: float = q.get("swing", 2.3); var dive: float = q.get("dive", 1.4); var move: float = q.get("move", 3.0)
 	last.f = func(d: float) -> void:
 		var t: float = state.t; state.t += d; state.steer = r.view.steered; state.v = r.view._steer_v; c.h_offset = 0; c.v_offset = 0; var kart := r.view.global_transform
 		if q.kind == "out": t = hold + move * (1.0 - clampf((t - 0.05) / float(q.out), 0.0, 1.0))      # The way in, backwards
+		if q.has("pops") and state.t - d >= q.pops[0][0]: r.sim.strain[int(q.pops[0][1])] = 1.5; q.pops.remove_at(0); if q.pops.is_empty(): q.erase("pops")      # The tyres go one after the other: [[seconds, which], ...]
+		if q.has("mine") and state.t - d >= q.mine[0][0]: main.backfire.bang(r, q.mine[0][1]); q.mine.remove_at(0); if q.mine.is_empty(): q.erase("mine")      # Our own backfires
 		if q.has("burst") and state.t - d >= q.burst and not state.has("gone"): state.gone = true; r.sim.strain[int(q.get("tyre", 0))] = 1.5
 		if q.has("bang") and state.t - d >= q.bang[0][0]:      # The nearest kart ahead backfires, as they do when they brake: [[seconds, how hard], ...]
 			var near: Racer = null; for z: Racer in R.racers: var at: Vector3 = r.sim.basis.inverse() * (z.sim.pos - r.sim.pos); if z != r and at.z < -1.5 and (near == null or z.sim.pos.distance_to(r.sim.pos) < near.sim.pos.distance_to(r.sim.pos)): near = z
@@ -52,7 +68,8 @@ func _go() -> void:
 		var seat := Transform3D(kart.basis.orthonormalized() * Basis(Vector3.RIGHT, TILT), r.view.eye())
 		if into >= 1.0: c.global_transform = seat; c.fov = FOV; r.view.bare_head = true
 		else:
-			var k := ease5((t - hold) / swing); var fwd := Vector3(-r.sim.basis.z.x, 0, -r.sim.basis.z.z).normalized(); state.way = fwd if state.way == Vector3.ZERO else state.way.lerp(fwd, 1.0 - exp(-d * 10.0)).normalized(); var f := Basis.looking_at(state.way)
+			var k := ease5((t - hold) / swing); var fwd := Vector3(-r.sim.basis.z.x, 0, -r.sim.basis.z.z).normalized(); if q.has("slide") and r.sim.speed() > 4.0: fwd = fwd.slerp(Vector3(r.sim.vel.x, 0, r.sim.vel.z).normalized(), smoothstep(0.0, 0.3, state.t - float(q.slide[0][0])))      # The kart turns under the camera while it slides
+			state.way = fwd if state.way == Vector3.ZERO else state.way.lerp(fwd, 1.0 - exp(-d * 10.0)).normalized(); var f := Basis.looking_at(state.way)
 			var e := v3(q.eye); var turn := atan2(e.x, e.z); var way := lerpf(turn, PI, k); var out: float = lerpf(Vector2(e.x, e.z).length(), 2.3, k); var up: float = lerpf(e.y, 1.3, k) + sin(k * PI) * 0.3; var at := kart.origin
 			c.global_position = at + f * Vector3(sin(way) * out, up, -cos(way) * out); c.global_position.y = maxf(c.global_position.y, main.track.land(c.global_position.x, c.global_position.z) + 0.15)
 			var behind := at + f * Vector3(0, 1.3, 2.3); var ahead := f * Vector3(0, -0.13, -1).normalized(); c.look_at((at + f * (v3(q.at) * Vector3(1, 1, -1))).lerp(behind + ahead * 5.0, k)); c.global_basis = c.global_basis.orthonormalized().slerp(Basis.looking_at(ahead), smoothstep(0.7, 1.0, k)); c.fov = lerpf(q.fov, 58.0, k)

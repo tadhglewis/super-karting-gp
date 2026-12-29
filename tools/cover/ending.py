@@ -14,7 +14,7 @@ def race(s):
     for i in range(30,len(R)-24):
         w=R[i:i+24]
         if min(x[2] for x in w[:12])<84 or min(x[2] for x in w)<65 or max(abs(x[3]) for x in w[:4])>.05: continue
-        if any(-6.0<d<-.8 and -.9<x<2.6 for q in w[4:] for d,x,_ in q[5]): continue      # the camera's place, behind and to the right
+        if any(-1<d<5 and -4.5<x<-.7 or 0<d<7 and abs(x)<2 for q in w[4:] for d,x,_ in q[5]): continue      # the camera's place, in front and to the left, and the way the kart slides
         ahead=sum(1 for d,x,_ in w[14][5] if 1<d<13)
         best.append((min(ahead,3)*.4+w[8][2]/60,s,round(w[0][0],2),w[0][2],w[-1][2],ahead))
     return best
