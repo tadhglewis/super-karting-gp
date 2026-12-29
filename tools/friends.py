@@ -36,8 +36,8 @@ async def main():
                 await a.wait_for_timeout(1500); check(await until(a,"kw.net.track!=='mooresville'&&kw.track===kw.net.track&&kw.state==='menu'",40),'the host has the other track')
             if os.environ.get('SKY'):        # Weather and time of day, as in "2,4": the last two rows before LEAVE
                 await a.wait_for_timeout(700); await pick_up(a,2 if os.environ.get('TRACK') else 0); sky,hour=map(int,os.environ['SKY'].split(','))
-                for k in ['ArrowDown']*9+['ArrowRight']*sky+['ArrowDown']+['ArrowRight']*hour: await a.keyboard.press(k,delay=120); await a.wait_for_timeout(150)
-                await a.screenshot(path=OUT+'/sky.png'); await pick_up(a,10)
+                for k in ['ArrowDown']*10+['ArrowRight']*sky+['ArrowDown']+['ArrowRight']*hour: await a.keyboard.press(k,delay=120); await a.wait_for_timeout(150)
+                await a.screenshot(path=OUT+'/sky.png'); await pick_up(a,11)
             g=await person('Ben',AT(1)+'&dl-room='+code); await name(g,'Ben'); check(await until(a,"kw.net.here===2"),'Ben came by the link'); await g.wait_for_timeout(500); await a.screenshot(path=OUT+'/room.png')
             if os.environ.get('TRACK'): check(await until(g,"kw.net&&kw.track===kw.net.track&&kw.state==='menu'",40),'and Ben got it too'); await pick_up(a,0 if os.environ.get('SKY') else 2)
             await a.keyboard.press('Enter',delay=150); check(all(await asyncio.gather(until(a,green),until(g,green))),'racing'); await a.keyboard.down('ArrowUp'); await g.wait_for_timeout(5000); await same([a,g],'both see the same')
@@ -60,8 +60,8 @@ async def main():
             check(all(await asyncio.gather(until(a,green,30),until(g,green,30))),'both are in the next race'); await g.wait_for_timeout(3000); await same([a,g],'both see the same')
         elif STORY=='quali':     # Qualifying, and the race that follows it by itself. Takes four minutes
             a=await person('Ada',AT(0)); await pick(a,2); await name(a,'Ada'); check(await until(a,"kw.net?.code&&kw.page==='room'"),'a room'); await a.wait_for_timeout(700)
-            for k in ['ArrowDown']*8+['ArrowRight']: await a.keyboard.press(k,delay=120); await a.wait_for_timeout(150)
-            await a.screenshot(path=OUT+'/quali-row.png'); await pick_up(a,8); g=await person('Ben',AT(1)+'&dl-room='+(await kw(a))['net']['code']); await name(g,'Ben'); await until(a,"kw.net.here===2"); await g.wait_for_timeout(700); await g.screenshot(path=OUT+'/quali-guest.png')
+            for k in ['ArrowDown']*9+['ArrowRight']: await a.keyboard.press(k,delay=120); await a.wait_for_timeout(150)
+            await a.screenshot(path=OUT+'/quali-row.png'); await pick_up(a,9); g=await person('Ben',AT(1)+'&dl-room='+(await kw(a))['net']['code']); await name(g,'Ben'); await until(a,"kw.net.here===2"); await g.wait_for_timeout(700); await g.screenshot(path=OUT+'/quali-guest.png')
             await a.keyboard.press('Enter',delay=150); check(all(await asyncio.gather(until(a,green+"&&kw.net.part===1"),until(g,green+"&&kw.net.part===1"))),'both are in the qualifying')
             for q in (a,g): await q.keyboard.press('Escape',delay=100)      # Their karts drive themselves
             await g.wait_for_timeout(8000); await same([a,g],'both see the same')
