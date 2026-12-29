@@ -38,6 +38,8 @@ var wait := 0.0          ## How long this one sleeps when the lights go out
 var react := -1.0        ## How long I did
 var fresh_hit := 0.0     ## Seconds since someone ran into it
 var hit_by: Racer
+var broke_by: Racer      ## Who bent something on this kart
+var fails_at := 0.0      ## Metres into the race where something breaks by itself. 0 is never
 var told_tyres := false
 var told_stop := -1
 # Pits
@@ -71,7 +73,5 @@ var calm := 0.5          ## How long it stands someone on its bumper before it m
 var pressed := 0.0       ## Seconds someone has been right behind it
 var cover := 0.0         ## The one move it may make to defend, in metres off the line
 var cover_for := 0.0
-var grudge: Racer        ## Who ran into it. It wants that place back
-var grudge_for := 0.0
 var passes := 0          ## Karts I went past
 var slip_time := 0.0

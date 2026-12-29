@@ -37,7 +37,7 @@ func _go() -> void:
 		main.opt.races = 9; main.opt.cars = 5; main.opt.camera = 1; main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); while main.race.time < 13.0: await process_frame
 		me.sim.puncture[3] = 1.0; await wait(0.12); await shot("e1"); await wait(0.35); await shot("e2"); await wait(0.8); await shot("e3")
 		main.effects.shards(me.sim.pos + me.sim.basis.x * 0.6, 8.0, main.race.racers); main._hit(me.sim.pos + me.sim.basis.x * 0.6, 8.0, 4, true); await wait(0.1); await shot("e4")
-		me.sim.new_tyre(3); me.ai = null; me.sim.hang = 1.0; me.sim.hang_way = 1.0; for i in 50: me.sim.hang = 1.0; me.sim.hang_way = 1.0; me.sim.steer = 0.5; me.sim.throttle = 0.8; me.sim.calm = 0.6; await process_frame
+		main._jolt = 0.0; me.sim.new_tyre(3); me.ai = null; me.sim.hang = 1.0; me.sim.hang_way = 1.0; for i in 50: me.sim.hang = 1.0; me.sim.hang_way = 1.0; me.sim.steer = 0.5; me.sim.throttle = 0.8; me.sim.calm = 0.6; await process_frame
 		await shot("e5"); print(Engine.time_scale)
 		me.sim.reset(main.track.place(60.0, -2.0), main.track.heading(60.0)); me.sim.vel = me.sim.forward() * 17.0; me.sim.axle = 17.0 / KartSim.RADIUS_R; main.hud.note_for = 0.0; main.controls.help = 1; main.controls.device = Controls.TOUCH; main.controls.touch_steer = Controls.BUTTONS; var top := 0.0
 		for f in 170:      # Turn in, brake, gas, let go
@@ -47,6 +47,18 @@ func _go() -> void:
 		main.controls._touch = {}; main.controls.device = Controls.KEYS; main.race.me.sim.reset(main.track.place(main.race.me.s, 0.0), main.track.heading(main.race.me.s)); main.race.me.sim.vel = main.race.me.sim.forward() * 15.0; await wait(0.2); main._slid = 1.3; main.hud.note_for = 0.0; for i in 5: await process_frame; print(main._slid, " ", main._caught, me.sim.ground, me.pit, main.race.phase, " ", main.hud.note_for)
 		await wait(0.6)
 		print("slid ", top, " note ", main.hud.note, " / ", main.hud.note_sub); await shot("e6")
+	if "temper" in a[1]:   # They break, limp, pit and pay it back, as I would see it
+		main.opt.races = 9; main.opt.cars = 7; main.opt.laps = 3; main.opt.camera = 1; seed(106); main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); var R: Race = main.race; var n := {}
+		R.said.connect(func(k: String, m: Dictionary) -> void: if k in ["grudge", "payback", "even", "justice", "rival_pits", "cracked"]: print("%.1f %s %s" % [R.time, k, m]); n[k] = -0.35)
+		while R.time < 14.0: await process_frame
+		var by := R.racers.filter(func(q: Racer) -> bool: return q != me); by.sort_custom(func(x: Racer, y: Racer) -> bool: return Temper.spite(x) > Temper.spite(y)); var foe: Racer = by[0]; var broke: Racer = by[-1]
+		R.temper.struck(me, foe, 6.0); await wait(0.3); await shot("t0"); broke.sim.engine = 0.7; broke.sim.steering = 0.5; broke.sim.bumper = 0.8; me.ai.skill = 0.9; var i := 1; var seen_box := false
+		while R.phase != Race.OVER and i < 16 and R.time < 190.0:
+			await process_frame
+			for k: String in n.keys():
+				n[k] += 1.0 / 60
+				if n[k] > 0.35 and n[k] < 0.367 or (k == "payback" and n[k] > 1.2 and n[k] < 1.217): await shot("t%d_%s" % [i, k]); i += 1
+			if broke.pit != Racer.TRACK and not seen_box and me.sim.pos.distance_to(broke.sim.pos) < 30.0: seen_box = true; await shot("t%d_pitting" % i); i += 1
 	if "pit" in a[1]:      # The way into the pits with a burst tyre
 		main.opt.races = 9; main.opt.cars = 7; main.opt.camera = 1; main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); while main.race.time < 5.0: await process_frame
 		await shot("q0"); me.sim.puncture[2] = 1.0; me.wants_pit = false; me.ai.top = 14.0; var L: float = main.track.length; var i := 1

@@ -1,19 +1,17 @@
 class_name PitBoxes
 extends Node3D
-## The boxes in the pits. Each kart has one in its own colour, with its number on the ground, a lift in the floor, and a board on an arm that comes down in front of it and goes up when it may leave.
-## Nobody works there: the lift does it.
+## The boxes in the pits. Each kart has one in its own colour, with its number on the ground, a lift in the floor, and a signal beside it: red while you are served, green when you may leave.
+## Nobody works there: the lift does it. The signal and the lift are modelled in tools/blender/signal.py.
 
 signal gun(r: Racer)      ## A wheel nut comes off or goes on
 
-const POLE := [Vector3(0.04, 1.0, 0.0), Vector3(0.94, 0.02, -0.34)]      ## Which way the arm points, waiting and at work
-const LONG := 1.36                               ## From the hinge to the middle of the board
-const HINGE := 0.62
 const RISE := 0.32                               ## How far the lift goes up, as in Race
 var race: Race
 var light := false
 var _key := 0
 var _look := 0
 var _teams: Array[Dictionary] = []
+static var _made := {}
 
 func setup(r: Race) -> void: race = r; light = r.world.light
 
@@ -31,11 +29,11 @@ func _words(size: int, metres: float) -> Label3D:
 ## Everything of a box that belongs to its kart. `b` is where the kart stands, its nose to -z.
 func _build() -> void:
 	for n in get_children(): n.queue_free()
-	_teams.clear(); var far := 38.0 if light else 75.0; var T := race.track; var paint := PlaneMesh.new(); var rear: Mesh = null
-	var pole := CylinderMesh.new(); pole.top_radius = 0.014; pole.bottom_radius = 0.014; pole.height = LONG + 0.40; pole.radial_segments = 8; pole.rings = 1; var plate := BoxMesh.new(); plate.size = Vector3(0.50, 0.50, 0.014); var steel := _mat(Color(0.75, 0.75, 0.74), 0.4); steel.metallic = 0.6
+	if _made.is_empty(): var it: Node = load("res://models/signal.scn").instantiate(); for w: String in ["signal", "frame", "bed", "arm"]: _made[w] = (it.get_node(w) as MeshInstance3D).mesh
+	_teams.clear(); var far := 38.0 if light else 75.0; var T := race.track; var rear: Mesh = null
 	for r in race.racers:
 		if r.slot >= race.pits.boxes.size(): continue
-		var b := race.pits.boxes[r.slot]; var up := T.normal(b.origin.x, b.origin.z); var c: Array = livery(r); var t := {r = r, box = b, work = 0.0, board = 0.0, yaw = 0.0, since = 0.0, was = 0, side = [0.0, 0.0], done = 0, say = ""}
+		var b := race.pits.boxes[r.slot]; var up := T.normal(b.origin.x, b.origin.z); var c: Array = livery(r); var t := {r = r, box = b, since = 0.0, red = 0.0, green = 0.0}
 		var on := func(x: float, z: float) -> Vector3: var p := b * Vector3(x, 0, z); p.y = T.land(p.x, p.z); return p
 		var flat := Basis(b.basis.x.slide(up).normalized(), up, b.basis.x.slide(up).normalized().cross(up))
 		for q: Array in [[0.0, 1.52, 1.90, 0.34, c[0]], [0.0, 1.30, 1.90, 0.07, c[1]], [0.0, -1.42, 1.90, 0.22, c[0]]]:      # Bands of paint behind the kart and before it
@@ -46,24 +44,17 @@ func _build() -> void:
 		var stack: Vector3 = on.call(1.47, 1.02); var rub := KartView.rubber(false)
 		for i in 4: var n := MeshInstance3D.new(); n.mesh = rear if i < 2 else r.view.whole(0); n.material_override = rub; n.transform = Transform3D(b.basis * Basis(Vector3.UP, i * 1.3) * Basis(Vector3.BACK, PI / 2), stack + Vector3(sin(i * 2.1) * 0.012, [0.108, 0.322, 0.500, 0.640][i], cos(i * 3.3) * 0.012)); n.visibility_range_end = far; add_child(n)
 		_thing(race.world.kit.fuel, race.world.mats.props, Transform3D(b.basis * Basis(Vector3.UP, 1.1 + r.slot), on.call(1.47, -1.22)), far, Color(1.0, 0.55, 0.45, 0.0))
+		for q: Array in [[1.47, 1.02, 0.62, 0.62], [1.47, -1.22, 0.62, 0.50], [1.50, -1.92, 0.74, 0.74]]:      # Everything stands on the ground, so the light under it is gone
+			var n := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(q[2], q[3]); n.mesh = pm; n.material_override = r.view.blob.material_override; n.transform = Transform3D(flat, on.call(q[0], q[1]) + Vector3(0, 0.020, 0)); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.visibility_range_end = far; add_child(n)
 		if r.slot == 0: _thing(race.world.kit.cart, race.world.mats.props, Transform3D(b.basis * Basis(Vector3.UP, 0.2), on.call(-1.95, -0.9)), 90.0)
-		var post := Node3D.new(); add_child(post); post.transform = Transform3D(b.basis, on.call(1.50, -1.92)); t.post = post
-		var leg := MeshInstance3D.new(); var lm := BoxMesh.new(); lm.size = Vector3(0.11, HINGE + 0.10, 0.11); leg.mesh = lm; leg.material_override = _mat(c[0], 0.45); leg.position.y = lm.size.y * 0.5; post.add_child(leg)
-		var foot := MeshInstance3D.new(); var fm := BoxMesh.new(); fm.size = Vector3(0.24, 0.02, 0.24); foot.mesh = fm; foot.material_override = _mat(Color(0.20, 0.20, 0.21), 0.7); foot.position.y = 0.01; post.add_child(foot)
-		# The lift: a plate in the floor on two crossed pairs of legs
-		var lift := {}; var bed := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.44, 0.022, 0.92); bed.mesh = bm; bed.material_override = steel; add_child(bed); lift.bed = bed; lift.legs = []
-		for i in 4: var bar := MeshInstance3D.new(); var xm := BoxMesh.new(); xm.size = Vector3(0.026, 0.035, 0.86); bar.mesh = xm; bar.material_override = leg.material_override; add_child(bar); lift.legs.append(bar)
-		t.lift = lift; for n: GeometryInstance3D in [leg, foot, bed] + lift.legs: n.visibility_range_end = far
-		var stick := Node3D.new(); add_child(stick); var ms := MeshInstance3D.new(); ms.mesh = pole; ms.material_override = steel; ms.position.y = (LONG - 0.40) * 0.5; stick.add_child(ms)
-		var face := MeshInstance3D.new(); face.mesh = plate; face.material_override = _mat(c[0], 0.45); face.position = Vector3(0, LONG, 0.018); stick.add_child(face); var said: Array[Label3D] = []
-		for i in 2: var l := _words(96, 0.40); l.position = Vector3(0, LONG, 0.027 if i == 0 else 0.009); l.rotation.y = 0.0 if i == 0 else PI; l.modulate = c[1]; stick.add_child(l); said.append(l)
-		for n: GeometryInstance3D in [ms, face, said[0], said[1]]: n.visibility_range_end = 90.0
-		t.stick = stick; t.face = face; t.words = said; t.rnd = fposmod(r.slot * 0.377 + 0.13, 1.0); _teams.append(t); _write(t, str(r.number), c[0], c[1])
-
-func _write(t: Dictionary, words: String, back: Color, ink: Color) -> void:
-	if t.say == words: return
-	t.say = words; t.face.material_override.albedo_color = back
-	for l: Label3D in t.words: l.text = words; l.modulate = ink; l.pixel_size = [0.44, 0.40, 0.25, 0.20, 0.165][mini(words.length(), 5) - 1 if words.length() < 5 else 4] / 96.0
+		var paint := ShaderMaterial.new(); paint.shader = load("res://shaders/signal.gdshader"); paint.set_shader_parameter("noise", race.world.noise); paint.set_shader_parameter("numbers", World.tex("numbers")); paint.set_shader_parameter("paint", c[0]); paint.set_shader_parameter("ink", c[1]); paint.set_shader_parameter("number", r.number % 100); t.paint = paint
+		var put := func(what: String) -> MeshInstance3D: var n := MeshInstance3D.new(); n.mesh = _made[what]; n.material_override = paint; add_child(n); n.visibility_range_end = far if what != "signal" else 110.0; return n
+		var post: MeshInstance3D = put.call("signal"); post.transform = Transform3D(b.basis * Basis(Vector3.UP, -0.42), on.call(1.50, -1.92))
+		for i in 2:      # The light hangs in the air round the lens that is on
+			var g2 := ShaderMaterial.new(); g2.shader = load("res://shaders/glow.gdshader"); g2.set_shader_parameter("tone", Color(1.0, 0.10, 0.045) if i == 0 else Color(0.05, 1.0, 0.30)); var h := MeshInstance3D.new(); var hq := QuadMesh.new(); hq.size = Vector2(0.55, 0.55); h.mesh = hq; h.material_override = g2; h.position = post.transform * Vector3(0, 1.278 if i == 0 else 1.042, 0.20); h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; h.visibility_range_end = 110.0; add_child(h); t["glow%d" % i] = g2
+		# The lift: a frame let into the ground, and a plate on two crossed pairs of arms
+		var frame: MeshInstance3D = put.call("frame"); frame.transform = Transform3D(flat, on.call(0.0, 0.0) + Vector3(0, 0.012, 0)); frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		t.lift = {bed = put.call("bed"), legs = [put.call("arm"), put.call("arm"), put.call("arm"), put.call("arm")]}; _teams.append(t)
 
 func update(delta: float, eye: Vector3) -> void:
 	if race.pits == null: return
@@ -78,18 +69,12 @@ func update(delta: float, eye: Vector3) -> void:
 		var here := r != null and r.pit == Racer.SERVICE and is_instance_valid(r.view) and race.phase != Race.WAITING; t.since = t.since + delta if here else 0.0
 		var u: float = 0.0 if not here else clampf(t.since / 7.0, 0.0, 1.0) if r.who == Racer.REMOTE else clampf(r.clock / maxf(r.service, 0.1), 0.0, 1.0)
 		var wheels: bool = here and (r.who == Racer.REMOTE or "tyres" in r.jobs); var works: bool = here and (wheels or not r.jobs.is_empty()); var ready: bool = here and (u > 0.93 or not works)
-		# The board comes down in front of a kart that rolls in, and up when it may go
-		var down := 1.0 if r != null and not ready else 0.0; t.board = move_toward(t.board, down, delta * 2.6); var c: Array = livery(t.r)
-		if here and ready: _write(t, "GO", Color(0.02, 0.36, 0.06), Color.WHITE)
-		elif t.board > 0.35 and r != null: _write(t, "STOP", Color(0.62, 0.02, 0.02), Color.WHITE)
-		elif t.board <= 0.05 and r == null: _write(t, str(t.r.number), c[0], c[1])
-		var k := smoothstep(0.0, 1.0, float(t.board))
-		for i in 2: t.words[i].rotation.z = (-PI / 2 if i == 0 else PI / 2) * k
-		var d := (b.basis * Vector3(-lerpf(POLE[0].x, POLE[1].x, k), lerpf(1.0, 0.02, k), lerpf(POLE[0].z, POLE[1].z, k) * k)).normalized()
-		var n := (b.basis.z - d * b.basis.z.dot(d)).normalized(); t.stick.transform = Transform3D(Basis(d.cross(n), d, n), (t.post as Node3D).position + Vector3(0, HINGE, 0) + b.basis.z * 0.075)
+		# Red as soon as a kart is on its way in, green when it may go
+		var red := 1.0 if r != null and not ready else 0.0; var green := 1.0 if ready else 0.0; t.red = move_toward(t.red, red, delta * 9.0); t.green = move_toward(t.green, green, delta * 9.0)
+		t.paint.set_shader_parameter("red", t.red); t.paint.set_shader_parameter("green", t.green); t.glow0.set_shader_parameter("on", t.red * 0.8); t.glow1.set_shader_parameter("on", t.green * 0.8)
 		# The lift stands under the kart as high as the kart hangs
 		var high := 0.0; if here: high = clampf(r.view.position.y - race.track.land(b.origin.x, b.origin.z) - KartSim.height(), 0.0, RISE)
-		var bed: Node3D = t.lift.bed; var lie: Vector3 = b.origin; lie.y = race.track.land(b.origin.x, b.origin.z); var base := Basis(b.basis.x, Vector3.UP, b.basis.z); bed.transform = Transform3D(base, lie + Vector3(0, 0.012 + high, 0))
-		for i in 4: var bar: Node3D = t.lift.legs[i]; bar.visible = high > 0.02; bar.transform = Transform3D(base * Basis(Vector3.RIGHT, asin(clampf(high / 0.86, 0.0, 0.9)) * (1.0 if i % 2 else -1.0)), lie + b.basis.x * (0.17 + 0.03 * (i % 2)) * (1.0 if i < 2 else -1.0) + Vector3(0, 0.012 + high * 0.5, 0))
+		var bed: Node3D = t.lift.bed; var lie: Vector3 = b.origin; lie.y = race.track.land(b.origin.x, b.origin.z); var base := Basis(b.basis.x, Vector3.UP, b.basis.z); bed.transform = Transform3D(base, lie + Vector3(0, 0.030 + high, 0))
+		for i in 4: var bar: Node3D = t.lift.legs[i]; bar.visible = high > 0.02; bar.transform = Transform3D(base * Basis(Vector3.RIGHT, asin(clampf(high / 0.83, 0.0, 0.9)) * (1.0 if i % 2 else -1.0)), lie + b.basis.x * (0.17 + 0.03 * (i % 2)) * (1.0 if i < 2 else -1.0) + Vector3(0, 0.012 + high * 0.5, 0))
 		var at := int(u * 5.0) if wheels else 0      # One wheel after the other
 		if at != int(t.get("nuts", 0)): t.nuts = at; if at in [1, 2, 3, 4]: gun.emit(r)

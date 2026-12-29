@@ -852,6 +852,156 @@
    "feeling": "pleased, encouraging",
    "pace": "quick",
    "energy": 3
+  },
+  {
+   "id": "grudge_a",
+   "event": "grudge",
+   "who": "engineer",
+   "when": "You ran into a rival",
+   "text": "Careful. They'll remember that.",
+   "feeling": "dry, a little worried, half amused",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "grudge_b",
+   "event": "grudge",
+   "who": "engineer",
+   "when": "You ran into a rival",
+   "text": "You've made an enemy there.",
+   "feeling": "dry and amused",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "payback_a",
+   "event": "payback",
+   "who": "engineer",
+   "when": "A rival you hit earlier is coming for you",
+   "text": "Watch out! They want you back!",
+   "feeling": "urgent warning, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "payback_b",
+   "event": "payback",
+   "who": "engineer",
+   "when": "A rival you hit earlier is coming for you",
+   "text": "Here they come! Behind you!",
+   "feeling": "urgent warning, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "payback_c",
+   "event": "payback",
+   "who": "commentator",
+   "when": "A rival you hit earlier is coming for you",
+   "text": "Oh, this is personal!",
+   "feeling": "thrilled, shouting",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "even_a",
+   "event": "even",
+   "who": "engineer",
+   "when": "The rival had their revenge and it is settled",
+   "text": "Right. I'd call that even.",
+   "feeling": "relieved, dry",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "even_b",
+   "event": "even",
+   "who": "engineer",
+   "when": "The rival had their revenge and it is settled",
+   "text": "Fair enough. You had that coming.",
+   "feeling": "amused, close to laughing",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "justice_a",
+   "event": "justice",
+   "who": "engineer",
+   "when": "A rival pushed you off and gets a penalty",
+   "text": "Ha! Five seconds for them!",
+   "feeling": "gleeful, loud",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "rival_pits_a",
+   "event": "rival_pits",
+   "who": "engineer",
+   "when": "A damaged rival drives into the pits",
+   "text": "One of them's in the pits.",
+   "feeling": "pleased, bright",
+   "pace": "easy",
+   "energy": 3
+  },
+  {
+   "id": "rival_pits_b",
+   "event": "rival_pits",
+   "who": "commentator",
+   "when": "A damaged rival drives into the pits",
+   "text": "And there's trouble! They're coming in!",
+   "feeling": "excited, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "pass_a",
+   "event": "pass",
+   "who": "engineer",
+   "when": "You passed a rival",
+   "text": "Lovely move!",
+   "feeling": "delighted, loud",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "pass_b",
+   "event": "pass",
+   "who": "engineer",
+   "when": "You passed a rival",
+   "text": "Yes! Got them!",
+   "feeling": "thrilled, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "pass_c",
+   "event": "pass",
+   "who": "commentator",
+   "when": "You passed a rival",
+   "text": "Oh, what a move!",
+   "feeling": "thrilled, shouting",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "cracked_a",
+   "event": "cracked",
+   "who": "engineer",
+   "when": "A rival under your pressure is about to make a mistake",
+   "text": "They're cracking! Get in there!",
+   "feeling": "excited, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "pit_out_a",
+   "event": "pit_out",
+   "who": "engineer",
+   "when": "You leave the pits and steer again",
+   "text": "She's all yours again.",
+   "feeling": "calm, warm",
+   "pace": "easy",
+   "energy": 2
   }
  ]
 }

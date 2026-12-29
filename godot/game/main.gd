@@ -12,6 +12,7 @@ var menu: Menu
 var sound: Sound
 var boxes: PitBoxes
 var effects: Effects
+var backfire: Backfire
 var net: Net
 var cam: Camera3D
 var show_kart: KartView
@@ -38,6 +39,7 @@ var _last_page := "home"
 var _sheet_tell: JavaScriptObject
 var _sheet_done: Callable
 var _end_cam := 0.0
+var _drift := 0.0
 var _notice := ""
 var _tests := false
 var _debug_word := ""
@@ -57,7 +59,7 @@ func _ready() -> void:
 	track = Track.new(); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
-	race = Race.new(); add_child(race); race.setup(track, world); boxes = PitBoxes.new(); add_child(boxes); boxes.setup(race); boxes.gun.connect(func(r: Racer) -> void: if r == race.me: sound.shot("gun", 0.55)); effects = Effects.new(); add_child(effects); effects.setup(track, light); effects.dots.visible = false
+	race = Race.new(); add_child(race); race.setup(track, world); boxes = PitBoxes.new(); add_child(boxes); boxes.setup(race); boxes.gun.connect(func(r: Racer) -> void: if r == race.me: sound.shot("gun", 0.55)); effects = Effects.new(); add_child(effects); effects.setup(track, light); effects.dots.visible = false; backfire = Backfire.new(); add_child(backfire); backfire.setup(effects); backfire.pop.connect(_popped)
 	cam = Camera3D.new(); cam.near = 0.06; cam.far = 1000.0; picture = Picture.new(); picture.world = world; add_child(picture); world.eye = picture.view; picture.view.disable_3d = _debug_word == "blind"; picture.view.add_child(cam); cam.current = true
 	sound = Sound.new(); sound.race = race; add_child(sound); controls = Controls.new(); add_child(controls)
 	_ui = CanvasLayer.new(); _ui.layer = 4; add_child(_ui); hud = Hud.new(); hud.race = race; hud.controls = controls; hud.visible = false; _ui.add_child(hud)
@@ -169,7 +171,7 @@ func _race_page() -> void:
 
 func _garage_page() -> void:
 	menu.show_page("garage", "YOUR KART"); var look := func() -> void: show_kart.colour(opt.livery, opt.style, opt.number); save()
-	menu.option("Colours", range(1, 13), opt.livery, func(i: int) -> void: opt.livery = i; look.call()); menu.option("Pattern", ["Stripes", "Split", "Racing stripe", "Checks", "Half and half"], opt.style, func(i: int) -> void: opt.style = i; look.call()); menu.option("Number", range(0, 100), opt.number, func(i: int) -> void: opt.number = i; look.call())
+	menu.option("Colours", ["Red and white", "Blue and yellow", "Orange and black", "Green and white", "White and red", "Lime and black", "Purple and gold", "Teal and white", "Yellow and blue", "Black and orange", "Pink and white", "Sky blue"], opt.livery, func(i: int) -> void: opt.livery = i; look.call()); menu.option("Pattern", ["Stripes", "Split", "Racing stripe", "Checks", "Half and half"], opt.style, func(i: int) -> void: opt.style = i; look.call()); menu.option("Number", range(0, 100), opt.number, func(i: int) -> void: opt.number = i; look.call())
 	menu.space(); menu.option("Tyre pressure", range(0, 11).map(func(i: int) -> String: return "%.2f bar" % (0.52 + i * 0.02)), opt.pressure, func(i: int) -> void: opt.pressure = i; save()); menu.option("Rear sprocket", range(72, 85), opt.sprocket - 72, func(i: int) -> void: opt.sprocket = 72 + i; save())
 	menu.words("More pressure warms the tyres sooner, but they overheat sooner too. A bigger sprocket pulls harder out of corners and runs out of revs on the straight."); menu.row("BACK", home); menu.focus()
 
@@ -291,7 +293,7 @@ func _net_race(grid: Array, late: bool) -> void:
 	_begin(late)
 
 func _begin(late: bool) -> void:
-	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; race.line_up(); effects.clear_marks(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
+	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; race.line_up(); effects.clear_marks(); backfire.clear(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
 	var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)
 	if late: race.join_late(race.me); race.phase = Race.LIGHTS; _count = 0.0
@@ -318,7 +320,7 @@ func _physics_process(delta: float) -> void:
 			_wait_place -= delta
 			if _wait_place <= 0.0:
 				if me.place < _place and race.time > 5.0:
-					var p := me.place; _passes += _place - p; _passed(me); sound.say("lead" if p == 1 else "p_%d" % p, false, func() -> bool: return race.me == me and me.place == p and me.pit == Racer.TRACK and not me.finished)
+					var p := me.place; _passes += _place - p; _passed(me); sound.say("lead" if p == 1 else ("pass" if randf() < 0.45 else "p_%d" % p), false, func() -> bool: return race.me == me and me.place == p and me.pit == Racer.TRACK and not me.finished)
 				_worst = maxi(_worst, me.place); _place = me.place; _wait_place = 2.5; _ahead = race.order.slice(0, me.place - 1)
 		else: _wait_place = 1.2; if Engine.get_physics_frames() % 30 == 0: _ahead = race.order.slice(0, me.place - 1)
 	if (me.finished or race.phase == Race.OVER) and state == "race":
@@ -336,7 +338,7 @@ func _process(delta: float) -> void:
 		for r in race.racers:
 			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
 		_crowd_sees()
-		boxes.update(delta, cam.position); _camera(delta); effects.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
+		boxes.update(delta, cam.position); _camera(delta); effects.update(delta, race.racers, cam.position); backfire.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
 		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.revs()); me.view.show_speed(me.sim.speed() * 3.6, maxi(me.lap, 1), delta)
 	sound.update(delta, opt.camera == 0); _rumble(delta); picture.watch(delta); _slides(delta)
 
@@ -372,10 +374,12 @@ func _camera(delta: float) -> void:
 	var g := Vector3(clampf(s.g_force.x, -2.6, 2.6), clampf(s.g_force.y, -2.0, 2.0), clampf(s.g_force.z, -1.6, 1.6)); _head = _head.lerp(g, 1.0 - exp(-delta * 7.0)); var sway := minf(shake, 1.5)
 	match cam_kind:
 		0:
-			cam.global_basis = calm * Basis(Vector3.UP, _look + (PI if look_back else 0.0)) * Basis(Vector3.RIGHT, -0.10 + (_head.z * 0.012 + road.y * 1.0) * sway) * Basis(Vector3.BACK, (_head.x * 0.022 + road.x * 0.7) * sway * (-1.0 if look_back else 1.0)); cam.position = v.eye() + still + buzz + kart * (Vector3(-_head.x * 0.012, 0, _head.z * 0.012) * sway + (BEHIND if look_back else Vector3.ZERO)); cam.fov = 80.0 + clampf(speed * 0.30, 0.0, 10.0)
+			cam.global_basis = calm * Basis(Vector3.UP, _look + (PI if look_back else 0.0)) * Basis(Vector3.RIGHT, -0.10 + (_head.z * 0.012 + road.y * 1.0) * sway) * Basis(Vector3.BACK, (_head.x * 0.022 + road.x * 0.7) * sway * (-1.0 if look_back else 1.0)); cam.position = v.eye() + still + buzz + kart * (Vector3(-_head.x * 0.012, 0, _head.z * 0.012) * sway + (BEHIND if look_back else Vector3.ZERO)); cam.fov = 80.0 + clampf(speed * 0.30, 0.0, 10.0) + _head.z * 2.2 * sway
 		1:
-			var b := Basis.looking_at(Vector3(-_basis.z.x, 0, -_basis.z.z).normalized()); if look_back: b = b * Basis(Vector3.UP, PI)
-			var p := v.position + b * Vector3(0, 1.15, 2.9 + speed * 0.018); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p + still + buzz * 0.8 + b * Vector3(0, 0, -_head.z * 0.10) * sway; cam.look_at(v.position + still + Vector3(0, 0.42, 0) - b.z * 2.0); cam.rotate_object_local(Vector3.BACK, _head.x * 0.010 * sway); cam.fov = 62.0 + clampf(speed * 0.45, 0.0, 16.0)
+			# Halfway between where the kart points and where it goes, so you see the back hanging out when it slides
+			var points := Vector3(-_basis.z.x, 0, -_basis.z.z).normalized(); var goes := Vector3(s.vel.x, 0, s.vel.z); var out := points.signed_angle_to(goes.normalized(), Vector3.UP) if speed > 5.0 and goes.dot(points) > 0.0 else 0.0
+			_drift = lerpf(_drift, clampf(out, -0.7, 0.7) * smoothstep(0.06, 0.16, absf(out)) * 0.65, 1.0 - exp(-delta * 3.5)); var b := Basis.looking_at(points.rotated(Vector3.UP, _drift)); if look_back: b = b * Basis(Vector3.UP, PI)
+			var p := v.position + b * Vector3(0, 1.15, 2.9 + speed * 0.018); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p + still + buzz * 0.8 + b * Vector3(0, 0, -_head.z * 0.10) * sway; cam.look_at(v.position + still + Vector3(0, 0.42, 0) - b.z * 2.0); cam.rotate_object_local(Vector3.BACK, _head.x * 0.010 * sway); cam.fov = 62.0 + clampf(speed * 0.45, 0.0, 16.0) + _head.z * 2.6 * sway
 		2: cam.global_basis = calm * Basis(Vector3.UP, _look * 0.6 + (PI if look_back else 0.0)); cam.position = v.position + kart * Vector3(0, 0.30, -0.62 if not look_back else 1.0) + still + buzz; cam.fov = 86.0
 		3: _jolt = 0.0; _orbit += delta * 0.35; var p := v.position + Vector3(sin(_orbit) * 4.2, 1.3, cos(_orbit) * 4.2); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p; cam.look_at(v.position + Vector3(0, 0.3, 0)); cam.fov = 52.0
 
@@ -439,6 +443,11 @@ func _pressed(what: String) -> void:
 
 func _resume() -> void: state = "race"; hud.visible = true; menu.visible = false; get_viewport().gui_release_focus(); controls._touch.clear(); sound.hush(false)
 
+func _popped(r: Racer, hard: float) -> void:
+	var near := 1.0 if r == race.me else clampf(5.0 / maxf(r.sim.pos.distance_to(cam.position), 1.0), 0.0, 0.75)
+	if near > 0.10: sound.backfire(hard, near)
+	if r == race.me and hard > 0.6: _jolt = maxf(_jolt, 0.10 * hard); controls.shake(0.35 * hard, 0.25 * hard, 0.07)
+
 func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 	if hard > 4.5: world.react(where, 2)
 	var near := clampf(1.0 - where.distance_to(cam.position) / 45.0, 0.0, 1.0)
@@ -475,7 +484,7 @@ func _heard(what: String, more: Dictionary) -> void:
 		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1); sound.say("limits_last")
 		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + str(more.why), true)
 		"pit_in": hud.tell("PIT LANE", "Hands off, it steers itself from here", 0, 3.0); sound.say("pit_in")
-		"pit_out": hud.tell("ALL YOURS", "You steer again", 0, 2.0)
+		"pit_out": hud.tell("ALL YOURS", "You steer again", 0, 2.0); sound.say("pit_out")
 		"cut": hud.tell("NOT THAT WAY", "Back to where you left the track", 1, 3.0); sound.say("rescue")
 		"no_stop": hud.tell("+%d SECONDS" % n, "You never made your pit stop", 1, 5.0); sound.say("no_stop", true)
 		"orange": hud.tell("YOUR KART IS BROKEN", "Follow the blue signs to the pits", 1, 6.0); sound.say("orange", true)
@@ -485,8 +494,12 @@ func _heard(what: String, more: Dictionary) -> void:
 		"spin": if _cool("spin", 9.0): sound.say("spin")
 		"bumped": if _cool("bumped", 20.0): sound.say("bumped")
 		"yellow", "blue": if _cool(what, 16.0): sound.say(what)
-		"grudge": if _cool("grudge", 20.0): hud.tell("%s WON'T FORGET THAT" % str(more.name).to_upper(), "Watch your mirrors", 1, 2.6)
-		"cracked": if _cool("cracked", 12.0): hud.tell("%s IS CRACKING" % str(more.name).to_upper(), "Your pressure did that. Get in there!", 2, 2.4)
+		"grudge": if _cool("grudge" + str(more.name), 20.0): hud.tell(("%s WILL REMEMBER THAT" if more.long else "%s DIDN'T LIKE THAT") % str(more.name).to_upper(), "And it's a long race" if more.long else "Give it half a minute", 1, 2.8); sound.say("grudge")
+		"payback": hud.tell("%s IS COMING FOR YOU" % str(more.name).to_upper(), "You started it" if int(more.lap) >= race.me.lap else "That's for lap %d" % int(more.lap), 1, 2.8); sound.say("payback", true)
+		"even": hud.tell("NOW YOU'RE EVEN", "%s feels much better" % str(more.name), 0, 2.4); sound.say("even")
+		"justice": hud.tell("+%d SECONDS FOR %s" % [n, str(more.name).to_upper()], "Race control saw that", 2, 3.4); sound.say("justice")
+		"rival_pits": if _cool("rival_pits", 4.0): hud.tell("%s IS IN THE PITS" % str(more.name).to_upper(), {tyre = "Blown tyre", engine = "You broke the engine" if more.mine else "Engine trouble", steering = "You bent the steering" if more.mine else "Bent steering", axle = "You bent the axle" if more.mine else "Bent axle", bumper = "Bumper hanging off", stop = "New tyres and fuel"}[more.why], 2, 3.0); if more.mine or more.why != "stop": sound.say("rival_pits")
+		"cracked": if _cool("cracked", 12.0): hud.tell("%s IS CRACKING" % str(more.name).to_upper(), "Your pressure did that. Get in there!", 2, 2.4); sound.say("cracked")
 		_: sound.say(what)
 
 ## People by the track cheer when karts change places in front of them, and at the flag.
