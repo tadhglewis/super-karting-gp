@@ -201,7 +201,7 @@ fk.done(False)
 # --- buildings
 iron=Kit('iron'); shut=Kit('shutter'); con=Kit('concrete'); glass=Kit('glass'); win=Kit('window'); roof=Kit('iron')
 DOORS=[]      # Where people walk in and out: nothing stands in front
-def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,floors=1):
+def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,floors=1,top=(.52,.54,.56),shutters=((.72,.73,.74),(.62,.10,.08),(.72,.73,.74),(.12,.16,.22)),steep=.10,names=True):
     P=np.array(P,float); c=P.mean(0)
     # Longest side first, against the clock
     a=np.arctan2(*(P-c).T[::-1]); P=P[np.argsort(a)]; e=[np.linalg.norm(P[(i+1)%4]-P[i]) for i in range(4)]
@@ -215,7 +215,7 @@ def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,fl
             n=int(w//doors[0])
             for k in range(n):
                 m=a+d*(w*(k+.5)/n); p0=m-d*doors[1]/2+o*.05; p1=m+d*doors[1]/2+o*.05; y0=base+.1; y1=y0+doors[2]
-                shut.quad([[p0[0],y0,p0[1]],[p1[0],y0,p1[1]],[p1[0],y1,p1[1]],[p0[0],y1,p0[1]]],col=[(.72,.73,.74),(.62,.10,.08),(.72,.73,.74),(.12,.16,.22)][k%4])
+                shut.quad([[p0[0],y0,p0[1]],[p1[0],y0,p1[1]],[p1[0],y1,p1[1]],[p0[0],y1,p0[1]]],col=shutters[k%len(shutters)])
         ang=np.arctan2(d[1],d[0]); at=lambda u,y,out=0.:[*(a+d*u+o*out)[:1],y,(a+d*u+o*out)[1]]; bx=lambda kit,u,y,out,wd,hi,dp,col_:kit.box(at(u,y,out),d,wd,hi,dp,col_,True)
         # Corner trims, a gutter with pipes, and a plinth that stands out
         for u in (.05,w-.05): bx(iron,u,base+.5,.035,.16,H-.8,.07,trim)
@@ -248,12 +248,12 @@ def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,fl
                 for e_ in(-1,1): bx(st,u+e_*(doors[1]/2+.04),base+.05,.06,.12,doors[2]+.12,.12,(.30,.31,.33))
                 bx(st,u,base+.1+doors[2],.10,doors[1]+.24,.26,.22,(.45,.46,.48))
                 if k%2: bx(st,u+doors[0]/2,base+doors[2]+.35,.18,.34,.12,.22,(.88,.84,.66))
-            for k in range(1,n,4):      # Names on the wall over the doors
+            for k in range(1,n if names else 0,4):      # Names on the wall over the doors
                 if H-doors[2]>1.0: q=w*k/n; v0=(k+i)%8/8; y1=base+H-.45; y0=y1-.62; bn.quad([at(q-1.25,y0,.14),at(q+1.25,y0,.14),at(q+1.25,y1,.14),at(q-1.25,y1,.14)],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)])
     # A low gable along the length
-    a,b,c2,d2=[np.array([p[0],base+H,p[1]]) for p in P]; r=min(e)*.10; m0=(b+c2)/2+[0,r,0]; m1=(d2+a)/2+[0,r,0]
+    a,b,c2,d2=[np.array([p[0],base+H,p[1]]) for p in P]; r=min(e)*steep; m0=(b+c2)/2+[0,r,0]; m1=(d2+a)/2+[0,r,0]
     over=.35; 
-    iron.quad([a,b,m0,m1],col=(.52,.54,.56)); iron.quad([c2,d2,m1,m0],col=(.52,.54,.56))
+    iron.quad([a,b,m0,m1],col=top); iron.quad([c2,d2,m1,m0],col=top)
     for t in ((b,c2,m0),(d2,a,m1)): iron.quad([t[0],t[1],t[2],t[2]],col=colour)
 house([(-11,7),(0,1),(-48,-77),(-58,-71)],4.0,(4.2,3.4,3.0)); house([(50,88),(57,84),(10,5),(2,10)],3.6,(4.0,3.2,2.8),(.86,.84,.78),(.45,.06,.05))
 house([(-2,43),(3,39),(-8,22),(-14,26)],3.4,None,(.88,.88,.86),(.08,.09,.11),True); house([(-15.5,24.5),(-11.5,28),(-7.8,22.8),(-12,19.6)],7.0,None,(.86,.86,.85),(.62,.08,.06),True,2)
