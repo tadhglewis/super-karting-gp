@@ -275,8 +275,8 @@ func _trial_says(mine: Ghost.Lap) -> String:
 func _time_trial() -> void: _trial = true; await _start_alone()
 
 func _send_lap() -> void:
-	if not opt.name: _ask({title = "Your name", text = "Your friend sees it over your ghost.", fields = [{name = "name", label = "Name", value = "", max = 16}], ok = "Go on"}, func(a: Dictionary) -> void: opt.name = a.name; save(); _send_lap()); return
-	var l := ghost.best(); l.name = opt.name; ghost.keep(l); JavaScriptBridge.eval("Sheet.challenge(%s,%s)" % [JSON.stringify(Ghost.text(l)), JSON.stringify("%s did %s in Super Karting GP. Beat it." % [opt.name, Hud.clock(l.time)])])
+	if not my_name(): _ask({title = "Your name", text = "Your friend sees it over your ghost.", fields = [{name = "name", label = "Name", value = "", max = 16}], ok = "Go on"}, func(a: Dictionary) -> void: opt.name = a.name; save(); _send_lap()); return
+	var l := ghost.best(); l.name = my_name(); ghost.keep(l); JavaScriptBridge.eval("Sheet.challenge(%s,%s)" % [JSON.stringify(Ghost.text(l)), JSON.stringify("%s did %s in Super Karting GP. Beat it." % [my_name(), Hud.clock(l.time)])])
 
 func _paste_lap() -> void:
 	_ask({title = "Race a friend's lap", text = "Paste the link or the code they sent you.", fields = [{name = "lap", label = "Link or code", max = 12000}], ok = "Race it"}, func(a: Dictionary) -> void:
@@ -434,11 +434,15 @@ func _sheet(answer: String) -> void:
 	var f := _sheet_done; _sheet_done = Callable()
 	if answer and f.is_valid(): f.call(JSON.parse_string(answer))
 
-func _look_now() -> Dictionary: return {name = opt.name, number = opt.number, livery = opt.livery, style = opt.style, helmet = opt.helmet, plate = opt.plate}
+## The name of their account on Devs Listened, or the one they typed on the page that invited them. "" for a guest, and outside the site.
+func _site_name() -> String: var n: Variant = JavaScriptBridge.eval("window.DevsListened?.name||''") if OS.has_feature("web") else ""; return str(n) if n else ""
+## What others call me. The site's name comes first: the game asks for one only when there is none.
+func my_name() -> String: var n := _site_name(); return n if n else str(opt.name)
+func _look_now() -> Dictionary: return {name = my_name(), number = opt.number, livery = opt.livery, style = opt.style, helmet = opt.helmet, plate = opt.plate}
 ## With an invite, or a room from before the page was loaded again, this goes straight there. It also makes "Play with friends" in the site's menu work.
 func _meet(room: String) -> void:
 	var go := func() -> void: net.look = _look_now(); if room: _wait_page("Joining room %s…" % room)
-	if not room or opt.name or JavaScriptBridge.eval("DevsListened.name"): go.call(); net.welcome(); return
+	if not room or my_name(): go.call(); net.welcome(); return
 	_ask({title = "Your friends are racing", text = "Room " + room, fields = [{name = "name", label = "Your name", value = "", max = 16}], ok = "Join them"}, func(a: Dictionary) -> void: opt.name = a.name; save(); go.call(); net.welcome())
 
 func _alone() -> bool:
@@ -447,11 +451,12 @@ func _alone() -> bool:
 
 func _name_then(go_on: Callable) -> void:
 	if _alone(): return
-	if opt.name: net.look = _look_now(); go_on.call()
+	if my_name(): net.look = _look_now(); go_on.call()
 	else: _ask({title = "What do we call you?", fields = [{name = "name", label = "Your name", max = 16}], ok = "Go"}, func(a: Dictionary) -> void: opt.name = a.name; save(); net.look = _look_now(); go_on.call())
 func _code() -> void:
 	if _alone(): return
-	_ask({title = "Join a friend", fields = [{name = "code", label = "Their code, or the link", max = 300, caps = true}, {name = "name", label = "Your name", value = opt.name, max = 16}], ok = "Join"}, func(a: Dictionary) -> void: opt.name = a.name; save(); net.look = _look_now(); _wait_page("Joining room %s…" % a.code); net.enter(a.code))
+	var fields: Array[Dictionary] = [{name = "code", label = "Their code, or the link", max = 300, caps = true}]; if not _site_name(): fields.append({name = "name", label = "Your name", value = opt.name, max = 16})
+	_ask({title = "Join a friend", fields = fields, ok = "Join"}, func(a: Dictionary) -> void: opt.name = a.get("name", opt.name); save(); net.look = _look_now(); _wait_page("Joining room %s…" % a.code); net.enter(a.code))
 
 # --- a race
 
@@ -471,7 +476,7 @@ func _start_alone(grid: Array = []) -> void:
 	if grid: _grid = grid; put(grid); _begin(false); return
 	_grid = []; var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
 	for i in n + 1:
-		if i == mine: grid.append({who = Racer.ME, name = opt.name if opt.name else "You", number = opt.number, livery = opt.livery, style = opt.style})
+		if i == mine: grid.append({who = Racer.ME, name = my_name() if my_name() else "You", number = opt.number, livery = opt.livery, style = opt.style})
 		else: grid.append({who = Racer.COMPUTER, name = names[i % names.size()], number = (opt.number + 7 + i * 13) % 100, livery = KartView.OPEN[(maxi(KartView.OPEN.find(opt.livery), 0) + 1 + i) % KartView.OPEN.size()], style = i % 5})
 	if opt.quali > 0 and n > 0: quali.start(grid, [1, 3][opt.quali - 1], func(g: Array) -> void: _start_alone(g)); return
 	put(grid); _begin(false)
