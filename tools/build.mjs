@@ -33,6 +33,19 @@ async function tracks(game, name) {
   writeFileSync(path.join(game, 'data/packs.json'), JSON.stringify(list));
 }
 
+/** data/outlines.json: the small maps on the track cards of the menu. A track comes with its own download, but its map has to be there before that. */
+function outlines(game) {
+  const out = {}, add = (id, file) => {
+    if (!existsSync(file)) return;
+    const it = JSON.parse(readFileSync(file, 'utf8')), every = Math.max(Math.floor(it.n / 110), 1), points = [], box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < it.n; i += every) { const x = Math.round(it.c[i * 2]), y = 0 - Math.round(it.c[i * 2 + 1]); points.push(x, y); box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
+    out[id] = { length: Math.round(it.length), box, points };
+  };
+  add('mooresville', path.join(game, 'data/track.json'));
+  for (const id of readdirSync(path.join(game, 'tracks')).sort()) add(id, path.join(game, 'tracks', id, 'data/track.json'));
+  writeFileSync(path.join(game, 'data/outlines.json'), JSON.stringify(out));
+}
+
 // How large the pictures are at most on a phone. The others stay as they are
 const SMALL = { 2048: 'crowd marks trees sky bark', 1024: 'props props_n kart_kit0 kart_kit1 kart_kit2 driver_paint driver_relief driver_helmet asphalt sprays cars cars_m light', 1600: 'folk', 512: 'grass_n grass2 leaves grass blades' };
 const most = Object.fromEntries(Object.entries(SMALL).flatMap(([size, names]) => names.split(' ').map((n) => [n, size])));
@@ -53,6 +66,7 @@ function forPhones(game, copy) {
 
 const game = path.join(root, 'godot'), index = path.join(out, 'index.html');
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
+outlines(game);
 try {
   await run(game, ['--import']); say('imported');
   await tracks(game, 'track'); say('tracks');

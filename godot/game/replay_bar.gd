@@ -17,6 +17,7 @@ var _seen := 1.0
 var _hidden := false
 var _drag := ""               ## line, look, or nothing
 var _moved := 0.0
+var _from := -1               ## The control that is held down
 var _fingers := {}
 var _pinch := 0.0
 var _mid := Vector2.ZERO
@@ -117,6 +118,7 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion:
 		if e.relative.length() > 0.5: _idle = 0.0
 		if _drag == "line": _scrub(e.position)
+		elif _drag == "press": _moved += e.relative.length()
 		elif _drag in ["look", "slide"] and not replay.photo.busy:
 			_moved += e.relative.length(); if _moved > 5.0: if _drag == "look": replay.turn(e.relative / size.y * 3.2)
 			else: replay.slide(e.relative / size.y)
@@ -124,6 +126,7 @@ func _input(e: InputEvent) -> void:
 func _pointer(p: Vector2, down: bool) -> void:
 	var q := (p - _o) / _k
 	if not down:
+		if _drag == "press" and _moved <= 8.0 * Hud.pt and _from >= 0 and _from < _items.size() and (_items[_from].rect as Rect2).grow(GAP * 0.5).has_point(q): press(_items[_from].id, -1 if _items[_from].choice and q.x < _items[_from].rect.get_center().x else 1)
 		if _drag == "line" and _was_playing: replay.play(true)
 		elif _drag == "look" and _moved <= 5.0: _hidden = not _hidden if _seen > 0.5 else false; _idle = 0.0      # A tap on the picture
 		_drag = ""; return
@@ -131,7 +134,7 @@ func _pointer(p: Vector2, down: bool) -> void:
 	if was > 0.5 and not _hidden:
 		if _line.grow_individual(12, 12, 12, 9).has_point(q): _drag = "line"; _was_playing = replay.playing; replay.play(false); _scrub(p); return
 		for it in _items:
-			if (it.rect as Rect2).grow(GAP * 0.5).has_point(q): _at = _items.find(it); press(it.id, -1 if it.choice and q.x < it.rect.get_center().x else 1); return
+			if (it.rect as Rect2).grow(GAP * 0.5).has_point(q): _at = _items.find(it); _from = _at; _drag = "press"; return      # Counts when it is let go there, so a finger that moves on presses nothing
 		if _bar.has_point(q): return
 	_drag = "look"
 

@@ -20,5 +20,5 @@ func _go() -> void:
 		if main.state == "result" and (race.phase == Race.OVER or part == 2):
 			print("%.0f s, hits %d" % [race.time, hits[0]]); for r in race.order: print("  P%d %s %.3f %s%s" % [r.place, r.name, r.best_lap, "me" if r == race.me else "", " foul" if r.last_foul else ""])
 			await create_timer(0.1).timeout; if out: await shot("%s/p%d.jpg" % [out, part])
-			var rows: Array = main.menu._col.get_children().filter(func(c: Node) -> bool: return c is Button); print("  ", main.menu._title.text, " / ", main.menu._sub.text, " / ", rows.map(func(b: Button) -> String: return b.text)); rows[0].pressed.emit(); await process_frame
+			var rows: Array = main.menu._all(); rows.reverse(); print("  ", main.menu._title.text, " / ", main.menu._sub.text, " / ", rows.map(func(b: Menu.Item) -> String: return b.text)); main.menu.press(rows[0]); await process_frame
 	print("race: session %d laps %d long %s grid %s" % [race.session, race.laps, race.long, race.racers.map(func(r: Racer) -> String: return r.name + ("*" if r == race.me else ""))]); quit()

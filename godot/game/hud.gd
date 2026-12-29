@@ -12,6 +12,7 @@ const RED := Color(0.90, 0.13, 0.08)
 const GREEN := Color(0.15, 0.78, 0.30)
 static var pt := 1.0                  ## How many units of the picture make one point, which is about the same size on every screen
 static var safe := Vector4.ZERO       ## What the notch, round corners and the home bar take at the left, top, right and bottom
+static var words := 1.0               ## How much bigger the player set the text of their phone
 static var small := false             ## A phone
 var _k := 1.0
 var _o := Vector2.ZERO

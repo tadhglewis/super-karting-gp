@@ -24,20 +24,22 @@ func campaign() -> void:
 	var c := all.career; if not c.series.is_empty(): table(c.series); return
 	menu.show_page("season", "CAMPAIGN", "From club races to the street series, with the same rivals all the way. They remember what you do to them.")
 	var top := mini(int(c.best), Season.STAGES.size() - 1); while top > 0 and not Season.open(top): top -= 1
+	var at: Menu.Item
 	for i in Season.STAGES.size():
 		var s: Dictionary = Season.STAGES[i]; var won: bool = c.won.any(func(x: Variant) -> bool: return int(x) == i)
-		if i <= int(c.best) and Season.open(i): var b := menu.row(s.name + ("  ·  WON" if won else ""), func() -> void: all.start_stage(i); table(c.series), i == top); b.set_meta("wide", true); if i == top: menu._focus = b
-		if i <= int(c.best) and Season.open(i): menu.words(s.about)
+		if i <= int(c.best) and Season.open(i):
+			var b := menu.row(s.name + ("  ·  WON" if won else ""), func() -> void: all.start_stage(i); table(c.series), i == top); menu.words(s.about)
+			if i == top: at = b
 		else: menu.words("%s: %s" % [s.name.capitalize(), "opens with the first street circuit." if not Season.open(i) else "finish the %s in the top three first." % Season.STAGES[i - 1].name.capitalize()], Color(1, 1, 1, 0.5))
-	_own(); menu.row("BACK", main.home); menu.focus()
+	_own(); menu.row("BACK", main.home); menu.focus(at)
 
-func _own() -> void: menu.row("YOUR OWN CHAMPIONSHIP" if all.cup.is_empty() else "BACK TO YOUR CHAMPIONSHIP", func() -> void: if all.cup.is_empty(): cup() else: table(all.cup)).set_meta("wide", true)
+func _own() -> void: menu.row("YOUR OWN CHAMPIONSHIP" if all.cup.is_empty() else "BACK TO YOUR CHAMPIONSHIP", func() -> void: if all.cup.is_empty(): cup() else: table(all.cup))
 
 ## A championship you put together yourself.
 func cup() -> void:
 	var o := all.last_cup; var levels: Array = main.LEVELS; var at := Season.tracks().map(func(id: String) -> String: return Track.ALL[id])
 	menu.show_page("cup", "CHAMPIONSHIP", "Points after every race, most points wins. " + ("All of it at %s." % at[0] if at.size() == 1 else "The tracks take turns: %s." % ", ".join(at)))
-	menu.row("START", func() -> void: all.start_cup(); table(all.cup), true).set_meta("wide", true)
+	menu.act("START", func() -> void: all.start_cup(); table(all.cup), true)
 	menu.option("Races", HOW_MANY, maxi(HOW_MANY.find(int(o.rounds)), 0), func(i: int) -> void: o.rounds = HOW_MANY[i]; all.save()); menu.option("Laps", LAPS, maxi(LAPS.find(int(o.laps)), 0), func(i: int) -> void: o.laps = LAPS[i]; all.save())
 	menu.option("Kind", KINDS, int(o.kind), func(i: int) -> void: o.kind = i; all.save()); menu.option("Other karts", range(1, Season.PEOPLE.size()), int(o.cars) - 1, func(i: int) -> void: o.cars = i + 1; all.save())
 	menu.option("Qualifying", ["Off", "One part", "Three parts"], int(o.quali), func(i: int) -> void: o.quali = i; all.save())
@@ -49,22 +51,22 @@ func cup() -> void:
 func table(s: Dictionary) -> void:
 	if Season.over(s): _end(s); return
 	var next := Season.next(s); var n := Season.round_of(s) + 1
-	menu.show_page("season", s.name, "Race %d of %d: %s." % [n, s.rounds.size(), _where(next)] + (" You start from P%d." % (Season.grid(s).find("") + 1) if Season.qualified(s) else (" Qualifying comes first." if Season.quali_left(s) == 1 else " Qualifying comes first, in three parts." if Season.quali_left(s) else (" The leader starts last." if n > 1 else "")))); menu.row("QUALIFYING" if Season.quali_left(s) else "RACE", func() -> void: _go(s), true).set_meta("wide", true)
+	menu.show_page("season", s.name, "Race %d of %d: %s." % [n, s.rounds.size(), _where(next)] + (" You start from P%d." % (Season.grid(s).find("") + 1) if Season.qualified(s) else (" Qualifying comes first." if Season.quali_left(s) == 1 else " Qualifying comes first, in three parts." if Season.quali_left(s) else (" The leader starts last." if n > 1 else "")))); menu.act("QUALIFYING" if Season.quali_left(s) else "RACE", func() -> void: _go(s), true)
 	_say(s); var mad := Season.angry(s)
 	if mad: menu.words("Still angry with you: %s." % " and ".join(mad))
 	if Season.broken(s):
 		menu.words("Damage from the last race: %s. Repair it now, or carry it into the next one." % ", ".join(s.harm.keys().map(func(k: String) -> String: return BENT[k])))
-		if int(s.kits) > 0: menu.row("REPAIR IT  ·  %d SET%s OF PARTS LEFT" % [int(s.kits), "" if int(s.kits) == 1 else "S"], func() -> void: all.repair(s); table(s)).set_meta("wide", true)
+		if int(s.kits) > 0: menu.row("REPAIR IT  ·  %d SET%s OF PARTS LEFT" % [int(s.kits), "" if int(s.kits) == 1 else "S"], func() -> void: all.repair(s); table(s))
 		else: menu.words("You have no parts left. A pit stop in the race fixes it too.")
 	if n > 1: _standings(s)
 	menu.row("GIVE UP", func() -> void: _sure(s)); if is_same(s, all.career.series): _own()
 	menu.row("BACK", main.home if is_same(s, all.career.series) else campaign); menu.focus()
 
-func _say(s: Dictionary) -> void: if s.said.get("name", ""): menu.words("%s: “%s”" % [s.said.name, s.said.line], Hud.YELLOW, 23)
+func _say(s: Dictionary) -> void: if s.said.get("name", ""): menu.words("%s: “%s”" % [s.said.name, s.said.line], Hud.YELLOW, 18.0)
 
 func _standings(s: Dictionary) -> void:
 	var t := Season.table(s); var last: Dictionary = s.results[-1] if s.results else {order = [], fast = ""}
-	for i in t.size(): var e: Dictionary = t[i]; menu.entry(i + 1, e.name if e.name else _me(), "+%d   %d" % [Season.points(last, e.name), e.points], e.name == "", menu._up or not menu._low)
+	for i in t.size(): var e: Dictionary = t[i]; menu.entry(i + 1, e.name if e.name else _me(), "+%d   %d" % [Season.points(last, e.name), e.points], e.name == "")
 
 func _sure(s: Dictionary) -> void:
 	menu.show_page("season", "GIVE UP?", "The points of this season are gone. The rivals still remember you." if is_same(s, all.career.series) else "The points of this championship are gone.")
@@ -82,12 +84,12 @@ func _end(s: Dictionary) -> void:
 	var sub := "You win it with %d points, %d ahead of %s." % [t[0].points, t[0].points - t[1].points, t[1].name] if p == 1 else "%d points. %s wins with %d." % [t[p - 1].points, t[0].name, t[0].points]
 	if mine and p > Season.UP and st + 1 < Season.STAGES.size(): sub += " The top three move up."
 	menu.show_page("season", title, sub)
-	if up and Season.open(st + 1): menu.row("ON TO THE " + Season.STAGES[st + 1].name, func() -> void: all.start_stage(st + 1); table(all.career.series), true).set_meta("wide", true)
-	elif up: menu.words("The %s opens with the first street circuit." % Season.STAGES[st + 1].name.capitalize(), Hud.YELLOW, 24)
+	if up and Season.open(st + 1): menu.act("ON TO THE " + Season.STAGES[st + 1].name, func() -> void: all.start_stage(st + 1); table(all.career.series), true)
+	elif up: menu.words("The %s opens with the first street circuit." % Season.STAGES[st + 1].name.capitalize(), Hud.YELLOW, 18.0)
 	var got: Array = s.get("prizes", []).map(func(i: Variant) -> String: return Season.PRIZES[int(i)].name)
-	if got: menu.words("You won %s. Find %s in YOUR KART." % [" and ".join(got), "them" if got.size() > 1 or got[0].ends_with("s") else "it"], Hud.WHITE, 23)
-	_say(s); _standings(s); menu.row("DRIVE IT AGAIN" if mine else "NEW CHAMPIONSHIP", func() -> void: if mine: all.start_stage(st); table(all.career.series) else: _drop(s); cup(), not up)
-	menu.row("DONE", func() -> void: _drop(s); campaign()); menu.focus()
+	if got: menu.words("You won %s. Find %s in YOUR KART." % [" and ".join(got), "them" if got.size() > 1 or got[0].ends_with("s") else "it"], Hud.WHITE, 18.0)
+	_say(s); _standings(s); menu.act("DRIVE IT AGAIN" if mine else "NEW CHAMPIONSHIP", func() -> void: if mine: all.start_stage(st); table(all.career.series) else: _drop(s); cup(), not up)
+	menu.act("DONE", func() -> void: _drop(s); campaign()); menu.focus()
 
 # --- into a race and back
 
@@ -111,5 +113,5 @@ func race() -> void:
 ## Under the result of a race: what it was worth. The others may still be on their way, and going on counts them as they are.
 func after() -> void:
 	var s := all.on; var p := Season.place(s); var got := Season.points(s.results[-1], ""); var fast: bool = s.results[-1].fast == ""
-	menu.words("%d point%s%s. You are %s overall." % [got, "" if got == 1 else "s", ", one of them for the fastest lap" if fast and got > 1 else "", _th(p)], Hud.YELLOW, 24)
-	menu.row("GO ON", func() -> void: main.home(); table(s), true)
+	menu.words("%d point%s%s. You are %s overall." % [got, "" if got == 1 else "s", ", one of them for the fastest lap" if fast and got > 1 else "", _th(p)], Hud.YELLOW, 18.0)
+	menu.act("GO ON", func() -> void: main.home(); table(s), true)
