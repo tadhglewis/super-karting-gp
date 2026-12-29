@@ -47,5 +47,6 @@ void fragment() {
 	float gl = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(mix(vec3(gl) * vec3(1.06, 1.0, 0.80), c, 0.86) * vec3(0.72, 0.755, 0.64), c, max(paved, strip * 0.7));
 	vec2 b = baked_at(w); sun = b.r; AO = b.g; ALBEDO = c * mix(0.75, 1.0, b.g); ROUGHNESS = r; SPECULAR = mix(0.10, 0.4, paved);
 	NORMAL_MAP = n; NORMAL_MAP_DEPTH = mix(1.5, 0.35, far);
+	EMISSION = ALBEDO * bounce * (1.0 - sun);
 }
 #include "res://shaders/lit.gdshaderinc"

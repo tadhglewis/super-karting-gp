@@ -9,7 +9,7 @@ func _go() -> void:
 		if not Track.here(id): continue
 		var t0 := Time.get_ticks_msec(); main.opt.track = id; main.opt.cars = 7; main.opt.laps = 3; await main._solo(); print(id, " ready after ", Time.get_ticks_msec() - t0, " ms, asked again: ", await main.use_track(id))
 		var me: Racer = main.race.me; main.race._make_ai(me); me.wait = 0.0
-		for f in 60 * 24: await process_frame
+		for f in 60 * 18: await process_frame
 		var parts := {race = main.race.track, kart = me.sim.track, world = main.world.track, effects = main.effects.track, pits = main.race.pits.track, ghost = main.ghost.track, show = main.show_sim.track}
 		for k: String in parts: if parts[k] != main.track: print("FAIL  ", k, " is still on the old track"); bad += 1
 		if main.track.id != id or me.done < 60.0 or main.state != "race": print("FAIL  ", main.track.id, " drove ", me.done, " state ", main.state); bad += 1

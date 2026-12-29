@@ -203,7 +203,7 @@ for j,sm in enumerate(np.arange(20,LEN,31.)):
     p=C[i]+o*(half+.98)
     if near_pit(p)<5: continue
     a,b=(p-h*2,p+h*2); g=float(land(*p)); 
-    if np.dot([-(b-a)[1],(b-a)[0]],o)<0: a,b=b,a
+    if np.dot([-(b-a)[1],(b-a)[0]],o)>0: a,b=b,a
     v0=(j*3%8)/8; bn.quad([[a[0],g+.62,a[1]],[b[0],g+.62,b[1]],[b[0],g+1.42,b[1]],[a[0],g+1.42,a[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)]); bn.quad([[b[0],g+.62,b[1]],[a[0],g+.62,a[1]],[a[0],g+1.42,a[1]],[b[0],g+1.42,b[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)])
     for u in (-1.8,0,1.8): z=p+h*u+o*.05; st.box([z[0],g-.05,z[1]],h,.05,1.5,.05,(.5,.5,.52))
 # --- trees where the scan has them
@@ -271,4 +271,4 @@ trees=np.zeros((h,w),'f4')
 for x,n,ht in cover: cv2.circle(trees,tuple(int(v) for v in ((np.array([x,n])-to*ht*.6/el-[x0,y0])*S)),max(int(ht*.33*S),1),.7,-1)
 lit*=1-cv2.GaussianBlur(trees,(0,0),2.2); occ=np.zeros((h,w),'f4')
 for rad,wt in ((1.5,.2),(4,.3),(9,.35)): occ+=wt*np.clip(cv2.GaussianBlur(tall,(0,0),rad*S)/(rad*1.6),0,1)
-sky=np.clip(1-.62*occ,.42,1); Image.fromarray((np.dstack([cv2.GaussianBlur(lit,(0,0),.7),sky,0*sky])*255).astype('u1')).save(D+'/art/light.png'); m=ground==1; m=cv2.resize(m.astype('u1'),(w,h),interpolation=0)>0; print('road in the sun',lit[m].mean().round(2),'sky',sky[m].mean().round(2))
+sky=np.clip(1-.45*occ,.66,1); Image.fromarray((np.dstack([cv2.GaussianBlur(lit,(0,0),.7),sky,0*sky])*255).astype('u1')).save(D+'/art/light.png'); m=ground==1; m=cv2.resize(m.astype('u1'),(w,h),interpolation=0)>0; print('road in the sun',lit[m].mean().round(2),'sky',sky[m].mean().round(2))
