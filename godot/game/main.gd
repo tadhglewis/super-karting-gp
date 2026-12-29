@@ -187,6 +187,7 @@ func _showroom() -> void:
 	_stand(); show_kart = KartView.new(); add_child(show_kart); show_kart.setup(opt.livery, opt.style, opt.number); show_kart.trophies(opt.helmet, opt.plate); show_kart.update(show_sim, 0.016); world.start_lights(3)
 
 func _show_cam(delta: float) -> void:
+	world.look_from(cam.global_position)
 	_orbit += delta * 0.10; var a := 0.9 + 0.55 * sin(_orbit); var p := show_sim.pos; var seen := get_viewport().get_visible_rect().size; var up := seen.y > seen.x; var d := (3.3 if menu.page != "garage" else 2.7) * (1.0 if not up else clampf(1.05 * seen.y / seen.x, 1.2, 2.0))
 	cam.fov = 42.0; var at := p + show_sim.basis * Vector3(sin(a) * d, 0.62 + 0.18 * sin(_orbit * 1.7), -cos(a) * d); cam.position = at; cam.look_at(p + Vector3(0, 0.12, 0)); cam.h_offset = (-0.62 if not menu._low else (-0.92 if menu.page != "garage" else -0.68)) if not up else 0.0; cam.v_offset = 0.95 if up else 0.0
 	show_sim.steer = 0.5 * sin(_orbit * 3.0); show_sim.angle = show_sim.steer * 0.4; show_kart.update(show_sim, delta)

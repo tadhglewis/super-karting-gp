@@ -351,7 +351,8 @@ for k in [*kits.values(),bn,st,con,lc,lamp_,gl,fk,rk]: finish(k)
 for w in walls: w[:4]=[round(float(v),2) for v in w[:4]]
 lane_=[w for w in walls if near_pit(((w[0]+w[2])/2,(w[1]+w[3])/2))<HW+w[5]-.05 or float(edge_gap((w[0]+w[2])/2,(w[1]+w[3])/2))<w[5]-.05]; print('IN THE WAY',len(lane_),lane_[:4])
 import zstandard; open(D+'/world/world.zst','wb').write(zstandard.ZstdCompressor(level=19).compress(bytes(blob)))
-json.dump(dict(gate=gate_,feet=[],meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels,size=len(blob)),open(D+'/world/world.json','w'),separators=(',',':'))
+sys.path.insert(0,HERE); import see
+json.dump(dict(gate=gate_,see=see.seen(meshes,insts,bytes(blob),houses,land,C,LF,(x0,x1,y0,y1),np.array(pit)),feet=[],meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels,size=len(blob)),open(D+'/world/world.json','w'),separators=(',',':'))
 from collections import Counter
 c=Counter()
 for m in meshes: c[m['mat']]+=m['tris']

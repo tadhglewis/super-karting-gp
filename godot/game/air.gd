@@ -56,6 +56,7 @@ func _grey() -> Vector3:
 	return Vector3(0.84, 0.84, 0.86)
 
 func update(delta: float, cam: Camera3D) -> void:
+	if cam: world.look_from(cam.global_position)
 	var h := HOURS[hour]; var c := 0.0; var rain := 0.0; var film := 0.0; var line := 0.0; var env := world.env
 	if weather and not weather.dry(): c = weather.cloud; rain = weather.rain; film = weather.film; line = weather.line
 	var night := 1.0 if hour == 4 else 0.0; var g := _grey()
