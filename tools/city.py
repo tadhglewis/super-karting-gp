@@ -513,7 +513,7 @@ for x,n,h in tr:
             for s__ in range(6):
                 L__=R2_.uniform(.5,2.0)*(1-.09*abs(s__-2.5)); a__=(s__-2.5)*.085+R2_.uniform(-.03,.03); z__=R2_.uniform(-.12,.12); v_=np.array([mx_,mn_])+q_*a__+np.array([-q_[1],q_[0]])*z__; w__=q_*R2_.uniform(.04,.075); sg=1 if s__%2 else -1; e_=v_+q_*R2_.uniform(-.1,.1)
                 if hy-L__<b+2.6: continue
-                put_(mk,[(v_[0]-w__[0]*sg,hy,v_[1]-w__[1]*sg),(v_[0]+w__[0]*sg,hy-.1,v_[1]+w__[1]*sg),(e_[0],hy-L__,e_[1])],tuple(col_),'roof',[(0,0),(1,0),(.5,2)],(0,1.,0))
+                put_(mk,[(v_[0]-w__[0]*sg,hy,v_[1]-w__[1]*sg),(v_[0]+w__[0]*sg,hy-.1,v_[1]+w__[1]*sg),(e_[0],hy-L__,e_[1])],tuple(col_),'roof',[(0,0),(1,0),(.5,2)],(-q_[1]*sg,-.25,q_[0]*sg))
     cells.setdefault((int(x//(130 if BIG<=110 else BIG)),int(n//(130 if BIG<=110 else BIG))),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.80,1.12)*W.get('leaf',1.),R.random())))
 for x,n,h in BUSH:      # A bush is a small tree with its trunk in the ground
     k=int(R.choice([7,6])); b=float(land(x,n))-.42*h; q=(R.random(),R.uniform(.9,1.2),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b,R.random()*6.283,h,(0,*q)))

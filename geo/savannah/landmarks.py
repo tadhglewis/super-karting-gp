@@ -101,14 +101,14 @@ def fountain(c):
 def person_(k,c,y,h,d,col,arm=True):
     """A bronze figure, h metres high, that looks along d."""
     d=np.array(d,float); d/=np.hypot(*d); o=np.array([-d[1],d[0]]); P=lambda f,u,s:(c[0]+d[0]*f*h+o[0]*s*h,y+u*h,c[1]+d[1]*f*h+o[1]*s*h); B=lambda q,r: blob(k,q,tuple(v*h for v in r),col,d,8,5)
-    for s,f in ((.075,.09),(-.075,-.07)): beam(k,P(f,0,s),P(0,.48,s*.8),.085*h,col,'iron',5); B(P(f+.04,.02,s),(.07,.025,.04))
-    B(P(0,.63,0),(.085,.19,.125)); B(P(-.03,.42,0),(.12,.13,.14)); B(P(.01,.91,0),(.062,.075,.055)); beam(k,P(0,.76,.12),P(.12,.55,.20),.055*h,col,'iron',5); beam(k,P(0,.76,-.12),P(.10,.92 if arm else .52,-.24),.055*h,col,'iron',5)
+    for s,f in ((.075,.09),(-.075,-.07)): beam(k,P(f,0,s),P(0,.48,s*.8),.11*h,col,'iron',5); B(P(f+.04,.02,s),(.07,.025,.04))
+    B(P(0,.66,0),(.075,.17,.105)); B(P(-.01,.47,0),(.085,.13,.10)); B(P(.01,.91,0),(.055,.07,.05)); B(P(.01,.965,0),(.085,.02,.075)); beam(k,P(0,.76,.12),P(.12,.55,.20),.055*h,col,'iron',5); beam(k,P(0,.76,-.12),P(.10,.92 if arm else .52,-.24),.055*h,col,'iron',5)
 def monument(c,d,size,flag):
     y=float(land(*c)); k=home(c); t=np.arctan2(d[1],d[0])+np.pi/4; S=(.40,.385,.35); r2=2**.5
     for i in range(3): lathe(k,c,[(size*(1.55-.27*i)*r2,y-.2 if not i else y+.32*i),(size*(1.55-.27*i)*r2,y+.32*(i+1)),(.1,y+.32*(i+1))],4,S,'stone',t,False)
     a=size*.68*r2; lathe(k,c,[(a*1.12,y+.96),(a*1.12,y+1.5),(a*.95,y+1.65),(a*.88,y+3.9),(a*1.12,y+4.05),(a*1.16,y+4.35),(a*.8,y+4.5),(.1,y+4.5)],4,S,'stone',t,False); person_(k,c,y+4.5,2.9,d,BRONZE,flag)
     o=np.array([-d[1],d[0]],float); q=Pen(k,np.array(c)+np.array(d)*a/r2*.93-np.array([d[1]*-1,d[0]])*.0-o*.7,o,np.array(d,float)); q.box(0,1.4,y+2.1,y+3.3,-.1,.07,BRONZE,'iron','lrud')
-    if flag: b0=(c[0]-d[0]*.5+o[0]*-.7,y+5.6,c[1]-d[1]*.5-o[1]*.7); b1=(b0[0]-d[0]*1.,y+9.4,b0[2]-d[1]*1.); beam(k,b0,b1,.07,BRONZE); M=[b1,(b1[0]+d[0]*1.7,y+7.6,b1[2]+d[1]*1.7),(b0[0]+d[0]*.0,y+7.,b0[2])]; [put(k,M,BRONZE,'iron',[(0,0),(1,0),(1,1)],(s*o[0],0,s*o[1])) for s in (1,-1)]
+    if flag: b0=(c[0]-d[0]*.5+o[0]*-.7,y+5.6,c[1]-d[1]*.5-o[1]*.7); b1=(b0[0]-d[0]*1.,y+9.4,b0[2]-d[1]*1.); beam(k,b0,b1,.07,BRONZE); v=(o[0]*.9+d[0]*.4,o[1]*.9+d[1]*.4); M=[b1,(b1[0]-v[0]*1.6,y+7.5,b1[2]-v[1]*1.6),((b0[0]+b1[0])/2,y+7.1,(b0[2]+b1[2])/2)]; [put(k,M,BRONZE,'iron',[(0,0),(1,0),(1,1)],(s*d[0],0,s*d[1])) for s in (1,-1)]
 def paths(c,square,r=6.2,wide=2.6):
     """Brick paths from the corners and the middles of the sides of a square to a round place in its middle, just above the grass."""
     q=Polygon(square); e=np.array(q.exterior.coords)[:-1]; O_=shapely.geometry.Point(c); L=[shapely.LineString([c,v]).buffer(wide/2,cap_style=2) for v in [*e,*((e+np.roll(e,-1,0))/2)]]; z=shapely.unary_union([O_.buffer(r,32),*L]).intersection(q.buffer(-.3)).difference(drive.buffer(1.5)).difference(O_.buffer(2.5)); lay(kit,land,z,6.,.045,(.27,.135,.10),'brick')
