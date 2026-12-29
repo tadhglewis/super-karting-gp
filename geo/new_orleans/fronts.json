@@ -1,0 +1,1096 @@
+[
+ {
+  "at": [
+   -31.2,
+   -291.5
+  ],
+  "floors": 4,
+  "h": 12.6,
+  "wall": "brick",
+  "colour": "#9c7e6c",
+  "trim": "#a08a78",
+  "paint": "none",
+  "pale": true,
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "iron": "#2a3a34",
+  "dormers": 3,
+  "roof": "#6a6458",
+  "seen": [
+   "DecaturStLouisBalconyAug07Down1.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   -16.5,
+   -281.8
+  ],
+  "floors": 4,
+  "h": 14.2,
+  "wall": "plaster",
+  "colour": "#d9b95a",
+  "trim": "#dcc06a",
+  "paint": "none",
+  "pale": true,
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "parapet": true,
+  "seen": [
+   "DecaturStLouisBalconyAug07Down1.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   -13.1,
+   -275.9
+  ],
+  "floors": 3,
+  "h": 11.4,
+  "wall": "plaster",
+  "colour": "#e6e7e6",
+  "trim": "#eeeeec",
+  "paint": "none",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturStLouisBalconyAug07Down1.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   -6.7,
+   -270.0
+  ],
+  "floors": 3,
+  "h": 10,
+  "wall": "brick",
+  "colour": "#b9a48e",
+  "trim": "#e4e0d8",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturStLouisBalconyAug07Down1.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   -4.6,
+   -262.3
+  ],
+  "floors": 4,
+  "h": 14.6,
+  "wall": "brick",
+  "colour": "#a4553f",
+  "trim": "#ddd6c8",
+  "paint": "none",
+  "pale": true,
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "cover": false,
+  "parapet": true,
+  "seen": [
+   "DecaturStLouisBalconyAug07Down1.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   -3.6,
+   -255.1
+  ],
+  "floors": 4,
+  "h": 14.6,
+  "wall": "brick",
+  "colour": "#a4553f",
+  "trim": "#ddd6c8",
+  "paint": "none",
+  "pale": true,
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "cover": false,
+  "parapet": false,
+  "seen": [
+   "DecaturStLouisBalconyAug07Down1.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   2.0,
+   -247.9
+  ],
+  "floors": 4,
+  "h": 15.2,
+  "wall": "painted",
+  "colour": "#efefee",
+  "trim": "#f2f2f0",
+  "paint": "red",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "parapet": true,
+  "seen": [
+   "DecaturStLouisBalconyAug07Down1.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   11.7,
+   -241.5
+  ],
+  "floors": 4,
+  "h": 14,
+  "wall": "brick",
+  "colour": "#a8704e",
+  "trim": "#8a5a3e",
+  "paint": "none",
+  "pale": true,
+  "ground": "shop",
+  "gallery": [],
+  "parapet": true,
+  "seen": [
+   "DecaturToulouseUpLakeJuly08.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   18.7,
+   -237.4
+  ],
+  "floors": 4,
+  "h": 15,
+  "wall": "plaster",
+  "colour": "#a48b69",
+  "trim": "#b09a7a",
+  "paint": "none",
+  "pale": true,
+  "ground": "shop",
+  "gallery": [],
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturToulouseUpLakeJuly08.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   21.8,
+   -233.4
+  ],
+  "floors": 4,
+  "h": 15,
+  "wall": "plaster",
+  "colour": "#a48b69",
+  "trim": "#b09a7a",
+  "paint": "none",
+  "pale": true,
+  "ground": "doors",
+  "gallery": [],
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturToulouseUpLakeJuly08.jpg",
+   "DecaturUpFromToulouseJuly2008.jpg"
+  ]
+ },
+ {
+  "at": [
+   24.9,
+   -229.4
+  ],
+  "floors": 4,
+  "h": 15.6,
+  "rise": 3,
+  "wall": "painted",
+  "colour": "#dcc3d0",
+  "trim": "#d8d0cc",
+  "paint": "black",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "dormers": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturToulouseUpLakeJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   27.9,
+   -225.5
+  ],
+  "floors": 4,
+  "h": 15.6,
+  "rise": 3,
+  "wall": "painted",
+  "colour": "#dcc3d0",
+  "trim": "#d8d0cc",
+  "paint": "black",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "dormers": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturToulouseUpLakeJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   35.9,
+   -212.1
+  ],
+  "floors": 3,
+  "h": 12.4,
+  "rise": 2.8,
+  "wall": "plaster",
+  "colour": "#8794a8",
+  "trim": "#c9cdd0",
+  "paint": "red",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "cover": false,
+  "dormers": 1,
+  "chimneys": 0,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturToulouseDownLakeJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   39.2,
+   -208.0
+  ],
+  "floors": 3,
+  "h": 12.4,
+  "rise": 2.8,
+  "wall": "plaster",
+  "colour": "#8794a8",
+  "trim": "#c9cdd0",
+  "paint": "red",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "cover": false,
+  "dormers": 1,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturToulouseDownLakeJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   42.3,
+   -203.9
+  ],
+  "floors": 3,
+  "h": 12.4,
+  "rise": 2.8,
+  "wall": "plaster",
+  "colour": "#8794a8",
+  "trim": "#c9cdd0",
+  "paint": "red",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "cover": false,
+  "dormers": 1,
+  "chimneys": 0,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturToulouseDownLakeJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   45.5,
+   -199.8
+  ],
+  "floors": 3,
+  "h": 11.8,
+  "wall": "plaster",
+  "colour": "#deb698",
+  "trim": "#e8d8c4",
+  "paint": "red",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "cover": false,
+  "roof": "#4a4a4c",
+  "seen": [
+   "DecaturToulouseDownLakeJuly08.jpg"
+  ]
+ },
+ {
+  "at": [
+   44.1,
+   -122.3
+  ],
+  "street": [
+   70,
+   -165
+  ],
+  "parts": [
+   {
+    "share": 25,
+    "floors": 2,
+    "h": 7.4,
+    "rise": 3.4,
+    "wall": "painted",
+    "colour": "#e2d9d2",
+    "trim": "#e9e4dc",
+    "paint": "red",
+    "ground": "doors",
+    "gallery": [
+     1
+    ],
+    "cover": false,
+    "iron": "#d8d4cc",
+    "roof": "#5c5a58",
+    "seen": [
+     "Decatur Street, French Quarter, 19 Oct 2026 - at Wilkinson.jpg"
+    ]
+   },
+   {
+    "share": 21,
+    "floors": 3,
+    "h": 11.6,
+    "rise": 3.6,
+    "wall": "brick",
+    "colour": "#a65a44",
+    "trim": "#d9cdb8",
+    "paint": "green",
+    "ground": "doors",
+    "gallery": [
+     1,
+     2
+    ],
+    "chimneys": 9,
+    "roof": "#55504c",
+    "seen": [
+     "Decatur Street, French Quarter, 19 Oct 2026 - at Wilkinson.jpg"
+    ]
+   }
+  ],
+  "seen": [
+   "Decatur Street, French Quarter, 19 Oct 2026 - at Wilkinson.jpg"
+  ]
+ },
+ {
+  "at": [
+   153.0,
+   14.3
+  ],
+  "street": [
+   205,
+   -30
+  ],
+  "parts": [
+   {
+    "share": 21,
+    "floors": 3,
+    "h": 11.6,
+    "rise": 3.6,
+    "wall": "brick",
+    "colour": "#a65a44",
+    "trim": "#d9cdb8",
+    "paint": "green",
+    "ground": "doors",
+    "gallery": [
+     1,
+     2
+    ],
+    "chimneys": 9,
+    "roof": "#55504c",
+    "seen": [
+     "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+    ]
+   },
+   {
+    "share": 8,
+    "floors": 3,
+    "h": 11,
+    "rise": 2.4,
+    "wall": "plaster",
+    "colour": "#d9cfae",
+    "trim": "#e5ddc4",
+    "paint": "green",
+    "ground": "doors",
+    "gallery": [
+     1,
+     2
+    ],
+    "posts": false,
+    "dormers": 1,
+    "roof": "#4a4a4c",
+    "seen": [
+     "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+    ]
+   },
+   {
+    "share": 16,
+    "floors": 2,
+    "h": 7.6,
+    "rise": 3,
+    "wall": "plaster",
+    "colour": "#dda59c",
+    "trim": "#dccfc0",
+    "paint": "green",
+    "ground": "shop",
+    "gallery": [
+     1
+    ],
+    "posts": false,
+    "dormers": 2,
+    "roof": "#4a4a4c",
+    "seen": [
+     "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+    ]
+   }
+  ],
+  "seen": [
+   "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+  ]
+ },
+ {
+  "at": [
+   203.8,
+   43.0
+  ],
+  "street": [
+   222,
+   62
+  ],
+  "parts": [
+   {
+    "share": 17,
+    "floors": 1,
+    "h": 5.6,
+    "wall": "brick",
+    "colour": "#9a6250",
+    "trim": "#d8d0c0",
+    "paint": "green",
+    "ground": "shop",
+    "gallery": [],
+    "roof": "#4a4a4c",
+    "seen": [
+     "Dumaine Street French Quarter New Orleans January 2019 Back from Decatur.jpg"
+    ]
+   },
+   {
+    "share": 26,
+    "street": [
+     245,
+     5
+    ],
+    "parts": [
+     {
+      "share": 8.5,
+      "floors": 3,
+      "h": 10.6,
+      "rise": 3.2,
+      "wall": "plaster",
+      "colour": "#e0a4a8",
+      "trim": "#d8ccc0",
+      "paint": "none",
+      "pale": true,
+      "ground": "doors",
+      "gallery": [
+       1
+      ],
+      "posts": false,
+      "dormers": 1,
+      "chimneys": 1,
+      "roof": "#4a4a4c",
+      "seen": [
+       "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+      ]
+     },
+     {
+      "share": 8,
+      "floors": 2,
+      "h": 7.8,
+      "rise": 3.4,
+      "wall": "brick",
+      "colour": "#8c5a48",
+      "trim": "#6a5a50",
+      "paint": "green",
+      "ground": "shop",
+      "gallery": [
+       1
+      ],
+      "cover": false,
+      "iron": "#20302c",
+      "dormers": 1,
+      "chimneys": 1,
+      "roof": "#4a4a4c",
+      "seen": [
+       "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+      ]
+     },
+     {
+      "share": 6,
+      "floors": 2,
+      "h": 8.8,
+      "rise": 2,
+      "wall": "plaster",
+      "colour": "#ddd3b8",
+      "trim": "#eae2cc",
+      "paint": "none",
+      "arched": true,
+      "ground": "doors",
+      "gallery": [],
+      "parapet": true,
+      "dormers": 1,
+      "chimneys": 1,
+      "roof": "#4a4a4c",
+      "seen": [
+       "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+      ]
+     },
+     {
+      "share": 5.5,
+      "floors": 2,
+      "h": 8.6,
+      "rise": 2,
+      "wall": "plaster",
+      "colour": "#86aed6",
+      "trim": "#93b8dc",
+      "paint": "none",
+      "ground": "shop",
+      "gallery": [],
+      "parapet": true,
+      "dormers": 1,
+      "roof": "#4a4a4c",
+      "seen": [
+       "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+      ]
+     },
+     {
+      "share": 16,
+      "floors": 2,
+      "h": 7.9,
+      "rise": 4,
+      "wall": "painted",
+      "colour": "#b05a58",
+      "trim": "#e4dcc4",
+      "paint": "none",
+      "pale": true,
+      "ground": "shop",
+      "gallery": [
+       1
+      ],
+      "posts": false,
+      "iron": "#15181a",
+      "dormers": 4,
+      "chimneys": 2,
+      "roof": "#4c4a48",
+      "seen": [
+       "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+      ]
+     }
+    ],
+    "seen": [
+     "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+    ]
+   }
+  ],
+  "seen": [
+   "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+  ]
+ },
+ {
+  "at": [
+   248.0,
+   58.8
+  ],
+  "floors": 1,
+  "h": 5.6,
+  "rise": 1.2,
+  "wall": "brick",
+  "colour": "#9a5a48",
+  "trim": "#40504a",
+  "paint": "none",
+  "pale": true,
+  "ground": "shop",
+  "gallery": [],
+  "roof": "#4a4a4c",
+  "seen": [
+   "Dumaine Street French Quarter New Orleans January 2019 Back from Decatur.jpg"
+  ]
+ },
+ {
+  "at": [
+   217.9,
+   87.6
+  ],
+  "floors": 3,
+  "h": 11.4,
+  "rise": 4,
+  "wall": "plaster",
+  "colour": "#e2c9a8",
+  "trim": "#d8ccb4",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "roof": "#4a4a4c",
+  "seen": [
+   "Dumaine Street French Quarter New Orleans January 2019 Back from Decatur.jpg"
+  ]
+ },
+ {
+  "at": [
+   -63.5,
+   -27.6
+  ],
+  "floors": 4,
+  "h": 14.6,
+  "rise": 1.5,
+  "wall": "plaster",
+  "colour": "#c4c8cc",
+  "trim": "#d4d6d6",
+  "paint": "black",
+  "ground": "plain",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "parapet": true,
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 118.jpg"
+  ]
+ },
+ {
+  "at": [
+   -76.4,
+   -36.9
+  ],
+  "floors": 2,
+  "h": 8.6,
+  "rise": 2,
+  "wall": "plaster",
+  "colour": "#d9dad6",
+  "trim": "#e2e2dc",
+  "paint": "black",
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "parapet": true,
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 118.jpg"
+  ]
+ },
+ {
+  "at": [
+   -80.5,
+   -48.6
+  ],
+  "floors": 3,
+  "h": 10.6,
+  "wall": "brick",
+  "colour": "#99564a",
+  "trim": "#d0c4b0",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 113.jpg"
+  ]
+ },
+ {
+  "at": [
+   -92.9,
+   -57.7
+  ],
+  "floors": 3,
+  "h": 11.8,
+  "wall": "brick",
+  "colour": "#8e5548",
+  "trim": "#cfc4b2",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "chimneys": 2,
+  "dormers": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 113.jpg"
+  ]
+ },
+ {
+  "at": [
+   -104.5,
+   -67.8
+  ],
+  "floors": 3,
+  "h": 11.4,
+  "wall": "plaster",
+  "colour": "#d9959a",
+  "trim": "#e6d8cc",
+  "paint": "green",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "dormers": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "RoyalRow600KodakJuly08.jpg",
+   "French Quarter New Orleans 13th May 2019 113.jpg"
+  ]
+ },
+ {
+  "at": [
+   -120.0,
+   -80.9
+  ],
+  "floors": 2,
+  "h": 8.8,
+  "rise": 2.4,
+  "wall": "plaster",
+  "colour": "#d9d6c6",
+  "trim": "#e4e0d0",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "chimneys": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 113.jpg"
+  ]
+ },
+ {
+  "at": [
+   -145.1,
+   -66.7
+  ],
+  "floors": 3,
+  "h": 12.4,
+  "wall": "brick",
+  "colour": "#98584a",
+  "trim": "#b0a090",
+  "paint": "green",
+  "ground": "doors",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "roof": "#4a4a4c",
+  "seen": [
+   "French Quarter New Orleans 13th May 2019 113.jpg"
+  ]
+ },
+ {
+  "at": [
+   -143.1,
+   -109.3
+  ],
+  "floors": 3,
+  "h": 11.6,
+  "wall": "brick",
+  "colour": "#94584a",
+  "trim": "#cbb8a0",
+  "paint": "green",
+  "ground": "shop",
+  "gallery": [
+   1,
+   2
+  ],
+  "cover": false,
+  "chimneys": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "FQFeb07ToulouseRoyal.jpg"
+  ]
+ },
+ {
+  "at": [
+   -150.8,
+   -128.6
+  ],
+  "floors": 3,
+  "h": 11.8,
+  "wall": "plaster",
+  "colour": "#d3a058",
+  "trim": "#e0c48c",
+  "paint": "green",
+  "arched": true,
+  "ground": "shop",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "chimneys": 1,
+  "roof": "#4a4a4c",
+  "seen": [
+   "New Orleans- Louisiane- Etats-Unis Mars 2019 01.jpg"
+  ]
+ },
+ {
+  "at": [
+   -156.3,
+   -145.2
+  ],
+  "floors": 3,
+  "h": 11.8,
+  "wall": "painted",
+  "colour": "#bf6a58",
+  "trim": "#d8c0ac",
+  "paint": "green",
+  "arched": true,
+  "ground": "shop",
+  "gallery": [
+   1,
+   2
+  ],
+  "posts": false,
+  "chimneys": 2,
+  "roof": "#4a4a4c",
+  "seen": [
+   "Maison Seignouret Nouvelle Orleans.jpg"
+  ]
+ },
+ {
+  "at": [
+   -185.6,
+   -101.3
+  ],
+  "parts": [
+   {
+    "share": 8,
+    "floors": 3,
+    "h": 10.4,
+    "wall": "plaster",
+    "colour": "#d8d4cc",
+    "trim": "#e4e0d8",
+    "paint": "green",
+    "arched": "ground",
+    "ground": "doors",
+    "gallery": [
+     1
+    ],
+    "posts": false,
+    "roof": "#4a4a4c",
+    "seen": [
+     "HNOCRoyal1July2009.jpg"
+    ]
+   },
+   {
+    "share": 23,
+    "floors": 2,
+    "h": 8.8,
+    "rise": 3,
+    "wall": "plaster",
+    "colour": "#dc8c86",
+    "trim": "#a8a8a4",
+    "paint": "green",
+    "ground": "shop",
+    "gallery": [
+     1
+    ],
+    "posts": false,
+    "chimneys": 3,
+    "roof": "#6c6a66",
+    "seen": [
+     "HNOCRoyal1July2009.jpg"
+    ]
+   },
+   {
+    "share": 8,
+    "floors": 3,
+    "h": 10.6,
+    "wall": "plaster",
+    "colour": "#e4e4e0",
+    "trim": "#eceae4",
+    "paint": "green",
+    "ground": "doors",
+    "gallery": [
+     1
+    ],
+    "posts": false,
+    "roof": "#4a4a4c",
+    "seen": [
+     "HNOCRoyal1July2009.jpg"
+    ]
+   }
+  ],
+  "seen": [
+   "HNOCRoyal1July2009.jpg"
+  ]
+ },
+ {
+  "at": [
+   -227.6,
+   -129.8
+  ],
+  "parts": [
+   {
+    "share": 14,
+    "floors": 2,
+    "h": 8.6,
+    "rise": 2.4,
+    "wall": "painted",
+    "colour": "#b9674f",
+    "trim": "#c8a890",
+    "paint": "green",
+    "ground": "doors",
+    "gallery": [
+     1
+    ],
+    "roof": "#4a4a4c",
+    "seen": [
+     "French Quarter-877.jpg"
+    ]
+   },
+   {
+    "share": 12,
+    "floors": 4,
+    "h": 13,
+    "wall": "plaster",
+    "colour": "#dfc68a",
+    "trim": "#e6d4a4",
+    "paint": "green",
+    "ground": "shop",
+    "gallery": [
+     1
+    ],
+    "posts": false,
+    "roof": "#4a4a4c",
+    "seen": [
+     "French Quarter-877.jpg"
+    ]
+   },
+   {
+    "share": 11,
+    "floors": 3,
+    "h": 10.6,
+    "wall": "brick",
+    "colour": "#9a5a4a",
+    "trim": "#d0c4b0",
+    "paint": "green",
+    "ground": "shop",
+    "gallery": [
+     1,
+     2
+    ],
+    "posts": false,
+    "roof": "#4a4a4c",
+    "seen": [
+     "French Quarter-877.jpg"
+    ]
+   }
+  ],
+  "seen": [
+   "French Quarter-877.jpg"
+  ]
+ },
+ {
+  "at": [
+   -162.8,
+   -187.5
+  ],
+  "floors": 6,
+  "h": 21.5,
+  "rise": 4,
+  "wall": "plaster",
+  "colour": "#d9d2c2",
+  "trim": "#e2dccc",
+  "paint": "green",
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [
+   1
+  ],
+  "posts": false,
+  "sash": 2,
+  "dormers": 10,
+  "roof": "#54585c",
+  "seen": []
+ },
+ {
+  "at": [
+   -197.2,
+   -254.0
+  ],
+  "floors": 5,
+  "h": 22,
+  "rise": 3,
+  "wall": "plaster",
+  "colour": "#e2e0d8",
+  "trim": "#ebe9e0",
+  "paint": "none",
+  "pale": true,
+  "arched": "ground",
+  "ground": "doors",
+  "gallery": [],
+  "parapet": true,
+  "sash": 3,
+  "seen": []
+ }
+]

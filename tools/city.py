@@ -62,31 +62,81 @@ for b in B:
         g=g.simplify(.12 if near_<20 else .8); h=max(b['eave'],b['ridge']-3.2,3.); h=max(b['ridge'],3.) if h>TOWER else h; houses.append(dict(p=g,h=float(h),top=float(max(b['ridge'],h)),near=near_,name=b['name'],most=b['most']))
 print('houses',len(houses)); TREE=STRtree([h['p'] for h in houses]); ALL=[h['p'] for h in houses]
 HUE=[(.80,.62,.42),(.74,.45,.34),(.86,.80,.68),(.52,.62,.60),(.80,.70,.46),(.63,.36,.28),(.70,.72,.66),(.86,.74,.66),(.50,.56,.66),(.78,.52,.44),(.88,.84,.76),(.58,.64,.50),(.55,.30,.24),(.55,.28,.22)]      # Stucco in the colours of the Quarter, and brick
-def floors(h): n=max(1,int(round((h-.6-4.1)/3.7))+1); k=(h-.6)/(4.1+3.7*(n-1)); return n,k
+def floors(h,n=0): n=n or max(1,int(round((h-.6-4.1)/3.7))+1); k=(h-.6)/(4.1+3.7*(n-1)); return n,k
 kits={}
 def kit(mat,p): return kits.setdefault((mat,int(p[0]//110),int(p[1]//110)),Kit(mat))
 GAL=[]; stand=[]; CW=[]
 HUE=W.get('hues',HUE); KNOWN=W.get('known',{})      # Houses with a look of their own, by a part of their name: colour, seed of the windows, gallery or not, towers
 def known(name): return next((v for k,v in KNOWN.items() if k in (name or '')),{})
+# --- what the photos say: fronts.json, a list of houses by a point inside each. Anything left out is guessed, as for the houses without photos
+#   at [east,north] . parts: where one outline is several houses in the street, a list of these looks from left to right seen from the street, each with `share` of the width; `street`: a point in the street they face; a part may have parts of its own, for a corner
+#   floors . h (metres to the eaves, else from the scan) . wall plaster|brick|painted . colour and trim "#rrggbb" . paint (shutters) green|teal|red|black|leaf|blue|white|none . ground doors|shop|plain . arched true|"ground" . pale (white doors and windows) . sash: the first floor with windows and not doors, else the first one without a gallery
+#   gallery: the floors that have one, [] for none . posts true|false . iron "#rrggbb" . parapet . dormers and chimneys, how many . roof "#rrggbb" . seen: the photos it comes from
+SEEN=json.load(open(IN+'/fronts.json')) if os.path.exists(IN+'/fronts.json') else []
+PAINT=dict(green=1,teal=2,red=3,black=4,leaf=5,blue=6,white=7); GROUND=dict(doors=1,shop=2,plain=3); WALL=dict(plaster=1,brick=2,painted=3)
+def hexed(c): v=np.array([int(c[i:i+2],16) for i in (1,3,5)])/255; v=np.where(v<.04045,v/12.92,((v+.055)/1.055)**2.4); g=v@np.array([.21,.72,.07]); return tuple(float(x) for x in (g+(v-g)*.52)*.92)      # The game's picture makes colours stronger than a photo does
+def code(lk):      # For facade.gdshader: two numbers that ride on the width and the height of the wall
+    return 256*(PAINT.get(lk.get('paint'),0)+8*GROUND.get(lk.get('ground'),0)+32*WALL.get(lk.get('wall'),0)+128*min(lk.get('sash',next((f for f in range(1,4) if f not in lk['gallery'] and f<lk.get('floors',0)),0) if 'gallery' in lk else 0),3)),128*(lk.get('floors',0)+8*(bool(lk.get('arched'))+2*(lk.get('paint')=='none')+4*bool(lk.get('pale'))+8*(lk.get('arched')=='ground')))
+def cut(p,lk):
+    """One outline as the houses it really is: cut across from the street, by their shares of the front."""
+    parts=lk['parts']; st_=lk.get('street'); e=np.array(p.exterior.coords); best=None
+    for a,b in zip(e[:-1],e[1:]):
+        w=np.hypot(*(b-a)); m=(a+b)/2; dd,j=RT.query(m); to=np.array(st_ if st_ else C[j],float); dd=np.hypot(*(to-m)) if st_ else dd
+        if w>3 and (best is None or dd-w*.12<best[0]): best=(dd-w*.12,(b-a)/w,m,to-m)
+    d=best[1]; o=best[3]; d=d if d[0]*o[1]-d[1]*o[0]<0 else -d; q=np.array(p.exterior.coords)@d; lo,hi=q.min(),q.max(); f=0.; n=sum(k.get('share',1) for k in parts); out=[]; O=np.array([-d[1],d[0]])      # Left to right for who stands in the street and looks at it
+    for k in parts:
+        if st_: k.setdefault('street',st_)
+        g=f+k.get('share',1)/n; u,v=lo+(hi-lo)*f,lo+(hi-lo)*g; strip=Polygon([d*u-O*999,d*v-O*999,d*v+O*999,d*u+O*999]); z=p.intersection(strip); f=g
+        for y in (z.geoms if hasattr(z,'geoms') else [z]):
+            if y.geom_type=='Polygon' and y.area>4: out+=cut(y,k) if 'parts' in k else [(y,k)]
+    return out
+if SEEN:
+    new=[]; tree0=STRtree([Point(k['at']) for k in SEEN]); used=set()
+    for H_ in houses:
+        hit=[int(j) for j in tree0.query(H_['p']) if H_['p'].contains(Point(SEEN[j]['at']))]
+        if not hit: new.append(H_); continue
+        lk=SEEN[hit[0]]; used.update(hit)
+        for y,k in (cut(H_['p'],lk) if 'parts' in lk else [(H_['p'],lk)]): h=float(k.get('h',H_['h'])); new.append({**H_,'p':y,'look':k,'h':h,'top':max(H_['top'],h) if 'h' not in k else h+float(k.get('rise',2.6))})
+    houses=new; ALL=[h['p'] for h in houses]; TREE=STRtree(ALL); print('houses known from photos',sum('look' in h for h in houses),'not found',[SEEN[j]['at'] for j in range(len(SEEN)) if j not in used])
+def dormers(p,z,top,n,col,rc,st=None):
+    """Little houses for the windows on the front slope, and what stands behind them."""
+    e=np.array(p.exterior.coords); best=None
+    for a,b in zip(e[:-1],e[1:]):
+        w=np.hypot(*(b-a)); m=(a+b)/2; to=(np.array(st,float) if st else C[RT.query(m)[1]])-m; dd=np.hypot(*to); nn=np.array([-(b-a)[1],(b-a)[0]])/max(w,.01)
+        if w>2.5 and abs(nn@to)/dd>.45 and (best is None or dd-w*.3<best[0]): best=(dd-w*.3,a,b)
+    if best is None or not n: return
+    a,b=best[1:]; w=np.hypot(*(b-a)); d=(b-a)/w; o=(np.array(st,float) if st else C[RT.query((a+b)/2)[1]])-(a+b)/2; O=np.array([-d[1],d[0]]); O=O if O@o>0 else -O; m=(a+b)/2; con,s,r=kit('concrete',m),kit('steel',m),kit('roof',m)
+    for i in range(n):
+        c=a+d*w*(i+.5)/n-O*2.1; y=z+.3; con.box([c[0],y,c[1]],d,1.25,1.75,2.4,col); f=c+O*1.215; l,g=f-d*.42,f+d*.42; pts=[[l[0],y+.35,l[1]],[g[0],y+.35,g[1]],[g[0],y+1.55,g[1]],[l[0],y+1.55,l[1]]]
+        if d[0]*O[1]>d[1]*O[0]: pts=[pts[1],pts[0],pts[3],pts[2]]
+        s.quad(pts,col=(.035,.045,.055)); A,B_=c-d*.8+O*1.4,c+d*.8+O*1.4; K,L_=c+O*1.4,c-O*2.2
+        for u,v in ((A,K),(K,B_)):
+            hu,hv=(y+1.7,y+2.3) if u is A else (y+2.3,y+1.7); q=[[u[0],hu,u[1]],[v[0],hv,v[1]],[v[0]-O[0]*3.4,hv,v[1]-O[1]*3.4],[u[0]-O[0]*3.4,hu,u[1]-O[1]*3.4]]; n_=np.cross(np.subtract(q[1],q[0]),np.subtract(q[3],q[0])); r.quad(q if n_[1]<0 else [q[1],q[0],q[3],q[2]],col=rc)
+        tri=[[A[0],y+1.7,A[1]],[B_[0],y+1.7,B_[1]],[K[0],y+2.3,K[1]],[K[0],y+2.3,K[1]]]; con.quad(tri if d[0]*O[1]<d[1]*O[0] else [tri[1],tri[0],tri[2],tri[3]],col=col)
+def chimneys(p,z,n,col,rg):
+    e=p.exterior
+    for i in range(n): c=e.interpolate((rg.random()+i)/n,True); c_=p.representative_point(); q=np.array([c.x,c.y])*.78+np.array([c_.x,c_.y])*.22; kit('concrete',q).box([q[0],z-.2,q[1]],[.78,.63],.75,2.6+rg.random(),.55,col)
 def lace(k,a,b,y,hi,v0=0.): w=np.hypot(*(b-a)); k.quad([[a[0],y,a[1]],[b[0],y,b[1]],[b[0],y+hi,b[1]],[a[0],y+hi,a[1]]],[(0,v0),(w,v0),(w,v0+1),(0,v0+1)])
-def wall_face(k,a,b,base,h,col,seed,uvh=None):
-    w=np.hypot(*(b-a)); q=k.k; k.quad([[a[0],base,a[1]],[b[0],base,b[1]],[b[0],base+h,b[1]],[a[0],base+h,a[1]]],[(0,0),(w,0),(w,h),(0,h)],col); k.w=getattr(k,'w',[]); k.w+=[(w,h)]*4
+def wall_face(k,a,b,base,h,col,seed,cd=(0,0)):
+    w=np.hypot(*(b-a)); q=k.k; k.quad([[a[0],base,a[1]],[b[0],base,b[1]],[b[0],base+h,b[1]],[a[0],base+h,a[1]]],[(0,0),(w,0),(w,h),(0,h)],col); k.w=getattr(k,'w',[]); k.w+=[(w+cd[0],h+cd[1])]*4
     for i in range(4): k.c[q+i]=(*col,seed)
-def gallery(a,b,d,o,base,h,seed,g):
+def gallery(a,b,d,o,base,h,seed,g,lk={}):
     """A gallery of cast iron over the pavement, on posts where there is room for them, else a balcony."""
-    w=np.hypot(*(b-a)); nf,k=floors(h)
-    if nf<2 or w<4: return
-    m=(a+b)/2; deep=min(g-1.05,2.3); posts=deep>1.05; deep=deep if posts else min(max(g-.35,.8),1.0); lc=kit('lace',m); s=kit('steel',m); con=kit('concrete',m); iron=[(.03,.05,.045),(.025,.025,.03),(.05,.09,.075)][int(seed*97)%3]; e0,e1=a+d*.12,b-d*.12; ww=w-.24
-    for f in range(1,nf):
+    w=np.hypot(*(b-a)); nf,k=floors(h,lk.get('floors',0)); at=lk.get('gallery') or list(range(1,nf))      # Floors count from the street, which is 0
+    if nf<2 or w<(2.4 if lk else 4): return
+    m=(a+b)/2; deep=min(g-1.05,2.3); posts=deep>1.05 and lk.get('posts',True); deep=deep if posts else min(max(g-.35,.8),1.0); lc=kit('lace',m); s=kit('steel',m); con=kit('concrete',m); iron=[(.03,.05,.045),(.025,.025,.03),(.05,.09,.075)][int(seed*97)%3]; iron=hexed(lk['iron']) if 'iron' in lk else iron; e0,e1=a+d*.12,b-d*.12; ww=w-.24
+    for f in at:
         y=base+(4.1+3.7*(f-1))*k+.25; c=(e0+e1)/2+o*deep/2; con.box([c[0],y-.14,c[1]],d,ww,.14,deep,(.42,.40,.37),True); A,B_=e0+o*(deep-.05),e1+o*(deep-.05); lace(lc,A,B_,y,1.02); lace(lc,e0,A,y,1.02); lace(lc,B_,e1,y,1.02)
         if posts: lace(lc,A,B_,y-.62,.48,2.)
         else:
             for u in np.arange(.5,ww,2.4): p=e0+d*u+o*deep*.45; s.box([p[0],y-.55,p[1]],o,deep*.85,.05,.05,iron,True)
         GAL.append((c,y,d,ww,deep,o))
     if posts:
-        top=base+(4.1+3.7*(nf-2))*k+.25+3.1; n=max(int(round(ww/2.7)),1)
+        top=base+(4.1+3.7*(max(at)-1))*k+.25+(3.1 if lk.get('cover',True) else 0.); n=max(int(round(ww/2.7)),1)
         for i in range(n+1): p=e0+d*ww*i/n+o*(deep-.05); s.box([p[0],base-.05,p[1]],d,.075,top-base+.05,.075,iron); stand.append((p[0],p[1]))
-        c=(e0+e1)/2+o*deep/2; r=kit('roof',m); A,B_=e0+o*(deep+.15),e1+o*(deep+.15); r.quad([[A[0],top,A[1]],[B_[0],top,B_[1]],[e1[0],top+.5,e1[1]],[e0[0],top+.5,e0[1]]],col=(.30,.30,.31)); con.box([c[0],top-.06,c[1]],d,ww+.1,.05,deep+.1,(.55,.54,.50),True); lace(lc,e0+o*(deep-.05),e1+o*(deep-.05),top-.62,.56,2.)
+        c=(e0+e1)/2+o*deep/2; r=kit('roof',m)
+        if not lk.get('cover',True): return
+        A,B_=e0+o*(deep+.15),e1+o*(deep+.15); r.quad([[A[0],top,A[1]],[B_[0],top,B_[1]],[e1[0],top+.5,e1[1]],[e0[0],top+.5,e0[1]]],col=(.30,.30,.31)); con.box([c[0],top-.06,c[1]],d,ww+.1,.05,deep+.1,(.55,.54,.50),True); lace(lc,e0+o*(deep-.05),e1+o*(deep-.05),top-.62,.56,2.)
 def roof_on(p,z,top,k,col):
     rise=min(max(top-z,0.),4.5); q=p.exterior; n=max(int(q.length/2.5),4); e=np.array([q.interpolate(i/n,True).coords[0] for i in range(n)]); e=np.vstack([e,np.array(q.coords)[:-1]]); bx=p.bounds; gx,gy=np.meshgrid(np.arange(bx[0]+1,bx[2],2.2),np.arange(bx[1]+1,bx[3],2.2)); g=np.c_[gx.ravel(),gy.ravel()]
     g=g[contains_xy(p.buffer(-.8),g[:,0],g[:,1])] if len(g) else g; v=np.unique(np.round(np.vstack([e,g]),2),axis=0)
@@ -99,13 +149,15 @@ for hi,H_ in enumerate(houses):
     p=H_['p']; q=np.array(p.exterior.coords)[:-1]
     if Polygon(q).exterior.is_ccw is False: q=q[::-1]
     base=float(min(land(q[:,0],q[:,1])))-.15; h=H_['h']; rg=np.random.default_rng(int(abs(q[0,0]*37+q[0,1]*91))); col=HUE[int(rg.integers(len(HUE)))]; col=tuple(np.array(col)*rg.uniform(.85,1.05)); kn=known(H_['name']); church='towers' in kn; seed=float(np.clip(rg.random(),.01,.99))
-    col=tuple(kn.get('col',col)); seed=kn.get('seed',seed)
+    col=tuple(kn.get('col',col)); seed=kn.get('seed',seed); lk=H_.get('look',{}); cd=code(lk) if lk else (0,0); trim=hexed(lk['trim']) if 'trim' in lk else None
+    if 'colour' in lk: col=hexed(lk['colour'])
     c=q.mean(0); high=h>TOWER; fk=kit('tower' if high else 'facade',c)
     if high and 'seed' not in kn: seed=float(rg.uniform(.74,.99) if rg.random()<(.60 if h>95 else .16) else rg.uniform(.01,.70))
     for i in range(len(q)):
         a,b=q[i],q[(i+1)%len(q)]; w=np.hypot(*(b-a))
         if w<.05: continue
-        d=(b-a)/w; o=np.array([d[1],-d[0]]); wall_face(fk,a,b,base,h+.15,col,seed); m=(a+b)/2
+        d=(b-a)/w; o=np.array([d[1],-d[0]]); wall_face(fk,a,b,base,h+.15,col,seed,(0,0) if high else cd); m=(a+b)/2
+        if lk.get('parapet') and w>1: t_=m-o*.12; kit('concrete',m).box([t_[0],base+h,t_[1]],d,w,.85,.24,tuple(np.array(trim or col)*.95))
         if H_['near']<22 and w>3:
             g=float(edge_gap(*m)); i_=int(RT.query(m)[1]); to=C[i_]-m; to/=np.hypot(*to)+1e-9
             if g<17 and to@o>.75:
@@ -113,9 +165,10 @@ for hi,H_ in enumerate(houses):
                 if hit: continue
                 room=min(float(edge_gap(*z)) for z in (a+d*.3,m,b-d*.3)); room=min(room,near_pit(m)-HW-.3)
                 fronts+=1
-                for u,col2 in ((.0,.9),): kit('concrete',m).box([m[0]+o[0]*.09,base+h-.28,m[1]+o[1]*.09],d,w+.1,.34,.22,tuple(np.array(col)*.9+.06),True)
-                if not church and not high and (rg.random()<kn.get('gallery',W.get('gallery',.78))): gallery(a,b,d,o,base+.15,h,seed,room)
-    roof_on(p,base+h+.13,base+H_['top'],kit('roof',c),[(.20,.20,.21),(.26,.22,.20),(.17,.18,.20),(.24,.17,.14)][int(rg.integers(4))]) if H_['near']<120 and not high else roof_on(p.simplify(1.5),base+h+.13,base+h+.5,kit('roof',c),(.2,.2,.21))
+                for u,col2 in ((.0,.9),): kit('concrete',m).box([m[0]+o[0]*.09,base+h-.28,m[1]+o[1]*.09],d,w+.1,.34,.22,tuple(trim or np.array(col)*.9+.06),True)
+                if not church and not high and (bool(lk['gallery']) if 'gallery' in lk else rg.random()<kn.get('gallery',W.get('gallery',.78))): gallery(a,b,d,o,base+.15,h,seed,room,lk)
+    roof_on(p,base+h+.13,base+H_['top'],kit('roof',c),hexed(lk['roof']) if 'roof' in lk else [(.20,.20,.21),(.26,.22,.20),(.17,.18,.20),(.24,.17,.14)][int(rg.integers(4))]) if H_['near']<120 and not high else roof_on(p.simplify(1.5),base+h+.13,base+h+.5,kit('roof',c),(.2,.2,.21))
+    if lk: dormers(p,base+h,base+H_['top'],lk.get('dormers',0),trim or (.70,.68,.62),hexed(lk['roof']) if 'roof' in lk else (.2,.2,.21),lk.get('street')); chimneys(p,base+h+min(H_['top']-h,4.5)*.4,lk.get('chimneys',0),(.24,.11,.08),rg)
 print('street fronts',fronts,'galleries',len(GAL))
 # --- an elevated railway: a deck on girders over the street, on frames that stand clear of the barriers, and its stations
 INK=(.16,.17,.16); DECK=5.9

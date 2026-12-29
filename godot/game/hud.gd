@@ -35,6 +35,7 @@ var _bold: Font = load("res://fonts/BarlowCondensed-Bold.ttf")
 var _head: Font = load("res://fonts/BarlowCondensed-ExtraBoldItalic.ttf")
 var _text: Font = load("res://fonts/BarlowCondensed-SemiBold.ttf")
 var _map := PackedVector2Array()
+var _map_of: Track
 var _lo := Vector2.ZERO
 var _hi := Vector2.ZERO
 var _was := 0          ## The place a moment ago, to show a change
@@ -182,7 +183,8 @@ static func _seen(c: Color) -> Color: return c.lightened(clampf(0.7 - c.get_lumi
 
 func _minimap(r: Rect2, edge := 13.0) -> void:
 	var t := race.track
-	if _map.is_empty():
+	if _map_of != t:
+		_map_of = t; _map.clear()
 		for i in range(0, t.n, 3): _map.append(Vector2(t.points[i].x, t.points[i].z))
 		_map.append(_map[0]); _lo = Vector2(1e9, 1e9); _hi = -_lo
 		for p in _map: _lo = _lo.min(p); _hi = _hi.max(p)
