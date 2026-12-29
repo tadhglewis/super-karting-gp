@@ -9,15 +9,14 @@ var walls: Array = []        ## [x1, north1, x2, north2, kind, half thickness]. 
 var boxes: Array = []        ## Pit boxes: x, north, direction
 var pit := PackedVector3Array()
 var panels: Array = []       ## Flag panels: where along the track, and their material
-var lamps: Array[MeshInstance3D] = []
+var lamps := []          ## Two to each start light, each with its lens and its glow
 var sun: DirectionalLight3D
 var env: Environment
 var grade: ColorRect
 var light := false           ## The plain look for slow machines
 var mats := {}
 var _crowd: Node3D          ## The people beside the track, one mesh each
-var _lamp_off: StandardMaterial3D
-var _lamp_on: StandardMaterial3D
+var _lit_road: ShaderMaterial
 const REACH := 115.0     # How far from the camera trees are real, and pictures beyond
 var _tufts: Array[MultiMeshInstance3D] = []
 
@@ -236,15 +235,18 @@ func _tuft() -> ArrayMesh:   # Three crossed cards with a picture of real grass
 	return _from(v, uv, ix)
 
 func _lights(it: Dictionary) -> void:
-	_lamp_off = plain(Color(0.10, 0.012, 0.01), 0.25); _lamp_on = plain(Color(1, 0.05, 0.03), 0.3); _lamp_on.emission_enabled = true; _lamp_on.emission = Color(1, 0.06, 0.03); _lamp_on.emission_energy_multiplier = 5.0
-	var disc := CylinderMesh.new(); disc.top_radius = 0.20; disc.bottom_radius = 0.20; disc.height = 0.05; disc.radial_segments = 24; disc.rings = 1
+	var lens := SphereMesh.new(); lens.radius = 0.2; lens.height = 0.12; lens.is_hemisphere = false; lens.radial_segments = 28; lens.rings = 8; var card := QuadMesh.new(); card.size = Vector2(1.5, 1.5)
 	var dir := Vector3(it.lamps_dir[0], 0, -it.lamps_dir[1])
 	for p: Array in it.lamps:
-		var n := MeshInstance3D.new(); n.mesh = disc; n.material_override = _lamp_off; add_child(n); n.position = Vector3(p[0], p[1], -p[2]); n.basis = Basis.looking_at(dir) * Basis(Vector3.RIGHT, PI / 2); lamps.append(n)
+		var m := shader("lamp"); var g := shader("glow"); var n := MeshInstance3D.new(); n.mesh = lens; n.material_override = m; add_child(n); n.position = Vector3(p[0], p[1], -p[2]); n.basis = Basis.looking_at(dir) * Basis(Vector3.RIGHT, -PI / 2); lamps.append([m, g])
+		var h := MeshInstance3D.new(); h.mesh = card; h.material_override = g; h.position = n.position; h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(h)
+	_lit_road = shader("glow", {flat_ = 1.0}); var pool := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(11, 15); pool.mesh = pm; pool.material_override = _lit_road; pool.position = Vector3(it.gate[0], it.gate[1] + 0.05, -it.gate[2]) + dir * 3.0; pool.basis = Basis.looking_at(dir); add_child(pool)
 	var quad := QuadMesh.new(); quad.size = Vector2(0.96, 0.86)
 	for p: Array in it.panels:
 		var m := shader("panel"); var n := MeshInstance3D.new(); n.mesh = quad; n.material_override = m; add_child(n); n.position = Vector3(p[0], p[1], -p[2]); var h := Vector3(p[3], 0, -p[4]); n.basis = Basis.looking_at(h); panels.append({s = p[5], mat = m})
 	panels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.s < b.s)
 
 func start_lights(count: int) -> void:
-	for i in 5: lamps[i].material_override = _lamp_on if i < count else _lamp_off
+	for i in lamps.size():
+		for m: ShaderMaterial in lamps[i]: m.set_shader_parameter("on", 1.0 if i / 2 < count else 0.0)
+	_lit_road.set_shader_parameter("on", count / 5.0)

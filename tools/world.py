@@ -326,17 +326,30 @@ def spot(sm,side,out):
 p1,h0,_=spot(4,1,1.6); p2,_,_=spot(4,-1,1.6); b0=max(land(*p1),land(*p2))
 for p in (p1,p2):
     st.box([p[0],land(*p)-.1,p[1]],h0,.18,5.0,.18,(.25,.26,.28))
-m=(p1+p2)/2; w=np.linalg.norm(p1-p2); dk=(.10,.11,.12)
-st.box([m[0],b0+3.95,m[1]],p2-p1,w,.95,.30,dk,True)
-f3=lambda q,h:[q[0],h,q[1]]; a,b=m-LF[int(4)]*0,m
-face=-h0*.17; u=(p2-p1)/w     # drivers come from behind the line, so the front looks back along the track
-lft,rgt=m-u*(w/2-.1)+face,m+u*(w/2-.1)+face
-if h0[0]*u[1]-h0[1]*u[0]>0: lft,rgt=rgt,lft; u=-u
-lamps=[]
+m=(p1+p2)/2; w=np.linalg.norm(p1-p2); dk=(.07,.075,.08); al_=(.50,.52,.54)
+f3=lambda q,h:[q[0],h,q[1]]; face=-h0*.17; u=(p2-p1)/w     # drivers come from behind the line, so the front looks back along the track
+if h0[0]*u[1]-h0[1]*u[0]>0: u=-u
+def tube(a,b,r,col):      # A thin beam between any two places
+    a,b=np.array(a,float),np.array(b,float); d=(b-a)/np.linalg.norm(b-a); x=np.cross(d,[0,1.,0]); x=x/np.linalg.norm(x) if np.linalg.norm(x)>.1 else np.array([1.,0,0]); y=np.cross(x,d); c=[x*i*r+y*j*r for i,j in((-1,-1),(1,-1),(1,1),(-1,1))]
+    for i in range(4): st.quad([a+c[i],b+c[i],b+c[(i+1)%4],a+c[(i+1)%4]],col=col); st.quad([b+c[i],a+c[i],a+c[(i+1)%4],b+c[(i+1)%4]],col=col)
+hh_=h0*.19; T0,T1=b0+4.02,b0+4.92      # A truss of aluminium across the road, on two towers
+for o in(-hh_,hh_):
+    for y in(T0,T1): tube(f3(m-u*w/2+o,y),f3(m+u*w/2+o,y),.028,al_)
+    n8=int(w/.9)
+    for i in range(n8): a_,b_=m+u*(-w/2+w*i/n8)+o,m+u*(-w/2+w*(i+1)/n8)+o; tube(f3(a_,T0 if i%2 else T1),f3(b_,T1 if i%2 else T0),.014,al_)
+for p in(p1,p2):
+    g=float(land(*p))
+    for o in(-hh_,hh_):
+        for v in(-u*.17,u*.17): tube(f3(p+o+v,g-.05),f3(p+o+v,T1),.026,al_)
+        for i in range(7): tube(f3(p+o-u*.17*(1 if i%2 else -1),g+.2+i*.66),f3(p+o+u*.17*(1 if i%2 else -1),g+.2+(i+1)*.66),.012,al_)
+    st.box([p[0],g-.02,p[1]],h0,.75,.10,.75,(.16,.165,.17)); rub2=None
+lamps=[]      # Five boxes with two lamps each, under a hood
 for k in range(5):
-    q=m+face*1.15+u*((k-2)*.62-0); lamps.append([float(q[0]),float(b0+4.42),float(q[1])])
+    q=m+u*((k-2)*.66)-h0*.30; st.box([q[0],T0-.10,q[1]],u,.56,1.10,.20,dk,True); st.box([q[0]-h0[0]*.13,T0+.98,q[1]-h0[1]*.13],u,.56,.03,.20,dk,True); st.box([q[0]-h0[0]*.10,T0+.44,q[1]-h0[1]*.10],u,.50,.02,.13,dk,True)
+    for y in(.68,.18): lamps.append([float(q[0]-h0[0]*.11),float(T0+y),float(q[1]-h0[1]*.11)])
 for sd in (-1,1):
-    c=m+face*1.05+u*sd*(w/2-2.1); aa,bb=c-u*1.75,c+u*1.75; bn.quad([f3(aa,b0+4.0),f3(bb,b0+4.0),f3(bb,b0+4.875),f3(aa,b0+4.875)],[(0,3/8),(1,3/8),(1,2/8),(0,2/8)])
+    c=m-h0*.235+u*sd*(w/2+1.9)/2; aa,bb=c-u*(w/2-1.9)/2,c+u*(w/2-1.9)/2; ln=np.linalg.norm(bb-aa); hi=.80; bn.quad([f3(aa,T0+.05),f3(bb,T0+.05),f3(bb,T0+.05+hi),f3(aa,T0+.05+hi)],[(0,3/8),(1,3/8),(1,2/8),(0,2/8)])
+gate_=[float(m[0]),float(b0),float(m[1])]
 panels=[]
 for sm in range(35,int(LEN)-10,100):
     best=None
@@ -507,7 +520,7 @@ for v in bloom.values(): inst('bloom',v)
 print('long grass',long_,'leaves',sum(map(len,leaf.values())),'flowers',sum(map(len,bloom.values())))
 import gzip
 open(D+'/world/world.gz','wb').write(gzip.compress(bytes(blob),9,mtime=0))
-json.dump(dict(feet=feet,meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels),open(D+'/world/world.json','w'))
+json.dump(dict(gate=gate_,feet=feet,meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels),open(D+'/world/world.json','w'))
 from collections import Counter
 c=Counter(); 
 for m in meshes: c[m['mat']]+=m['tris']
