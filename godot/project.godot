@@ -29,6 +29,28 @@ lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
 environment/defaults/default_clear_color=Color(0.03, 0.035, 0.04, 1)
 
+[shader_globals]
+wet={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+day={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 1)
+}
+daylight={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+flood={
+"type": "sampler2D",
+"value": ""
+}
+flood_box={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+
 [autoload]
 DevsListened="*res://addons/devslistened/devslistened.gd"
 

@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "res://shaders/baked.gdshaderinc"
+#include "res://shaders/wet.gdshaderinc"
 uniform sampler2D land : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass2 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -47,5 +48,9 @@ void fragment() {
 	float gl = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(mix(vec3(gl) * vec3(1.06, 1.0, 0.80), c, 0.86) * vec3(0.72, 0.755, 0.64), c, max(paved, strip * 0.7));
 	vec2 b = baked_at(w); sun = b.r; AO = b.g; ALBEDO = c * mix(0.75, 1.0, b.g); ROUGHNESS = r; SPECULAR = mix(0.10, 0.4, paved);
 	NORMAL_MAP = n; NORMAL_MAP_DEPTH = mix(1.5, 0.35, far);
+	if (wet.w > 0.004) {
+		float low = clamp(mid.b * 0.8 + (small.r - 0.5) * 0.3 + 0.1, 0.0, 1.0); float hard = max(paved, strip * 0.6); float pool = far_away ? 0.0 : puddle(w, wet.y, low) * hard;
+		ALBEDO *= mix(1.0, mix(0.74, 0.50, hard), wet.w) * mix(1.0, 0.7, pool); ROUGHNESS = mix(mix(r, mix(0.72, 0.36, hard), wet.w), 0.05, pool); SPECULAR = mix(SPECULAR, mix(0.22, 0.5, hard), wet.w); NORMAL_MAP_DEPTH *= 1.0 - 0.9 * max(pool, 0.6 * hard * wet.y);
+	}
 }
 #include "res://shaders/lit.gdshaderinc"
