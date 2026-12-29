@@ -453,7 +453,7 @@ func glide(delta: float) -> void:
 	# Along the road: engine and clutch as in advance(), brakes, air, slope, and what cornering costs
 	var want := (torque(rpm) * throttle * ((1.0 - 0.6 * engine) if fuel > 0.0 else 0.0) - (1.0 - throttle) * (0.6 + rpm * 0.00016)) if rpm <= most_revs() else -3.0
 	if shifting > 0.0: want = 0.0
-	var turning := v / RADIUS_R * r * 9.5493; var hold := lerpf(1800.0, CLUTCH, minf(throttle * 1.15, 1.0)); var drive := 0.0
+	var turning := v / RADIUS_R * r * 9.5493; var hold := lerpf(1800.0, CLUTCH if gear == 1 else 5200.0, minf(throttle * 1.15, 1.0)); var drive := 0.0
 	if turning > hold and turning > 3600.0: rpm = turning; drive = want * r * 0.92
 	else: rpm = lerpf(rpm, maxf(turning, hold), minf(delta * 11.0, 1.0)); drive = maxf(want, 0.0) * r * 1.15 * clampf((rpm - 2600.0) / 2400.0, 0.0, 1.0) if throttle > 0.02 else (want * r * 0.92 if turning > 3600.0 else 0.0)
 	var share := absf(lean) / maxf(side, 1.0); var most := hold_ * 1.25 * sqrt(maxf(1.0 - share * share, 0.04)) * m; var push := clampf((drive - brake * (260.0 if not gears else 400.0)) / RADIUS_R, -most, most)

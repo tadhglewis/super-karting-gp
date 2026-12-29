@@ -4,7 +4,7 @@ func _init() -> void:
 	var t := Track.new(); var skills := Array(OS.get_cmdline_user_args()).map(func(x: String) -> float: return float(x)); if skills.is_empty(): skills = [0.86, 0.92, 0.97]
 	for k: float in skills:
 		for way in 2:
-			seed(4); var s := KartSim.new(); s.track = t; s.reset(t.place(0, t.at(t.line, 0)), t.heading(0)); s.fuel = 6.0; for i in 4: s.temp[i] = 72.0
+			seed(4); var s := KartSim.new(); s.track = t; s.gears = OS.get_environment("GEARS") != ""; s.reset(t.place(0, t.at(t.line, 0)), t.heading(0)); s.fuel = 6.0; for i in 4: s.temp[i] = 72.0
 			var a := AiDriver.new(s, k); var time := 0.0; var laps := []; var from := 0.0; var was := 0.0; var glided := 0; var n := 0; var off := 0.0; var cost := 0; var pace := []
 			while laps.size() < 5 and time < 420.0:
 				a.drive(1.0 / 60); var t0 := Time.get_ticks_usec()
