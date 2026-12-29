@@ -44,7 +44,8 @@ CC0 asks for no credit. We name the people because they earned it.
 | Sponsors, kart brands and driver names | Made up. Any likeness to a real one is chance |
 | The voices of the engineer and the commentator | Computer voices, made by `tools/voice.py` with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache 2.0). The engineer's comes from a written description. The commentator's starts from a clip made with [Ming 3.0](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B) (MIT) |
 | Older voices, only in the history of this repository | Stock voices: "Reuben" and "Alfie" of [Phonon](https://huggingface.co/gradium/phonon-31m-en) by Gradium, and one of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (both Apache 2.0) |
-| Garden plants and hedges, drawn by `tools/plants.py` | `godot/art/plants.png`, `godot/art/hedge.png` |
+| Garden plants and hedges (`godot/art/plants.png`, `godot/art/hedge.png`) | Drawn by `tools/plants.py` |
+| Shop signs in the cities (`godot/art/shops.png`) | Drawn by `tools/shops.py`. The names are made up |
 
 ## Real places
 

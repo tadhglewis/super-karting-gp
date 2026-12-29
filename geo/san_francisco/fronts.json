@@ -457,6 +457,7 @@
    313.7,
    -135.5
   ],
+  "all": true,
   "wall": "painted",
   "colour": "#7f9fa3",
   "trim": "#7a3038",
@@ -544,6 +545,7 @@
    281.2,
    -100.6
   ],
+  "all": true,
   "wall": "brick",
   "colour": "#a98458",
   "trim": "#8a7350",
