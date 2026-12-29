@@ -509,21 +509,6 @@
   ],
   "parts": [
    {
-    "share": 17,
-    "floors": 1,
-    "h": 5.6,
-    "wall": "brick",
-    "colour": "#9a6250",
-    "trim": "#d8d0c0",
-    "paint": "green",
-    "ground": "shop",
-    "gallery": [],
-    "roof": "#4a4a4c",
-    "seen": [
-     "Dumaine Street French Quarter New Orleans January 2019 Back from Decatur.jpg"
-    ]
-   },
-   {
     "share": 26,
     "street": [
      245,
@@ -600,7 +585,7 @@
       "h": 8.6,
       "rise": 2,
       "wall": "plaster",
-      "colour": "#86aed6",
+      "colour": "#97b6d6",
       "trim": "#93b8dc",
       "paint": "none",
       "ground": "shop",
@@ -618,7 +603,7 @@
       "h": 7.9,
       "rise": 4,
       "wall": "painted",
-      "colour": "#b05a58",
+      "colour": "#c4736c",
       "trim": "#e4dcc4",
       "paint": "none",
       "pale": true,
@@ -638,6 +623,21 @@
     ],
     "seen": [
      "Decatur Street French Quarter New Orleans - Dumaine to St Ann, Lake Side.jpg"
+    ]
+   },
+   {
+    "share": 44,
+    "floors": 1,
+    "h": 5.6,
+    "wall": "painted",
+    "colour": "#b87068",
+    "trim": "#d8d0c0",
+    "paint": "green",
+    "ground": "shop",
+    "gallery": [],
+    "roof": "#4a4a4c",
+    "seen": [
+     "Dumaine Street French Quarter New Orleans January 2019 Back from Decatur.jpg"
     ]
    }
   ],
