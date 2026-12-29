@@ -1,6 +1,6 @@
 # How the kart works
 
-The numbers are for a senior class kart with a 125 cc two-stroke, like a Rotax Senior MAX: about 165 kg with the driver, top speed about 125 km/h on this track.
+The numbers are for a senior class kart with a 125 cc two-stroke, like a Rotax Senior MAX: about 165 kg with the driver, top speed about 107 km/h on this track, which is short on straights.
 
 ## No suspension
 A kart has no springs or dampers. The tyres give a few millimetres and the steel frame bends. When the driver turns the front wheels, caster and kingpin angle push the inside front wheel down and lift the inside rear wheel. That matters because both rear wheels sit on one axle: with both on the ground the kart wants to go straight. `kart_sim.gd` has this: a frame that twists, tyres that give, steering that jacks the inside wheel, and one solid axle. The shaking comes from the same place: tyres on the scanned ground and kerbs, with nothing between.
