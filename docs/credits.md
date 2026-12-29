@@ -37,7 +37,7 @@ CC0 asks for no credit. We name the people because they earned it.
 | What | How it was made |
 |---|---|
 | Kart, helmet, suit, buildings, barriers, vans, cars and trailers | Modelled for this game in Blender and by script (`tools/`, `art/`) |
-| Fronts, galleries and lanterns in the cities | Drawn by our own shaders and `tools/city.py`. They follow the style of each city, not photos of the real houses |
+| Fronts, galleries and lanterns in the cities | Drawn by our own shaders and `tools/city.py`. No photo is in the game. Where houses look like the real ones, we only looked at photos on [Wikimedia Commons](https://commons.wikimedia.org) for things like the number of storeys and the colours. `fronts.json` in the folder of a city names the photos |
 | Engine, tyres and all other sounds | Computed by `tools/sounds.py` |
 | Sponsors, kart brands and driver names | Made up. Any likeness to a real one is chance |
 | The voices of the engineer and the commentator | Computer voices of invented people, imitating nobody. Made by `tools/voice.py` with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache 2.0); the commentator starts from a clip made with [Ming 3.0](https://huggingface.co/inclusionAI) (MIT). Older versions in the history were made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). None of these models is in this repository |
