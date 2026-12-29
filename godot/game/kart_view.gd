@@ -5,7 +5,7 @@ extends Node3D
 const WHEEL := Vector3(0, 0.515, -0.120)
 const COLUMN := Vector3(0, 0.76822, 0.64018)   ## Up out of the steering wheel, towards the driver
 const RIM := 0.165                                ## From the middle of the steering wheel to the middle of its rim
-const LOCK := 4.4                                 ## Turn of the steering wheel for each turn of the front wheels: about 100 degrees at full lock
+const LOCK := 3.9                                 ## Turn of the steering wheel for each turn of the front wheels: about 90 degrees at full lock
 const EYE := Vector3(0, 0.8292, 0.3000)
 const LIVERIES := [[Color(0.80, 0.04, 0.03), Color(0.92, 0.92, 0.90), Color(0.03, 0.03, 0.035)], [Color(0.02, 0.16, 0.62), Color(0.95, 0.80, 0.05), Color(0.02, 0.03, 0.08)], [Color(0.93, 0.93, 0.92), Color(0.95, 0.30, 0.02), Color(0.09, 0.09, 0.10)], [Color(0.03, 0.42, 0.20), Color(0.93, 0.93, 0.88), Color(0.02, 0.06, 0.04)],
 	[Color(0.93, 0.93, 0.92), Color(0.05, 0.38, 0.80), Color(0.04, 0.05, 0.10)], [Color(0.05, 0.05, 0.06), Color(0.55, 0.90, 0.05), Color(0.30, 0.30, 0.32)], [Color(0.62, 0.05, 0.42), Color(0.98, 0.75, 0.15), Color(0.10, 0.02, 0.08)], [Color(0.10, 0.62, 0.68), Color(0.95, 0.95, 0.93), Color(0.90, 0.20, 0.10)],
@@ -128,9 +128,9 @@ func _driver(s: KartSim, delta: float) -> void:
 	var angle := s.angle * LOCK + s.kick * 0.00004; var turn := Basis(COLUMN, angle); (kart.get_node("steering") as Node3D).basis = turn
 	# A driver leans out of the corner, gets thrown about by the bumps, and pushes one shoulder forward to turn the wheel
 	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, s.angle * 1.1, minf(delta * 5.0, 1.0))
-	var o := _rest[0].origin; var jolt := s.shake * 0.006 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.UP, angle * 0.075) * Basis(Vector3.BACK, lean.x) * Basis(Vector3.RIGHT, lean.y + jolt), Vector3.ZERO); b.origin = o - b.basis * o
+	var o := _rest[0].origin; var jolt := s.shake * 0.006 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.UP, angle * 0.13) * Basis(Vector3.BACK, lean.x) * Basis(Vector3.RIGHT, lean.y + jolt), Vector3.ZERO); b.origin = o - b.basis * o
 	rig.set_bone_global_pose(0, b * _rest[0])
-	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look - angle * 0.075) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
+	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look - angle * 0.13) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
 	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for a in 2: _arm(a, b, turn)
 

@@ -93,7 +93,15 @@ func _sky() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.65; env.tonemap_agx_white = 7.0; env.tonemap_agx_contrast = 1.18
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.62, 0.67, 0.74); env.fog_density = 0.30; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
 	env.adjustment_enabled = not light; env.adjustment_brightness = 1.0; env.adjustment_contrast = 1.02; env.adjustment_saturation = 1.0
+	if RenderingServer.get_current_rendering_method() == "forward_plus": rich()
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w)
+
+## What only the big renderer has: shade in corners, light that bounces, reflections, haze with depth.
+func rich() -> void:
+	env.ssao_enabled = true; env.ssao_radius = 0.7; env.ssao_intensity = 2.2; env.ssao_power = 1.6; env.ssao_light_affect = 0.15
+	env.ssil_enabled = true; env.ssil_radius = 3.0; env.ssil_intensity = 1.1
+	env.ssr_enabled = true; env.ssr_max_steps = 48; env.ssr_fade_in = 0.1; env.ssr_fade_out = 2.0; env.ssr_depth_tolerance = 0.15
+	env.glow_enabled = true; env.glow_intensity = 0.35; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.6
 
 ## The photo's bright patch is at 0.589 across. Turns the sky until it stands where the shadows say it is.
 func _turn() -> float: return 0.589 - (atan2(SUN_FROM.x, -SUN_FROM.z) / TAU + 0.5)
