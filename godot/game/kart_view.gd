@@ -65,7 +65,7 @@ func setup(livery: int, style: int, number: int) -> void:
 func driver_setup(livery: int, style: int, number: int) -> void:
 	if not _made.has("driver"): _made.driver = load("res://models/driver.scn")
 	var d: Node3D = _made.driver.instantiate(); rig = d.get_node("rig"); var helmet: MeshInstance3D = d.get_node("helmet")
-	suit = ShaderMaterial.new(); suit.shader = load("res://shaders/driver.gdshader"); suit.set_shader_parameter("paint", World.tex("driver_paint")); suit.set_shader_parameter("relief", World.tex("driver_relief")); suit.set_shader_parameter("cloth", World.tex("cloth"))
+	suit = ShaderMaterial.new(); suit.shader = load("res://shaders/driver.gdshader"); suit.set_shader_parameter("paint", World.tex("driver_paint")); suit.set_shader_parameter("relief", World.tex("driver_relief")); suit.set_shader_parameter("cloth", World.tex("cloth")); suit.set_shader_parameter("word", World.tex("back_word"))
 	shell = ShaderMaterial.new(); shell.shader = load("res://shaders/helmet.gdshader"); shell.set_shader_parameter("paint", World.tex("driver_helmet")); shell.set_shader_parameter("noise", World.tex("noise"))
 	for n: Node in [rig, helmet]: n.owner = null; d.remove_child(n); kart.add_child(n)
 	var body: MeshInstance3D = rig.get_node("driver"); body.owner = null; body.material_override = suit; helmet.material_override = shell; body.lod_bias = 5.0; helmet.lod_bias = 3.0; d.free()

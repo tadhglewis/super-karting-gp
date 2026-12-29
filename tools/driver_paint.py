@@ -36,7 +36,7 @@ def seam(v,along,mask,w=.0012):
     H=H-mask*1.1*np.exp(-(v/.0016)**2)
     for o in(-.0042,.0042): st=mask*np.exp(-((v-o)/.0007)**2)*(np.sin(along*2*math.pi/.0042)>-.2); H+=st*.35; H-=mask*.25*np.exp(-((v-o)/.0016)**2); B=np.maximum(B,st*.28)
 quilt=arm&~inner; 
-seam(z-.050,x,tor); seam(z-.078,x,tor); seam((ax-.115-.05*np.abs(z-.12)),z,tor&front); seam(z+.10*ax-.398,x,tor); seam(ax-.152,z,(S&(z>.42)&(z<.56))*1.)
+seam(z-.050,x,tor); seam(z-.078,x,tor); seam((ax-.115-.05*np.abs(z-.12)),z,tor&front); seam(z+.10*ax-.398,x,tor&front); seam(ax-.152,z,(S&(z>.42)&(z<.56))*1.)
 seam(s1-.02*np.cos(a1)-.110,a1*.05,up); seam(s2+.03*np.cos(a2)-.131,a2*.04,fore); seam((ca-.63)*.07,z,leg); seam(z+.03*ca+.477,ca*.08,leg); seam((inv+.62)*.045,np.where(fore,s2,s1),arm)
 # ribbed stretch panels: small of the back, knees, elbows, under the arms
 def rib(m,v,p=.0085,h=.42): global H; H+=m*h*np.sin(v*2*math.pi/p)
@@ -50,7 +50,7 @@ zp=tor&front; H+=zp*.7*sm(.016,.0145,np.abs(x-.004)); seam(np.abs(x-.004)-.0145,
 rs=np.random.RandomState(4)
 def nz(sz,k):
     a=cv2.resize(rs.rand(sz,sz).astype(np.float32),(N,N),interpolation=cv2.INTER_CUBIC); return (a-.5)*k
-H+=S*(nz(90,1.0)+nz(420,.12))
+H+=S*(nz(70,.30)+nz(420,.03))
 # creases of a loose sleeve: they run round the arm at a slant, close together behind the elbow and above the cuff, few on the flat of the forearm
 def crease(s,a,seed,lam,L):
     r=np.random.RandomState(seed); w=s/lam; 
@@ -70,7 +70,8 @@ def stamp(t,U,V,mask,w,col,f='ExtraBoldItalic',back=None,pad=.18):   # t a word 
 # made-up sponsors, the same as on the banners round the track
 f=tor&(y>.0); b=tor&(y<.0)
 lay(f*band(z,.345,.058)*(ax<.150),0,0,.045); seam(np.abs(z-.345)-.029,x,f&(ax<.15)); stamp('KERB WEIGHT',-x,z-.345,f,.215,(0,0,.93)); stamp('NOVA TYRES',-(x+.058),z-.283,f&(x<.0),.082,(0,0,.04),'Bold',(0,0,.90)); stamp('LOW SUN',-(x-.064),z-.283,f&(x>0),.072,(0,0,.93),'ExtraBoldItalic',(0,0,.05)); stamp('SLIPSTREAM OIL',-x,z-.225,f,.15,(0,0,.93),'ExtraBoldItalic',(0,0,.05)); stamp('GRIPP',-x,z-.150,f,.105,(0,0,.05),'ExtraBoldItalic',(0,0,.90))
-lay(b*band(z,.40,.060)*(ax<.150),0,0,.045); stamp('KERB WEIGHT',x,z-.40,b,.22,(0,0,.93)); stamp('GRIPP',x,z-.32,b,.13,(0,0,.92),'ExtraBoldItalic',(0,0,.05)); stamp('NOVA TYRES',x,z-.255,b,.15,(0,0,.05),'Bold',(0,0,.9))
+# What shows above the seat: a dark yoke over the shoulders with white piping, the name across the shoulder blades, stretch panels beside the arms
+bz=z+.16*ax*ax/.17; lay(b*sm(.512,.514,bz)*(ax<.21),0,0,.045); lay(b*band(bz,.510,.006),0,0,.93); lay(b*band(bz,.502,.007),1,0,0); seam(bz-.506,x,b*1.); seam(ax-.139,z,b*(z<.505)*(z>.40)); seam(x,z,b*(z>.512)); stamp('GRIPP',x,z-.32,b,.13,(0,0,.92),'ExtraBoldItalic',(0,0,.05)); stamp('NOVA TYRES',x,z-.255,b,.15,(0,0,.05),'Bold',(0,0,.9))
 rr=.052
 for t,at,w,c,bk in(('GRIPP',.045,.066,(0,0,.92),(0,0,.045)),('NOVA',.078,.050,(0,0,.05),(0,0,.90)),('LOW SUN',.152,.066,(0,0,.92),None),('SLIPSTREAM',.190,.074,(0,0,.92),None)): stamp(t,a1*rr*-side,-(s1-at),up*(np.abs(a1)<1.2),w,c,'ExtraBoldItalic',bk)
 stamp('KERB WEIGHT',s2-.070,a2*.042*side,fore*(np.abs(a2)<1.2)*(x>0),.085,(0,0,.93)); stamp('KERB WEIGHT',-(s2-.070),a2*.042*-side*-1,fore*(np.abs(a2)<1.2)*(x<0),.085,(0,0,.93))
