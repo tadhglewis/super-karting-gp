@@ -1,5 +1,5 @@
 """Real browsers racing each other, with the delay of a real connection. First: export.sh Local, the rooms server of Devs Listened on port 9400 with build/local, slow.py 9401 60 and slow.py 9402 90 30.
-python3 friends.py <friends|public|merge|link> <out folder> [address]. With an address, everyone opens that instead."""
+python3 friends.py <friends|public|merge|link> <out folder> [address]. With an address, everyone opens that instead. TRACK=1 lets the host of the friends story pick another track."""
 import sys, asyncio, time, os
 from playwright.async_api import async_playwright
 H=os.environ.get('HOST_IP','192.0.2.2')
@@ -21,12 +21,19 @@ async def main():
         async def pick(g,downs):
             for _ in range(downs): await g.keyboard.press('ArrowDown',delay=120); await g.wait_for_timeout(120)
             await g.keyboard.press('Enter',delay=120)
+        async def pick_up(g,n):
+            for _ in range(n): await g.keyboard.press('ArrowUp',delay=120); await g.wait_for_timeout(120)
         async def same(gs,what,most=4.5):
             ks=await asyncio.gather(*[kw(g) for g in gs]); far=max(((x[3]-y[3])**2+(x[4]-y[4])**2)**.5 for k in ks[1:] for x,y in zip(ks[0]['all'],k['all'])); ts=[k['time'] for k in ks]; check(far<most+30*min(max(ts)-min(ts),0.6) and len({len(k['all']) for k in ks})==1,f"{what}: karts at most {far:.1f} m apart, clocks {ts}, fps {[k['fps'] for k in ks]}")
         green="kw.phase===2&&kw.state==='race'"
         if STORY=='friends':
             a=await person('Ada',AT(0)); await pick(a,2); await name(a,'Ada'); check(await until(a,"kw.net?.code&&kw.page==='room'"),'a room'); code=(await kw(a))['net']['code']
+            if os.environ.get('TRACK'):      # Another track: the second one in the row
+                await a.wait_for_timeout(700)
+                for k in ('ArrowDown','ArrowDown','ArrowRight'): await a.keyboard.press(k,delay=120); await a.wait_for_timeout(150)
+                check(await until(a,"kw.net.track!=='mooresville'&&kw.track===kw.net.track&&kw.state==='menu'",40),'the host has the other track')
             g=await person('Ben',AT(1)+'&dl-room='+code); await name(g,'Ben'); check(await until(a,"kw.net.here===2"),'Ben came by the link'); await g.wait_for_timeout(500); await a.screenshot(path=OUT+'/room.png')
+            if os.environ.get('TRACK'): check(await until(g,"kw.net&&kw.track===kw.net.track&&kw.state==='menu'",40),'and Ben got it too'); await pick_up(a,2)
             await a.keyboard.press('Enter',delay=150); check(all(await asyncio.gather(until(a,green),until(g,green))),'racing'); await a.keyboard.down('ArrowUp'); await g.wait_for_timeout(5000); await same([a,g],'both see the same')
             c=await person('Cat',AT(2)+'&dl-room='+code); await name(c,'Cat'); check(await until(c,green),'a latecomer races'); await c.wait_for_timeout(2500); k=await kw(c); check(k['kmh']>15 and k['net']['auto'],f"in a kart that is going, {k['kmh']} km/h"); await same([a,g,c],'all three see the same')
             await c.keyboard.down('ArrowUp'); check(await until(c,"!kw.net.auto",3),'and takes the wheel'); await c.keyboard.up('ArrowUp')

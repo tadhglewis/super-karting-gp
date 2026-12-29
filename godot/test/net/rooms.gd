@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|many|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|many|loading|rain|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -47,6 +47,14 @@ func many() -> void:      # Twenty karts, and a host who leaves
 	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(false); run(1.0); b.net.enter("FAKES"); c.net.enter("FAKES"); run(1.0); a.net.set_cfg({laps = 3, long = false, level = 1, damage = true, cars = 20}); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c)); check(b.race.racers.size() == 20, "twenty on the grid"); run(14.0)
 	check(_apart(b, c) < 2.0, "Ben and Cat see the same, at most %.2f m apart" % _apart(b, c)); print("  the host's own state: %d bytes" % JSON.stringify(a.link.me).length())
 	a.link.close(); ps.erase(a); run(9.0); check(b.race.racers.filter(func(r: Racer) -> bool: return r.who == Racer.COMPUTER).size() == 18, "Ben drives the other eighteen"); check(_apart(b, c) < 2.0, "still the same, at most %.2f m apart" % _apart(b, c))
+
+func loading() -> void:      # The host picks another track, and one player takes long to load it
+	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(false); run(1.0); b.net.enter("FAKES"); c.net.enter("FAKES"); run(1.0); a.net.set_cfg(a.net.cfg.merged({track = "other"}, true)); a.net.track = "other"; a.link.set_mine({t = "other"}); a.net.start(); run(3.0); check(not a.net.busy() and a.net.loading().size() == 2, "waits for those who are loading")
+	b.net.loaded("other"); run(2.0); check(not a.net.busy(), "still waits for Cat"); run(20.0, func() -> bool: return racing(a) and racing(b)); check(racing(b) and not "Cat" in grid_ids() and not c.in_race, "but not for ever"); run(6.0); c.net.loaded("other"); run(3.0); check(racing(c) and a.of("Cat") != null, "Cat comes in once it's loaded")
+
+func rain() -> void:      # The weather and the tyres are the same for everyone
+	var a := player("Ada"); var b := player("Ben"); a.net.open(false); run(1.0); b.net.enter("FAKES"); run(1.0); a.net.set_cfg(a.net.cfg.merged({sky = 2}, true)); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b)); run(10.0); var c := player("Cat"); c.net.enter("FAKES"); run(8.0)
+	check(racing(c) and a.race.weather.film > 0.2 and absf(a.race.weather.film - b.race.weather.film) < 0.02 and absf(a.race.weather.film - c.race.weather.film) < 0.02, "as wet for each: %.2f %.2f %.2f" % [a.race.weather.film, b.race.weather.film, c.race.weather.film]); check(c.race.me.sim.wets and range(8).all(func(i: int) -> bool: return a.race.racers[i].sim.wets == b.race.racers[i].sim.wets and b.race.racers[i].sim.wets == c.race.racers[i].sim.wets), "and everyone on the same tyres"); check(_apart(b, c) < 2.0, "at most %.2f m apart" % _apart(b, c))
 
 func drop() -> void:
 	var a := player("Ada"); var b := player("Ben"); a.net.open(true); run(1.0); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); run(12.0)
