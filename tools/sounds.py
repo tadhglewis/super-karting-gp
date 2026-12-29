@@ -26,24 +26,25 @@ def engine(rpm,load,secs=2.0):
     from scipy.signal import lfilter
     a_=np.zeros(d4+40); w1=np.hanning(d2-d1); a_[d1:d2]-=.34*w1/w1.sum(); w2=np.hanning(d4-d3+30); a_[d3:d3+len(w2)]+=.46*w2/w2.sum()
     p=lfilter([1.],np.r_[1.,-a_[1:]],src); p=p/np.std(p); p=np.tanh(p*(.75+.35*load)); p=p+.55*np.diff(p,prepend=0)/np.std(np.diff(p,prepend=0))*(.35+.65*load)      # Strong waves steepen into shocks
-    st=sosfilt(butter(1,8500,'low',fs=F,output='sos'),p); comb=np.zeros(60*3+1); comb[0]=1; comb[int(.00042*F)]=-.35; comb[int(.00097*F)]=.28; pipe=lfilter(comb,[1.],st); pipe=sosfilt(butter(2,110,'high',fs=F,output='sos'),pipe)
-    x=pipe[-n:]; f=np.fft.rfftfreq(n,1/F); x=np.fft.irfft(np.fft.rfft(x)*np.clip(f/750,1,9)**(.18+.46*load)/(1+(f/8200)**4),n); x/=np.std(x)      # The thin end lets the sharp part through best
+    st=sosfilt(butter(1,8500,'low',fs=F,output='sos'),p); comb=np.zeros(60*3+1); comb[0]=1; comb[int(.00042*F)]=-.35; comb[int(.00097*F)]=.28; pipe=lfilter(comb,[1.],st); pipe=sosfilt(butter(2,55,'high',fs=F,output='sos'),pipe)
+    x=pipe[-n:]; f=np.fft.rfftfreq(n,1/F); x=np.fft.irfft(np.fft.rfft(x)*np.clip(f/750,1,9)**(.08+.36*load)*(1+1.0/(1+(f/330)**2))/(1+(f/6800)**3),n); x/=np.std(x)      # The thin end lets the sharp part through best
     # The reed valve and the air box: a hollow honk that opens up with the gas
     tick=np.zeros(N_+4000); 
     for t_ in range(turns): at=int(round((t_+.46)*per)); g=np.hanning(int(F*min(.0024,22/rpm))); tick[at:at+len(g)]+=g*amp[(t_-(turns-k))%k]
     air=lambda f,q: sosfilt(butter(1,[f*(1-q),f*(1+q)],'band',fs=F,output='sos'),tick[:N_])[-n:]
-    honk=air(330,.22)*1.0+air(760,.18)*.6+air(1450,.16)*.35; x+=honk/np.std(honk)*(.55*load+.10)
+    honk=air(210,.30)*1.0+air(430,.22)*.75+air(900,.18)*.35; x+=honk/np.std(honk)*(.80*load+.14)
+    ph0=2*np.pi*k*np.arange(n)/n; x+=(.30+.30*load)*np.sin(ph0)+(.16+.14*load)*np.sin(2*ph0+.6)      # The knock you feel in the seat
     hiss=np.repeat(1,n)*0.; tt=np.arange(n)/n; ph=2*np.pi*k*tt; gate=.45+.55*np.cos(ph-2.2).clip(0)
-    f=np.fft.rfftfreq(n,1/F); sp=np.exp(-((np.log(np.maximum(f,1)/2600))/.7)**2)*np.exp(2j*np.pi*r.random(len(f))); hiss=np.fft.irfft(sp,n); x+=hiss/np.std(hiss)*gate*(.05+.14*load)
+    f=np.fft.rfftfreq(n,1/F); sp=np.exp(-((np.log(np.maximum(f,1)/2600))/.7)**2)*np.exp(2j*np.pi*r.random(len(f))); hiss=np.fft.irfft(sp,n); x+=hiss/np.std(hiss)*gate*(.04+.09*load)
     # Chain and gears whine, the piston ticks
-    x+=(.035+.045*load)*np.sin(ph*11+.5*np.sin(ph))+.03*np.sin(ph*23+.3*np.sin(ph*2)); tk=np.zeros(n)
+    x+=(.015+.018*load)*np.sin(ph*11+.5*np.sin(ph))+.010*np.sin(ph*23+.3*np.sin(ph*2)); tk=np.zeros(n)
     for i in range(k): at=int((i+.08)*per); q=np.arange(int(F*.0016)); tk[(at+q)%n]+=np.exp(-q/F*2600)*np.sin(2*np.pi*4300*q/F)*(1+r.normal()*.3)
-    x+=tk*(.18+.25*load)
+    x+=tk*(.10+.12*load)
     y=np.fft.irfft(np.fft.rfft(x)[:int(round(n/3))//2+1],int(round(n/3)))      # Down to the rate of the file, still one seamless loop
     return np.tanh(y/np.std(y)*.55)
-for r in (3000,6000,9500,13500):
+for r in (2400,4200,6800,10200):
     save(f'engine_{r}_on',engine(r,1.0)); 
-    if r>3000: save(f'engine_{r}_off',engine(r,.25))
+    if r>2400: save(f'engine_{r}_off',engine(r,.25))
 n=SR*2; save('wind',loopnoise(n,lambda f:1/(1+(f/420)**1.6)*(f>40))*(1+.25*np.sin(2*np.pi*np.arange(n)/n*3)))
 n=int(SR*1.5); sq=loopnoise(n,lambda f:np.exp(-((f-1050)/170)**2)+.6*np.exp(-((f-1580)/200)**2)+.25*np.exp(-((f-2400)/420)**2)+.05*np.exp(-((f-700)/200)**2)); save('squeal',sq)
 save('rub',loopnoise(n,lambda f:np.exp(-((np.log(f/420))/.75)**2)))

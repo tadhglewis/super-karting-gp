@@ -46,6 +46,7 @@ func speed_to(want: float, delta: float) -> void:
 	_i = clampf(_i + e * delta * 0.3, -0.2, 0.4)
 	var rear := maxf(sim.slip[2], sim.slip[3])
 	sim.throttle = clampf(0.35 + e * 0.7 + _i, 0.0, 1.0) if e > -0.6 else 0.0
-	if rear > 1.25 and v < 20.0: sim.throttle *= clampf(1.9 - rear * 0.7, 0.25, 1.0)
+	if v < 9.0 and e > 4.0: sim.throttle = 1.0      # Off the line everything goes down
+	elif rear > 1.25 and v < 20.0: sim.throttle *= clampf(1.9 - rear * 0.7, 0.25, 1.0)
 	sim.brake = clampf(-(e + 0.5) * 0.42, 0.0, 0.85) if e < -0.5 else 0.0
 	if rear > 1.1 and sim.brake > 0.0: sim.brake *= clampf(2.0 - rear * 0.9, 0.2, 1.0)

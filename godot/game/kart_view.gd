@@ -5,6 +5,7 @@ extends Node3D
 const WHEEL := Vector3(0, 0.515, -0.120)
 const COLUMN := Vector3(0, 0.76822, 0.64018)   ## Up out of the steering wheel, towards the driver
 const RIM := 0.165                                ## From the middle of the steering wheel to the middle of its rim
+const HANDS := 13.0                              ## How quickly the hands follow, 1/s
 const LOCK := 3.9                                 ## Turn of the steering wheel for each turn of the front wheels: about 90 degrees at full lock
 const EYE := Vector3(0, 0.8292, 0.3000)
 const LIVERIES := [      # Twelve that nobody mixes up: the first colour covers most of the kart, the suit and the helmet
@@ -123,14 +124,32 @@ func set_revs(rpm: float) -> void:
 	for i in lights.size(): lights[i].color = Color(0.02, 0.02, 0.02) if rpm < 11500.0 + i * 550.0 else (Color(0.1, 1.0, 0.2) if i < 2 else (Color(1.0, 0.75, 0.05) if i < 4 else Color(1.0, 0.08, 0.05)))
 	if not small.is_empty() and Engine.get_process_frames() % 6 == 0: small[0].text = str(int(rpm / 100.0) * 100)
 
+## What you see of the steering has weight: hands, wheel and front wheels follow the steering as a mass on a damper, so its hundred small corrections a second do not show.
+var steered := 0.0
+var _steer_v := 0.0
+func settle(to: float, delta: float) -> void:
+	var left := minf(delta, 0.1)
+	while left > 0.0: var h := minf(left, 1.0 / 120.0); left -= h; _steer_v += ((to - steered) * HANDS * HANDS - 2.0 * HANDS * _steer_v) * h; _steer_v = clampf(_steer_v, -1.7, 1.7); steered += _steer_v * h
+
+## The big number on the wheel, ten times a second, however many pictures a second there are.
+var _shown := 0.0
+var _show_in := 0.0
+func show_speed(kmh: float, lap: int, delta: float) -> void:
+	_shown = lerpf(_shown, kmh, 1.0 - exp(-delta * 14.0)) if absf(kmh - _shown) < 25.0 else kmh; _show_in -= delta
+	if _show_in > 0.0 or display == null: return
+	_show_in = 0.1
+	if absf(_shown - float(display.text)) > 0.75 or display.text == "" or _shown < 1.0: display.text = str(roundi(_shown))
+	if small.size() > 2: small[2].text = str(lap)
+
 func update(s: KartSim, delta: float, distance := 0.0) -> void:
+	settle(s.angle, delta)
 	transform = Transform3D(s.basis, s.pos)
-	var jack := 0.128 * sin(deg_to_rad(s.caster)) * sin(s.angle)
+	var jack := 0.128 * sin(deg_to_rad(s.caster)) * sin(steered)
 	turned = fmod(turned + s.wheel_l * delta, TAU); axle_turned = fmod(axle_turned + s.axle * delta, TAU); _rattle += delta * 60.0
 	for i in 4:
 		var front := i < 2; var side := -1.0 if i % 2 == 0 else 1.0; var half := (s.width_f if front else s.width_r) * 0.5; var p: Vector3 = spots[i]; p.x = side * half
 		if front: p.y += (s.twist * half - jack) * -side
-		var b := Basis(Vector3.UP, s.angle if front else 0.0)
+		var b := Basis(Vector3.UP, steered if front else 0.0)
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
 		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)) * (Basis(Vector3.UP, PI) if side < 0.0 else Basis()), p)
@@ -148,9 +167,9 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	_far = false; _driver(s, delta)
 
 func _driver(s: KartSim, delta: float) -> void:
-	var angle := s.angle * LOCK + s.kick * 0.00004; var turn := Basis(COLUMN, angle); _linkage(s, angle, delta); (kart.get_node("steering") as Node3D).basis = turn
+	var angle := steered * LOCK + s.kick * 0.000015; var turn := Basis(COLUMN, angle); _linkage(s, angle, delta); (kart.get_node("steering") as Node3D).basis = turn
 	# Hips and legs are held by the seat. Only the back leans a little, and the arms do the steering
-	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, s.angle * 1.1, minf(delta * 5.0, 1.0))
+	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, steered * 1.1, minf(delta * 5.0, 1.0))
 	var o := _rest[12].origin; var jolt := minf(s.shake, 1.0) * 0.0022 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.BACK, lean.x * 0.6) * Basis(Vector3.RIGHT, lean.y * 0.7 + jolt), Vector3.ZERO); b.origin = o - b.basis * o
 	rig.set_bone_global_pose(12, b * _rest[12])
 	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
@@ -203,4 +222,4 @@ func _linkage(s: KartSim, angle: float, delta: float) -> void:
 	suit.set_shader_parameter("feet", _pedal * 0.2)
 
 ## A bent track rod turns one wheel more than the other.
-func wheel_angle(s: KartSim, side: float) -> float: return s.angle + (s.steering * 0.25 if s.steering > 0.2 and side == s.steering_side else 0.0)
+func wheel_angle(s: KartSim, side: float) -> float: return steered + (s.steering * 0.25 if s.steering > 0.2 and side == s.steering_side else 0.0)

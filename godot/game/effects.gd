@@ -40,8 +40,12 @@ func _many(m: Mesh, n: int, mat: Material) -> MultiMesh:
 func puff(pos: Vector3, vel: Vector3, size: float, grow: float, life: float, c: Color) -> void:
 	_p[_pk] = {t = 0.0, life = life, pos = pos, vel = vel, size = size, grow = grow, c = c, seed = randf(), solid = grow == 0.0, floor = track.land(pos.x, pos.z)}; _pk = (_pk + 1) % PUFFS
 
-func sparks(pos: Vector3, hard: float) -> void:
-	for i in mini(int(hard * 2.0), 12): puff(pos + Vector3(0, 0.1, 0), Vector3(randfn(0, 2.4), randf_range(0.5, 3.0), randfn(0, 2.4)), 0.035, 0.0, randf_range(0.15, 0.45), Color(1.0, 0.75, 0.35, 1.0))
+func sparks(pos: Vector3, hard: float, vel := Vector3.ZERO) -> void:
+	# Bumpers are plastic: most knocks only rub off some dust. Steel meets steel or concrete when it is hard, and that throws thin glowing streaks along the way it was going
+	var going := vel * 0.55
+	for i in clampi(int((hard - 3.5) * 6.0), 0, 32):
+		puff(pos + Vector3(randfn(0, 0.05), randf_range(0.03, 0.12), randfn(0, 0.05)), going + Vector3(randfn(0, 2.3), absf(randfn(0.9, 1.5)), randfn(0, 2.3)), randf_range(0.0022, 0.0045), 0.0, randf_range(0.2, 0.75), Color(1, 1, 1, 1)); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
+	for i in clampi(int(hard * 0.8), 1, 5): puff(pos + Vector3(randfn(0, 0.12), 0.12, randfn(0, 0.12)), going * 0.7 + Vector3(randfn(0, 0.5), 0.4, randfn(0, 0.5)), 0.10, 0.9, randf_range(0.35, 0.8), Color(0.62, 0.60, 0.58, 0.20))
 
 ## How dark a mark is at this slip: a grey smear in a hard corner, black when it locks or spins.
 static func darkness(slip: float, weight: float) -> float: return (0.42 * smoothstep(BEGIN, 1.0, slip) + 0.50 * smoothstep(0.95, 1.9, slip)) * clampf(weight / 420.0, 0.25, 1.15)
@@ -56,7 +60,9 @@ func _draw_puffs(delta: float) -> void:
 			if q.pos.y < q.floor + 0.01: q.pos.y = q.floor + 0.01; q.vel = Vector3(q.vel.x * 0.5, absf(q.vel.y) * 0.3, q.vel.z * 0.5)
 		else: q.vel = q.vel.lerp(WIND + Vector3(0, 0.30, 0), minf(1.9 * delta, 1.0))
 		var f: float = q.t / q.life; var s: float = q.size + q.grow * (q.t if q.solid else sqrt(q.t * 1.2)); var c: Color = q.c; c.a *= (1.0 - f if not q.solid else 1.0) * minf(q.t * 16.0 + 0.2, 1.0)
-		_puffs.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * (s if f < 1.0 else 0.0001)), q.pos)); _puffs.set_instance_color(i, c); _puffs.set_instance_custom_data(i, Color(minf(f, 1.0), q.seed, 1.0 if q.solid else 0.0, (q.pos.y - q.floor) / maxf(s, 0.01) + 0.5))
+		var b := Basis.from_scale(Vector3.ONE * (s if f < 1.0 else 0.0001))
+		if q.get("hot", false) and f < 1.0: b.x = q.vel * 0.028 + Vector3(0, 0.0001, 0)      # As long as it flies while the eye is open
+		_puffs.set_instance_transform(i, Transform3D(b, q.pos)); _puffs.set_instance_color(i, c); _puffs.set_instance_custom_data(i, Color(minf(f, 1.0), q.seed, (2.0 if q.get("hot", false) else 1.0) if q.solid else 0.0, (q.pos.y - q.floor) / maxf(s, 0.01) + 0.5))
 
 func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 	_draw_puffs(delta); _roll(delta, racers); _slow += 1
@@ -117,7 +123,7 @@ func shards(where: Vector3, hard: float, racers: Array[Racer]) -> void:
 	for r in racers:
 		if r.sim.pos.distance_to(where) > 2.2: continue
 		var c: Color = KartView.LIVERIES[r.livery % 12][0].srgb_to_linear()
-		for n in mini(int(hard * 1.6), 14): puff(where + Vector3(randfn(0, 0.15), 0.15, randfn(0, 0.15)), r.sim.vel * randf_range(0.3, 0.9) + Vector3(randfn(0, 2.0), randf_range(1.0, 4.5), randfn(0, 2.0)), randf_range(0.02, 0.07), 0.0, randf_range(1.0, 2.6), c * randf_range(0.5, 1.0))
+		for n in clampi(int((hard - 4.5) * 1.2), 0, 7): puff(where + Vector3(randfn(0, 0.15), 0.15, randfn(0, 0.15)), r.sim.vel * randf_range(0.3, 0.9) + Vector3(randfn(0, 2.0), randf_range(1.0, 4.5), randfn(0, 2.0)), randf_range(0.012, 0.038), 0.0, randf_range(0.8, 1.8), Color(c * randf_range(0.6, 0.9), 1.0) if n % 3 else Color(0.02, 0.02, 0.022))
 	for n in 6: puff(where + Vector3(randfn(0, 0.2), 0.08, randfn(0, 0.2)), Vector3(randfn(0, 1.2), 0.6, randfn(0, 1.2)), 0.22, 1.2, randf_range(0.6, 1.1), Color(0.56, 0.52, 0.45, 0.30))
 
 ## What is left of a burst tyre goes its own way: it rolls on down the track, bounces off things, wobbles and falls over.

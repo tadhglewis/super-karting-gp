@@ -53,7 +53,7 @@ func _materials() -> void:
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.window = shader("window", {noise = noise}); mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
-	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crew = shader("crew", {crowd = tex("crowd")}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
+	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
@@ -110,12 +110,12 @@ func _process(d: float) -> void:
 	var c := eye.get_camera_3d() if eye else get_viewport().get_camera_3d()
 	if c and mats.has("crowd"): mats.crowd.set_shader_parameter("eye", c.global_position)
 
-## One of the people of models/crowd.scn: 0 to 15 watch, 16 to 18 work in the pits.
-func person(k: int) -> Mesh:
-	if not _crowd: _crowd = load("res://models/crowd.scn").instantiate()
-	return _crowd.get_child(k).mesh
-
 func _near() -> float: return 24.0 if light else 48.0
+
+static func _apart(p: Vector3, a: Vector3, c: Vector3) -> float: var d := Vector2(c.x - a.x, c.z - a.z); var q := Vector2(p.x - a.x, p.z - a.z); return q.distance_to(d * clampf(q.dot(d) / maxf(d.length_squared(), 0.01), 0.0, 1.0))
+func _by_pits(p: Vector3) -> bool:
+	for i in range(1, pit.size()): if _apart(p, pit[i - 1], pit[i]) < 24.0: return true
+	return false
 
 ## The same people in 3D for those close to you, facing the track. The flat ones take over far away.
 func _people(b: PackedFloat32Array) -> void:
@@ -123,7 +123,8 @@ func _people(b: PackedFloat32Array) -> void:
 	var kinds := {}
 	for i in range(0, b.size(), 16):
 		var k := int(b[i + 12] + 0.5); if not kinds.has(k): kinds[k] = PackedFloat32Array()
-		var at := Vector3(b[i + 3], b[i + 7], b[i + 11]); var size := Vector3(b[i + 1], b[i + 5], b[i + 9]).length(); var to := track.points[track.nearest(at.x, at.z)] - at
+		var at := Vector3(b[i + 3], b[i + 7], b[i + 11]); if _by_pits(at): continue      # Nobody stands where you drive past at arm's length
+		var size := Vector3(b[i + 1], b[i + 5], b[i + 9]).length(); var to := track.points[track.nearest(at.x, at.z)] - at
 		var y := atan2(-to.x, -to.z) + (b[i + 15] - 0.5) * 0.9; var s := size * b[i + 13]
 		kinds[k].append_array(PackedFloat32Array([cos(y) * s, 0.0, sin(y) * s, at.x, 0.0, size, 0.0, at.y, -sin(y) * s, 0.0, cos(y) * s, at.z, k, b[i + 13], b[i + 14], b[i + 15]]))
 	for k: int in kinds:

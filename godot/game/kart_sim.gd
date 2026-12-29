@@ -103,6 +103,14 @@ func reset(p: Vector3, heading: float) -> void:
 	for i in 4: _slip_y[i] = 0.0; slip[i] = 0.0
 	at = track.nearest(pos.x, pos.z)
 
+## The revs you hear and see. In the physics the clutch lets the engine sit where it pulls hardest until the kart has caught up, which would be one flat note all the way to 65 km/h.
+## Here they climb with the kart from the first metre, with the gas on top, and meet the real ones where the clutch closes.
+func revs() -> float:
+	var turning := maxf(axle, 0.0) * ratio() * 9.5493
+	if turning >= CLUTCH: return rpm
+	if held: return lerpf(1800.0, 5600.0, clampf((rpm - 1800.0) / (CLUTCH - 1800.0), 0.0, 1.0))
+	var x := turning / CLUTCH; return maxf(lerpf(lerpf(1900.0, CLUTCH, x), lerpf(4300.0, CLUTCH, x), throttle), 1800.0)
+
 func torque(r: float) -> float:
 	for i in range(1, RPM.size()):
 		if r < RPM[i]: return lerpf(NM[i - 1], NM[i], (r - RPM[i - 1]) / (RPM[i] - RPM[i - 1]))

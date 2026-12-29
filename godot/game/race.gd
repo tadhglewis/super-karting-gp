@@ -111,7 +111,7 @@ func lights_out() -> void:
 	if phase != LIGHTS: return
 	phase = GREEN; time = 0.0; clock = 0.0; world.start_lights(0); flag_me = 1; flag_for = 4.0; said.emit("go", {})
 	for r in racers:
-		if r.ai: r.wait = 0.0 if r.who == Racer.REMOTE else [0.42, 0.30, 0.22][level] + 0.16 * r.ai.nerve
+		if r.ai: r.wait = 0.0 if r.who == Racer.REMOTE else (0.03 + 0.07 * r.ai.nerve if me and r.slot < me.slot else [0.34, 0.24, 0.16][level] + 0.12 * r.ai.nerve)     # Who starts ahead of you is never in the way
 		else: r.sim.held = false
 
 func step(delta: float) -> void:
@@ -129,7 +129,7 @@ func step(delta: float) -> void:
 			r.fresh_hit -= delta
 			if r.hit_by == me and me and phase == GREEN and (r.spun or (_wheels_out(r) and r.sim.speed() < 8.0)): r.hit_by = null; r.fresh_hit = 0.0; _fine(me, 5, "contact")
 		if phase == WAITING or phase == LIGHTS:
-			if r.ai and r.who != Racer.REMOTE: s.throttle = 0.45 + 0.35 * sin(clock * (3.0 + r.slot * 0.7) + r.slot) if phase == LIGHTS else 0.0; s.steer = 0.0; s.brake = 0.0
+			if r.ai and r.who != Racer.REMOTE: s.throttle = (0.45 + 0.35 * sin(clock * (3.0 + r.slot * 0.7) + r.slot) if _lamps < 5 else 1.0) if phase == LIGHTS else 0.0; s.steer = 0.0; s.brake = 0.0
 			s.advance(delta, steps); continue
 		if r.wait > 0.0:
 			r.wait -= delta
@@ -139,7 +139,7 @@ func step(delta: float) -> void:
 		if r.ai and r.pit == Racer.TRACK: _think(r, delta)
 		_pits(r, delta)
 		_tow(r)
-		if not s.held: s.advance(delta, steps if r == me else 2)
+		if not s.held: s.advance(delta, steps if r == me or s.speed() < 9.0 and time < 8.0 else 2)
 		_where(r); _walls(r)
 		_rules(r, delta)
 		_trouble(r, delta)
@@ -341,6 +341,8 @@ func _pits(r: Racer, delta: float) -> void:
 				Racer.LANE: if left < 0.8 or r.pit_i >= ends + 20 or (r.pit_i > ends and pits.gap(s.pos) < -1.1): _hand_back(r)
 		Racer.SERVICE:
 			r.clock += delta; var up := minf(minf(r.clock * 1.5, (r.service - r.clock) * 2.0), 1.0); var p := r.from_pose; p.origin.y += 0.32 * smoothstep(0.0, 1.0, maxf(up, 0.0)); s.pos = p.origin; s.basis = p.basis; s.vel = Vector3.ZERO; s.axle = 0.0; s.wheel_l = 0.0
+			if "tyres" in r.jobs:      # One wheel after the other is new
+				for i in 4: if r.clock / r.service > (i + 1) / 5.0 and s.wear[i] + s.puncture[i] > 0.001: s.new_tyre(i)
 			if r.clock >= r.service and not _in_the_way(r):
 				if "tyres" in r.jobs: s.new_tyres(); r.told_tyres = false
 				if "repairs" in r.jobs: s.repair(); r.orange_lap = -1
@@ -461,7 +463,7 @@ func nut(good: bool) -> void:
 
 func _think(r: Racer, delta: float) -> void:
 	var a := r.ai; var s := r.sim; var v := s.speed()
-	if phase == GREEN and not r.finished and _frame % 6 == r.slot % 6:
+	if phase == GREEN and not r.finished and _frame % 3 == r.slot % 3:
 		var best: Racer = null; var gap := 99.0; a.top = 99.0; var left := 9.0; var right := -9.0; var edge_l := track.at(track.half_l, r.s) - 0.75; var edge_r := -track.at(track.half_r, r.s) + 0.75
 		for o in racers:
 			if o == r or o.ghost > 0.0 or o.pit != Racer.TRACK: continue
@@ -477,28 +479,29 @@ func _think(r: Racer, delta: float) -> void:
 				var room_l := edge_l - best.lat; var room_r := best.lat - edge_r; var bend := track.at(track.curve, r.s + 18.0); var go_left := room_l + bend * 25.0 > room_r
 				if maxf(room_l, room_r) > 1.35: want = (best.lat + 1.5 if go_left else best.lat - 1.5) - line
 			elif gap > 4.0 and v > 14.0 and absf(track.at(track.curve, r.s + 10.0)) < 0.012: want = clampf(best.lat, edge_r, edge_l) - line     # Sit in the hole it makes in the air
-			if absf(best.lat - r.lat) < 1.15 and gap < 2.6 + maxf(close, 0.0) * 0.9: a.top = best.sim.speed() + (gap - 2.2) * 0.8
+			var room := 0.7 if best == me else 0.0      # You brake when you like, so they keep a little more off your bumper
+			if absf(best.lat - r.lat) < 1.38 and gap < 2.6 + room + maxf(close, 0.0) * (0.9 + room * 0.5): a.top = best.sim.speed() + (gap - 2.2 - room) * 0.8
 		# Someone right behind: cover the inside of the next corner, once, and then hold that line. And sweat a bit
 		var hunter: Racer = null; var back := 11.0
 		for o in racers:
 			if o == r or o.ghost > 0.0 or o.pit != Racer.TRACK: continue
 			var d := fposmod(r.s - o.s + track.length * 0.5, track.length) - track.length * 0.5
 			if d > 1.8 and d < back: back = d; hunter = o
-		r.cover_for = maxf(r.cover_for - delta * 6.0, 0.0)
+		r.cover_for = maxf(r.cover_for - delta * 3.0, 0.0)
 		if hunter:
-			if back < 6.0: r.pressed += delta * 6.0
+			if back < 6.0: r.pressed += delta * 3.0
 			if best == null and r.cover_for <= 0.0 and v > 12.0 and hunter.sim.speed() > v - 0.8 and absf(track.at(track.curve, r.s)) < 0.02:
 				for look: float in [22.0, 34.0, 46.0]:
 					var bend := track.at(track.curve, r.s + look)
 					if absf(bend) > 0.035:
 						r.cover_for = 2.6 + look / v; r.cover = signf(bend) * (0.5 + 1.5 * r.guard) if r.guard > 0.35 or hunter == r.grudge or last else 0.0; break
-		else: r.pressed = maxf(r.pressed - delta * 3.0, 0.0)
+		else: r.pressed = maxf(r.pressed - delta * 1.5, 0.0)
 		if r.cover_for > 0.0 and best == null and absf(track.at(track.curve, r.s + 6.0)) < 0.05: want = r.cover
-		r.grudge_for = maxf(r.grudge_for - delta * 6.0, 0.0)
+		r.grudge_for = maxf(r.grudge_for - delta * 3.0, 0.0)
 		var target := clampf(line + want, maxf(edge_r, right), minf(edge_l, left)) if maxf(edge_r, right) < minf(edge_l, left) else r.lat
 		a.want_offset = target - line
 		# Now and then somebody misjudges a corner
-		r.hurry -= delta * 6.0
+		r.hurry -= delta * 3.0
 		if r.hurry < -35.0 - a.nerve * 40.0: r.hurry = 1.6
 		if r.pressed > 5.0 + 11.0 * r.calm and absf(track.at(track.curve, r.s + 14.0)) > 0.035: r.pressed = 0.0; r.hurry = 1.8; if hunter == me: said.emit("cracked", {name = r.name})
 		var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0

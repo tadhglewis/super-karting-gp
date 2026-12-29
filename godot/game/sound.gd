@@ -3,7 +3,8 @@ extends Node
 ## Engines, tyres, knocks, and the voice of race control.
 
 signal speaking(text: String, secs: float)
-const REV := [3000.0, 6000.0, 9500.0, 13500.0]
+const REV := [2400.0, 4200.0, 6800.0, 10200.0]      ## What the four recordings turn at
+const DEEP := 0.76       ## The engine sounds this much lower than its revs say: a small two-stroke at 16000 turns is a mosquito
 var race: Race
 var volume := 0.8
 var voice_on := true
@@ -22,6 +23,8 @@ var _load := 0.0
 var _hushed := false
 var _flat := {}
 var _near := 1.0
+var _rev := 1800.0
+var _drift := 0.0
 var _duck := 1.0          ## The engines make room while somebody talks
 
 static func loop(name: String) -> AudioStreamWAV:
@@ -29,7 +32,7 @@ static func loop(name: String) -> AudioStreamWAV:
 
 func _ready() -> void:
 	for r: float in REV:
-		_on.append(_player(loop("engine_%d_on" % r))); _off.append(_player(loop("engine_%d_off" % r)) if r > 3000.0 else null)
+		_on.append(_player(loop("engine_%d_on" % r))); _off.append(_player(loop("engine_%d_off" % r)) if r > 2400.0 else null)
 	for n: String in ["wind", "squeal", "rub", "grass", "kerb", "flap", "rim"]: _loops[n] = _player(loop(n))
 	_voice = _player(null); _script()
 	for i in 5: _shots.append(_player(null))
@@ -52,7 +55,7 @@ func begin() -> void:
 	for r in race.racers:
 		if r == race.me: continue
 		var set: Array[AudioStreamPlayer3D] = []
-		for n: String in ["engine_6000_on", "engine_13500_on"]:
+		for n: String in ["engine_4200_on", "engine_10200_on"]:
 			var p := AudioStreamPlayer3D.new(); p.stream = loop(n); p.unit_size = 3.0; p.max_db = 0.0; p.max_distance = 90.0; p.volume_db = -80.0; p.attenuation_filter_cutoff_hz = 20500.0; r.view.add_child(p); p.play(randf()); set.append(p)
 		var q := AudioStreamPlayer3D.new(); q.stream = loop("squeal"); q.unit_size = 3.0; q.max_db = 0.0; q.max_distance = 45.0; q.volume_db = -80.0; r.view.add_child(q); q.play(randf()); set.append(q); _others[r] = set
 
@@ -60,9 +63,9 @@ func update(delta: float, inside: bool) -> void:
 	_speak(delta)
 	if _hushed or race.me == null: return
 	_duck = move_toward(_duck, 0.42 if _voice.playing else 1.0, delta * 3.0)
-	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, s.throttle if s.rpm < KartSim.RPM_MAX else 0.3, delta * 9.0); var rpm := s.rpm
+	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, s.throttle if s.rpm < KartSim.RPM_MAX else 0.3, delta * 9.0); _drift = lerpf(_drift, randf_range(-1.0, 1.0), minf(delta * 5.0, 1.0)); _rev = lerpf(_rev, s.revs(), 1.0 - exp(-delta * 16.0)); var rpm := _rev * DEEP * (1.0 + 0.012 * _drift)      # No engine holds one exact note
 	if s.engine > 0.4: rpm *= 1.0 - 0.06 * s.engine * maxf(0.0, sin(race.time * 31.0) * sin(race.time * 7.3))
-	var fast := clampf(v / 30.0, 0.0, 1.0); var loud := _duck * volume * (0.62 if inside else 0.52) * (0.62 + 0.45 * clampf(rpm / KartSim.RPM_MAX, 0.0, 1.0))     # It gets louder as it revs, and everything else as it gets faster
+	var fast := clampf(v / 30.0, 0.0, 1.0); var loud := _duck * volume * (0.62 if inside else 0.52) * (0.62 + 0.45 * clampf(rpm / DEEP / KartSim.RPM_MAX, 0.0, 1.0))     # It gets louder as it revs, and everything else as it gets faster
 	for i in REV.size():
 		# Two neighbours overlap, each played faster or slower to fit
 		var low: float = REV[i - 1] if i > 0 else 0.0; var high: float = REV[i + 1] if i < REV.size() - 1 else 99999.0; var w := 0.0
@@ -91,8 +94,8 @@ func update(delta: float, inside: bool) -> void:
 	for r: Racer in _others: sum += pow(clampf(3.0 / maxf(r.sim.pos.distance_to(s.pos), 1.5), 0.0, 1.0), 2.0)
 	_near = lerpf(_near, minf(1.0, 0.75 / sqrt(maxf(sum, 0.01))), minf(delta * 6.0, 1.0)); var theirs := _duck * volume * 0.30 * _near
 	for r: Racer in _others:
-		var o: Array = _others[r]; var q := r.sim.rpm; var hi := clampf((q - 6500.0) / 5000.0, 0.0, 1.0); var on := 0.55 + 0.45 * r.sim.throttle
-		o[0].pitch_scale = clampf(q / 6000.0, 0.4, 2.2); o[1].pitch_scale = clampf(q / 13500.0, 0.4, 1.5); o[0].volume_db = db(theirs * sqrt(1.0 - hi) * on); o[1].volume_db = db(theirs * sqrt(hi) * on)
+		var o: Array = _others[r]; var q := r.sim.revs() * DEEP; var hi := clampf((q - 4600.0) / 4200.0, 0.0, 1.0); var on := 0.55 + 0.45 * r.sim.throttle
+		o[0].pitch_scale = clampf(q / 4200.0, 0.4, 2.2); o[1].pitch_scale = clampf(q / 10200.0, 0.4, 1.5); o[0].volume_db = db(theirs * sqrt(1.0 - hi) * on); o[1].volume_db = db(theirs * sqrt(hi) * on)
 		var skid := clampf(maxf(maxf(r.sim.slip[1], r.sim.slip[2]), r.sim.slip[3]) - 0.85, 0.0, 1.0) * clampf(r.sim.speed() / 9.0, 0.0, 1.0) if r.pit == Racer.TRACK else 0.0; o[2].volume_db = lerpf(o[2].volume_db, db(theirs * 0.7 * skid), 0.3); o[2].pitch_scale = 0.84 + 0.006 * r.sim.speed()
 
 func _level(n: String, loud: float, pitch: float) -> void: _loops[n].volume_db = lerpf(_loops[n].volume_db, db(loud * volume), 0.35); _loops[n].pitch_scale = pitch

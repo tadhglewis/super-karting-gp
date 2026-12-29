@@ -2,7 +2,7 @@ extends SceneTree
 ## Turns art/out/crowd.bin into the sixteen people's meshes. godot --headless -s tools/bake_folk.gd
 func _init() -> void:
 	var f := FileAccess.open(ProjectSettings.globalize_path("res://") + "../art/out/crowd.bin", FileAccess.READ); var out := Node3D.new(); out.name = "crowd"
-	for k in f.get_32():
+	for k in mini(f.get_32(), 16):
 		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_HALF); var moods := k < 16      # Those who work do not cheer
 		if moods: st.set_custom_format(1, SurfaceTool.CUSTOM_RGBA_HALF); st.set_custom_format(2, SurfaceTool.CUSTOM_RGBA_HALF)
 		for i in f.get_32():

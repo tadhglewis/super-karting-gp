@@ -10,7 +10,7 @@ var controls: Controls
 var hud: Hud
 var menu: Menu
 var sound: Sound
-var crew: Crew
+var boxes: PitBoxes
 var effects: Effects
 var net: Net
 var cam: Camera3D
@@ -57,7 +57,7 @@ func _ready() -> void:
 	track = Track.new(); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
-	race = Race.new(); add_child(race); race.setup(track, world); crew = Crew.new(); add_child(crew); crew.setup(race); crew.gun.connect(func(r: Racer) -> void: if r == race.me: sound.shot("gun", 0.55)); effects = Effects.new(); add_child(effects); effects.setup(track, light); effects.dots.visible = false
+	race = Race.new(); add_child(race); race.setup(track, world); boxes = PitBoxes.new(); add_child(boxes); boxes.setup(race); boxes.gun.connect(func(r: Racer) -> void: if r == race.me: sound.shot("gun", 0.55)); effects = Effects.new(); add_child(effects); effects.setup(track, light); effects.dots.visible = false
 	cam = Camera3D.new(); cam.near = 0.06; cam.far = 1000.0; picture = Picture.new(); picture.world = world; add_child(picture); world.eye = picture.view; picture.view.disable_3d = _debug_word == "blind"; picture.view.add_child(cam); cam.current = true
 	sound = Sound.new(); sound.race = race; add_child(sound); controls = Controls.new(); add_child(controls)
 	_ui = CanvasLayer.new(); _ui.layer = 4; add_child(_ui); hud = Hud.new(); hud.race = race; hud.controls = controls; hud.visible = false; _ui.add_child(hud)
@@ -336,8 +336,8 @@ func _process(delta: float) -> void:
 		for r in race.racers:
 			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
 		_crowd_sees()
-		crew.update(delta, cam.position); _camera(delta); effects.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
-		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.rpm); if race._frame % 30 == 0 and me.view.small.size() > 2: me.view.small[2].text = str(maxi(me.lap, 1)); if race._frame % 6 == 0 and me.view.display: me.view.display.text = "%d" % int(me.sim.speed() * 3.6) if race.time - me.lap_from > 4.0 or me.last_lap == 0.0 else "%.2f" % me.last_lap
+		boxes.update(delta, cam.position); _camera(delta); effects.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
+		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.revs()); me.view.show_speed(me.sim.speed() * 3.6, maxi(me.lap, 1), delta)
 	sound.update(delta, opt.camera == 0); _rumble(delta); picture.watch(delta); _slides(delta)
 
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.
@@ -443,8 +443,9 @@ func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 	if hard > 4.5: world.react(where, 2)
 	var near := clampf(1.0 - where.distance_to(cam.position) / 45.0, 0.0, 1.0)
 	if near > 0.0: sound.shot(["hit_soft", "hit_soft", "hit_hard", "hit_hard", "hit_kart"][kind], clampf(hard / 9.0, 0.08, 1.0) * near, randf_range(0.9, 1.15))
-	if hard > 2.5 and near > 0.0: effects.sparks(where, hard)
-	if hard > 3.5 and near > 0.0: effects.shards(where, hard, race.racers)
+	var by := race.me; for r in race.racers: if r.sim.pos.distance_to(where) < by.sim.pos.distance_to(where): by = r
+	if hard > 2.5 and near > 0.0: effects.sparks(where, hard, by.sim.vel)
+	if hard > 5.0 and near > 0.0: effects.shards(where, hard, race.racers)
 	if mine:
 		_jolt = maxf(_jolt, clampf((hard - 1.0) / 8.0, 0.0, 1.0)); _jolt_t = 0.0
 		if hard > 4.5 and not net.on and _cool("stop", 2.5): Engine.time_scale = 0.25; get_tree().create_timer(0.045 + 0.05 * clampf(hard / 12.0, 0.0, 1.0), true, false, true).timeout.connect(func() -> void: Engine.time_scale = 1.0)     # Everything holds its breath for a blink

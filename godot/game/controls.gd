@@ -33,6 +33,7 @@ var _side := 0.0
 var _along := 0.0
 var _ease := 1.0
 var _drive := 1.0
+var _ramp := 0.0
 var _asked := 0.0         ## What you ask for, after the keys were made smooth
 var _turned := 0.0        ## Seconds the steering has been well over
 var _braked := false
@@ -130,9 +131,9 @@ func read(delta: float, s: KartSim) -> void:
 	_view.visible = driving and device == TOUCH
 	if _view.visible: _view.queue_redraw()
 	var v := s.speed(); var asked := clampf(want * sense, -1.0, 1.0); s.calm = [0.0, 0.85, 1.0][help]; var rear := s.slip[2] if s.load[2] > s.load[3] else s.slip[3]; _loose = lerpf(_loose, rear, 1.0 - exp(-delta * 12.0)); _side = lerpf(_side, absf(s._slip_y[2] if s.load[2] > s.load[3] else s._slip_y[3]) / 0.115, 1.0 - exp(-delta * 14.0))
-	# Keys go from nothing to all the way in a fifth of a second and let go faster than that, so a tap is a small correction at any speed
-	if digital: _asked = move_toward(_asked, asked, delta * (4.4 if asked * _asked >= 0.0 and absf(asked) > absf(_asked) else 8.0))
-	else: _asked = move_toward(lerpf(_asked, asked, 1.0 - exp(-delta * 30.0)), asked, delta * 0.4)
+	# Keys go from nothing to all the way in a third of a second, starting gently, and let go faster than that, so a tap is a small correction at any speed
+	if digital: _ramp = move_toward(_ramp, asked, delta * (3.4 if asked * _asked >= 0.0 and absf(asked) > absf(_asked) else 6.5)); _asked = lerpf(_asked, _ramp, 1.0 - exp(-delta * 26.0))
+	else: _asked = move_toward(lerpf(_asked, asked, 1.0 - exp(-delta * 19.0)), asked, delta * 0.3); _ramp = _asked
 	if help == 0:     # The wheel itself. It turns no further than halfway to where the front tyres only slide
 		var need := atan(1.04 * 23.0 / maxf(v * v, 12.0)) * (1.0 + v * v * 0.0011) + 0.075; steer = move_toward(steer, _asked * lerpf(1.0, clampf(need / 0.40, 0.12, 1.0), 0.5), delta * (4.0 if digital else 14.0)); s.goal = NAN
 	else:
@@ -143,7 +144,7 @@ func read(delta: float, s: KartSim) -> void:
 		var share := clampf(absf(goal) * v / maxf(s.bite, 2.0), 0.0, 0.97); var push := share * (0.66 + 0.24 * share * share)      # How far the front tyres must slip for that push, 1 is the most
 		if s.hang > 0.0: push = lerpf(push, 0.62, minf(s.hang * 1.6, 1.0))
 		var ahead := maxf(s.vel.dot(-s.basis.z), 2.0); var goes := atan((-s.vel.dot(s.basis.x) + s.spin.y * KartSim.A) / ahead); var turned := goes + signf(_asked) * push * 0.125 + clampf((goal - s.spin.y) * 0.05, -0.05, 0.05) * (1.0 if s.hang <= 0.0 else 0.0)
-		var plain := atan(goal * 1.04 / maxf(v, 1.0)); steer = move_toward(steer, clampf(lerpf(plain, turned, clampf((v - 4.0) / 4.0, 0.0, 1.0)) / 0.40, -1.0, 1.0), delta * 11.0)
+		var plain := atan(goal * 1.04 / maxf(v, 1.0)); steer = move_toward(steer, clampf(lerpf(plain, turned, clampf((v - 4.0) / 4.0, 0.0, 1.0)) / 0.40, -1.0, 1.0), delta * 7.5)
 	gas = move_toward(gas, g, delta * (7.0 if digital or device == TOUCH else 30.0)); brake = move_toward(brake, b, delta * (6.0 if digital or device == TOUCH else 30.0))
 	# Turn in, then tap the brake, and the back steps out. Gas and steering hold it, straightening up lets it grip again
 	if help > 0:
