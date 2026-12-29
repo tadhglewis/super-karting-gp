@@ -25,13 +25,16 @@ void fragment() {
 	g = mix(g, g * vec3(0.62, 0.86, 0.60), smoothstep(0.60, 0.72, mid.b * 0.7 + small.r * 0.3) * 0.8);
 	g = mix(g, dry * vec3(0.98, 0.96, 0.86), worn * 0.80);
 	g *= 0.93 + 0.14 * smoothstep(0.46, 0.54, abs(fract((p.x * 0.85 + p.y * 0.52) / 5.2) - 0.5) * 2.0);
+	float patch_ = smoothstep(0.50, 0.66, mid.r * 0.55 + big.g * 0.25 + small.r * 0.20); g = mix(g, vec3(dot(g, vec3(0.35, 0.55, 0.1))) * vec3(1.42, 1.18, 0.66), patch_ * 0.62);     // Straw where the sun has burnt it
+	float lush = smoothstep(0.50, 0.68, mid.g * 0.5 + small.b * 0.3 + big.r * 0.2); g *= mix(vec3(1.0), vec3(0.62, 0.74, 0.55), lush * 0.75);
+	g *= 0.72 + 0.56 * small.g;
 	vec3 l = texture(leaves, p * 0.37).rgb * (0.6 + 0.6 * mid.r);
 	vec3 c = mix(g, l, smoothstep(0.35, 0.65, m.g + (mid.g - 0.5) * 0.5));
 	float r = 0.95; vec3 n = texture(grass_n, p * 0.5).rgb; vec3 a = texture(asphalt, p * 0.5).rgb;
 	// Bare earth, stones and rubber dust along the edge of the track, wider where karts run off
 	float strip = 0.0;
 	if (!far_away) {
-		float wide = 0.25 + 0.9 * smoothstep(0.45, 0.8, mid.b) + 1.7 * smoothstep(0.55, 0.85, big.r * 0.5 + mid.g * 0.5);
+		float wide = 0.45 + 1.1 * smoothstep(0.45, 0.8, mid.b) + 1.7 * smoothstep(0.55, 0.85, big.r * 0.5 + mid.g * 0.5);
 		strip = smoothstep(wide + 0.35, wide - 0.25, gap + (small.b - 0.5) * 1.0) * (0.55 + 0.6 * small.g);
 		vec3 soil = mix(vec3(0.150, 0.118, 0.080), vec3(0.27, 0.23, 0.175), a.b) * (0.70 + 0.6 * small.r); soil = mix(soil, vec3(0.045), smoothstep(0.5, 0.0, gap) * 0.45 * small.b);
 		c = mix(c, soil, clamp(strip, 0.0, 0.93));

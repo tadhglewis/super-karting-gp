@@ -346,7 +346,7 @@ for sm in range(35,int(LEN)-10,100):
     panels.append([float(p[0]-h[0]*.01),g+2.02,float(p[1]-h[1]*.01),float(h[0]),float(h[1]),float(sm2%LEN)])
 poles=[(-98,149),(-138,96),(-88,65),(-166,37),(-42,33),(-1,98),(-76,-24),(13,81),(13,64),(-121,6),(-55,129)]
 for p in poles:
-    if edge_gap(*p)<.8: continue
+    if edge_gap(*p)<2.6: continue
     g=float(land(*p)); st.box([p[0],g-.1,p[1]],(1,0),.22,11.,.22,(.55,.56,.57)); st.box([p[0],g+10.8,p[1]],(1,0),2.4,.10,.10,(.5,.5,.52),True)
     for o in (-.9,-.3,.3,.9): st.box([p[0]+o,g+10.9,p[1]],(1,0),.42,.34,.14,(.35,.36,.38),True)
     walls.append([p[0]-.12,p[1],p[0]+.12,p[1],2,.12])
@@ -358,7 +358,7 @@ if len(ii):
     mesh('water',[[x0,lev+.05,n0],[x0,lev+.05,n1],[x1,lev+.05,n1],[x1,lev+.05,n0]],[[0,1,0]]*4,[(0,0)]*4,[(0,1,2),(0,2,3)])
 # --- trees
 tr=np.array(json.load(open(D+'/data/trees.json'))['trees']); tr=tr[tr[:,3]>2.5]; keep=[]
-FIT=json.load(open(D+'/data/trees_fit.json')); gx=edge_gap(tr[:,0],tr[:,1]); tr=tr[gx>2.5]
+FIT=json.load(open(D+'/data/trees_fit.json')); gx=edge_gap(tr[:,0],tr[:,1]); tr=tr[(gx>2.5)&(np.array([np.hypot(tr[:,0]-a,tr[:,1]-b) for a,b in poles]).min(0)>5)]
 ang=R.random(900)*6.283; rad=R.uniform(385,470,900); ring=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),0*ang,R.uniform(14,24,900)],1); ring[:,2]=land(ring[:,0],ring[:,1])
 tr=np.concatenate([tr,ring]); cells={}; close={}; gx=edge_gap(tr[:,0],tr[:,1]); tm=np.array([0,6,12,24])
 NEAR=80.; SHAPE={0:(0,1.),1:(1,1.),4:(2,1.),7:(3,1.),6:(4,1.)}      # which cut-out belongs to which real tree
@@ -428,7 +428,7 @@ for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[
     for _ in range(int(n)):
         for _ in range(12):
             j=(i+int(F.normal(0,9)/LEN*N))%N; o=(L[j] if side>0 else RR[j])+8.5+F.exponential(2.2); p=C[j]+LF[j]*side*o
-            if free(p,8.0,22) and all(np.hypot(*(p-q))>.85 for q,_ in stood):
+            if free(p,8.0,22) and np.hypot(tr[:,0]-p[0],tr[:,1]-p[1]).min()>2.0 and all(np.hypot(*(p-q))>.85 for q,_ in stood):
                 close_={k for q,k in stood if np.hypot(*(p-q))<9}; pick=[k for k in(0,1,2,3,4,6,7,8,10,11,12,13,14,15) if k not in close_] or [int(F.integers(0,4))]; k=int(F.choice(pick)); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); break
 for p,inw,H_ in huts: q=p-inw*.15+H_*F.uniform(-.25,.25); person(q,int(F.choice([5,9])),1.0)
 for sm in np.arange(12,LEN,27.):
@@ -456,7 +456,7 @@ for i in range(N):
             if not(0<=jy<1140 and 0<=ix_<1160) or ground[jy,ix_]!=0: continue
             q=C-p; dd=np.einsum('ij,ij->i',q,q).argmin(); la=((p-C[dd])*LF[dd]).sum()
             if -RR[dd]-.05<la<L[dd]+.05: continue
-            cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.022,R.random()*6.3,R.uniform(.45,.85)*(1.6 if R.random()<.05 else 1),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
+            cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.022,R.random()*6.3,min(.42+R.exponential(.24),1.7),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
 # Long grass where the mower does not reach: along tyres, blocks, fences and posts
 Q=np.random.default_rng(31); long_=0
 def grassy(p):
@@ -477,7 +477,7 @@ for _ in range(330):
     for _ in range(many):
         p=c+Q.normal(0,1,2)*wide; e=float(edge_gap(np.array([p[0]]),np.array([p[1]]))[0]); h=float(land(*p)); cell=(int(p[0]//45),int(p[1]//45))
         if flower:
-            if e>.9 and grassy(p): bloom.setdefault(cell,[]).append(xf(*p,h-.02,Q.random()*6,Q.uniform(.09,.19),(*((.85,.55,.02) if many%3 else (.80,.80,.74)),0)))
+            if e>.9 and grassy(p): bloom.setdefault(cell,[]).append(xf(*p,h-.02,Q.random()*6,Q.uniform(.045,.10),(*((.85,.55,.02) if many%3 else (.80,.80,.74)),0)))
         elif e>-1.1: leaf.setdefault(cell,[]).append(xf(*p,h+.004,Q.random()*6.3,Q.uniform(.045,.085),(*[(.24,.11,.03),(.32,.17,.04),(.17,.09,.04),(.36,.26,.06)][int(Q.integers(4))],0)))
 for p0,_ in stood[::2]:
     for _ in range(int(Q.integers(0,3))): p=p0+Q.normal(0,1.6,2); leaf.setdefault((int(p[0]//45),int(p[1]//45)),[]).append(xf(*p,float(land(*p))+.01,Q.random()*6.3,Q.uniform(.08,.17),(*[(.75,.75,.72),(.62,.08,.05),(.70,.66,.55),(.05,.20,.50)][int(Q.integers(4))],0)))

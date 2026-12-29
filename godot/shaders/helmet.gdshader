@@ -12,7 +12,7 @@ void fragment() {
 	vec3 n = texture(noise, UV * vec2(5.0, 3.0)).rgb;
 	if (kind == 0) {
 		vec3 p = texture(paint, vec2(UV.x, (clamp(UV.y, 0.004, 0.996) + float(design)) * 0.25)).rgb; float ink = clamp(1.0 - p.r - p.g, 0.0, 1.0) * p.b * p.b;
-		ALBEDO = (one * p.r + two * p.g) * 0.78 + vec3(ink * 0.76); ROUGHNESS = 0.13 + 0.10 * n.g; SPECULAR = 0.6; 
+		ALBEDO = ((one * p.r + two * p.g) * 0.78 + vec3(ink * 0.76)) * 0.78; ROUGHNESS = 0.13 + 0.10 * n.g; SPECULAR = 0.6; 
 	} else if (kind == 1) {
 		float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0); float strip = smoothstep(0.715, 0.720, UV.y);
 		ALBEDO = mix(mix(tint * 0.75, vec3(0.85), f * 0.6), vec3(0.01), strip); METALLIC = 1.0 - strip; ROUGHNESS = mix(0.05 + 0.10 * smoothstep(0.55, 0.9, n.r), 0.35, strip); SPECULAR = 0.8;

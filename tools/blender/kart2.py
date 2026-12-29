@@ -422,9 +422,9 @@ def pod(s):
     return panel('pod_'+('l' if s<0 else 'r'),S,UV)
 pods=[pod(-1),pod(1)]
 S=[];UV=[]
-XX=[-1,-.997,-.99,-.98,-.965,-.945,-.92]+[-.89+1.78*i/42 for i in range(43)]+[.92,.945,.965,.98,.99,.997,1]
+XX=[-1,-.997,-.99,-.98,-.965,-.945,-.92]+[-.89+1.78*i/72 for i in range(73)]+[.92,.945,.965,.98,.99,.997,1]
 for i in range(len(XX)):   # the rear bumper: tall behind the wheels, slim in the middle
-    x=.69*XX[i]; t=abs(x)/.69; tall=ss(.50,.60,t); y=-.668+.030*ss(.85,1,t)**2; e=max(0,1-(1-t)/.07); e=1-.45*(1-math.sqrt(max(0,1-e*e))); zc=.158; lo,hi=(.048+.030*tall),(.046+.050*tall)
+    x=.69*XX[i]; t=abs(x)/.69; tall=ss(.40,.68,t); y=-.668+.030*ss(.85,1,t)**2; e=max(0,1-(1-t)/.07); e=1-.45*(1-math.sqrt(max(0,1-e*e))); zc=.158; lo,hi=(.048+.030*tall),(.046+.050*tall)
     P=[(.045,-lo*.6),(.030,-lo),(-.030,-lo),(-.046,-lo*.45),(-.034-.014*tall,-.008),(-.034-.014*tall,.012),(-.048,hi*.45),(-.034,hi),(.02,hi),(.040,hi*.6)]
     q=round_path([(x,y+a*e,zc+b*e) for a,b in P],[0,.012,.014,.012,.006,.006,.012,.014,.012,0],3); S.append(q); UV.append([(1600+p.x*300,1500-p.z*300) for p in q])
 rear=origin(panel('rear_bumper',S,UV,'trim'),(0,-.70,.155))

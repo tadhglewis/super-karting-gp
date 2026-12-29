@@ -20,5 +20,6 @@ void fragment() {
 	vec2 n = (r.rg * 2.0 - 1.0) * 1.1 + (w.rg * 2.0 - 1.0) * 0.22 * mat.g; float far = smoothstep(0.0012, 0.006, length(fwidth(UV))); n *= 1.0 - 0.75 * far; NORMAL_MAP = vec3(n * 0.5 + 0.5, 1.0); NORMAL_MAP_DEPTH = 1.0;
 	// Nomex is a little brighter where it turns away
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0); ALBEDO += c * f * 0.5 * mat.g + vec3(0.015) * f * mat.g;
+	ALBEDO *= 0.80 / (1.0 + 0.45 * max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)));     // A white suit in low sun keeps its folds
 	ROUGHNESS = mat.r; SPECULAR = mix(0.45, 0.22, mat.g);
 }

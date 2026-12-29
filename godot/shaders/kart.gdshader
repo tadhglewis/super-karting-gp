@@ -69,6 +69,6 @@ void fragment() {
 	if (kind == 1 || kind == 5) grit = clamp((smoothstep(0.30, 0.75, texture(noise, q.xz * 0.9 + q.y * 0.6).r) * 0.35 * low + (1.0 - ao) * 0.35 + low * low * 0.22) * (0.3 + dusty * 1.5) * (1.0 - 0.8 * clean), 0.0, 0.6);
 	c = mix(c, vec3(0.115, 0.10, 0.082), grit); rough = min(rough + grit * 0.55, 1.0);
 	if (kind == 1 || kind == 3 || kind == 4) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(dent.x, 0.0, dent.y, 0.0)).xyz);
-	ALBEDO = c * mix(1.0, ao, 0.45); ROUGHNESS = rough; METALLIC = metal; SPECULAR = spec * mix(0.25, 1.0, ao); AO = ao; AO_LIGHT_AFFECT = 0.15;
+	ALBEDO = c * mix(1.0, ao, 0.45) * 0.78 / (1.0 + 0.30 * max(c.r, max(c.g, c.b))); ROUGHNESS = rough; METALLIC = metal; SPECULAR = spec * mix(0.25, 1.0, ao); AO = ao; AO_LIGHT_AFFECT = 0.15;
 	if (coat > 0.05) { CLEARCOAT = coat * (1.0 - grit); CLEARCOAT_ROUGHNESS = 0.05 + 0.25 * grit; }
 }
