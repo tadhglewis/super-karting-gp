@@ -23,6 +23,8 @@ var place := 1
 var lap_from := 0.0
 var last_lap := 0.0
 var best_lap := 0.0
+var foul := false       ## This lap was cut short, or marshals or the pits had a hand in it: it can't be a best lap
+var last_foul := false
 var sector_times: Array[float] = []
 var finished := false
 var out := false
@@ -72,6 +74,7 @@ var spun := false
 var ghost := 0.0         ## Seconds in which nobody can hit it, after a rescue
 var hurry := 0.0
 # What kind of driver this is, for the computer ones
+var talent := 0.0        ## Quicker or slower than the level says. A season sets its own, so that a rival stays who they are
 var guard := 0.5         ## How much it covers the inside when someone is close behind
 var calm := 0.5          ## How long it stands someone on its bumper before it makes a mistake
 var pressed := 0.0       ## Seconds someone has been right behind it

@@ -46,5 +46,14 @@ window.Sheet = (() => {
     box.append(el('button', 'Back', { type: 'button', onclick: () => close('') })); const p = el('p', 'Or they pick JOIN WITH A CODE and type '); p.append(el('b', code)); p.className = 'code'; box.append(p); button.focus()
     copy(input).then((ok) => { show(ok, false); button.focus() })
   }
-  return { ask, share, close: () => close(''), listen: (f) => { tell = f }, invited: () => new URLSearchParams(location.search).get('dl-room')?.toUpperCase() ?? '' }
+  /** A lap to beat, as a link that holds the whole lap. It goes behind the #, so no server ever sees it. */
+  function challenge(code, words) {
+    const url = location.origin + location.pathname + '#lap=' + code; const box = panel('Send your lap', words + ' Your friend races your ghost.')
+    const input = el('input', null, { value: url, readOnly: true, id: 'sheet-link', onclick: () => input.select() }); input.setAttribute('aria-label', 'Link to your lap')
+    const button = el('button', 'Copy link', { type: 'button', className: 'main' }); const says = el('p', '', { id: 'sheet-says' }); says.setAttribute('role', 'status')
+    button.onclick = async () => { const ok = await copy(input); button.textContent = ok ? 'Link copied ✓' : 'Copy link'; says.textContent = ok ? 'Paste it in a message to your friend.' : 'This browser won\'t let the game copy. Select the link above and copy it yourself.' }
+    box.append(input, says, button); if (navigator.share && matchMedia('(pointer: coarse)').matches) box.append(el('button', 'Share…', { type: 'button', onclick: () => navigator.share({ title: 'Kerb Weight', text: words, url }).catch(() => {}) }))
+    box.append(el('button', 'Back', { type: 'button', onclick: () => close('') }), el('p', 'They can also pick TIME TRIAL, then RACE A FRIEND\'S LAP, and paste it there.', { className: 'code' })); button.focus()
+  }
+  return { ask, share, challenge, close: () => close(''), listen: (f) => { tell = f }, invited: () => new URLSearchParams(location.search).get('dl-room')?.toUpperCase() ?? '' }
 })()
