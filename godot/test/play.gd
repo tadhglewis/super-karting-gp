@@ -26,6 +26,13 @@ func _go() -> void:
 		await shot("k0"); main.opt.camera = 1; await wait(0.2); await shot("k00"); main.opt.camera = 0
 		while main.race.phase != Race.GREEN: await process_frame
 		await wait(1.2); await shot("k2"); main.opt.camera = 1; await wait(14); await shot("k3"); main.opt.camera = 0; await wait(6); me.sim.wear[2] = 0.8; me.sim.temp[1] = 118.0; me.sim.bumper = 0.5; me.sim.bent_axle = 0.3; me.sim.wear[3] = 0.55; main.race.flag_me = 2; main.race.flag_for = 3.0; await shot("k4")
+	if "flow" in a[1]:     # A first race from start to end, as a new player sees it
+		main.opt.races = 0; main.opt.laps = 1; main.opt.cars = 7; main._solo(); await wait(0.6); await shot("f0"); var me: Racer = main.race.me; main.race._make_ai(me); me.ai.nerve = 1.0
+		var was := ""; var n := 1
+		while main.state == "race":
+			await process_frame
+			if main.hud.note != was: was = main.hud.note; print("%.1f  %s / %s" % [main.race.time, was, main.hud.note_sub]); if n < 7: await wait(0.3); await shot("f%d" % n); n += 1
+		print(main._story()); await wait(0.5); await shot("f7")
 	if "screen" in a[1]:
 		main._solo(); await wait(2.0); RenderingServer.render_loop_enabled = true; for i in 4: await process_frame
 		var v: SubViewport = main.race.me.view.find_children("*", "SubViewport", true, false)[0]; v.get_texture().get_image().save_png(out + "/v.png"); await shot("k1"); main.opt.camera = 1; await shot("k2")

@@ -73,7 +73,7 @@ func update(delta: float, inside: bool) -> void:
 		if s.load[i] <= 0.0: continue
 		if s.ground[i] in [Track.ASPHALT, Track.KERB, Track.PAVED]: slide = maxf(slide, (0.30 * smoothstep(0.62, 1.0, s.slip[i]) + 0.70 * smoothstep(0.95, 1.9, s.slip[i])) * clampf(v / 9.0, 0.0, 1.0) * clampf(s.load[i] / 300.0, 0.3, 1.0))
 		else: grass += 0.25
-	_level("squeal", slide * 0.30, 0.80 + v * 0.006 + slide * 0.08); _level("rub", clampf(v / 28.0, 0.0, 1.0) * 0.10 + slide * 0.06, 0.7 + v * 0.02); _level("wind", pow(clampf(v / 32.0, 0.0, 1.0), 2.0) * (0.22 if inside else 0.10), 0.8 + v * 0.012)
+	_level("squeal", slide * 0.30, 0.80 + v * 0.006 + slide * 0.08); _level("rub", clampf(v / 28.0, 0.0, 1.0) * 0.10 + slide * 0.06, 0.7 + v * 0.02); _level("wind", pow(clampf(v / 30.0, 0.0, 1.0), 2.0) * (0.34 if inside else 0.15) * (1.0 - 0.72 * s.tow), 0.75 + v * 0.017 - 0.12 * s.tow)
 	_level("grass", grass * clampf(v / 12.0, 0.0, 1.0) * 0.40, 0.7 + v * 0.02); _level("kerb", s.kerb * clampf(v / 10.0, 0.0, 1.0) * 0.45, clampf(v / 14.0, 0.4, 2.4))
 	# A tyre that comes apart flaps once a turn; a burst one lets the rim grind over the road
 	var loose := 0.0; var bare := 0.0

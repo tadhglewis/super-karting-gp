@@ -78,7 +78,7 @@ func give_to_computer(r: Racer) -> void:
 	if phase == GREEN: r.ai.hold = false
 
 func _make_ai(r: Racer) -> void:
-	r.ai = AiDriver.new(r.sim, [0.865, 0.925, 0.972][level] + (0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot)); r.ai.nerve = fposmod(r.slot * 0.37, 1.0)
+	r.ai = AiDriver.new(r.sim, [0.865, 0.925, 0.972][level] + (0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot)); r.ai.nerve = fposmod(r.slot * 0.37, 1.0); r.guard = fposmod(r.slot * 0.53 + 0.25, 1.0); r.calm = fposmod(r.slot * 0.71 + 0.1, 1.0)
 
 ## Puts everyone on the grid, two by two behind the start line, standing still.
 func line_up() -> void:
@@ -376,26 +376,45 @@ func _think(r: Racer, delta: float) -> void:
 			if o == r or o.ghost > 0.0 or o.pit != Racer.TRACK: continue
 			var d := fposmod(o.s - r.s + track.length * 0.5, track.length) - track.length * 0.5; var x := o.lat - r.lat
 			if absf(d) < 2.3:   # Side by side: leave each other room
-				if x > 0.0: left = minf(left, o.lat - 1.45)
-				else: right = maxf(right, o.lat + 1.45)
+				if x > 0.0: left = minf(left, o.lat - (1.28 if o == r.grudge else 1.45))
+				else: right = maxf(right, o.lat + (1.28 if o == r.grudge else 1.45))
 			elif d > 0.0 and d < 9.0 + v * 0.4 and d < gap and absf(x) < 1.7: gap = d; best = o
-		var line := track.at(track.line, r.s + 4.0); var want := 0.0
+		var angry := r.grudge_for > 0.0 and r.grudge != null; var last := laps - r.lap < 1; var line := track.at(track.line, r.s + 4.0); var want := 0.0
 		if best:
-			var close := v - best.sim.speed()
-			if close > -0.6 or gap < 5.0:   # Go round the side with more room, the inside of the next corner if there is one
+			var close := v - best.sim.speed(); var dares := -0.6 - (0.7 if angry and best == r.grudge else 0.0) - (0.5 * a.nerve if last else 0.0)
+			if close > dares or gap < 5.0:   # Go round the side with more room, the inside of the next corner if there is one
 				var room_l := edge_l - best.lat; var room_r := best.lat - edge_r; var bend := track.at(track.curve, r.s + 18.0); var go_left := room_l + bend * 25.0 > room_r
 				if maxf(room_l, room_r) > 1.35: want = (best.lat + 1.5 if go_left else best.lat - 1.5) - line
+			elif gap > 4.0 and v > 14.0 and absf(track.at(track.curve, r.s + 10.0)) < 0.012: want = clampf(best.lat, edge_r, edge_l) - line     # Sit in the hole it makes in the air
 			if absf(best.lat - r.lat) < 1.15 and gap < 2.6 + maxf(close, 0.0) * 0.9: a.top = best.sim.speed() + (gap - 2.2) * 0.8
+		# Someone right behind: cover the inside of the next corner, once, and then hold that line. And sweat a bit
+		var hunter: Racer = null; var back := 11.0
+		for o in racers:
+			if o == r or o.ghost > 0.0 or o.pit != Racer.TRACK: continue
+			var d := fposmod(r.s - o.s + track.length * 0.5, track.length) - track.length * 0.5
+			if d > 1.8 and d < back: back = d; hunter = o
+		r.cover_for = maxf(r.cover_for - delta * 6.0, 0.0)
+		if hunter:
+			if back < 6.0: r.pressed += delta * 6.0
+			if best == null and r.cover_for <= 0.0 and v > 12.0 and hunter.sim.speed() > v - 0.8 and absf(track.at(track.curve, r.s)) < 0.02:
+				for look: float in [22.0, 34.0, 46.0]:
+					var bend := track.at(track.curve, r.s + look)
+					if absf(bend) > 0.035:
+						r.cover_for = 2.6 + look / v; r.cover = signf(bend) * (0.5 + 1.5 * r.guard) if r.guard > 0.35 or hunter == r.grudge or last else 0.0; break
+		else: r.pressed = maxf(r.pressed - delta * 3.0, 0.0)
+		if r.cover_for > 0.0 and best == null and absf(track.at(track.curve, r.s + 6.0)) < 0.05: want = r.cover
+		r.grudge_for = maxf(r.grudge_for - delta * 6.0, 0.0)
 		var target := clampf(line + want, maxf(edge_r, right), minf(edge_l, left)) if maxf(edge_r, right) < minf(edge_l, left) else r.lat
 		a.want_offset = target - line
 		# Now and then somebody misjudges a corner
 		r.hurry -= delta * 6.0
 		if r.hurry < -35.0 - a.nerve * 40.0: r.hurry = 1.6
+		if r.pressed > 5.0 + 11.0 * r.calm and absf(track.at(track.curve, r.s + 14.0)) > 0.035: r.pressed = 0.0; r.hurry = 1.8; if hunter == me: said.emit("cracked", {name = r.name})
 		var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
 		# Keeps the field together a little, so there is someone to race
 		var pull := 0.0
-		if me and not me.finished and level < 2: pull = clampf((me.done - r.done) / 90.0, -1.0, 1.0) * (0.035 if level == 0 else 0.018)
-		a.skill = [0.865, 0.925, 0.972][level] + 0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot + pull + (0.055 if r.hurry > 0.0 else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
+		if me and not me.finished and level < 2: pull = clampf((me.done - r.done) / 70.0, -1.0, 1.0) * (0.040 if level == 0 else 0.026)
+		a.skill = [0.865, 0.925, 0.972][level] + 0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot + pull + (0.065 if r.hurry > 0.0 else 0.0) + (0.010 if angry else 0.0) + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
 		var tired := maxf(s.wear[2], s.wear[3])
 		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.55 + 0.25 * a.nerve or r.lap >= laps - 1)) or s.steering > 0.6 or s.bent_axle > 0.7 or (flat and laps - r.lap >= 3)): r.wants_pit = true
 	a.drive(delta)
@@ -406,7 +425,7 @@ func _tow(r: Racer) -> void:
 		for o in racers:
 			if o == r or o.pit != Racer.TRACK: continue
 			var d := o.sim.pos - r.sim.pos; var f := r.sim.forward(); var ahead := d.dot(f)
-			if ahead > 1.0 and ahead < 14.0: best = maxf(best, clampf(1.3 - absf(d.dot(r.sim.basis.x)) * 0.9, 0.0, 1.0) * clampf((15.0 - ahead) / 9.0, 0.0, 1.0))
+			if ahead > 1.0 and ahead < 20.0: best = maxf(best, clampf(1.5 - absf(d.dot(r.sim.basis.x)) * 0.9, 0.0, 1.0) * clampf((21.0 - ahead) / 13.0, 0.0, 1.0))
 	r.sim.tow = lerpf(r.sim.tow, best, 0.08)
 
 # --- hitting things
@@ -458,3 +477,6 @@ func _contacts() -> void:
 				var behind := a if a.done < b.done else b; var front := b if behind == a else a
 				if behind.sim.speed() > front.sim.speed(): front.hit_by = behind; front.fresh_hit = 1.8
 				if front == me: said.emit("bumped", {})
+				if front.ai and behind.sim.speed() > front.sim.speed():
+					if behind == me and front.grudge_for <= 0.0: said.emit("grudge", {name = front.name})
+					front.grudge = behind; front.grudge_for = 30.0

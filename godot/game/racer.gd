@@ -57,6 +57,15 @@ var slow_for := 0.0
 var spun := false
 var ghost := 0.0         ## Seconds in which nobody can hit it, after a rescue
 var hurry := 0.0
+# What kind of driver this is, for the computer ones
+var guard := 0.5         ## How much it covers the inside when someone is close behind
+var calm := 0.5          ## How long it stands someone on its bumper before it makes a mistake
+var pressed := 0.0       ## Seconds someone has been right behind it
+var cover := 0.0         ## The one move it may make to defend, in metres off the line
+var cover_for := 0.0
+var grudge: Racer        ## Who ran into it. It wants that place back
+var grudge_for := 0.0
+var passes := 0          ## Karts I went past
 var slip_time := 0.0
 
 func stops_here(pits: PitLane, box: int) -> bool: return pit_i >= pits.box_at[box] - 8 and pit_i < pits.box_at[box]

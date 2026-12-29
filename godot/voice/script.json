@@ -438,7 +438,7 @@
    "event": "yellow",
    "who": "engineer",
    "when": "There is a kart stopped or facing the wrong way ahead",
-   "text": "Careful! Kart stopped ahead!",
+   "text": "Careful! There's a kart stopped ahead!",
    "feeling": "alarmed",
    "pace": "fast",
    "energy": 5

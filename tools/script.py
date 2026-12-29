@@ -29,7 +29,7 @@ say('pen_fairing','Five seconds for a front bumper that hangs loose',(E,"Your bu
 say('pen_orange','Ten seconds for ignoring the orange flag',(E,"That flag was for us!","exasperated, loud",'fast',5))
 say('no_stop','Forty seconds because you never made your pit stop',(E,"Oh no. We never stopped.","realising it with dread",'slow',3))
 say('blue','A faster kart wants to come past',(E,"Blue flag. Let them past.","quick, calm",'quick',2),(E,"Faster kart behind you.","calm, informing",'quick',2))
-say('yellow','There is a kart stopped or facing the wrong way ahead',(E,"Yellow flag! Slow down!","urgent, loud",'fast',5),(E,"Careful! Kart stopped ahead!","alarmed",'fast',5))
+say('yellow','There is a kart stopped or facing the wrong way ahead',(E,"Yellow flag! Slow down!","urgent, loud",'fast',5),(E,"Careful! There's a kart stopped ahead!","alarmed",'fast',5))
 say('orange','Your kart is too damaged and must be repaired',(E,"You're damaged! Come in, come in!","worried, urgent",'fast',5),(E,"Something's broken. Pit now.","serious, tense",'quick',4))
 say('bumped','Another kart hits you from behind',(E,"Hey! They just hit you!","outraged",'fast',5),(E,"Oi! Watch it!","outraged, shouting at the other driver",'fast',5))
 say('spin','You spin',(E,"Whoa, whoa, whoa!","scared, rising",'fast',5),(E,"You're facing the wrong way!","alarmed, half laughing",'fast',4),(C,"Oh, they've spun it!","shocked, thrilled",'fast',5))

@@ -149,7 +149,7 @@ func advance(delta: float, steps: int) -> void:
 	var frame_k := 10000.0 * (1.0 - 0.35 * frame); var frame_c := 230.0; var frame_i := 1.5
 	var r := ratio(); var i_axle := 0.135 + 0.00095 * r * r
 	var brake_force := brake * 420.0
-	var drag := 0.36 * (1.0 - 0.28 * tow)
+	var drag := 0.36 * (1.0 - 0.45 * tow)
 	var ground_l := track.land(pos.x, pos.z)
 	# Fuel, and an engine that is damaged or empty
 	var power := (1.0 - 0.6 * engine) if fuel > 0.0 else 0.0

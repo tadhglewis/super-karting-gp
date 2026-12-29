@@ -4,7 +4,7 @@ func _init() -> void: _go.call_deferred()
 func _go() -> void:
 	RenderingServer.render_loop_enabled = false     # Needs --fixed-fps
 	root.size = Vector2i(1920, 1080); var t := Track.new(); var w := World.new(); root.add_child(w); await w.build(t, false, func() -> void: await process_frame); w.rich()
-	var cam := Camera3D.new(); cam.near = 0.05; cam.far = 1500.0; root.add_child(cam); cam.current = true; cam.fov = 62.0
+	var cam := Camera3D.new(); cam.near = 0.05; cam.far = 4000.0; root.add_child(cam); cam.current = true; cam.fov = 62.0
 	var a := OS.get_cmdline_user_args(); var at := (a[1] if a.size() > 1 else "0.985,0.10,0.24,0.38,0.52,0.66,0.80,0.92").split(",")
 	for k in at.size():
 		if at[k].begins_with("@"):     # @east/north/height/east/north/height

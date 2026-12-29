@@ -3,6 +3,8 @@
 | What | Source | Licence |
 |---|---|---|
 | Shape of the track and ground | USGS 3DEP laser scan `NC_Phase4_Iredell_2017`, traced by our own scripts in `geo/` | Public domain |
+| Buildings, roads and the railway around the track (`geo/osm.txt`, `geo/around.json`, `geo/roads.json`) | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and [Overture Maps](https://overturemaps.org) | ODbL 1.0, name them in the game |
+| Hills up to 3 km away (`geo/hills.npy`) | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), from USGS 3DEP and others | Public domain in this area |
 | Asphalt, grass, leaves, concrete, iron, shutter, cloth, trees, sky: `asphalt_pit_lane`, `sparse_grass`, `leafy_grass`, `forest_leaves_03`, `painted_concrete`, `corrugated_iron_02`, `painted_metal_shutter`, `denim_fabric_03`, `fir_tree_01`, `jacaranda_tree`, `tree_small_02`, `kloppenheim_06_puresky` | [Poly Haven](https://polyhaven.com) | CC0 |
 | Things that stand about: `covered_car`, `Barrel_01`, `barrel_03`, `plastic_jerrycan`, `metal_jerrycan_green`, `cardboard_box_01`, `concrete_road_barrier_02`, `metal_tool_chest`, `tool_cart`, `plastic_monobloc_chair_01`, `metal_trash_can`, `old_tyre`, `portable_generator`, `korean_fire_extinguisher_01`, `wooden_picnic_table`, `propane_tank`, `trashbag`, `folding_wooden_stool`, `plastic_crate_01`, `metal_toolbox`, `exterior_aircon_unit`, `utility_box_01`, `painted_wooden_bench`, `byteOffset`, `byteOffset`, `scene` | [Poly Haven](https://polyhaven.com) | CC0 |
 | The driver's body, before the suit and helmet; the sixteen people behind the barriers with their faces and clothes | [MakeHuman](http://www.makehumancommunity.org) | CC0 |

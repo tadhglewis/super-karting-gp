@@ -19,7 +19,8 @@ var _where := {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel = PanelContainer.new(); var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.035, 0.04, 0.72); sb.content_margin_left = 30; sb.content_margin_right = 30; sb.content_margin_top = 22; sb.content_margin_bottom = 20; _panel.add_theme_stylebox_override("panel", sb); add_child(_panel)
+	_panel = PanelContainer.new(); var fade := GradientTexture2D.new(); fade.gradient = Gradient.new(); fade.gradient.offsets = PackedFloat32Array([0.0, 0.62, 0.86, 1.0]); fade.gradient.colors = PackedColorArray([Color(0.02, 0.022, 0.026, 0.86), Color(0.02, 0.022, 0.026, 0.74), Color(0.02, 0.022, 0.026, 0.28), Color(0.02, 0.022, 0.026, 0.0)]); fade.width = 256; fade.height = 4
+	var sb := StyleBoxTexture.new(); sb.texture = fade; sb.expand_margin_right = 210; sb.content_margin_left = 30; sb.content_margin_right = 30; sb.content_margin_top = 22; sb.content_margin_bottom = 20; _panel.add_theme_stylebox_override("panel", sb); add_child(_panel)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); _panel.add_child(v)
 	_title = _label("", _head, 50, Hud.YELLOW); v.add_child(_title); _sub = _label("", _text, 22, Color(0.86, 0.86, 0.84)); _sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(_sub)
 	_scroll = ScrollContainer.new(); _scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; _scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; _scroll.follow_focus = true; v.add_child(_scroll)
@@ -31,11 +32,11 @@ func _label(t: String, f: Font, s: int, c: Color) -> Label:
 	var l := Label.new(); l.text = t; l.add_theme_font_override("font", f); l.add_theme_font_size_override("font_size", s); l.add_theme_color_override("font_color", c); return l
 
 func _style(c: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(6); s.content_margin_left = 16; s.content_margin_right = 14; return s
+	var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(3); s.content_margin_left = 16; s.content_margin_right = 14; return s
 
 func row(text: String, run: Callable, main_one := false) -> Button:
 	var b := Button.new(); b.text = text; b.custom_minimum_size.y = ROW; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_override("font", _bold); b.add_theme_font_size_override("font_size", 30); b.clip_text = true
-	b.add_theme_stylebox_override("normal", _style(Color(0.15, 0.17, 0.19, 0.92) if not main_one else Color(0.80, 0.10, 0.06, 0.95))); b.add_theme_stylebox_override("hover", _style(Color(0.26, 0.29, 0.32, 0.95) if not main_one else Color(0.92, 0.16, 0.10))); b.add_theme_stylebox_override("focus", _style(Hud.YELLOW)); b.add_theme_stylebox_override("pressed", _style(Hud.YELLOW)); b.add_theme_stylebox_override("disabled", _style(Color(0.1, 0.11, 0.12, 0.7)))
+	b.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.055) if not main_one else Color(0.80, 0.10, 0.06, 0.95))); b.add_theme_stylebox_override("hover", _style(Color(1, 1, 1, 0.16) if not main_one else Color(0.92, 0.16, 0.10))); b.add_theme_stylebox_override("focus", _style(Hud.YELLOW)); b.add_theme_stylebox_override("pressed", _style(Hud.YELLOW)); b.add_theme_stylebox_override("disabled", _style(Color(0.1, 0.11, 0.12, 0.7)))
 	b.add_theme_color_override("font_focus_color", Hud.INK); b.add_theme_color_override("font_pressed_color", Hud.INK); b.add_theme_color_override("font_hover_color", Color.WHITE); b.add_theme_color_override("font_color", Hud.WHITE); b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.4)); b.add_theme_color_override("font_hover_pressed_color", Hud.INK)
 	b.pressed.connect(func() -> void: main.sound.shot("click", 0.6); run.call()); b.mouse_entered.connect(func() -> void: if not b.disabled and main.controls.device != Controls.TOUCH: b.grab_focus()); _col.add_child(b)
 	if _focus == null: _focus = b

@@ -54,6 +54,7 @@ func _input(e: InputEvent) -> void:
 			match e.physical_keycode:
 				KEY_C, KEY_V: pressed.emit("camera")
 				KEY_R, KEY_BACKSPACE: pressed.emit("rescue")
+				KEY_T: pressed.emit("again")
 				KEY_SPACE, KEY_ENTER, KEY_KP_ENTER: pressed.emit("tap")
 				KEY_ESCAPE, KEY_P: pressed.emit("pause"); get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadButton and e.pressed:
@@ -104,8 +105,8 @@ func read(delta: float, s: KartSim) -> void:
 	elif device == TOUCH:
 		for f: Array in _touch.values():
 			match f[0]:
-				"gas": g = 1.0
-				"brake": b = 0.85
+				"gas": g = _depth("gas", f)
+				"brake": b = 0.9 * _depth("brake", f)
 				"left": want += 1.0; digital = true
 				"right": want -= 1.0; digital = true
 				"wheel": want = -clampf((f[2].x - f[1].x) / (_view.size.y * 0.20), -1.0, 1.0); want = signf(want) * pow(absf(want), 1.25)
@@ -166,6 +167,25 @@ func hint(what: String) -> String:
 
 # --- what a touchscreen shows
 
+## How far a pedal goes down: all the way from the middle up, less towards the heel.
+func _depth(k: String, f: Array) -> float:
+	if not _shape.has(k): return 1.0
+	var r: Rect2 = _shape[k]; return clampf(remap(f[2].y, r.end.y, r.position.y + r.size.y * 0.48, 0.25, 1.0), 0.25, 1.0)
+
+## A drilled metal pedal with rubber studs. It fills from the heel with how hard it is pressed.
+func _pedal(r: Rect2, much: float, tone: Color, u: float, wide: bool) -> void:
+	var tip := 0.06 if wide else 0.13; var dip := much * 1.2 * u; var a := r.position + Vector2(r.size.x * tip, dip); var b := Vector2(r.end.x - r.size.x * tip, r.position.y + dip); var c := r.end; var d := Vector2(r.position.x, r.end.y); var q := PackedVector2Array()
+	for e: Array in [[a, b, d], [b, c, a], [c, d, b], [d, a, c]]:      # Rounded corners
+		var p: Vector2 = e[0]; var n1 := ((e[2] as Vector2) - p).normalized() * 3.0 * u; var n2 := ((e[1] as Vector2) - p).normalized() * 3.0 * u
+		for i in 6: var t := i / 5.0; q.append((p + n1).lerp(p, t).lerp(p.lerp(p + n2, t), t))
+	_view.draw_colored_polygon(q, Color(0.03, 0.035, 0.04, 0.52))
+	if much > 0.0: var top := r.end.y - (r.size.y - dip) * much; for part in Geometry2D.intersect_polygons(q, PackedVector2Array([Vector2(r.position.x - 9, top), Vector2(r.end.x + 9, top), Vector2(r.end.x + 9, r.end.y + 9), Vector2(r.position.x - 9, r.end.y + 9)])): _view.draw_colored_polygon(part, Color(tone, 0.78))
+	q.append(q[0]); _view.draw_polyline(q, Color(1, 1, 1, 0.80), 0.42 * u, true)
+	var cols := 3 if wide else 2; var rows := 2 if wide else 4
+	for i in cols:
+		for k in rows:
+			var at := Vector2(r.get_center().x + (i - (cols - 1) * 0.5) * r.size.x * (0.27 if wide else 0.34), r.position.y + dip + r.size.y * (0.20 + 0.60 * k / maxf(rows - 1, 1))); _view.draw_circle(at, 1.55 * u, Color(0, 0, 0, 0.35), true, -1.0, true); _view.draw_circle(at, 1.2 * u, Color(1, 1, 1, 0.72), true, -1.0, true)
+
 func _paint() -> void:
 	var z := _view.size; var u := minf(z.y, z.x * 0.62) / 100.0; var safe := 3.0 * u; _shape = {}
 	var gw := 19.0 * u; var gh := 34.0 * u; var bw := 23.0 * u; var bh := 22.0 * u; var right := not swap
@@ -177,16 +197,20 @@ func _paint() -> void:
 	_shape.pause = Rect2(z.x * 0.5 - 6 * u, safe * 0.6, 12 * u, 9 * u); _shape.camera = Rect2(z.x * 0.5 + 8 * u, safe * 0.6, 12 * u, 9 * u); _shape.rescue = Rect2(z.x * 0.5 - 20 * u, safe * 0.6, 12 * u, 9 * u)
 	var on := {}
 	for f: Array in _touch.values(): on[f[0]] = f
-	var font: Font = load("res://fonts/BarlowCondensed-Bold.ttf")
 	for k: String in _shape:
-		var r: Rect2 = _shape[k]; var small := k in ["pause", "camera", "rescue"]; var sb := StyleBoxFlat.new(); sb.set_corner_radius_all(int((2.0 if small else 3.5) * u)); sb.bg_color = Color(0.05, 0.06, 0.07, 0.34); sb.border_color = Color(1, 1, 1, 0.45); sb.set_border_width_all(maxi(int(0.35 * u), 1))
+		var r: Rect2 = _shape[k]
+		if k in ["gas", "brake"]: _pedal(r, _depth(k, on[k]) if on.has(k) else 0.0, Color(0.20, 0.72, 0.28) if k == "gas" else Color(0.88, 0.14, 0.09), u, k == "brake"); continue
+		var small := k in ["pause", "camera", "rescue"]; var sb := StyleBoxFlat.new(); sb.set_corner_radius_all(int((2.0 if small else 3.5) * u)); sb.bg_color = Color(0.03, 0.035, 0.04, 0.52); sb.border_color = Color(1, 1, 1, 0.0 if small else 0.7); sb.set_border_width_all(maxi(int(0.35 * u), 1))
 		if on.has(k): sb.bg_color = Color(0.95, 0.72, 0.05, 0.75) if k != "brake" else Color(0.85, 0.10, 0.06, 0.75)
 		_view.draw_style_box(sb, r); var c := r.get_center(); var w := Color(1, 1, 1, 0.92)
 		match k:
 			"left", "right": var d := -1.0 if k == "left" else 1.0; _view.draw_colored_polygon(PackedVector2Array([c + Vector2(d * 5 * u, 0), c + Vector2(-d * 3 * u, -6 * u), c + Vector2(-d * 3 * u, 6 * u)]), w)
 			"pause": for d: float in [-1.4, 1.4]: _view.draw_rect(Rect2(c + Vector2(d * u - 0.6 * u, -2.2 * u), Vector2(1.2 * u, 4.4 * u)), w)
-			_:
-				var t: String = {gas = "GO", brake = "STOP", camera = "VIEW", rescue = "RESET"}[k]; var fs := int((4.0 if small else 6.6) * u); var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs); _view.draw_string(font, c + Vector2(-tw.x * 0.5, fs * 0.35), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, w)
+			"camera":     # An eye
+				var lid := PackedVector2Array(); for i in 25: var t := i / 24.0 * TAU; lid.append(c + Vector2(cos(t) * 3.4, sin(t) * 1.9 * absf(sin(t))) * u)
+				_view.draw_polyline(lid, w, 0.45 * u, true); _view.draw_circle(c, 1.05 * u, w, true, -1.0, true)
+			"rescue":     # An arrow that goes round
+				_view.draw_arc(c, 2.3 * u, -1.0, 3.9, 24, w, 0.6 * u, true); var e := c + Vector2.from_angle(-1.0) * 2.3 * u; _view.draw_colored_polygon(PackedVector2Array([e + Vector2(-2.0, -0.9) * u, e + Vector2(0.7, -1.5) * u, e + Vector2(0.3, 1.3) * u]), w)
 	if touch_steer == SLIDE:
 		var f: Variant = on.get("wheel"); var span := z.y * 0.20; var at: Vector2 = f[1] if f else Vector2((z.x * 0.22) if right else (z.x * 0.78), z.y - 24 * u)
 		_view.draw_line(at - Vector2(span, 0), at + Vector2(span, 0), Color(1, 1, 1, 0.35), 0.8 * u, true)

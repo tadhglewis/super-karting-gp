@@ -74,7 +74,7 @@ func _draw() -> void:
 ## Place, lap and time in one line.
 func _top(m: float, me: Racer) -> void:
 	var x := m; var h := 50.0; var parts := []; var t := maxf(race.time - me.lap_from, 0.0) if race.phase == Race.GREEN else 0.0
-	parts.append(["LAP", str(maxi(me.lap, 1)) if race.practice else "%d/%d" % [clampi(me.lap, 1, race.laps), race.laps], 58.0]); parts.append(["TIME", clock(maxf(t, 0.001)), 98.0])
+	parts.append(["LAP", str(maxi(me.lap, 1)) if race.practice else "%d/%d" % [clampi(me.lap, 1, race.laps), race.laps], 58.0]); parts.append(["TIME", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
 	if me.best_lap > 0.0: parts.append(["BEST", clock(me.best_lap), 98.0])
 	if me.penalty > 0: parts.append(["PENALTY", "+%ds" % me.penalty, 76.0])
 	var first := 0.0 if race.practice else 92.0; var w := first + 6.0; for q: Array in parts: w += q[2]
@@ -88,7 +88,7 @@ func _top(m: float, me: Racer) -> void:
 
 func _names(x: float, y: float, touch: bool) -> void:
 	var list := race.order; var at := list.find(race.me); var show := mini(list.size(), 3 if touch else 5); var from := clampi(at - show / 2, 0, maxi(list.size() - show, 0)); var row := 24.0
-	_box(Rect2(x, y, 206, show * row + 6), Color(GLASS, 0.42))
+	_box(Rect2(x, y, 206, show * row + 6), Color(GLASS, 0.66 if touch else 0.52))
 	for i in range(from, from + show):
 		var r := list[i]; var mine := r == race.me; var ry := y + 3 + (i - from) * row
 		if mine: draw_rect(Rect2(x, ry, 206, row), Color(1, 1, 1, 0.13)); draw_rect(Rect2(x, ry, 3, row), YELLOW)
@@ -109,19 +109,19 @@ func _minimap(r: Rect2) -> void:
 		for i in range(0, t.n, 3): _map.append(Vector2(t.points[i].x, t.points[i].z))
 		_map.append(_map[0]); _lo = Vector2(1e9, 1e9); _hi = -_lo
 		for p in _map: _lo = _lo.min(p); _hi = _hi.max(p)
-	var k := minf(r.size.x / (_hi.x - _lo.x), r.size.y / (_hi.y - _lo.y)); var o := Vector2(r.end.x - (_hi.x - _lo.x) * k, r.position.y); var to := func(p: Vector3) -> Vector2: return o + (Vector2(p.x, p.z) - _lo) * k
+	var k := minf(r.size.x / (_hi.x - _lo.x), r.size.y / (_hi.y - _lo.y)); var o := Vector2(r.end.x - (_hi.x - _lo.x) * k - 6, r.position.y + 8); var to := func(p: Vector3) -> Vector2: return o + (Vector2(p.x, p.z) - _lo) * k
 	var line := PackedVector2Array(); for p in _map: line.append(o + (p - _lo) * k)
-	draw_polyline(line, Color(0, 0, 0, 0.30), 5.0, true); draw_polyline(line, Color(1, 1, 1, 0.80), 1.8, true)
+	var all := Rect2(o, (_hi - _lo) * k).grow(13); _box(all, Color(GLASS, 0.46), 10); draw_polyline(line, Color(0, 0, 0, 0.55), 6.5, true); draw_polyline(line, Color(0.93, 0.94, 0.95), 3.4, true)
 	var d := (line[1] - line[line.size() - 2]).normalized(); var side := Vector2(-d.y, d.x) * 6.0; draw_line(line[0] - side, line[0] + side, WHITE, 2.4, true)
 	for f in race.flags.size(): if race.flags[f] in [2, 3]: var i := int(float(race.world.panels[f].s)) % t.n; draw_circle(to.call(t.points[i]), 7.0, Color(YELLOW, 0.35 + 0.25 * sin(Time.get_ticks_msec() * 0.01)), true, -1.0, true)
 	for r2 in race.racers:
-		if r2 != race.me: var c: Color = KartView.LIVERIES[r2.livery % 12][0]; var at: Vector2 = to.call(r2.sim.pos); draw_circle(at, 4.4, Color(0.02, 0.02, 0.02, 0.9), true, -1.0, true); draw_circle(at, 3.2, _seen(c), true, -1.0, true)
+		if r2 != race.me: var c: Color = KartView.LIVERIES[r2.livery % 12][0]; var at: Vector2 = to.call(r2.sim.pos); draw_circle(at, 6.4, Color(0.02, 0.02, 0.02, 0.95), true, -1.0, true); draw_circle(at, 4.7, _seen(c), true, -1.0, true)
 	var me: Vector2 = to.call(race.me.sim.pos); var ahead := -race.me.sim.basis.z; var go := Vector2(ahead.x, ahead.z).normalized(); var out := Vector2(-go.y, go.x)      # You are an arrow that points where you point
 	for q: Array in [[1.35, Color(0.02, 0.02, 0.02, 0.95)], [1.0, YELLOW]]: var u: float = q[0]; draw_colored_polygon(PackedVector2Array([me + go * 9 * u, me + (-go * 6 + out * 5.6) * u, me - go * 3 * u, me + (-go * 6 - out * 5.6) * u]), q[1])
 
 ## Your kart from above. Quiet as long as all is well. What is hot, worn or bent lights up, and says so.
 func _kart(c: Vector2, me: Racer) -> void:
-	var s := me.sim; var ink := Color(WHITE, 0.42); var words := ""; var worst := 0.0; var beat := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.014)
+	var s := me.sim; var ink := Color(WHITE, 0.50); _box(Rect2(c + Vector2(-46, -57), Vector2(92, 112 if not race.long else 136)), Color(GLASS, 0.40), 12); var words := ""; var worst := 0.0; var beat := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.014)
 	var hurt := func(v: float) -> Color: return ink if v < 0.08 else Color(YELLOW, 0.9).lerp(RED.lightened(0.15), clampf((v - 0.15) * 1.8, 0, 1))
 	var part := func(p: Array, col: Color) -> void:
 		var q := PackedVector2Array()
@@ -138,7 +138,7 @@ func _kart(c: Vector2, me: Racer) -> void:
 		_box(Rect2(p, Vector2(w, h)), Color(0.02, 0.02, 0.02, 0.55), 3); var left := 0.12 if flat else 1.0 - worn; _box(Rect2(p + Vector2(0, h * (1.0 - left)), Vector2(w, h * left)), col, 3)
 		if bad > worst + 0.05 and bad > 0.25: worst = bad; words = ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][i] + (" FLAT" if flat else (" GOING" if s.strain[i] > KartSim.WARN else (" HOT" if hot >= (worn - 0.45) * 1.9 else " WORN")))
 	for q: Array in [[s.bumper, "NOSE LOOSE"], [s.steering, "STEERING BENT"], [s.bent_axle, "AXLE BENT"], [s.engine, "ENGINE HURT"]]: if q[0] > 0.25 and q[0] > worst: worst = q[0]; words = q[1]
-	if words: var w := _text.get_string_size(words, 0, -1, 15).x + 16; var at := c + Vector2(-54 - w, 6); _box(Rect2(at + Vector2(0, -16), Vector2(w, 23)), GLASS); _put(_text, at + Vector2(8, 1), words, 15, WHITE)
+	if words: var w := _text.get_string_size(words, 0, -1, 15).x + 16; var at := c + Vector2(-52 - w, 6); _box(Rect2(at + Vector2(0, -16), Vector2(w, 23)), GLASS); _put(_text, at + Vector2(8, 1), words, 15, WHITE)
 	if race.long: var f := s.fuel / KartSim.CAPACITY; var low := s.fuel < 0.8; draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68, 3)), Color(1, 1, 1, 0.22)); draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68 * f, 3)), RED if low else Color(WHITE, 0.8)); _put(_text, c + Vector2(0, 73), "%.1f L" % s.fuel, 14, WHITE if low else SOFT, 1)
 
 func _speed(c: Vector2, me: Racer) -> void:

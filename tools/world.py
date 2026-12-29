@@ -8,8 +8,11 @@ ground=np.fromfile(D+'/data/ground.bin','u1').reshape(1140,1160)
 def bil(g,u,v):
     h,w=g.shape; u=np.clip(u,0,w-1.001); v=np.clip(v,0,h-1.001); i=u.astype(int); j=v.astype(int); u=u-i; v=v-j
     return (g[j,i]*(1-u)+g[j,i+1]*u)*(1-v)+(g[j+1,i]*(1-u)+g[j+1,i+1]*u)*v
+HILLS=np.load(D+'/../geo/hills.npy')      # Real heights 3 km around, every 80 m (geo/, from the open Terrain Tiles)
+def hills_(x,n): return bil(HILLS,(x+3360)/80,(n+3360)/80)
 def land(x,n):
     x=np.asarray(x,float); n=np.asarray(n,float); a=bil(near,(x+215)*2-.5,(n+80)*2-.5); b=bil(far,(x+400)/4-.5,(n+400)/4-.5)
+    c=hills_(x,n); m=np.clip((np.maximum(abs(x),abs(n))-330)/60,0,1); b=b*(1-m)+c*m
     return np.where((x>-214.7)&(x<74.7)&(n>-79.7)&(n<204.7),a,b)
 C=np.array(T['c']).reshape(-1,2); L=np.array(T['l']); RR=np.array(T['r']); line=np.array(T['line']); V=np.array(T['v']); K=np.array(T['curv']); KL=np.array(T['kl']); KR=np.array(T['kr'])
 d=np.roll(C,-1,0)-np.roll(C,1,0); H=d/np.linalg.norm(d,axis=1)[:,None]; LF=np.stack([-H[:,1],H[:,0]],1)
@@ -57,6 +60,8 @@ for a in range(0,290,58):
 xf=np.arange(-400,401,8.); Xf,Yf=np.meshgrid(xf,xf); Zf=land(Xf,Yf); inner=(Xf>-215)&(Xf<75)&(Yf>-80)&(Yf<205); Zf=np.where(inner,Zf-1.2,Zf)
 q=np.stack([inner[:-1,:-1],inner[1:,:-1],inner[1:,1:],inner[:-1,1:]],-1).all(-1)
 mesh('far',np.stack([Xf,Zf,Yf],-1),normals(Xf,Yf),np.stack([Xf,Yf],-1).reshape(-1,2),grid_ix(101,101,~q))
+gh=np.arange(-3360,3361,80.); Xh,Yh=np.meshgrid(gh,gh); Zh=HILLS.astype(float)-.0; ins=(abs(Xh)<=400)&(abs(Yh)<=400); Zh=np.where(ins,Zh-3,Zh); Zh=np.where((abs(Xh)==400)&(abs(Yh)<=400)|(abs(Yh)==400)&(abs(Xh)<=400),land(Xh,Yh)-.3,Zh)
+mesh('far',np.stack([Xh,Zh,Yh],-1),normals(Xh,Yh),np.stack([Xh,Yh],-1).reshape(-1,2),grid_ix(85,85,~((abs(gh[:-1]+40)<400)[None]&(abs(gh[:-1]+40)<400)[:,None])))
 # --- the track, half a metre at a time
 M=N*2; s=np.arange(M+1)/2.; tck,_=splprep([np.r_[C[:,0],C[0,0]],np.r_[C[:,1],C[0,1]]],u=np.arange(N+1),s=0,per=1); px,pn=splev(s%N,tck); tx,tn=splev(s%N,tck,der=1); q=np.hypot(tx,tn); hx,hn=tx/q,tn/q; lx,ln=-hn,hx
 def at(a): return np.interp(s,np.arange(N+1),np.r_[a,a[0]])
@@ -367,6 +372,14 @@ for p in poles:
     g=float(land(*p)); st.box([p[0],g-.1,p[1]],(1,0),.22,11.,.22,(.55,.56,.57)); st.box([p[0],g+10.8,p[1]],(1,0),2.4,.10,.10,(.5,.5,.52),True)
     for o in (-.9,-.3,.3,.9): st.box([p[0]+o,g+10.9,p[1]],(1,0),.42,.34,.14,(.35,.36,.38),True)
     walls.append([p[0]-.12,p[1],p[0]+.12,p[1],2,.12])
+# The real roads around (geo/roads.json, from OpenStreetMap)
+rk=Kit('concrete'); wd={'motorway':11,'primary':9,'secondary':9,'tertiary':7.5,'residential':6.5,'service':4.5,'rail':3.2}
+for r_ in json.load(open(D+'/../geo/roads.json')):
+    q=along(r_['p'],22.); w_=wd.get(r_['c'],6.)/2
+    for a_,b_ in zip(q[:-1],q[1:]):
+        if min(edge_gap(*a_),edge_gap(*b_))<18 or np.hypot(a_[0]+70,a_[1]-60)>1000: continue
+        d_=(b_-a_)/np.linalg.norm(b_-a_); o=np.array([-d_[1],d_[0]])*w_; f=lambda p:[p[0],float(land(*p))+.10,p[1]]; rk.quad([f(a_-o),f(b_-o),f(b_+o),f(a_+o)],col=(.17,.17,.175) if r_['c']!='rail' else (.33,.27,.22))
+rk.done(False)
 # Power poles along the real roads
 for l_ in open(D+'/../geo/osm.txt'):
     if l_[:3] not in('hs|','st|','ht|'): continue
@@ -392,8 +405,8 @@ if len(ii):
 tr=np.array(json.load(open(D+'/data/trees.json'))['trees']); tr=tr[tr[:,3]>2.5]; keep=[]
 FIT=json.load(open(D+'/data/trees_fit.json')); gx=edge_gap(tr[:,0],tr[:,1]); tr=tr[(gx>2.5)&(np.array([np.hypot(tr[:,0]-a,tr[:,1]-b) for a,b in poles]).min(0)>5)]
 ang=R.random(900)*6.283; rad=R.uniform(385,470,900); ring=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),0*ang,R.uniform(14,24,900)],1); ring[:,2]=land(ring[:,0],ring[:,1])
-m_=1700; ang=np.sort(R.random(m_))*6.283; rad=R.uniform(480,860,m_); hill=(np.sin(ang*3+1)+np.sin(ang*7.3+2)*.6+1.4)*6*np.clip((rad-470)/250,0,1.4)      # Woods on the hills far away, fading into the haze
-far_=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),land(-70+380*np.cos(ang),60+380*np.sin(ang))+hill-3,R.uniform(17,30,m_)],1)
+m_=3600; ang=R.random(m_)*6.283; rad=480+2300*R.random(m_)**1.5      # The woods go on over the real hills, fading into the haze
+fx,fn=-70+rad*np.cos(ang),60+rad*np.sin(ang); far_=np.stack([fx,fn,land(fx,fn)-1,R.uniform(17,29,m_)],1)
 tr=np.concatenate([tr,ring,far_]); cells={}; close={}; gx=edge_gap(tr[:,0],tr[:,1]); tm=np.array([0,6,12,24])
 NEAR=80.; SHAPE={0:(0,1.),1:(1,1.),4:(2,1.),7:(3,1.),6:(4,1.)}      # which cut-out belongs to which real tree
 ti=-1
@@ -404,7 +417,7 @@ for x,n,b,h in tr:
     k=R.choice([0,1,2,3,4,5,7,6],p=[.13,.13,.13,.06,.17,.16,.16,.06]) if h>11 and not lone else R.choice([4,5,7,8,6])
     if gx[ti]<NEAR:      # Close to the track a real tree stands there, and its picture takes over from 70 m
         k=int((4 if lone else R.choice([0,1,4],p=[.36,.30,.34])) if h>9 else R.choice([4,7,6],p=[.4,.2,.4])); q=(R.random(),R.uniform(.80,1.16),R.random()); close.setdefault((SHAPE[k][0],int(x//45),int(n//45)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16
-    cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.72,1.18),R.random())))
+    cells.setdefault((int(x//90),int(n//90)) if abs(x+70)<460 and abs(n-60)<460 else (int(x//900),int(n//900),1),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.72,1.18),R.random())))
     if not lone and gx[ti]<330:
         for _ in range(2):
             a=R.random()*6.283; r_=R.uniform(1.5,5.5); x2,n2=x+r_*np.cos(a),n+r_*np.sin(a)
@@ -456,13 +469,16 @@ def free(p,lo,hi,room=.8):
     if not lo<float(edge_gap(np.array([p[0]]),np.array([p[1]]))[0])<hi: return False
     a,b=W4[:,:2],W4[:,2:]; d=b-a; t=np.clip(((p-a)*d).sum(1)/((d*d).sum(1)+1e-6),0,1); return np.linalg.norm(p-a-d*t[:,None],axis=1).min()>room
 stood=[]
+def behind(p,q,most=5.5):     # Nobody stands out on the grass: a barrier is right in front of them, towards the track
+    a,b=W4[:,:2],W4[:,2:]; r=q-p; e=b-a; k=r[0]*e[:,1]-r[1]*e[:,0]+1e-9; w=a-p; t=(w[:,0]*e[:,1]-w[:,1]*e[:,0])/k; u=(w[:,0]*r[1]-w[:,1]*r[0])/k
+    return bool(((t>0)&(t<1)&(u>0)&(u<1)&(t*np.hypot(*r)<most)).any())
 def person(p,k,ht=1.): folk.setdefault((int(p[0]//90),int(p[1]//90)),[]).append(xf(p[0],p[1],float(land(*p))-.02,0,ht,(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random())))
 for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[(LEN*f,s_,F.integers(5,14)) for f in np.linspace(.12,.88,11) for s_ in(1,-1)]:
     i=int(sm%LEN/LEN*N)%N
     for _ in range(int(n)):
-        for _ in range(12):
-            j=(i+int(F.normal(0,9)/LEN*N))%N; o=(L[j] if side>0 else RR[j])+8.5+F.exponential(2.2); p=C[j]+LF[j]*side*o
-            if free(p,8.0,22) and np.hypot(tr[:,0]-p[0],tr[:,1]-p[1]).min()>2.0 and all(np.hypot(*(p-q))>.85 for q,_ in stood):
+        for _ in range(40):
+            j=(i+int(F.normal(0,14)/LEN*N))%N; o=(L[j] if side>0 else RR[j])+6+F.exponential(3.0); p=C[j]+LF[j]*side*o
+            if free(p,5.5,22) and behind(p,C[j]) and np.hypot(tr[:,0]-p[0],tr[:,1]-p[1]).min()>2.0 and all(np.hypot(*(p-q))>.85 for q,_ in stood):
                 close_={k for q,k in stood if np.hypot(*(p-q))<9}; pick=[k for k in(0,1,2,3,4,6,7,8,10,11,12,13,14,15) if k not in close_] or [int(F.integers(0,4))]; k=int(F.choice(pick)); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); break
 for p,inw,H_ in huts: q=p-inw*.15+H_*F.uniform(-.25,.25); person(q,int(F.choice([5,9])),1.0)
 for sm in np.arange(12,LEN,27.):
