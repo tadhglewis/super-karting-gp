@@ -36,6 +36,8 @@ func _go() -> void:
 			r.sim.reset(main.track.place(at, main.track.at(main.track.line, at)), main.track.heading(at)); r.sim.vel = r.sim.forward() * 17.0; r.sim.axle = 17.0 / KartSim.RADIUS_R; r.s = fposmod(at, main.track.length); r.wants_pit = k < 5 or r == me; r.told_stop = 9
 	var shots: Array = p.shots; shots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.t < b.t)
 	for q: Dictionary in shots:
+		if q.has("s"):      # When the kart gets to this place on the lap, after q.t seconds
+			while main.race.phase != Race.GREEN or main.race.time < q.t or absf(who(q.get("who", "me")).s - float(q.s)) > 3.0: await process_frame
 		while (main.race.time if main.race.phase == Race.GREEN else (main.race.clock - 100.0 if main.race.phase == Race.LIGHTS else -200.0)) < q.t: await process_frame
 		if q.has("burst"): var b := who(q.get("who", "me")); b.sim.strain[int(q.burst)] = 1.5; continue      # A tyre goes, as in a crash
 		if q.has("bang"): main.backfire.bang(who(q.get("who", "me")), q.bang); continue      # A backfire, as under braking
@@ -46,7 +48,8 @@ func _go() -> void:
 			for z: Racer in main.race.racers: z.view.update(z.sim, 0.001, 3.0); z.view.transform = Transform3D(z.sim.basis, z.sim.pos)
 			var f := Basis(Vector3.UP, main.track.heading(r.s)) if q.get("by", "kart") == "track" else Basis.looking_at(Vector3(-r.sim.basis.z.x, 0, -r.sim.basis.z.z).normalized())
 			var c: Camera3D = main.cam; var e := v3(q.eye) * Vector3(1, 1, -1); var at := v3(q.at) * Vector3(1, 1, -1); c.h_offset = 0; c.v_offset = 0
-			c.global_position = r.sim.pos + f * e; c.global_position.y = maxf(c.global_position.y, main.track.land(c.global_position.x, c.global_position.z) + 0.12); c.look_at(r.sim.pos + f * at); c.fov = q.get("fov", 40.0); c.rotate_object_local(Vector3.BACK, q.get("roll", 0.0)); main.effects.update(0.0001, main.race.racers, c.global_position)
+			c.global_position = r.sim.pos + f * e; c.global_position.y = maxf(c.global_position.y, main.track.land(c.global_position.x, c.global_position.z) + 0.12); c.look_at(r.sim.pos + f * at); if main.world.has_method("look_from"): main.world.look_from(c.global_position)
+			c.fov = q.get("fov", 40.0); c.rotate_object_local(Vector3.BACK, q.get("roll", 0.0)); main.effects.update(0.0001, main.race.racers, c.global_position)
 			if main.effects.has_method("line"): main.effects.line(me, false)
 			if q.has("blur"):     # The shutter stays open for a moment: the same instant, drawn many times along the way the karts go
 				var n := int(q.blur[1]); var sh: float = q.blur[0]; var c0 := c.global_position; await snap(q.n + "_warm")

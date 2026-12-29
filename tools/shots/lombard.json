@@ -1,0 +1,1 @@
+{"out": "/home/user/s4", "level": 3, "size": [2560, 1440], "seed": 6, "opt": {"cars": 13, "laps": 3, "level": 2, "camera": 1, "livery": 1, "style": 1, "number": 40, "line": false, "track": "san_francisco", "sky": 0, "hour": 2}, "shots": [{"t": 30, "s": 1062, "who": 4, "eye": [-1.9, 0.5, 3.6], "at": [0.6, 0.7, -3], "fov": 46, "n": "lombard", "blur": [0.01, 12]}]}
