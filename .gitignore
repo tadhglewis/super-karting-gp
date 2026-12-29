@@ -12,3 +12,6 @@ art/src2/
 art/sky/
 godot/data/packs.json
 geo/melbourne/road.npz
+/dist/
+.engine/
+node_modules/
