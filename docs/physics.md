@@ -5,6 +5,12 @@ The numbers are for a senior class kart with a 125 cc two-stroke, like a Rotax S
 ## No suspension
 A kart has no springs or dampers. The tyres give a few millimetres and the steel frame bends. When the driver turns the front wheels, caster and kingpin angle push the inside front wheel down and lift the inside rear wheel. That matters because both rear wheels sit on one axle: with both on the ground the kart wants to go straight. `kart_sim.gd` has this: a frame that twists, tyres that give, steering that jacks the inside wheel, and one solid axle. The shaking comes from the same place: tyres on the scanned ground and kerbs, with nothing between.
 
+## Kerbs
+The inner half is nearly flat: riding it costs no speed and makes the corner wider. The outer half rises 2 cm to a hump that lifts the wheels, has less grip and turns the kart by about 12 degrees at 80 km/h with steering help, for 1 m/s. `test/kerb.gd` measures this. What you hear and feel grows with speed.
+
+## The sound of the engine
+A single-cylinder two-stroke fires once a turn, so the note is the revs divided by 60: 225 Hz at 13,500. `tools/sounds.py` computes the pressure waves in a tuned pipe and hits that note within 1 Hz. A [study of racing and rental karts](https://mdpi.com/2624-599X/6/4/64) finds that racing karts are only 3 to 4 dB louder at low pitches but about 20 dB louder at middle and high ones; ours has half of what you hear between 1 and 5 kHz. The [FIA limit](https://www.fia.com/news/noise-limitation-and-control-karting-directions-use) for a passing kart is 108 dB, far more than a game can or should play.
+
 ## Where the numbers come from
 - Weight distribution, track widths, frame twist: [IDETC2019-98112, Oxford Brookes](https://radar.brookes.ac.uk)
 - Engine: Rotax Senior MAX data sheet, [rotax-racing.com](https://rotax-racing.com)

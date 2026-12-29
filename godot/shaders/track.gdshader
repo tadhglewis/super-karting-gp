@@ -1,11 +1,12 @@
 shader_type spatial;
-// UV: metres to the left of the middle, metres along. UV2: metres from the racing line, how hard the tyres work here. COLOR.r, .g: metres to the left and right edge over 8.
+// UV: metres to the left of the middle, metres along. UV2: metres from the racing line, how hard the tyres work here. COLOR.r, .g: metres to the left and right edge over 2.4, at most 1.
 #include "res://shaders/baked.gdshaderinc"
 uniform sampler2D asphalt : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D land : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_disable;   // From tools/marks.py: rubber, patches and dust, skid marks
 uniform float length_m = 1203.5;
+uniform vec4 grid = vec4(0.0, 0.0, 1.0, 0.0);   // A point on the middle of the grid and which way it runs, east and north: dead straight, however the road bends
 varying vec3 w; varying float sun;
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float band(float x, float at, float wide) { float f = fwidth(x) + 0.004; return smoothstep(wide * 0.5 + f, wide * 0.5 - f * 0.2, abs(x - at)) * clamp(wide / f, 0.0, 1.0); }
@@ -37,9 +38,9 @@ void fragment() {
 	float x = UV2.x; float marbles = smoothstep(1.3, 2.2, abs(x)) * smoothstep(3.6, 2.4, abs(x)) * smoothstep(0.66, 0.74, tiny.b * 0.75 + fine.g * 0.25) * (0.25 + UV2.y) * (1.0 - far); c = mix(c, vec3(0.018), marbles * 0.9);
 	c *= 1.0 - 0.45 * band(UV.x + (mid.g - 0.5) * 0.02, 0.12, 0.022);   // The join between two lanes of asphalt
 	// White lines, worn where tyres run over them
-	float s = UV.y; float edge = max(band(COLOR.r * 8.0, 0.14 + (fine.r - 0.5) * 0.02, 0.11), band(COLOR.g * 8.0, 0.14 + (fine.r - 0.5) * 0.02, 0.11)); vec3 paint = vec3(0.50, 0.49, 0.455); float white = edge;
+	float s = UV.y; float edge = max(band(COLOR.r * 2.4, 0.14 + (fine.r - 0.5) * 0.02, 0.11), band(COLOR.g * 2.4, 0.14 + (fine.r - 0.5) * 0.02, 0.11)); vec3 paint = vec3(0.50, 0.49, 0.455); float white = edge;
 	if (s > length_m - 78.0) {
-		float back = length_m - s; float q = UV.x - (COLOR.b - 0.5) * 8.0; float lanes = band(q, 0.30, 0.09) + band(q, 2.30, 0.09) + band(q, -0.30, 0.09) + band(q, -2.30, 0.09);
+		float back = length_m - s; float q = grid.z * (-w.z - grid.y) - grid.w * (w.x - grid.x); float lanes = band(q, 0.30, 0.09) + band(q, 2.30, 0.09) + band(q, -0.30, 0.09) + band(q, -2.30, 0.09);
 		white = max(white, lanes * step(back, 76.0));
 		// Grid boxes, eight rows of two
 		float row = fract((back - 2.0) / 7.0 + (q > 0.0 ? 0.0 : 0.5)) * 7.0; float in_lane = step(0.55, abs(q)) * step(abs(q), 2.05);

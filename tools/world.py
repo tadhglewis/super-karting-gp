@@ -24,10 +24,10 @@ def edge_gap(x,n):
         q=p[k:k+4000]; dd=((q[:,None]-C[None])**2).sum(2); i=dd.argmin(1); lat=((q-C[i])*LF[i]).sum(1); out[k:k+4000]=np.where(np.sqrt(dd[np.arange(len(q)),i])>12,np.sqrt(dd[np.arange(len(q)),i])-5,np.where(lat>0,lat-L[i],-lat-RR[i]))
     return out.reshape(np.shape(x))
 # The grid is dead straight, whatever the edges beside it do
-sm=np.arange(N)*LEN/N; back=np.minimum(LEN-sm,1e9); g0=(back<100); gb=(back<78)&(back>4); cg=C[gb].mean(0); ax=np.linalg.svd(C[gb]-cg)[2][0]; a0=cg; lane=np.zeros(N)
+sm=np.arange(N)*LEN/N; back=np.minimum(LEN-sm,1e9); g0=(back<100); gb=(back<78)&(back>4); cg=C[gb].mean(0); ax=np.linalg.svd(C[gb]-cg)[2][0]; a0=cg; ax=ax*np.sign((H[gb].mean(0)*ax).sum()); lane=np.zeros(N)
 def shift(px,pn,lx,ln): return (ax[0]*(a0[1]-pn)-ax[1]*(a0[0]-px))/(ax[0]*ln-ax[1]*lx)
 lane=np.where(g0,shift(C[:,0],C[:,1],LF[:,0],LF[:,1]),0)
-lane=lane*np.clip((100-back)/15,0,1); print('lane shift',lane.min(),lane.max()); T['lane']=[round(float(v),3) for v in lane]; json.dump(T,open(D+'/data/track.json','w'))
+lane=lane*np.clip((100-back)/15,0,1); print('lane shift',lane.min(),lane.max()); T['grid']=[round(float(v),5) for v in (*a0,*ax)]; T['lane']=[round(float(v),3) for v in lane]; json.dump(T,open(D+'/data/track.json','w'))
 meshes=[]; insts=[]; blob=bytearray(); walls=[]
 def put(a,t):
     global blob; b=np.asarray(a,t).tobytes(); o=len(blob); blob+=b; return [o,len(b)]
@@ -69,13 +69,13 @@ l,r,li,wk=at(L),at(RR),at(line),at(work); K2=14
 f=np.linspace(-1,1,K2-2); lat=np.concatenate([(-r-.30)[:,None],np.where(f<0,f*r[:,None],f*l[:,None]),(l+.30)[:,None]],1)
 x=px[:,None]+lx[:,None]*lat; y=pn[:,None]+ln[:,None]*lat; z=land(x,y)+.004; z[:,0]-=.14; z[:,-1]-=.14
 nn=normals(x,y); al=np.broadcast_to((s*LEN/N)[:,None],x.shape)
-col=np.stack([(l[:,None]-lat)/8,(r[:,None]+lat)/8,np.broadcast_to((np.where((N-s)*LEN/N<84,shift(px,pn,lx,ln),0)/8+.5)[:,None],lat.shape),np.ones_like(lat)],-1); u2=np.stack([lat-li[:,None],np.broadcast_to(wk[:,None],lat.shape)],-1)
+col=np.stack([np.clip((l[:,None]-lat)/2.4,0,1),np.clip((r[:,None]+lat)/2.4,0,1),np.broadcast_to((np.where((N-s)*LEN/N<84,shift(px,pn,lx,ln),0)/8+.5)[:,None],lat.shape),np.ones_like(lat)],-1); u2=np.stack([lat-li[:,None],np.broadcast_to(wk[:,None],lat.shape)],-1)
 for a in range(0,M,160):
     e=min(a+160,M); c=np.s_[a:e+1]; w=K2; h=e-a+1
     ix=grid_ix(w,h)[:, [0,2,1]] ; 
     mesh('track',np.stack([x[c],z[c],y[c]],-1),nn[c],np.stack([lat[c],al[c]],-1).reshape(-1,2),ix[:,[0,2,1]][:,::-1] if False else ix,uv2=u2[c].reshape(-1,2),col=col[c].reshape(-1,4))
 # --- kerbs, the same shape the physics uses
-prof=np.array([0,.12,.30,.50,.75,.95,1.0]); hi=np.interp(prof,[0,.12,.3,.5,.75,.95,1.0],[0.004,.009,.020,.028,.029,.010,-.12])
+prof=np.array([0,.12,.26,.44,.52,.60,.68,.80,.88,.95,1.0]); ss=lambda a,b,x:(lambda q:q*q*(3-2*q))(np.clip((x-a)/(b-a),0,1)); hi=.006+.018*ss(0,.4,prof)+.022*ss(.46,.68,prof)*np.where(prof<.8,1,np.maximum((.95-prof)/.15,0))-.018*ss(.8,.95,prof); hi[0]=.004; hi[-1]=-.12
 for sgn,kk,half in ((1,at(KL),l),(-1,at(KR),r)):
     on=kk>.4; i=0
     while i<M:
@@ -109,7 +109,16 @@ class Kit:
 def small(kind,a):
     if kind!='tuft': return rnd(a,2048)
     a=a[np.lexsort((np.round(a[:,3]*4),np.round(a[:,11]*2)))]; s=rnd(a[:,5],16); g=rnd(np.arctan2(a[:,2],a[:,0])*24/np.pi,1)*np.pi/24; c,t=np.cos(g)*s,np.sin(g)*s; a[:,0]=a[:,10]=c; a[:,2]=t; a[:,8]=-t; a[:,5]=s; a[:,[3,11]]=rnd(a[:,[3,11]],64); a[:,7]=rnd(a[:,7],128); a[:,12:]=rnd(a[:,12:],16); return a
+def pack(a):
+    """Grass is most of the download: whole numbers, one column after the other. world.gd `_grass` turns them back."""
+    a=np.array(a); a=a[np.lexsort((np.round(a[:,3]*2),np.round(a[:,11]*2)))]; at=[float(a[:,k].min()) for k in (3,7,11)]; q=lambda k,o,f: np.round((a[:,k]-o)*f).astype('<u2')
+    x,y,z=q(3,at[0],64),q(7,at[1],128),q(11,at[2],64); turn=np.round(np.arctan2(a[:,2],a[:,0])*24/np.pi).astype(int)%48; tint=np.round(a[:,12:14]*15).astype(int)
+    cols=[x,y,z,turn.astype('u1'),np.clip(np.round(a[:,5]*32),1,255).astype('u1'),(tint[:,0]*16+tint[:,1]).astype('u1'),np.round(a[:,14]*128).astype('u1')]
+    dz=np.diff(z.astype(int),prepend=0).astype('<i2'); cols[2]=dz
+    b=b''.join(np.frombuffer(c.tobytes(),'u1').reshape(len(a),-1).T.tobytes() for c in cols); return at,b
 def inst(kind,rows): 
+    if len(rows) and kind=='tuft':
+        at,b=pack(rows); insts.append(dict(kind=kind,count=len(rows),b=put(np.frombuffer(b,'u1'),'u1'),o=at,at=[float(np.mean([r[3] for r in rows])),float(np.mean([r[11] for r in rows]))])); return
     if len(rows): insts.append(dict(kind=kind,count=len(rows),b=put(small(kind,np.array(rows)),'<f4'),at=[float(np.mean([r[3] for r in rows])),float(np.mean([r[11] for r in rows]))]))
 def xf(x,n,h,ang=0,sc=1,tail=()):
     """Row for a MultiMesh. Angle against the clock from east, seen from above."""
@@ -378,7 +387,8 @@ for sm in range(35,int(LEN)-10,100):
                 p,h,_=spot(sm+ds,side,o); e=float(edge_gap(*p)); 
                 if e>1.6 and (best is None): best=(p,h,sm+ds,side)
     if best is None: continue
-    p,h,sm2,side=best; g=float(land(*p)); st.box([p[0],g-.1,p[1]],h,.08,1.75,.08,(.3,.3,.32)); st.box([p[0]+h[0]*.05,g+1.55,p[1]+h[1]*.05],h,.10,.95,1.05,(.05,.05,.06),True)
+    p,h,sm2,side=best; g=float(land(*p)); st.box([p[0],g-.1,p[1]],h,.08,1.75,.08,(.3,.3,.32)); st.box([p[0]+h[0]*.05,g+1.55,p[1]+h[1]*.05],h,.10,.95,1.05,(.05,.05,.06),True); st.box([p[0]+h[0]*.108,g+1.60,p[1]+h[1]*.108],h,.016,.85,.95,(.60,.61,.62),True)
+    for u_ in(1.74,2.26): st.box([p[0]+h[0]*.125,g+u_,p[1]+h[1]*.125],h,.03,.05,.95,(.34,.35,.37),True)      # Bare metal behind, with two rails
     panels.append([float(p[0]-h[0]*.01),g+2.02,float(p[1]-h[1]*.01),float(h[0]),float(h[1]),float(sm2%LEN)])
 poles=[(-98,149),(-138,96),(-88,65),(-166,37),(-42,33),(-1,98),(-76,-24),(13,81),(13,64),(-121,6),(-55,129)]
 for p in poles:
@@ -470,13 +480,25 @@ for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,
     t(CRATE,-1.7,-.75,P_.normal(0,.3),col=[(1,.35,.3),(.4,.6,1.2),(1,1,1)][i%3]); t(BOX,1.9,.9,P_.random()*6); 
     if i%2: t(EXT,1.7,-1.75,0)
 # along the shed by the pits and the garages: barrels, boxes, bins, cool boxes on the walls
+be=Kit(st.mat)
+def bench(p,d,o,w=1.75):      # Oak slats on two metal frames, its back to the wall
+    if edge_gap(np.array([p[0]]),np.array([p[1]]))[0]<3 or np.hypot(pit[:,0]-p[0],pit[:,1]-p[1]).min()<3.6: return
+    q=lambda u,v:p+d*u+o*v; g=max(float(land(*q(u,0))) for u in(-.6,0,.6)); wood=lambda i:tuple(np.array([(.34,.19,.09),(.38,.22,.11),(.30,.165,.08)][i%3])*P_.uniform(.88,1.12))
+    for u in(-w/2+.18,w/2-.18):
+        for v,h_ in((.21,.42),(-.20,.86)): a=q(u,v); be.box([a[0],g-.08,a[1]],d,.05,h_+.08,.05,(.06,.065,.07),True)
+        a=q(u,0); be.box([a[0],g+.375,a[1]],d,.05,.05,.46,(.06,.065,.07),True); a=q(u,.02); be.box([a[0],g+.62,a[1]],d,.055,.035,.44,(.06,.065,.07),True)
+    for i,v in enumerate((.20,.09,-.02,-.13)): a=q(0,v); be.box([a[0],g+.427,a[1]],d,w,.032,.095,wood(i),True)
+    for i,(h_,v) in enumerate(((.52,-.165),(.645,-.18),(.77,-.195))): a=q(0,v); be.box([a[0],g+h_,a[1]],d,w,.10,.028,wood(i+1),True)
 def by_wall(a,b,off,things_):
     a=np.array(a,float); b=np.array(b,float); d=(b-a)/np.linalg.norm(b-a); o=np.array([d[1],-d[0]]); L_=np.linalg.norm(b-a); face=np.arctan2(d[1],d[0])
-    for f,k,*q in things_: p=a+d*L_*f+o*(off+SZ[k][1]/2); prop(k,*p,face+(P_.normal(0,.05) if k not in(AIR,UTIL) else 0),**(q[0] if q else {}))
+    for f,k,*q in things_:
+        if k==BENCH: bench(a+d*L_*f+o*(off+.34),d,o); continue
+        p=a+d*L_*f+o*(off+SZ[k][1]/2); prop(k,*p,face+(P_.normal(0,.05) if k not in(AIR,UTIL) else 0),**(q[0] if q else {}))
 mess=[(.03,UTIL),(.10,BAR),(.115,BAR2),(.127,BAR,dict(col=(.6,.8,1.2))),(.20,AIR),(.27,BIN),(.285,BAG),(.36,BENCH),(.43,AIR),(.50,BOX),(.505,BOX),(.512,CRATE),(.58,BAR2),(.592,BAR2,dict(col=(1.2,.8,.5))),(.66,BENCH),(.72,AIR),(.78,BIN),(.795,BAG),(.806,BAG),(.88,GAS),(.89,GAS),(.95,UTIL)]
 by_wall((2,10),(50,88),-.45,[(f,k,*q) for f,k,*q in mess]) if 0 else by_wall((50,88),(2,10),.1,mess)
 by_wall((0,1),(-48,-77),.1,mess); by_wall((-58,-71),(-11,7),.1,mess)
 by_wall((3,39),(-2,43),.1,[(.2,BIN),(.38,BAG),(.7,BENCH)]); by_wall((-14,26),(-2,43),.1,mess[::2]) ; by_wall((-2,43),(-14,26),.1,[(.1,BIN),(.17,BAG),(.3,BENCH),(.45,BENCH),(.62,AIR),(.8,UTIL)])
+be.done()
 for x,n,a in [(8.5,45,.5),(12.5,49.5,.7),(5.5,49.5,.4),(-17,33,1.0),(-20.5,30,.9)]: prop(PICNIC,x,n,a,room=5)
 for x,n in [(-6,-14),(-3.5,-9.8),(-24,-41)]: prop(CAR,x-9,n+5,.55+P_.normal(0,.05),col=[(1,1,1),(.7,.85,1.1),(1.1,.9,.75)][int(abs(n))%3],room=6)
 for i in range(12): p=np.array([-26.,3.])+np.array([-.53,-.85])*i*1.75+P_.normal(0,.05,2); prop(BLOCK,*p,np.arctan2(-.85,-.53)+P_.normal(0,.03),room=2.2)

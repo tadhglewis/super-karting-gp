@@ -9,6 +9,9 @@ const KERB := 3
 const DIRT := 4
 const WATER := 5
 const KERB_WIDTH := 0.95
+## The first half is a gentle slope to drive over. The outer half is a hump that throws a kart about: that is what too much kerb costs.
+static func kerb_height(over: float) -> float:
+	return 0.018 * smoothstep(0.0, 0.40, over) + 0.022 * smoothstep(0.46, 0.68, over) * (1.0 if over < 0.80 else maxf((KERB_WIDTH - over) / 0.15, 0.0)) - 0.018 * smoothstep(0.80, 0.95, over)
 
 var n := 0
 var length := 0.0
@@ -23,6 +26,7 @@ var kerb_r := PackedFloat32Array()
 var line := PackedFloat32Array()     ## The racing line, metres to the left of the middle
 var speed := PackedFloat32Array()    ## What the line allows, m/s
 var curve := PackedFloat32Array()    ## 1/m, positive to the left
+var grid := Vector4(0, 0, 1, 0)
 var lane := PackedFloat32Array()     ## Where the middle between the two start lanes is
 var corners: Array = []
 
@@ -41,7 +45,7 @@ func _init() -> void:
 	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/track.json"))
 	n = int(it.n); length = it.length; step = length / n
 	half_l = PackedFloat32Array(it.l); half_r = PackedFloat32Array(it.r); kerb_l = PackedFloat32Array(it.kl); kerb_r = PackedFloat32Array(it.kr)
-	line = PackedFloat32Array(it.line); speed = PackedFloat32Array(it.v); curve = PackedFloat32Array(it.curv); lane = PackedFloat32Array(it.lane)
+	line = PackedFloat32Array(it.line); speed = PackedFloat32Array(it.v); curve = PackedFloat32Array(it.curv); lane = PackedFloat32Array(it.lane); grid = Vector4(it.grid[0], it.grid[1], it.grid[2], it.grid[3])
 	for c: Array in it.corners: corners.append({at = int(c[0]), left = c[1] > 0, angle = c[2], from = int(c[3]), to = int(c[4])})
 	for i in n: points.append(Vector3(it.c[i * 2], it.z[i], -it.c[i * 2 + 1]))
 	for i in n:

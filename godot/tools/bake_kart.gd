@@ -21,7 +21,7 @@ func _init() -> void:
 				var next: PackedVector3Array = m.mesh.surface_get_blend_shape_arrays(i)[0][0] if part == "chain" else PackedVector3Array()     # The same chain two links on
 				for j in av.size():
 					var q := x * av[j]; v.append(q); n.append(x.basis * a[1][j]); var ao: float = a[3][j].r if a[3] else 1.0
-					c.append(Color(col.r, col.g, col.b, kind / 16.0)); uv.append(a[4][j] if a[4] else Vector2.ZERO); var r := q + centre if part != "chain" else x.basis * (next[j] - av[j]); rest.append_array([r.x, r.y, r.z]); mat.append_array([int(ROUGH.get(sm.resource_name, 0.4) * 255), int(sm.metallic * 255), int(clampf(ao, 0, 1) * 255), 0])
+					c.append(Color(col.r, col.g, col.b, kind / 16.0)); uv.append(a[4][j].snappedf(1.0 / 8192) if a[4] else Vector2.ZERO); var r := q + centre if part != "chain" else x.basis * (next[j] - av[j]); r = r.snappedf(0.0005); rest.append_array([r.x, r.y, r.z]); mat.append_array([int(ROUGH.get(sm.resource_name, 0.4) * 255), int(sm.metallic * 255), int(clampf(ao, 0, 1) * 255), 0])
 				for j: int in a[12]: ix.append(j + k)
 				if skin: bones.append_array(a[10]); weights.append_array(a[11])
 		var arr := []; arr.resize(13); arr[0] = v; arr[1] = n; arr[3] = c; arr[4] = uv; arr[6] = mat; arr[7] = rest; arr[12] = ix

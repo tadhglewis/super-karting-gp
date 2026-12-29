@@ -51,6 +51,8 @@ func _ready() -> void:
 		_debug_word = q
 		if q: _tests = true; light = q in ["plain", "blind"] or (light and not "full" in q)
 		if "watch" in q: _show_race = true
+		if "level" in q: opt.quality = int(q.substr(q.find("level") + 5, 1))
+		if "quick" in q: Engine.max_physics_steps_per_frame = 200; Engine.time_scale = 3.0; Engine.physics_ticks_per_second = 180      # A whole race in a third of the time, on a slow computer too
 	track = Track.new(); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
@@ -326,6 +328,7 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if state == "loading": return
 	if _tests and Engine.get_process_frames() % 10 == 0: _debug()
+	if "quick" in _debug_word and race.me and race.time > 50.0: _debug_word = "watched"; race.me.sim.hurt(Vector3(1, 0, 0.1), 7.0)
 	if state == "menu": _show_cam(delta); sound.update(delta, false); return
 	var f := Engine.get_physics_interpolation_fraction(); var moving := not (state == "paused" and not net.on); var me := race.me
 	if moving:
@@ -360,7 +363,7 @@ func _camera(delta: float) -> void:
 	var lift := v.position.y - track.land(v.position.x, v.position.z); _lift = lift if absf(lift - _lift) > 0.25 else lerpf(_lift, lift, 1.0 - exp(-delta * 9.0)); var still := Vector3(0, _lift - lift, 0)
 	# No springs under you: the road shakes the kart, the engine makes it hum, and your head is a weight on a neck
 	_ride += delta * (3.0 + speed * 1.35); _hum += delta * minf(s.rpm / 60.0, 47.0)
-	var road := Vector3(sin(_ride * 5.3) + 0.6 * sin(_ride * 8.9 + 1.0), sin(_ride * 6.7 + 2.0) + 0.7 * sin(_ride * 11.3), 0) * (0.00010 * clampf(speed / 14.0, 0.0, 1.5) + minf(s.kerb, 1.0) * clampf(speed / 12.0, 0.0, 1.0) * 0.0011)
+	var road := Vector3(sin(_ride * 5.3) + 0.6 * sin(_ride * 8.9 + 1.0), sin(_ride * 6.7 + 2.0) + 0.7 * sin(_ride * 11.3), 0) * (0.00010 * clampf(speed / 14.0, 0.0, 1.5) + s.kerb * s.kerb * clampf(speed / 12.0, 0.0, 1.0) * 0.0021)
 	var slide := clampf(maxf(s.slip[2], s.slip[3]) - 0.95, 0.0, 1.0) * clampf(speed / 8.0, 0.0, 1.0); var buzz := (road + Vector3(sin(_hum * TAU), cos(_hum * TAU * 0.5), 0) * 0.00004 + Vector3(sin(_ride * 7.0), sin(_ride * 9.0), 0) * slide * 0.0005) * shake
 	var g := Vector3(clampf(s.g_force.x, -2.6, 2.6), clampf(s.g_force.y, -2.0, 2.0), clampf(s.g_force.z, -1.6, 1.6)); _head = _head.lerp(g, 1.0 - exp(-delta * 7.0)); var sway := minf(shake, 1.5)
 	match cam_kind:
@@ -393,7 +396,7 @@ func _slides(delta: float) -> void:
 func _rumble(delta: float) -> void:
 	_slow -= delta
 	if _slow > 0.0 or state != "race": return
-	_slow = 0.1; var s := race.me.sim; var weak := clampf(s.shake * 0.5 + maxf(maxf(s.slip[2], s.slip[3]) - 1.1, 0.0) * 0.4, 0.0, 0.8) if s.speed() > 3.0 else 0.0; var strong := s.kerb * 0.35 * clampf(s.speed() / 12.0, 0, 1)
+	_slow = 0.1; var s := race.me.sim; var weak := clampf(s.shake * 0.5 + maxf(maxf(s.slip[2], s.slip[3]) - 1.1, 0.0) * 0.4, 0.0, 0.8) if s.speed() > 3.0 else 0.0; var strong := s.kerb * s.kerb * 0.85 * clampf(s.speed() / 12.0, 0, 1)
 	if weak > 0.12 or strong > 0.05: controls.shake(weak, strong, 0.12)
 
 ## Says whom I went past, and gives a little push in the back.
@@ -412,7 +415,7 @@ func _teach() -> void:
 	elif _learn <= 1 and race.time > 0.9: _learn = 2; t = "STEER"; more = ["Left and right, or A and D. Short presses", "Left stick, gently", "Slide your left thumb"][d]
 	elif _learn == 2 and v > 13.0 and track.at(track.speed, me.s + 22.0) < v - 2.0: _learn = 3; t = "BRAKE"; more = "Straight first, then turn. " + ["Down or S", "Left trigger", "The other pedal"][d]
 	elif _learn == 3 and s.tow > 0.45 and v > 12.0: _learn = 4; t = "YOU ARE IN THE TOW"; more = "Less wind here. Stay close, then pull out and go past"
-	elif _learn == 4 and me.lap > 1: _learn = 5; t = "USE THE KERBS"; more = "Two wheels on the red and white is quicker"
+	elif _learn == 4 and me.lap > 1: _learn = 5; t = "USE THE KERBS"; more = "The flat part is quicker. The hump behind it throws you off"
 	elif _learn == 3 and me.lap > 1: _learn = 4
 	elif _learn == 5 and me.lap > 1 and v > 12.0 and me.s > track.length * 0.45: _learn = 6; t = "HANG THE BACK OUT"; more = "Turn in first, then tap the brake. Gas and steering hold it"
 	if t: hud.tell(t, more, 0, 2.2 if _learn == 2 else 3.6)

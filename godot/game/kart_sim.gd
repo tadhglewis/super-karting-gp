@@ -135,10 +135,10 @@ func advance(delta: float, steps: int) -> void:
 	for i in 4:
 		var ox := (-hf if i == 0 else hf) if i < 2 else (-hr if i == 2 else hr); var oz := A if i < 2 else -B
 		var w := pos + right * ox + ahead * oz; var g := track.surface(w.x, w.z); ground[i] = g
-		var s := 1.0
+		var s := 1.0; var lat_ := here.y + ox * side_lat + oz * fwd_lat; var edge := maxf(lat_ - wl, -lat_ - wr)
 		match g:
 			Track.ASPHALT: s = grip * (1.0 if absf(here.y + ox * side_lat + oz * fwd_lat - track.line[at]) < 1.8 else 0.955)
-			Track.KERB: s = 0.88 * grip; kerb = maxf(kerb, 0.4)
+			Track.KERB: s = (0.96 if edge < 0.5 else 0.88) * grip; kerb = maxf(kerb, 0.4)
 			Track.PAVED: s = 0.88
 			Track.WATER: s = 0.2; pull += 260.0
 			_: s = 0.42; pull += 62.0
@@ -186,8 +186,8 @@ func advance(delta: float, steps: int) -> void:
 				var over := lat - wl if kl > 0.4 and lat > 0.0 else (-lat - wr if kr_ > 0.4 and lat < 0.0 else -1.0)
 				if over > 0.0 and over < Track.KERB_WIDTH:
 					var along := here.x + oz + v2 * dt * _s
-					h += 0.022 * smoothstep(0.0, 0.5, over) * (1.0 if over < 0.75 else (Track.KERB_WIDTH - over) * 5.0) + 0.0045 * absf(sin(along * 7.0)) * minf(over * 5.0, 1.0)
-					kerb = 1.0
+					h += Track.kerb_height(over) + absf(sin(along * 7.0)) * minf(over * 5.0, 1.0) * (0.0040 if over < 0.5 else 0.0060)
+					kerb = maxf(kerb, 0.55 if over < 0.5 else 1.0)
 			var b := bumps if g == Track.ASPHALT else (0.004 if g == Track.PAVED or g == Track.KERB else 0.011)
 			var f1 := hub.x * 5.1 + hub.z * 3.7; var f2 := hub.x * 13.7 - hub.z * 17.3
 			h += b * (sin(f1 + 2.0 * sin(hub.z * 1.3)) + 0.5 * sin(f2))

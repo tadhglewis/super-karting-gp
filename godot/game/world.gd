@@ -36,7 +36,7 @@ func _materials() -> void:
 	var noise := tex("noise"); var land := tex("land"); var asphalt := tex("asphalt")
 	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise, baked = tex("light")}
 	mats.ground = shader("ground", soil); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
-	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = tex("marks"), baked = tex("light"), length_m = track.length})
+	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = tex("marks"), baked = tex("light"), length_m = track.length, grid = track.grid})
 	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise, baked = tex("light")})
 	mats.fence = shader("fence"); mats.water = shader("water", {noise = noise})
 	mats.tree = shader("tree", {trees = tex("trees")})
@@ -83,7 +83,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 	for m: Dictionary in it.insts:
 		if light and (m.kind in ["tuft", "bloom"] or m.kind.begins_with("real")): continue
 		if m.kind == "folk": _people(cut.call(m.b).to_float32_array())
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = cut.call(m.b).to_float32_array()
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = _grass(cut.call(m.b), int(m.count), m.o) if m.has("o") else cut.call(m.b).to_float32_array()
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.bits if m.kind in ["leaf", "bloom"] else mats.cone if m.kind == "cone" else mats.props if m.kind.begins_with("prop") else mats.cars if m.kind.begins_with("car") else mats.get(m.kind); add_child(n)
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "sail", "cone"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if Loose.KINDS.has(m.kind): loose.take(m.kind, mm)
@@ -281,3 +281,17 @@ func start_lights(count: int) -> void:
 	for i in lamps.size():
 		for m: ShaderMaterial in lamps[i]: m.set_shader_parameter("on", 1.0 if i / 2 < count else 0.0)
 	_lit_road.set_shader_parameter("on", count / 5.0)
+
+## Tufts of grass as tools/world.py `pack` wrote them: a column of low bytes, then one of high bytes, for each number.
+func _grass(b: PackedByteArray, n: int, o: Array) -> PackedFloat32Array:
+	var a := PackedFloat32Array(); a.resize(n * 16); var z := 0; var ox := float(o[0]); var oy := float(o[1]); var oz := float(o[2]); var turns := PackedVector2Array()
+	for i in 48: turns.append(Vector2.from_angle(i * PI / 24.0))
+	var h := n * 2; var d := n * 4; var e := n * 6; var k := 0
+	for i in n:
+		var t := turns[b[e + i]] * (b[e + n + i] / 32.0); var c := b[e + h + i]
+		var dz := b[d + i] + b[d + n + i] * 256; z += dz - 65536 if dz > 32767 else dz
+		a[k] = t.x; a[k + 2] = t.y; a[k + 3] = ox + (b[i] + b[n + i] * 256) / 64.0
+		a[k + 5] = b[e + n + i] / 32.0; a[k + 7] = oy + (b[h + i] + b[h + n + i] * 256) / 128.0
+		a[k + 8] = -t.y; a[k + 10] = t.x; a[k + 11] = oz + z / 64.0
+		a[k + 12] = (c >> 4) / 15.0; a[k + 13] = (c & 15) / 15.0; a[k + 14] = b[e + n * 3 + i] / 128.0; k += 16
+	return a
