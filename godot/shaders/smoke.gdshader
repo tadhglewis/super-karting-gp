@@ -15,8 +15,8 @@ void vertex() {
 }
 void fragment() {
 	if (q.z > 1.5) {      // White hot, then yellow, orange and a dull red, and it is gone
-		float a = q.x; vec3 heat = mix(mix(vec3(1.0, 0.66, 0.20), vec3(1.0, 0.30, 0.03), smoothstep(0.0, 0.4, a)), vec3(0.75, 0.14, 0.02), smoothstep(0.35, 1.0, a));
-		float across = 1.0 - abs(UV.y - 0.5) * 2.0; ALBEDO = heat * 1.35; ALPHA = smoothstep(0.0, 0.35, across) * smoothstep(0.0, 0.45, UV.x) * smoothstep(1.0, 0.92, UV.x) * (1.0 - a * a);
+		float a = q.x; vec3 heat = mix(mix(vec3(1.0, 0.74, 0.26), vec3(1.0, 0.42, 0.05), smoothstep(0.0, 0.4, a)), vec3(0.75, 0.14, 0.02), smoothstep(0.35, 1.0, a));
+		float across = 1.0 - abs(UV.y - 0.5) * 2.0; ALBEDO = heat * 2.3; ALPHA = smoothstep(0.0, 0.35, across) * smoothstep(0.0, 0.45, UV.x) * smoothstep(1.0, 0.92, UV.x) * (1.0 - a * a);
 	} else if (q.z > 0.5) {      // A chip of plastic or rubber with a broken edge, one side in the light and the other not
 		vec2 p = UV - 0.5; float a = atan(p.y, p.x); float r = 0.34 + 0.09 * sin(a * 2.0 + q.y * 40.0) + 0.06 * sin(a * 5.0 + q.y * 91.0); if (length(p) > r) discard;
 		ALBEDO = c.rgb * (vec3(0.30, 0.34, 0.40) + vec3(0.80, 0.74, 0.62) * max(face, 0.0)) + vec3(0.30) * pow(max(face, 0.0), 24.0); ALPHA = c.a * smoothstep(1.0, 0.85, q.x);
