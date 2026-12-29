@@ -69,7 +69,7 @@ void fragment() {
 	if (sky_wet.y > 0.004) {     // Wet stones are dark, a film of water shines, and the karts sweep a line dry
 		float on_line = smoothstep(2.1, 0.7, abs(x + (mid.g - 0.5) * 1.1 + (fine.b - 0.5) * 0.5)); float water = mix(sky_wet.y, sky_wet.x, on_line); float low = clamp(mid.b * 0.75 + clamp((0.62 - scan) * 0.7, -0.14, 0.12) + (fine.r - 0.5) * 0.25, 0.0, 1.0);
 		float damp = smoothstep(0.0, 0.16, water + (low - 0.5) * 0.10 * step(0.004, water)); float film = smoothstep(0.12, 0.75, water + (low - 0.45) * 0.35); float pool = puddle(w, water, low) * mix(1.0, 0.55, on_line * (1.0 - sky_wet.x));
-		ALBEDO *= mix(1.0, 0.46, damp) * mix(1.0, 0.72, pool); ROUGHNESS = mix(mix(ROUGHNESS, 0.50 - 0.22 * film, damp), 0.045, pool); SPECULAR = mix(SPECULAR, mix(0.24, 0.52, pool), max(damp, pool)); AO = mix(AO, 1.0, 0.4 * pool);
+		ALBEDO *= mix(1.0, 0.46, damp) * mix(1.0, 0.72, pool); ROUGHNESS = mix(mix(ROUGHNESS, 0.50 - 0.22 * film, damp), 0.045, pool); SPECULAR = mix(SPECULAR, mix(0.24, 0.35, pool), max(damp, pool)); AO = mix(AO, 1.0, 0.4 * pool);
 		float still = max(film * 0.72, pool); NORMAL_MAP_DEPTH *= 1.0 - 0.94 * still;
 		if (sky_wet.z > 0.02 && d < 22.0) { vec2 r = (rings(p * 5.0, 0.0) + rings(p.yx * 7.3 + 3.1, 9.0).yx) * smoothstep(22.0, 7.0, d) * smoothstep(0.15, 0.6, max(film, pool)); NORMAL_MAP = vec3(mix(NORMAL_MAP.rg, vec2(0.5), still) + r * 0.32, 1.0); NORMAL_MAP_DEPTH = max(NORMAL_MAP_DEPTH, 0.55 * still); }
 		if (sky_day.y > 0.5) {      // Floodlights draw long streaks on a wet road
