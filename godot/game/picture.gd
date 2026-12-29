@@ -21,6 +21,8 @@ var fps := 60.0
 var tired := 0              ## How often this level was too much for the device in a race, with the fewest pixels already
 var _times := PackedFloat32Array()
 var _good := 0
+var _first := 0.0         ## How long a frame took before the resolution went down
+var _helps := true        ## Fewer pixels make it quicker. When the karts or the calls are what takes long, they only make it blurry
 var view := SubViewport.new()
 var _show := TextureRect.new()
 
@@ -50,13 +52,20 @@ func resize() -> void:
 
 func label() -> String: return "%s, %d × %d" % [NAMES[level], view.size.x, view.size.y]
 
+## A new race can be a lighter one, so it gets another chance to look sharp.
+func fresh() -> void: _times.clear(); _good = 0; _helps = true; ease = 1.0; resize()
+
 ## Called every frame of a race. One long frame says nothing about the graphics card, so it looks at the middle one of many.
 func watch(delta: float) -> void:
 	_times.append(delta)
 	if _times.size() < 90: return
 	_times.sort(); var mid := _times[45]; var late := _times[75]; _times.clear(); fps = 1.0 / maxf(mid, 0.0001)
 	if not auto: return
-	if mid > 1.0 / 50.0: tired += int(ease <= 0.56); ease = maxf(ease * clampf(sqrt(1.0 / 56.0 / mid), 0.82, 0.96), 0.55); _good = 0; resize()
+	if mid > 1.0 / 50.0 and not _helps: tired += 1
+	elif mid > 1.0 / 50.0 and ease < 0.72 and mid > _first * 0.92: _helps = false; ease = 0.9; _good = 0; resize()
+	elif mid > 1.0 / 50.0:
+		if ease == 1.0: _first = mid
+		tired += int(ease <= 0.56); ease = maxf(ease * clampf(sqrt(1.0 / 56.0 / mid), 0.82, 0.96), 0.55); _good = 0; resize()
 	elif late < 1.0 / 56.0 and ease < 1.0:
 		_good += 1
 		if _good >= 8: _good = 0; ease = minf(ease * 1.05, 1.0); resize()
