@@ -30,10 +30,10 @@ async def main():
         green="kw.phase===2&&kw.state==='race'"
         if STORY=='friends':
             a=await person('Ada',AT(0)); await pick(a,2); await name(a,'Ada'); check(await until(a,"kw.net?.code&&kw.page==='room'"),'a room'); code=(await kw(a))['net']['code']
-            want={}      # TRACK=savannah, SKY=weather,hour as in "2,4", CFG=any other settings of a room, as JSON
+            want={}      # TRACK=savannah, SKY=weather,hour as in "2,4", CFG=any other settings of a room, as JSON. Computer karts join in unless CFG says otherwise, so that a latecomer takes over one that is going
             if os.environ.get('TRACK'): want['track']=os.environ['TRACK']
             if os.environ.get('SKY'): want['sky'],want['hour']=map(int,os.environ['SKY'].split(','))
-            want.update(json.loads(os.environ.get('CFG','{}')))
+            want.update(json.loads(os.environ.get('CFG','{"cars":8}')))
             if want: await a.evaluate('c=>{window.kwCfg=c}',want); await a.wait_for_timeout(1500); check(await until(a,"kw.net&&kw.track===kw.net.track&&kw.state==='menu'",40),f'the host picked {want}')
             g=await person('Ben',AT(1)+'&dl-room='+code); await name(g,'Ben'); check(await until(a,"kw.net.here===2"),'Ben came by the link'); await g.wait_for_timeout(500); await a.screenshot(path=OUT+'/room.png')
             if os.environ.get('TRACK'): check(await until(g,"kw.net&&kw.track===kw.net.track&&kw.state==='menu'",40),'and Ben got it too')
