@@ -994,6 +994,106 @@
    "energy": 5
   },
   {
+   "id": "safety_a",
+   "event": "safety",
+   "who": "engineer",
+   "when": "Karts are stopped on the track, and the safety kart comes out",
+   "text": "Safety kart! Safety kart! Slow down!",
+   "feeling": "urgent, loud",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "safety_b",
+   "event": "safety",
+   "who": "commentator",
+   "when": "Karts are stopped on the track, and the safety kart comes out",
+   "text": "And here comes the safety kart!",
+   "feeling": "excited, surprised",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "safety_last_a",
+   "event": "safety_last",
+   "who": "engineer",
+   "when": "The safety kart switches its lamps off: the race goes on in five seconds",
+   "text": "Its lights are off. Get ready!",
+   "feeling": "tense, building up",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "safety_green_a",
+   "event": "safety_green",
+   "who": "engineer",
+   "when": "The safety kart is gone and the race is on again",
+   "text": "Green! Green! Go!",
+   "feeling": "shouting, thrilled",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "safety_green_b",
+   "event": "safety_green",
+   "who": "commentator",
+   "when": "The safety kart is gone and the race is on again",
+   "text": "And we're racing again!",
+   "feeling": "thrilled, loud",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "rain_soon_a",
+   "event": "rain_soon",
+   "who": "engineer",
+   "when": "Rain will come within a minute",
+   "text": "There's rain on the way.",
+   "feeling": "warning, calm",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "rain_a",
+   "event": "rain",
+   "who": "engineer",
+   "when": "It starts to rain",
+   "text": "Here's the rain. Brake early!",
+   "feeling": "urgent, focused",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "rain_over_a",
+   "event": "rain_over",
+   "who": "engineer",
+   "when": "The rain has stopped",
+   "text": "It's stopped. Stay on the dry line.",
+   "feeling": "relieved, guiding",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
+   "id": "wets_a",
+   "event": "wets",
+   "who": "engineer",
+   "when": "It is time to change to rain tyres",
+   "text": "Come in, we've got rain tyres ready.",
+   "feeling": "decided, brisk",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "slicks_a",
+   "event": "slicks",
+   "who": "engineer",
+   "when": "The track is dry enough for normal tyres",
+   "text": "It's dry enough. Come in for slicks.",
+   "feeling": "decided, pleased",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
    "id": "pit_out_a",
    "event": "pit_out",
    "who": "engineer",

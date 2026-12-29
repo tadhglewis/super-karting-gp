@@ -238,6 +238,7 @@ func _map_karts(on: Control, r: Rect2) -> void:
 	var me: Vector2 = to.call(race.me.sim.pos); var ahead := -race.me.sim.basis.z; var go := Vector2(ahead.x, ahead.z).normalized(); var out := Vector2(-go.y, go.x)      # You are an arrow that points where you point
 	var many := race.racers.size() > 12; var order := []; var near := [0, 0]
 	for r2 in race.racers: if r2 != race.me and not (r2.out and not r2.finished): order.append([r2.sim.pos.distance_squared_to(race.me.sim.pos), r2.slot, r2])
+	if race.guide.car and race.guide.car.view.visible: on.draw_circle(to.call(race.guide.car.sim.pos), 7.0, Color(0.98, 0.62, 0.04), true, -1.0, true); on.draw_circle(to.call(race.guide.car.sim.pos), 3.0, INK, true, -1.0, true)
 	order.sort()
 	for q: Array in order:
 		var r2: Racer = q[2]
@@ -284,6 +285,8 @@ func _messages(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
 		y += 34.0
 	if race.flag_me > 0 and race.flag_for > 0.0 and not busy:
 		_flag(Rect2(mid - 34, y, 68, 42), race.flag_me); y += 54.0
+	if race.guide.on and note_for <= 0.0 and not busy and not me.finished:      # As long as the safety kart is out
+		var left := race.safety_in - race.time; var t := "SAFETY KART" if race.safety_in <= 0.0 else "GREEN IN %d" % maxi(ceili(left), 1); var w := _head.get_string_size(t, 0, -1, 26).x + 36; _box(Rect2(mid - w * 0.5, y, w, 36), Color(0.98, 0.62, 0.04, 0.95)); _put(_head, Vector2(mid, y + 27), t, 26, INK, 1); y += 44.0
 	if note_for > 0.0 and not busy and not (on and race._lamps > 0):      # Nothing in front of the lights once they start
 		var a := clampf(note_for * 4.0, 0, 1); var w := maxf(_head.get_string_size(note, 0, -1, 28).x, _text.get_string_size(note_sub, 0, -1, 18).x) + 40; var h := 40.0 + (22.0 if note_sub else 0.0); var tone: Color = [YELLOW, RED, GREEN][note_kind]
 		var under := y; if touch and not up: mid = 18.0 + w * 0.5; y = 172.0      # On its side the middle is for the road and the lights
