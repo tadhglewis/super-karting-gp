@@ -1,5 +1,5 @@
 extends SceneTree
-## Which karts nearly stop on the road, where, and what hit them just before
+## Which karts nearly stop on the road, where, and what hit them just before: TRACK=<id> godot --headless -s test/slow.gd -- <karts> <seed>
 func _init() -> void:
 	var o := OS.get_cmdline_user_args(); var t := Track.new(OS.get_environment("TRACK")); var w := World.new(); root.add_child(w); w.track = t
 	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json"))); w.walls = it.walls; w.boxes = it.boxes
