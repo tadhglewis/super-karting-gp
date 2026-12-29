@@ -52,13 +52,29 @@ func _materials() -> void:
 	mats.concrete = shader("pack", {pack = tex("concrete"), noise = noise, scale = 0.5, colour = Color(0.72, 0.71, 0.68), rough = 0.85, dirt = 0.5})
 	mats.cone = shader("cone")
 	if track.city: for k: String in ["track", "ground", "far", "kerb"]: mats[k].set_shader_parameter("bounce", Color(0.75, 0.63, 0.50))
-	if track.city: mats.facade = shader("facade", {noise = noise}); mats.lace = shader("lace"); mats.lampglass = shader("lampglass"); mats.roof = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.9, colour = Color(1.0, 1.0, 1.0), rough = 0.8, dirt = 0.4})
+	if track.city: mats.facade = shader("facade", {noise = noise}); mats.tower = shader("tower", {noise = noise}); mats.lace = shader("lace"); mats.lampglass = shader("lampglass"); mats.roof = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.9, colour = Color(1.0, 1.0, 1.0), rough = 0.8, dirt = 0.4})
 	mats.cloth = shader("tent", {cloth = tex("cloth"), noise = noise}); 
 	mats.steel = plain(Color.WHITE, 0.42, 0.6)
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.window = shader("window", {noise = noise}); mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
 	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = own("light"), window = track.window, blades = tex("blades"), noise = noise, grass = tex("grass")})
+
+var _pieces: Array[GeometryInstance3D] = []      ## All that world.json lists, in its order
+var _see: Array[PackedByteArray] = []            ## For every few metres of the lap, a bit for each piece that can be seen from there. tools/see.py works it out
+var _see_step := 1
+var _see_pits := []                          ## Where that also holds for the pit lane beside the road
+var _see_now := -1
+var _see_near := -1
+
+## Leaves out what the houses hide from someone on the road. From anywhere else, such as high up, everything stays.
+func look_from(p: Vector3) -> void:
+	if _see.is_empty(): return
+	_see_near = track.nearest(p.x, p.z, _see_near); var at := track.locate(p, _see_near); var now := -1
+	if absf(at.y) < (24.0 if _see_near / _see_step in _see_pits else 9.0) and p.y - track.land(p.x, p.z) < 4.0: now = clampi(_see_near / _see_step, 0, _see.size() - 1)
+	if now == _see_now: return
+	_see_now = now
+	for i in _pieces.size(): if _pieces[i]: _pieces[i].visible = now < 0 or _see[now][i >> 3] >> (i & 7) & 1 == 1
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
@@ -80,7 +96,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		if m.has("uv2"): a[Mesh.ARRAY_TEX_UV2] = _v2(cut.call(m.uv2))
 		if m.has("col"): a[Mesh.ARRAY_COLOR] = _col(cut.call(m.col))
 		var mesh := ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); mesh.surface_set_material(0, mats[m.mat])
-		var n := MeshInstance3D.new(); n.mesh = mesh; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
+		var n := MeshInstance3D.new(); n.mesh = mesh; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n); _pieces.append(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
 	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft(), folk = _tree(), sail = _sail(), leaf = _leaf(), bloom = _bloom(), cone = _cone()}
@@ -92,17 +108,21 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 	things.free()
 	kit = {cart = shapes.prop8, fuel = shapes.prop3}
 	for m: Dictionary in it.insts:
+		_pieces.append(null)
 		if light and (m.kind in ["tuft", "bloom"] or m.kind.begins_with("real")): continue
 		if m.kind == "folk": _people(cut.call(m.b).to_float32_array())
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = _grass(cut.call(m.b), int(m.count), m.o) if m.has("o") else cut.call(m.b).to_float32_array()
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.bits if m.kind in ["leaf", "bloom"] else mats.cone if m.kind == "cone" else mats.props if m.kind.begins_with("prop") else mats.cars if m.kind.begins_with("car") else mats.get(m.kind); add_child(n)
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "sail", "cone"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if m.kind != "tuft": _pieces[-1] = n
 		if Loose.KINDS.has(m.kind): loose.take(m.kind, mm)
 		if m.kind.begins_with("real"): n.visibility_range_end = REACH + 45.0
 		if m.kind in ["leaf", "bloom"]: n.visibility_range_end = 95.0
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
+	if it.has("see"): for r: String in it.see.at: _see.append(r.hex_decode())
+	_see_step = int(it.get("see", {}).get("step", 1)); _see_pits = it.get("see", {}).get("pits", []).map(func(v: float) -> int: return int(v))
 	_lights(it); _alive(); air = Air.new(); add_child(air); air.setup(self, it.get("masts", []))
 
 ## Where the lamps of a street hang: in the middle of each piece of glass.

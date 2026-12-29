@@ -35,6 +35,7 @@ var _bold: Font = load("res://fonts/BarlowCondensed-Bold.ttf")
 var _head: Font = load("res://fonts/BarlowCondensed-ExtraBoldItalic.ttf")
 var _text: Font = load("res://fonts/BarlowCondensed-SemiBold.ttf")
 var _map := PackedVector2Array()
+var _map_of: Track
 var _lo := Vector2.ZERO
 var _hi := Vector2.ZERO
 var _was := 0          ## The place a moment ago, to show a change
@@ -80,7 +81,7 @@ func _draw() -> void:
 	_now_and_then("names", not race.practice and z.y > 420 and not (touch and busy and not up), _names, [m, m + 62, touch])
 	if race.phase != Race.OVER: _tags(k, me); _behind(k, z, me, up); _to_pits(z, k, me)
 	_minimap(Rect2(z.x - map.x - m, m, map.x, map.y), 13.0 if not touch else 9.0)
-	if race.weather and not race.weather.dry(): _sky(Rect2(z.x - map.x - m - 60, m, 54, 50) if not up else Rect2(z.x - m - 54, m + map.y + 6, 54, 50), me)
+	if race.weather and not race.weather.dry(): _sky(Rect2(z.x - map.x - m - 60, m, 54, 50) if not touch else Rect2(m + 212, m + 62, 54, 50), me)      # On a touch screen the buttons are beside the map
 	_now_and_then("kart", not touch or race.long or _trouble(me.sim), _kart, [Vector2(z.x - m - 44, z.y - 78), me, false] if not touch else [Vector2(z.x - m - 44, m + map.y + 84) if not up else Vector2(m + 46, m + (207 if not race.practice else 119)), me, up])
 	if not inside and not busy: _speed(Vector2(z.x * 0.5, z.y - (26.0 if not up else 116.0 * _c)), me)
 	_messages(z, me, touch, up)
@@ -213,7 +214,8 @@ func _minimap(r: Rect2, edge := 13.0) -> void:
 
 func _map_track(on: Control, r: Rect2, edge: float) -> void:
 	var t := race.track
-	if _map.is_empty():
+	if _map_of != t:
+		_map_of = t; _map.clear()
 		for i in range(0, t.n, 3): _map.append(Vector2(t.points[i].x, t.points[i].z))
 		_map.append(_map[0]); _lo = Vector2(1e9, 1e9); _hi = -_lo
 		for p in _map: _lo = _lo.min(p); _hi = _hi.max(p)

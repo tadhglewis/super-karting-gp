@@ -1,23 +1,47 @@
 # Where everything comes from
 
+The code and everything marked "Ours" are under the [MIT licence](../LICENSE). Everything else keeps the licence named here, and the MIT licence does not cover it.
+
+## Under a licence that asks for something
+
+| What | Files | Source and credit | Licence |
+|---|---|---|---|
+| Map: buildings, roads, railway | `geo/osm.txt`, `geo/around.json`, `geo/roads.json`, `buildings.json` and `streets.json` in the folders of `geo/`, and the shapes made from them in `godot/data/`, `godot/world/` and `godot/tracks/` | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Microsoft (building footprints) and [Overture Maps Foundation](https://overturemaps.org) (release 2026-12-16). Cut to the area, simplified, turned into metres, and given heights from the laser scans | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| Some of the building footprints of New Orleans and Savannah | In the same files | Esri Community Maps contributors, through [Overture Maps](https://docs.overturemaps.org/attribution). Changed as above | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Letters: Barlow Condensed | `godot/fonts/`, `web/loading-font.txt` | Copyright 2017 The Barlow Project Authors, [github.com/jpt/barlow](https://github.com/jpt/barlow) | SIL Open Font License 1.1 ([text](../godot/fonts/OFL.txt)) |
+| Engine: Godot 4.8 | The web builds on the `site` branch, not this one | Copyright 2014-present [Godot Engine contributors](https://godotengine.org), 2007-2014 Juan Linietsky and Ariel Manzur. It contains [other people's work](https://github.com/godotengine/godot/blob/master/COPYRIGHT.txt) too | MIT ([text](licences/Godot.txt)) |
+| Godot's logo | `index.png` on the `site` branch | Andrea Calabró | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+If you change the map files and share the result, the ODbL asks you to share the changed data under the ODbL as well. If you share a game made with them, keep the credit to OpenStreetMap where players can find it. This game has it under Settings, How to drive.
+
+## Free of conditions
+
 | What | Source | Licence |
 |---|---|---|
-| Shape of the track and ground | USGS 3DEP laser scan `NC_Phase4_Iredell_2017`, traced by our own scripts in `geo/` | Public domain |
-| Buildings, roads and the railway around the track (`geo/osm.txt`, `geo/around.json`, `geo/roads.json`) | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and [Overture Maps](https://overturemaps.org) | ODbL 1.0, name them in the game |
-| Shape of New Orleans: ground, roof heights and trees (`geo/new_orleans/`) | USGS 3DEP laser scan `LA_2021GNO_1_C22` | Public domain |
-| Shape of Savannah: ground, roof heights and trees (`geo/savannah/`) | USGS 3DEP laser scan `GA_Statewide_B5_2018` | Public domain |
-| Its houses and streets | [Overture Maps](https://overturemaps.org) 2026-12-16, with data of [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, Microsoft and others | ODbL 1.0, name them in the game |
-| Its fronts, galleries and lanterns | Drawn by our own shaders and `tools/city.py`. They follow the style of the quarter, not photos of the real houses | Ours |
+| Shape of the ground, roof heights and trees: Mooresville | USGS 3DEP laser scan `NC_Phase4_Iredell_2017` | Public domain |
+| The same: New Orleans | USGS 3DEP `LA_2021GNO_1_C22` | Public domain |
+| The same: Savannah | USGS 3DEP `GA_Statewide_B5_2018` | Public domain |
+| The same: Chicago (being built, on the `circuits` branch) | USGS 3DEP `IL_4County_Cook_2017_LAS_2019` | Public domain |
+| Traces of two more kart tracks (`geo/circuits/`) | USGS 3DEP `IN_Statewide_Opt1_B3_2017` and `PA_WesternPA_2_2019` | Public domain |
 | Hills up to 3 km away (`geo/hills.npy`) | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), from USGS 3DEP and others | Public domain in this area |
-| Asphalt, grass, leaves, concrete, iron, shutter, cloth, trees, sky: `asphalt_pit_lane`, `sparse_grass`, `leafy_grass`, `forest_leaves_03`, `painted_concrete`, `corrugated_iron_02`, `painted_metal_shutter`, `denim_fabric_03`, `fir_tree_01`, `jacaranda_tree`, `tree_small_02`, `kloppenheim_06_puresky` | [Poly Haven](https://polyhaven.com) | CC0 |
-| The other skies (`tools/skies.py`): `industrial_sunset_puresky` (morning), `kloofendal_48d_partly_cloudy_puresky` (midday), `belfast_sunset_puresky`, `kloppenheim_02_puresky` (night), `mud_road_puresky` (rain) | [Poly Haven](https://polyhaven.com) | CC0 |
-| Things that stand about: `covered_car`, `Barrel_01`, `barrel_03`, `plastic_jerrycan`, `metal_jerrycan_green`, `cardboard_box_01`, `concrete_road_barrier_02`, `metal_tool_chest`, `tool_cart`, `plastic_monobloc_chair_01`, `metal_trash_can`, `old_tyre`, `portable_generator`, `korean_fire_extinguisher_01`, `wooden_picnic_table`, `propane_tank`, `trashbag`, `folding_wooden_stool`, `plastic_crate_01`, `metal_toolbox`, `exterior_aircon_unit`, `utility_box_01`, `painted_wooden_bench`, `byteOffset`, `byteOffset`, `scene` | [Poly Haven](https://polyhaven.com) | CC0 |
-| The driver's body, before the suit and helmet; the sixteen people behind the barriers with their faces and clothes | [MakeHuman](http://www.makehumancommunity.org) | CC0 |
-| Kart, helmet, suit, buildings, barriers, vans, cars and trailers | Modelled for this game in Blender and by script | Ours |
-| Letters | Barlow Condensed | SIL Open Font License (`godot/fonts/OFL.txt`) |
-| The voices of the engineer and the commentator, until the final ones are recorded. The lines and how to say them are in `godot/voice/script.json` | Made with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) | Apache 2.0 |
-| Engine, tyres and all other sounds | Computed by `tools/sounds.py` | Ours |
-| Sponsors on the banners, driver names | Made up | Ours |
-| Engine | [Godot](https://godotengine.org) 4.8 | MIT |
+| Skies | Poly Haven: [`kloofendal_overcast_puresky`](https://polyhaven.com/a/kloofendal_overcast_puresky) (Greg Zaal), [`kloppenheim_06_puresky`](https://polyhaven.com/a/kloppenheim_06_puresky) (Greg Zaal, Jarod Guest), [`industrial_sunset_puresky`](https://polyhaven.com/a/industrial_sunset_puresky) (Jarod Guest, Sergej Majboroda), [`kloofendal_48d_partly_cloudy_puresky`](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) (Greg Zaal, Jarod Guest), [`belfast_sunset_puresky`](https://polyhaven.com/a/belfast_sunset_puresky) (Greg Zaal, Dimitrios Savva, Jarod Guest), [`kloppenheim_02_puresky`](https://polyhaven.com/a/kloppenheim_02_puresky) (Greg Zaal, Jarod Guest), [`mud_road_puresky`](https://polyhaven.com/a/mud_road_puresky) (Sergey Rudavin, Jarod Guest) | CC0 |
+| Surfaces | Poly Haven: [`asphalt_pit_lane`](https://polyhaven.com/a/asphalt_pit_lane) (Dimitrios Savva), [`sparse_grass`](https://polyhaven.com/a/sparse_grass) (Amal Kumar), [`leafy_grass`](https://polyhaven.com/a/leafy_grass) (Charlotte Baglioni), [`grass_ground`](https://polyhaven.com/a/grass_ground) (Charlotte Baglioni), [`forest_leaves_03`](https://polyhaven.com/a/forest_leaves_03) (Rob Tuytel, Dimitrios Savva), [`painted_concrete`](https://polyhaven.com/a/painted_concrete) (Dario Barresi, Dimitrios Savva), [`corrugated_iron_02`](https://polyhaven.com/a/corrugated_iron_02) (Jenelle van Heerden, Sergej Majboroda), [`painted_metal_shutter`](https://polyhaven.com/a/painted_metal_shutter) (Dario Barresi, Rico Cilliers, Charlotte Baglioni), [`denim_fabric_03`](https://polyhaven.com/a/denim_fabric_03) (colormass, Rico Cilliers) | CC0 |
+| Trees and grass | Poly Haven: [`pine_tree_01`](https://polyhaven.com/a/pine_tree_01) (Rob Tuytel, Rico Cilliers), [`fir_tree_01`](https://polyhaven.com/a/fir_tree_01) (Rob Tuytel, Rico Cilliers), [`jacaranda_tree`](https://polyhaven.com/a/jacaranda_tree) (Rob Tuytel, Rico Cilliers), [`tree_small_02`](https://polyhaven.com/a/tree_small_02) (Rico Cilliers), [`island_tree_01`](https://polyhaven.com/a/island_tree_01) (Rob Tuytel, Rico Cilliers), [`island_tree_02`](https://polyhaven.com/a/island_tree_02) (Rob Tuytel, Rico Cilliers), [`shrub_02`](https://polyhaven.com/a/shrub_02) (Rico Cilliers), [`grass_medium_01`](https://polyhaven.com/a/grass_medium_01) (Rob Tuytel, Rico Cilliers) | CC0 |
+| Things that stand about | Poly Haven: [`covered_car`](https://polyhaven.com/a/covered_car) (MP), [`Barrel_01`](https://polyhaven.com/a/Barrel_01) (Jorge Camacho), [`barrel_03`](https://polyhaven.com/a/barrel_03) (Serhii Khromov), [`plastic_jerrycan`](https://polyhaven.com/a/plastic_jerrycan) (Ulan Cabanilla), [`metal_jerrycan_green`](https://polyhaven.com/a/metal_jerrycan_green) (Ulan Cabanilla), [`cardboard_box_01`](https://polyhaven.com/a/cardboard_box_01) (Rahul Chaudhary), [`concrete_road_barrier_02`](https://polyhaven.com/a/concrete_road_barrier_02) (Amal Kumar), [`metal_tool_chest`](https://polyhaven.com/a/metal_tool_chest) (Yann Kervran, John Hutcheson), [`tool_cart`](https://polyhaven.com/a/tool_cart) (Savva Zakharov), [`plastic_monobloc_chair_01`](https://polyhaven.com/a/plastic_monobloc_chair_01) (Kuutti Siitonen), [`metal_trash_can`](https://polyhaven.com/a/metal_trash_can) (GurJas Studios), [`old_tyre`](https://polyhaven.com/a/old_tyre) (MP), [`portable_generator`](https://polyhaven.com/a/portable_generator) (James Ray Cock), [`korean_fire_extinguisher_01`](https://polyhaven.com/a/korean_fire_extinguisher_01) (UM JOORIN), [`wooden_picnic_table`](https://polyhaven.com/a/wooden_picnic_table) (Ulan Cabanilla), [`propane_tank`](https://polyhaven.com/a/propane_tank) (Slinc), [`trashbag`](https://polyhaven.com/a/trashbag) (Benny Weimer), [`folding_wooden_stool`](https://polyhaven.com/a/folding_wooden_stool) (Ulan Cabanilla), [`plastic_crate_01`](https://polyhaven.com/a/plastic_crate_01) (PierreB3D), [`metal_toolbox`](https://polyhaven.com/a/metal_toolbox) (Mateusz Sadek), [`exterior_aircon_unit`](https://polyhaven.com/a/exterior_aircon_unit) (Monsta3D), [`utility_box_01`](https://polyhaven.com/a/utility_box_01) (James Ray Cock), [`painted_wooden_bench`](https://polyhaven.com/a/painted_wooden_bench) (Kirill Sannikov) | CC0 |
+| The driver's body under the suit and helmet, and the people beside the track with their faces and clothes. The base mesh and skeleton are in `art/mh/` | [MakeHuman](http://www.makehumancommunity.org) team, Data Collection AB, Joel Palmius, Jonas Hauquier | CC0 ([text](../art/mh/LICENSE.ASSETS.md)) |
 
-The track is a real one, Trackhouse Motorplex in Mooresville, North Carolina. The game only calls it "Mooresville" and shows no logo of it. Ask the owner before using its name.
+CC0 asks for no credit. We name the people because they earned it.
+
+## Ours
+
+| What | How it was made |
+|---|---|
+| Kart, helmet, suit, buildings, barriers, vans, cars and trailers | Modelled for this game in Blender and by script (`tools/`, `art/`) |
+| Fronts, galleries and lanterns in the cities | Drawn by our own shaders and `tools/city.py`. No photo is in the game. Where houses look like the real ones, we only looked at photos on [Wikimedia Commons](https://commons.wikimedia.org) for things like the number of storeys and the colours. `fronts.json` in the folder of a city names the photos |
+| Engine, tyres and all other sounds | Computed by `tools/sounds.py` |
+| Sponsors, kart brands and driver names | Made up. Any likeness to a real one is chance |
+| The voices of the engineer and the commentator | Computer voices of invented people, imitating nobody. Made by `tools/voice.py` with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache 2.0); the commentator starts from a clip made with [Ming 3.0](https://huggingface.co/inclusionAI) (MIT). Older versions in the history were made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). None of these models is in this repository |
+
+## Real places
+
+The first track is modelled on Trackhouse Motorplex in Mooresville, North Carolina. The game calls it only "Mooresville" and shows no logo of it. The game is not connected with the track, its owners, or any of the cities.

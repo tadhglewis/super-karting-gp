@@ -9,7 +9,8 @@ from shapely.geometry import Polygon,LineString,Point
 from shapely.ops import unary_union
 from PIL import Image
 IN,OUT=sys.argv[1:3]; W=json.load(open(IN+'/place.json')); os.makedirs(OUT+'/data',exist_ok=True); os.makedirs(OUT+'/art',exist_ok=True); os.makedirs(OUT+'/world',exist_ok=True)
-H0=np.load(IN+'/ground.npz')['h'].astype(float); BASE=np.percentile(H0,1); H0=H0-BASE; B=json.load(open(IN+'/buildings.json')); polys=[Polygon(b['p']).buffer(0) for b in B]; U=unary_union([q for q in polys if q.distance(LineString(W['route']+W['route'][:1]))<45]).simplify(.05)
+H0=np.load(IN+'/ground.npz')['h'].astype(float); BASE=np.percentile(H0,1); H0=H0-BASE; B=json.load(open(IN+'/buildings.json')); B=[b for b in B if not any(Point(q).distance(Polygon(b['p']).buffer(0))<.3 for q in W.get('skip',[]))]; polys=[Polygon(b['p']).buffer(0) for b in B];      # `skip`: a corner of each thing the map calls a house but that hangs over the street
+U=unary_union([q for q in polys if q.distance(LineString(W['route']+W['route'][:1]))<45]).simplify(.05)
 def at(A,x0,y0,r,p):
     p=np.asarray(p,float); u=(p[...,0]-x0)/r-.5; v=(p[...,1]-y0)/r-.5; h,w=A.shape; u=np.clip(u,0,w-1.001); v=np.clip(v,0,h-1.001); i=u.astype(int);j=v.astype(int);u=u-i;v=v-j
     return (A[j,i]*(1-u)+A[j,i+1]*u)*(1-v)+(A[j+1,i]*(1-u)+A[j+1,i+1]*u)*v
