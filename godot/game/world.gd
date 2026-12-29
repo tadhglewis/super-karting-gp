@@ -41,7 +41,7 @@ func _materials() -> void:
 	mats.iron = shader("pack", {pack = tex("iron"), noise = noise, scale = 0.36, colour = Color(0.86, 0.86, 0.85), rough = 0.5, metal = 0.1, dirt = 0.25})
 	mats.shutter = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.32, colour = Color(0.9, 0.9, 0.9), rough = 0.45, dirt = 0.3})
 	mats.concrete = shader("pack", {pack = tex("concrete"), noise = noise, scale = 0.5, colour = Color(0.72, 0.71, 0.68), rough = 0.85, dirt = 0.5})
-	mats.cloth = shader("pack", {pack = tex("cloth"), noise = noise, scale = 1.6, rough = 0.9, dirt = 0.2, depth = 0.4}); 
+	mats.cloth = shader("tent", {cloth = tex("cloth"), noise = noise}); 
 	mats.steel = plain(Color.WHITE, 0.42, 0.6)
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.window = shader("window", {noise = noise}); mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
@@ -115,7 +115,7 @@ static func _col(b: PackedByteArray) -> PackedColorArray: return b.to_color_arra
 
 func _sky() -> void:
 	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(SUN_FROM, Vector3.ZERO); sun.light_color = Color(1.0, 0.82, 0.60); sun.light_energy = 2.35; sun.light_angular_distance = 0.6
-	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if light else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.shadow_enabled = true; sun.shadow_opacity = 0.84; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if light else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 40.0 if light else 80.0; sun.directional_shadow_split_1 = 0.045; sun.directional_shadow_split_2 = 0.14; sun.directional_shadow_split_3 = 0.42; sun.directional_shadow_blend_splits = false; sun.directional_shadow_fade_start = 0.8; sun.shadow_bias = 0.03; sun.shadow_normal_bias = 1.2; sun.shadow_blur = 1.0
 	var big := RenderingServer.get_current_rendering_method() == "forward_plus"
 	env = Environment.new(); var sky := Sky.new(); sky.radiance_size = Sky.RADIANCE_SIZE_64 if light else Sky.RADIANCE_SIZE_256

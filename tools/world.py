@@ -238,9 +238,17 @@ for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,
     c=np.array([x0,n0],float)
     if edge_gap(*c)<5: continue
     ax=np.array([.5,.866]); o=np.array([-ax[1],ax[0]]); h=land(*c); W=1.75; col=[(.75,.06,.05),(.08,.16,.40),(.85,.85,.83),(.06,.06,.07),(.90,.62,.06)][i%5]; q=[c-ax*W-o*W,c+ax*W-o*W,c+ax*W+o*W,c-ax*W+o*W]; top=np.array([c[0],h+3.3,c[1]])
-    for k in range(4):
-        a,b=q[k],q[(k+1)%4]; A=np.array([a[0],h+2.35,a[1]]); BB=np.array([b[0],h+2.35,b[1]]); nrm=(1,1,1); cl.quad([A,BB,top,top],col=col); cl.quad([A-[0,.28,0],BB-[0,.28,0],BB,A],col=col); st.box([a[0],h-.05,a[1]],ax,.045,2.4,.045,(.75,.75,.76))
-        cl.quad([BB,A,top,top],col=np.array(col)*.45)
+    n_t=7; tuck=np.random.default_rng(i+90)
+    for k in range(4):      # Stretched over a frame: it hangs between the poles, with a hem that waves a little
+        a,b=q[k],q[(k+1)%4]; st.box([a[0],h-.05,a[1]],ax,.045,2.4,.045,(.75,.75,.76)); droop=tuck.uniform(.10,.19); ph=tuck.uniform(0,6)
+        def roof(u,v):      # u along the edge, v up to the top
+            e_=a+(b-a)*u; p_=e_*(1-v)+c*v; y_=h+2.36+.96*v-droop*4*v*(1-v)*(.35+.65*4*u*(1-u))-.05*4*u*(1-u)*(1-v); return np.array([p_[0],y_,p_[1]])
+        for iu in range(n_t):
+            u0,u1=iu/n_t,(iu+1)/n_t
+            for iv in range(5):
+                v0,v1=iv/5,(iv+1)/5; dye=np.array(col)*(1-.10*(iu%n_t in(0,n_t-1)))*(1.0-.05*((iu+iv)%2)); cl.quad([roof(u0,v0),roof(u1,v0),roof(u1,v1),roof(u0,v1)],col=dye)
+            hem=lambda u:np.array([0,.27+.035*np.cos(u*n_t*np.pi*2+ph)*0+.05*abs(np.sin(u*np.pi*4)),0]); out_=np.array([(b-a)[1],0,-(b-a)[0]])/np.linalg.norm(b-a)*.03
+            cl.quad([roof(u0,0)-hem(u0)+out_*np.sin(u0*19+ph),roof(u1,0)-hem(u1)+out_*np.sin(u1*19+ph),roof(u1,0),roof(u0,0)],col=np.array(col)*.92)
 for k in (iron,shut,con,glass,win,cl): k.done()
 huts=[]
 # --- vans and trailers in the paddock, posts for the marshals and cones
@@ -480,6 +488,13 @@ for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[
             j=(i+int(F.normal(0,14)/LEN*N))%N; o=(L[j] if side>0 else RR[j])+6+F.exponential(3.0); p=C[j]+LF[j]*side*o
             if free(p,5.5,22) and behind(p,C[j]) and np.hypot(tr[:,0]-p[0],tr[:,1]-p[1]).min()>2.0 and all(np.hypot(*(p-q))>.85 for q,_ in stood):
                 close_={k for q,k in stood if np.hypot(*(p-q))<9}; pick=[k for k in(0,1,2,3,4,6,7,8,10,11,12,13,14,15) if k not in close_] or [int(F.integers(0,4))]; k=int(F.choice(pick)); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); break
+crew=0
+for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,19.2),(31.3,63.7),(35.8,71.2)]):      # Mechanics and families by the tents
+    for t_ in range(F.integers(3,6)):
+        for _ in range(9):
+            p=np.array([x0,n0])+F.normal(0,1,2)*(1.5,1.9)
+            if edge_gap(*p)>6 and all(np.hypot(*(p-q_))>.9 for q_,_ in stood): k=int(F.choice([5,9,0,1,2,6,10,12])); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); crew+=1; break
+print('paddock people',crew)
 for p,inw,H_ in huts: q=p-inw*.15+H_*F.uniform(-.25,.25); person(q,int(F.choice([5,9])),1.0)
 for sm in np.arange(12,LEN,27.):
     for side in (1,-1):
