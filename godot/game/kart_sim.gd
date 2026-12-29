@@ -82,6 +82,8 @@ const WARN := 0.6
 var wear_rate := 1.0
 var grip := 1.0           ## Of the whole track: it rubbers in
 var calm := 0.0           ## The steering help: an unseen hand that keeps the kart from turning faster than the wheel asks. 0 is the bare kart
+var goal := NAN           ## How fast the player wants it to turn, rad/s, when the steering help is on. Nothing for computer drivers, who steer by the wheel alone
+var bite := 20.0          ## The most the four tyres together could push sideways right now, m/s²
 var _slip_x := 0.0
 var _slip_y := PackedFloat32Array([0, 0, 0, 0])
 var _press := PackedFloat32Array([400, 400, 500, 500])   ## The load the rubber has settled into
@@ -148,7 +150,7 @@ func advance(delta: float, steps: int) -> void:
 	var aim := steer * lock + steering * steering_side * 0.05
 	var jack := 0.128 * sin(deg_to_rad(caster)) * (1.0 - 0.75 * frame)
 	var flap := 0.0; for i in 4: flap = maxf(flap, clampf((strain[i] - WARN) / (1.0 - WARN), 0.0, 1.0) * 0.7 + puncture[i])
-	if flap > 0.0: aim += (sin(_phase) * 0.011 * (0.4 + flap) + (puncture[0] - puncture[1]) * 0.03) * minf(vel.length() / 10.0, 1.0)     # A tyre that is coming apart shakes the wheel
+	if flap > 0.0: aim += (sin(_phase) * 0.0022 * (0.4 + flap) + (puncture[0] - puncture[1]) * 0.02) * minf(vel.length() / 10.0, 1.0)     # A tyre that is coming apart shakes the wheel
 	var frame_k := 10000.0 * (1.0 - 0.35 * frame); var frame_c := 230.0; var frame_i := 1.5
 	var r := ratio(); var i_axle := 0.135 + 0.00095 * r * r
 	var brake_force := brake * 420.0 if not backing else 0.0
@@ -251,17 +253,19 @@ func advance(delta: float, steps: int) -> void:
 		# Turn in the kart's own axes, where the inertia is
 		var local := Vector3(turn.dot(right), turn.dot(top), turn.dot(-ahead)) * iv
 		spin += (right * local.x + top * local.y - ahead * local.z) * dt; spin *= 1.0 - 0.25 * dt
-		if calm > 0.0 and v2 > 3.0 and up.y > 0.5:
+		if calm > 0.0 and v2 > 1.5 and up.y > 0.5 and not is_nan(goal) and hang <= 0.0: spin.y += clampf((goal - spin.y) * 22.0, -60.0, 60.0) * calm * dt
+		elif calm > 0.0 and v2 > 3.0 and up.y > 0.5:
 			var ask := clampf(tan(angle) / (A + B) * v2 / (1.0 + v2 * v2 * 0.0016), -23.0 / v2, 23.0 / v2); 
 			if hang > 0.0:     # Turns in further, until the back hangs out as far as a good driver can hold it
-				var out := atan2(vel.dot(right), maxf(vel.dot(ahead), 1.0)) * hang_way; ask = lerpf(ask, hang_way * clampf(17.0 / v2 + (0.31 - out) * 4.5, 0.0, 3.6), minf(hang * 1.3, 1.0))
-			spin.y += clampf((ask - spin.y) * 16.0, -34.0, 34.0) * calm * dt
+				var out := atan2(vel.dot(right), maxf(vel.dot(ahead), 1.0)) * hang_way; ask = lerpf(ask, hang_way * clampf(17.0 / v2 + (0.33 - out) * 7.0, 0.0, 3.6), minf(hang * 1.3, 1.0))
+			spin.y += clampf((ask - spin.y) * 16.0, -34.0, 34.0) * (1.6 if hang > 0.0 else 1.0) * calm * dt
 		if held: vel.x = 0.0; vel.z = 0.0; spin.y = 0.0; axle = minf(axle, 0.0) if false else 0.0
 		pos += vel * dt
 		var w := spin.length()
 		if w > 0.0001: basis = Basis(spin / w, w * dt) * basis
 		road += vel.dot(track.lefts[at]) * dt
-	basis = basis.orthonormalized()
+	basis = basis.orthonormalized(); var hold_ := 0.0; for i in 4: hold_ += mu[i] * load[i]
+	bite = lerpf(bite, clampf(hold_ * inv_m, 2.0, 26.0), minf(delta * 8.0, 1.0))
 	# The floor tray and the frame touch down on kerbs and when it tips
 	_belly(delta, m)
 	wheel_l = vel.dot(ahead) / RADIUS_F; wheel_r = wheel_l

@@ -259,7 +259,7 @@ func _alive() -> void:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i: int in [0, 1, 2, 0, 2, 3, 3, 2, 4, 0, 5, 1, 0, 6, 5, 6, 7, 5, 8, 2, 5, 1, 9, 10]: st.set_uv(Vector2(absf(w[i].x) * 2.0, 0)); st.add_vertex(w[i])
 	for kind: String in ["birds", "drift"]:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = st.commit() if kind == "birds" else _tree(); mm.instance_count = 22 if kind == "birds" else (70 if light else 190)
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = st.commit() if kind == "birds" else _tree(); mm.instance_count = 5 if kind == "birds" else (70 if light else 190)
 		for i in mm.instance_count: mm.set_instance_transform(i, Transform3D()); mm.set_instance_custom_data(i, Color(rng.randf() if kind == "drift" else rng.randf() * 0.16 + (i % 3) * 0.33, rng.randf() if kind == "drift" else (i % 3) * 0.33 + rng.randf() * 0.10, rng.randf(), rng.randf()))
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = shader(kind, {sun_at = SUN_FROM.normalized()} if kind == "drift" else {}); n.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 400, 1800)); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
 

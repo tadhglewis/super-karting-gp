@@ -320,23 +320,21 @@ func _pits(r: Racer, delta: float) -> void:
 					if i < pits.leaves + 45: s_drive(r, i, sqrt(17.0 * 17.0 + 2.0 * 5.5 * maxf(to_go, 0.0)), delta)
 			if _frame % 4 == 0 or r.wants_pit:
 				var near := pits.near(s.pos)
-				if near > pits.leaves and near < pits.leaves + 40 and pits.away(s.pos, near) < 3.2 and pits.gap(s.pos) > 0.3 and s.forward().dot(pits.heads[near]) > 0.5: r.pit = Racer.LANE; r.pit_i = near; r.pit_out = false; r.served = false; r.way = pits.way_in(r.slot % pits.boxes.size()); if r == me: said.emit("pit_in", {})
-		Racer.LANE:
-			var way := pits.out if r.pit_out else pits.path; r.pit_i = pits.near(s.pos, r.pit_i, way); var ends := pits.out_joins if r.pit_out else pits.joins
-			var v := (pits.out_fast if r.pit_out else pits.fast)[r.pit_i]
-			if not r.pit_out:
-				v = maxf(v, sqrt(PitLane.LIMIT * PitLane.LIMIT + 2.0 * 7.0 * maxf(pits.leaves + 24 - r.pit_i, 0.0)) if r.pit_i < pits.leaves + 24 else 0.0)      # Room to slow down after the entry
-				if not r.served and pits.box_at[r.slot % pits.boxes.size()] - r.pit_i < 45: var to_go := (r.way[0] - _flat(PitLane.axle_of(s.pos, s.basis))).dot((r.way[1] - r.way[0]).normalized()); v = minf(v, sqrt(PARK * PARK + 2.0 * 3.5 * maxf(to_go, 0.0)))
-				if not r.served and _start_way(r): r.pit = Racer.PARKING; s.held = true; _roll(r, delta); return
-			elif _busy(r, ends): v = minf(v, maxf(sqrt(2.0 * 3.0 * maxf(ends - 7.0 - r.pit_i, 0.0)), 0.0 if r.pit_i < ends - 5 else 5.0))
-			s.limit = v if not r.pit_out or r.pit_i < ends - 3 else 0.0; s_drive(r, r.pit_i, minf(v, _queue(r)), delta)
-			if r.pit_i >= ends + 20 or (r.pit_i > ends and pits.gap(s.pos) < -1.1):
-				r.pit = Racer.TRACK; s.limit = 0.0; r.wants_pit = false; r.pit_out = false; if r == me: said.emit("pit_out", {})
-				r.served = false; if r.ai: r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
-		Racer.PARKING:
-			var left := r.way.size() * PitLane.STEP - r.way_at; r.way_v = move_toward(r.way_v, minf(PARK, sqrt(2.0 * 2.6 * maxf(left - 0.03, 0.0)) + 0.12), 6.0 * delta); _roll(r, delta)
-			if r.way_at >= r.way.size() * PitLane.STEP - 0.12:
-				r.from_pose = Transform3D(s.basis, s.pos); s.throttle = 0.0; r.pit = Racer.SERVICE; r.clock = 0.0; _plan(r); if r == me: said.emit("service", {})
+				if near > pits.leaves and near < pits.leaves + 40 and pits.away(s.pos, near) < 3.2 and pits.gap(s.pos) > 0.3 and s.forward().dot(pits.heads[near]) > 0.5: r.pit = Racer.LANE; r.pit_i = near; r.pit_out = false; r.served = false; _way_to_box(r); _roll(r, delta); if r == me: said.emit("pit_in", {})
+		# From here to the end of the way out it rolls along one line with one plan for its speed, so nothing jumps and nothing trembles
+		Racer.LANE, Racer.PARKING, Racer.LEAVING:
+			var way := pits.out if r.pit_out else pits.path; var ends := pits.out_joins if r.pit_out else pits.joins; r.pit_i = pits.near(s.pos, r.pit_i if r.pit != Racer.LEAVING else -1, way); var left := r.way.size() * PitLane.STEP - r.way_at
+			var v := r.way_max[mini(int(r.way_at / PitLane.STEP), r.way_max.size() - 1)]
+			if r.pit != Racer.PARKING: v = minf(v, _queue(r))
+			if r.pit == Racer.LANE and r.pit_out and _busy(r, ends): v = minf(v, sqrt(2.0 * 3.0 * maxf(ends - 7.0 - r.pit_i, 0.0)) if r.pit_i < ends - 5 else 5.0)
+			var was := r.way_v; r.way_v = move_toward(r.way_v, v, (6.5 if v < r.way_v else 3.6) * delta); var push := (r.way_v - was) / delta
+			s.throttle = move_toward(s.throttle, clampf(0.12 + push * 0.18, 0.0, 0.8), delta * 4.0); s.brake = move_toward(s.brake, clampf(-push * 0.14 - 0.1, 0.0, 0.8), delta * 4.0); s.limit = 0.0; _roll(r, delta); s.shake = lerpf(s.shake, 0.06 * minf(r.way_v / 10.0, 1.0), 0.1); s.kerb = 0.0
+			match r.pit:
+				Racer.LANE when not r.pit_out: if left < r.way_box: r.pit = Racer.PARKING
+				Racer.PARKING:
+					if left < 0.12: r.from_pose = Transform3D(s.basis, s.pos); s.throttle = 0.0; s.brake = 0.0; r.pit = Racer.SERVICE; r.clock = 0.0; _plan(r); if r == me: said.emit("service", {})
+				Racer.LEAVING: if r.way_at > r.way_box: r.pit = Racer.LANE; r.clock = 0.0; r.wants_pit = false
+				Racer.LANE: if left < 0.8 or r.pit_i >= ends + 20 or (r.pit_i > ends and pits.gap(s.pos) < -1.1): _hand_back(r)
 		Racer.SERVICE:
 			r.clock += delta; var up := minf(minf(r.clock * 1.5, (r.service - r.clock) * 2.0), 1.0); var p := r.from_pose; p.origin.y += 0.32 * smoothstep(0.0, 1.0, maxf(up, 0.0)); s.pos = p.origin; s.basis = p.basis; s.vel = Vector3.ZERO; s.axle = 0.0; s.wheel_l = 0.0
 			if r.clock >= r.service and not _in_the_way(r):
@@ -344,27 +342,50 @@ func _pits(r: Racer, delta: float) -> void:
 				if "repairs" in r.jobs: s.repair(); r.orange_lap = -1
 				if "fuel" in r.jobs: s.fuel = minf(maxf(s.fuel, (laps - r.lap + 1.5) * 0.23 * rate()), KartSim.CAPACITY)
 				if r.jobs.size() > 0: r.stops += 1
-				r.pit = Racer.LEAVING; r.clock = 0.0; r.way = PackedVector2Array([_flat(PitLane.axle_of(r.from_pose.origin, r.from_pose.basis))]); r.way.append_array(pits.way_out(r.slot % pits.boxes.size()).slice(2)); r.way = PitLane.even(r.way); r.way_at = 0.0; r.way_v = 0.0; r.served = true; r.pit_out = true; s.pos = r.from_pose.origin; if r == me: said.emit("pit_go", {})
-		Racer.LEAVING:
-			r.way_v = move_toward(r.way_v, minf(8.0, _queue(r)), 4.2 * delta); s.throttle = 0.7
-			if r.way_at + r.way_v * delta >= (r.way.size() - 4) * PitLane.STEP:
-				var p := s.pos; var f := s.forward(); var turned := s.steer; s.held = false; s.reset(Vector3(p.x, track.land(p.x, p.z), p.z), atan2(-f.x, -f.z)); s.steer = turned; s.vel = s.forward() * r.way_v; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0)
-				r.pit = Racer.LANE; r.clock = 0.0; r.pit_i = pits.near(s.pos, -1, pits.out); r.wants_pit = false
-			else: _roll(r, delta)
+				r.pit = Racer.LEAVING; r.clock = 0.0; r.served = true; r.pit_out = true; s.pos = r.from_pose.origin; _way_out(r); if r == me: said.emit("pit_go", {})
 
 const PARK := 5.0        ## m/s into the box
 
 static func _flat(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
 
-## At the start of the line into the box? Then that line is bent so that it begins right where the kart is, and pointing its way.
-func _start_way(r: Racer) -> bool:
-	var s := r.sim; var a := _flat(PitLane.axle_of(s.pos, s.basis)); var f := (r.way[1] - r.way[0]).normalized(); var on := (a - r.way[0]).dot(f)
-	var side := Vector2(-f.y, f.x); var e := (a - r.way[0]).dot(side)
-	if on < 0.0 or on > 2.5 or absf(e) > 2.0: return false
-	var fw := _flat(s.forward()); var lean := clampf(fw.dot(side) / maxf(fw.dot(f), 0.3), -0.5, 0.5); var i0 := clampi(int(on / PitLane.STEP), 0, 25); var n := 60
-	for i in range(i0, i0 + n):
-		var t := float(i - i0) / n; r.way[i] += side * (e * (1.0 + 2.0 * t) + lean * n * PitLane.STEP * t) * (1.0 - t) * (1.0 - t)
-	r.way = PitLane.even(r.way.slice(i0)); r.way_at = maxf(on - i0 * PitLane.STEP, 0.0); r.way_v = s.speed(); return true
+## One line from where the kart is, down the lane and into its box.
+func _way_to_box(r: Racer) -> void:
+	var s := r.sim; var box := pits.way_in(r.slot % pits.boxes.size()); var w := PackedVector2Array(); var stop := pits.near(Vector3(box[0].x, 0, box[0].y)) - 3
+	for i in range(maxi(r.pit_i - 4, 0), stop): w.append(_flat(pits.path[i]))
+	w.append_array(box); w = _smooth(PitLane.even(w), 12, box.size() - 20); r.way_box = box.size() * PitLane.STEP
+	# It begins right where the kart is and points its way, and is on the line after fifteen metres
+	var a := _flat(PitLane.axle_of(s.pos, s.basis)); var i0 := 0; for i in mini(w.size() - 160, 90): if w[i].distance_squared_to(a) < w[i0].distance_squared_to(a): i0 = i
+	w = w.slice(i0); var f := (w[4] - w[0]).normalized(); var side := Vector2(-f.y, f.x); var e := (a - w[0]).dot(side); var fw := _flat(s.forward()); var lean := clampf(fw.dot(side) / maxf(fw.dot(f), 0.3), -0.5, 0.5); var n := mini(150, w.size() - 20)
+	for i in n: var t := float(i) / n; w[i] += side * (e * (1.0 + 2.0 * t) + lean * n * PitLane.STEP * t) * (1.0 - t) * (1.0 - t)
+	r.way = PitLane.even(w); r.way_at = maxf((a - w[0]).dot(f), 0.0); r.way_v = maxf(s.speed(), 4.0); s.held = true; _pace(r, 0.0, r.way_box, pits.leaves + 22 - r.pit_i, 0)
+
+## Out of the box, along the second lane and back to the track.
+func _way_out(r: Racer) -> void:
+	var w := PackedVector2Array([_flat(PitLane.axle_of(r.from_pose.origin, r.from_pose.basis))]); var out := pits.way_out(r.slot % pits.boxes.size()); w.append_array(out.slice(2)); r.way_box = w.size() * PitLane.STEP
+	var e := w[-1]; for i in range(pits.near(Vector3(e.x, 0, e.y), -1, pits.out) + 2, pits.out.size()): w.append(_flat(pits.out[i]))
+	r.way = _smooth(PitLane.even(w), 12, 0, 25); r.way_at = 0.0; r.way_v = 0.0; r.sim.held = true; _pace(r, 16.0, 0.0, 0, pits.out.size() - pits.out_joins + 6)
+
+## Rounds off a line that has a point at every STEP, but not its last `keep` and first `hold` points.
+static func _smooth(w: PackedVector2Array, wide: int, keep: int, hold := 0) -> PackedVector2Array:
+	for turn in 2:
+		var sum := PackedVector2Array([Vector2.ZERO]); for p in w: sum.append(sum[-1] + p)
+		for i in range(1, w.size() - 1): var k := mini(mini(wide, i - hold), w.size() - 1 - maxi(keep, 0) - i); if k > 0: w[i] = (sum[i + k + 1] - sum[i - k]) / (2 * k + 1)
+	return w
+
+## How fast each point of the line can be taken, with room to slow down for what comes. `slow`: metres left at which it is in its box, `free` and `off`: metres at the start and the end without the limit.
+func _pace(r: Racer, last: float, slow: float, free: float, off: float) -> void:
+	var w := r.way; var n := w.size(); r.way_max.resize(n)
+	for i in n:
+		var a := (w[mini(i + 8, n - 1)] - w[mini(i, n - 9)]).angle(); var b := (w[maxi(i, 8)] - w[maxi(i - 8, 0)]).angle(); var bend := absf(angle_difference(a, b)) / 0.8; var x := i * PitLane.STEP; var left := (n - i) * PitLane.STEP
+		r.way_max[i] = minf(sqrt(7.0 / maxf(bend, 0.005)), PARK if left < slow else 24.0 if x < free or left < off else PitLane.LIMIT)
+	r.way_max[n - 1] = last
+	for i in range(n - 2, -1, -1): r.way_max[i] = maxf(minf(r.way_max[i], sqrt(r.way_max[i + 1] * r.way_max[i + 1] + 2.0 * 3.6 * PitLane.STEP)), 0.25)
+
+## The player, or the computer driver, steers again.
+func _hand_back(r: Racer) -> void:
+	var s := r.sim; var p := s.pos; var f := s.forward(); var turned := s.steer; s.held = false; s.reset(Vector3(p.x, track.land(p.x, p.z), p.z), atan2(-f.x, -f.z)); s.steer = turned; s.vel = s.forward() * r.way_v; s.pos -= s.vel / 60.0; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0)
+	r.pit = Racer.TRACK; s.limit = 0.0; r.wants_pit = false; r.pit_out = false; r.served = false; if r == me: said.emit("pit_out", {})
+	if r.ai: r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 
 ## Rolls the kart along its line: the rear axle stays on it, the front wheels point where it bends, so nothing slides.
 func _roll(r: Racer, delta: float) -> void:

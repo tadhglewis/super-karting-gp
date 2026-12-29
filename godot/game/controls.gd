@@ -28,7 +28,12 @@ var _tilt_from := 0.0
 var _tilt_ready := false
 var _tilt_hear: JavaScriptObject
 var _shape := {}
-var _soft := 0.0
+var _loose := 0.0         ## How much of its grip the loaded rear tyre uses, and how much of that sideways
+var _side := 0.0
+var _along := 0.0
+var _ease := 1.0
+var _drive := 1.0
+var _asked := 0.0         ## What you ask for, after the keys were made smooth
 var _turned := 0.0        ## Seconds the steering has been well over
 var _braked := false
 var _still := 0.0
@@ -124,19 +129,21 @@ func read(delta: float, s: KartSim) -> void:
 		back = _key([KEY_B, KEY_SHIFT]); digital = true
 	_view.visible = driving and device == TOUCH
 	if _view.visible: _view.queue_redraw()
-	# Full lock at speed would only slide the front tyres, so the wheel turns no further than the tyres can use
-	var v := s.speed(); var need := atan(1.04 * (23.0 if help == 0 else 21.0) / maxf(v * v, 12.0)) * (1.0 + v * v * 0.0011) + (0.075 if help == 0 else 0.022); var most := clampf(need / 0.40, 0.12, 1.0)
-	if help == 0: most = lerpf(1.0, most, 0.5)
-	var asked := clampf(want * sense, -1.0, 1.0); want = asked * most
-	s.calm = [0.0, 0.6, 1.0][help]
-	if help > 0 and v > 4.0:     # Never turns the front wheels further than their tyres can bite: past that a key held down only ploughs, and the back comes round. In a slide this steers against it, as a practised hand would
-		var ahead := maxf(s.vel.dot(-s.basis.z), 2.0); var goes := atan((-s.vel.dot(s.basis.x) + s.spin.y * KartSim.A) / ahead); var bite := 0.150 if help == 1 else 0.135
-		want = clampf(want, (goes - bite) / 0.40, (goes + bite) / 0.40)
-		var over := absf(s.spin.y) - 21.0 / v; if over > 0.0 and want * s.spin.y > 0.0: want = signf(want) * maxf(absf(want) - over * (0.30 if help == 1 else 0.42), 0.0)     # Turning faster than it can keep up
-	want = clampf(want, -1.0, 1.0)
-	var rate := (3.4 if absf(want) > absf(steer) and want * steer >= 0.0 else 5.5) if digital else 14.0
-	rate *= lerpf(1.0, 0.62, clampf(v / 30.0, 0.0, 1.0)) if digital else 1.0
-	_soft = lerpf(_soft, want, 1.0 - exp(-delta * (40.0 if digital else 22.0))); steer = move_toward(steer, _soft, rate * delta)
+	var v := s.speed(); var asked := clampf(want * sense, -1.0, 1.0); s.calm = [0.0, 0.85, 1.0][help]; var rear := s.slip[2] if s.load[2] > s.load[3] else s.slip[3]; _loose = lerpf(_loose, rear, 1.0 - exp(-delta * 12.0)); _side = lerpf(_side, absf(s._slip_y[2] if s.load[2] > s.load[3] else s._slip_y[3]) / 0.115, 1.0 - exp(-delta * 14.0))
+	# Keys go from nothing to all the way in a fifth of a second and let go faster than that, so a tap is a small correction at any speed
+	if digital: _asked = move_toward(_asked, asked, delta * (4.4 if asked * _asked >= 0.0 and absf(asked) > absf(_asked) else 8.0))
+	else: _asked = move_toward(lerpf(_asked, asked, 1.0 - exp(-delta * 30.0)), asked, delta * 0.4)
+	if help == 0:     # The wheel itself. It turns no further than halfway to where the front tyres only slide
+		var need := atan(1.04 * 23.0 / maxf(v * v, 12.0)) * (1.0 + v * v * 0.0011) + 0.075; steer = move_toward(steer, _asked * lerpf(1.0, clampf(need / 0.40, 0.12, 1.0), 0.5), delta * (4.0 if digital else 14.0)); s.goal = NAN
+	else:
+		# You say how tight the bend should be, out of what the tyres can do at this speed on this ground, and good hands do the rest: they turn the wheel
+		# until the front tyres push just that hard, and steer against it when the back comes round
+		var side := s.bite * (0.93 if help == 1 else 0.88); _along = lerpf(_along, minf(absf(s.g_force.z) * 9.81, side * 0.6), 1.0 - exp(-delta * 5.0)); var along := minf(_along, side * 0.6); side = sqrt(side * side - along * along * 0.8)
+		var goal := _asked * minf(0.40 * v, side / maxf(v, 1.0)); goal *= 1.0 - clampf((_side - 0.95) * 0.8, 0.0, 0.40); s.goal = goal
+		var share := clampf(absf(goal) * v / maxf(s.bite, 2.0), 0.0, 0.97); var push := share * (0.66 + 0.24 * share * share)      # How far the front tyres must slip for that push, 1 is the most
+		if s.hang > 0.0: push = lerpf(push, 0.62, minf(s.hang * 1.6, 1.0))
+		var ahead := maxf(s.vel.dot(-s.basis.z), 2.0); var goes := atan((-s.vel.dot(s.basis.x) + s.spin.y * KartSim.A) / ahead); var turned := goes + signf(_asked) * push * 0.125 + clampf((goal - s.spin.y) * 0.05, -0.05, 0.05) * (1.0 if s.hang <= 0.0 else 0.0)
+		var plain := atan(goal * 1.04 / maxf(v, 1.0)); steer = move_toward(steer, clampf(lerpf(plain, turned, clampf((v - 4.0) / 4.0, 0.0, 1.0)) / 0.40, -1.0, 1.0), delta * 11.0)
 	gas = move_toward(gas, g, delta * (7.0 if digital or device == TOUCH else 30.0)); brake = move_toward(brake, b, delta * (6.0 if digital or device == TOUCH else 30.0))
 	# Turn in, then tap the brake, and the back steps out. Gas and steering hold it, straightening up lets it grip again
 	if help > 0:
@@ -148,13 +155,13 @@ func read(delta: float, s: KartSim) -> void:
 	else: s.hang = 0.0
 	var out_b := brake
 	if help > 0:    # Eases off before the rear tyres lock or spin
-		var rear := maxf(s.slip[2], s.slip[3])
-		out_b *= lerpf(1.0, 0.30, clampf(maxf(absf(s.g_force.x) / 2.0, absf(steer) / most * 0.9), 0.0, 1.0))
-		if rear > 1.1 and out_b > 0.0: out_b *= clampf(2.0 - rear * 0.9, 0.25 if help == 1 else 0.15, 1.0)
+		# What the bend leaves of the grip goes to the brake, and a little less than that when the back starts to go
+		var spare := maxf(sqrt(maxf(1.0 - pow(absf(s.goal if not is_nan(s.goal) else 0.0) * v / maxf(s.bite, 4.0), 2.0), 0.0)), 0.42) * clampf(1.9 - _loose * 0.75, 0.35, 1.0)
+		_ease = lerpf(_ease, spare, 1.0 - exp(-delta * 10.0)); out_b *= _ease
 	# Keep the brake on once you stand still, and you push the kart back
 	_still = _still + delta if b > 0.3 and g < 0.1 and (v < 0.5 or s.backing) and not s.held else 0.0; s.backing = _still > 0.45
 	s.steer = steer; s.throttle = gas if out_b < 0.05 or help == 0 else 0.0; s.brake = out_b
-	if help > 0 and v < 20.0: s.throttle *= lerpf(1.0, 0.55, clampf((maxf(s.slip[2], s.slip[3]) - 1.25) / 0.6, 0.0, 1.0))
+	_drive = lerpf(_drive, lerpf(1.0, 0.45, clampf((_loose - 1.05) / 0.6, 0.0, 1.0)), 1.0 - exp(-delta * 9.0)); if help > 0: s.throttle *= _drive
 
 func _trigger(a: JoyAxis) -> float: return clampf((Input.get_joy_axis(pad, a) - 0.04) / 0.92, 0.0, 1.0)
 static func _key(list: Array) -> bool: return list.any(func(k: Key) -> bool: return Input.is_physical_key_pressed(k))

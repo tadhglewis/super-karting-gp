@@ -149,11 +149,11 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 
 func _driver(s: KartSim, delta: float) -> void:
 	var angle := s.angle * LOCK + s.kick * 0.00004; var turn := Basis(COLUMN, angle); _linkage(s, angle, delta); (kart.get_node("steering") as Node3D).basis = turn
-	# A driver leans out of the corner, gets thrown about by the bumps, and pushes one shoulder forward to turn the wheel
+	# Hips and legs are held by the seat. Only the back leans a little, and the arms do the steering
 	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, s.angle * 1.1, minf(delta * 5.0, 1.0))
-	var o := _rest[0].origin; var jolt := minf(s.shake, 1.0) * 0.0022 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.UP, angle * 0.13) * Basis(Vector3.BACK, lean.x) * Basis(Vector3.RIGHT, lean.y + jolt), Vector3.ZERO); b.origin = o - b.basis * o
-	rig.set_bone_global_pose(0, b * _rest[0])
-	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look - angle * 0.13) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
+	var o := _rest[12].origin; var jolt := minf(s.shake, 1.0) * 0.0022 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.BACK, lean.x * 0.6) * Basis(Vector3.RIGHT, lean.y * 0.7 + jolt), Vector3.ZERO); b.origin = o - b.basis * o
+	rig.set_bone_global_pose(12, b * _rest[12])
+	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
 	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for a in 2: _arm(a, b, turn)
 
@@ -200,7 +200,7 @@ func _linkage(s: KartSim, angle: float, delta: float) -> void:
 		var from := COLUMN_FOOT + plate * (Vector3(side * 0.014, 0, 0) + hang - COLUMN_WAY * 0.010); var arm := Vector3(side * -0.020, -0.016, 0.105); var to: Vector3 = ends[i] + stub.basis * arm; from = front * from
 		var tie: Node3D = kart.get_node("tie_" + q); var was: Vector3 = ends[i] + arm - (COLUMN_FOOT + Vector3(side * 0.014, 0, 0) + hang - COLUMN_WAY * 0.010); tie.transform = Transform3D(Basis(Quaternion(was.normalized(), (to - from).normalized())), from)
 		kart.get_node("pedal_" + q).transform = _bend(s, -0.665) * Transform3D(Basis(Vector3.RIGHT, -0.24 * (_pedal.x if i == 0 else _pedal.y)), Vector3(side * 0.115, 0.062, -0.665))
-	suit.set_shader_parameter("feet", _pedal * 0.18)
+	suit.set_shader_parameter("feet", _pedal * 0.2)
 
 ## A bent track rod turns one wheel more than the other.
 func wheel_angle(s: KartSim, side: float) -> float: return s.angle + (s.steering * 0.25 if s.steering > 0.2 and side == s.steering_side else 0.0)

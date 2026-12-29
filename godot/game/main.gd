@@ -359,7 +359,7 @@ func _camera(delta: float) -> void:
 	var me := race.me; var v := me.view; var s := me.sim; var speed := s.speed(); var cam_kind: int = opt.camera; var shake: float = opt.shake / 5.0
 	if me.finished and _end_cam > 1.2 or race.phase == Race.OVER: cam_kind = 3
 	v.bare_head = cam_kind == 0; var look_back := controls.back and cam_kind != 3; var kart := v.global_transform.basis
-	_look = lerpf(_look, s.angle * 0.55, minf(delta * 5.0, 1.0)); _basis = _basis.slerp(kart.orthonormalized(), 1.0 - exp(-delta * (18.0 if cam_kind != 1 else 6.0))).orthonormalized()
+	_look = lerpf(_look, clampf(s.spin.y, -2.0, 2.0) * 0.085, minf(delta * 5.0, 1.0)); _basis = _basis.slerp(kart.orthonormalized(), 1.0 - exp(-delta * (18.0 if cam_kind != 1 else 6.0))).orthonormalized()
 	# Eyes and neck even out what the kart does: the view turns with the kart at once, but tips and rises with it slowly
 	var flat := Basis.looking_at(Vector3(-_basis.z.x, 0, -_basis.z.z).normalized()); var tip := (flat.inverse() * kart.orthonormalized()).get_euler(); _tip = _tip.lerp(Vector2(tip.x, tip.z), 1.0 - exp(-delta * 5.0)); var calm := flat * Basis.from_euler(Vector3(_tip.x, 0, _tip.y * 0.6))
 	var lift := v.position.y - track.land(v.position.x, v.position.z); _lift = lift if absf(lift - _lift) > 0.25 else lerpf(_lift, lift, 1.0 - exp(-delta * 9.0)); var still := Vector3(0, _lift - lift, 0)

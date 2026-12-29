@@ -8,25 +8,25 @@ func axis(a: JoyAxis, v: float) -> void: var e := InputEventJoypadMotion.new(); 
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
 	var o := OS.get_cmdline_user_args(); var t := Track.new(); var s := KartSim.new(); s.track = t; s.reset(t.place(-60, 0), t.heading(-60)); c = Controls.new(); root.add_child(c); await process_frame; c.help = int(o[0]); c.device = {keys = 0, pad = 1, slide = 2}[o[1]]; c.pad = 0; var pace := float(o[2]); c.driving = true
-	var line: Array = []; var time := 0.0; var last := 1100.0; var from := 0.0; var laps := 0; var spins := 0; var gone := 0.0; var slid := 0.0; var spun := 0.0; var off := 0; var changes := 0; var was := 0; var held := 0.0; var brain := AiDriver.new(s, pace)
+	var line: Array = []; var time := 0.0; var last := 1100.0; var from := 0.0; var laps := 0; var spins := 0; var gone := 0.0; var slid := 0.0; var spun := 0.0; var off := 0; var changes := 0; var was := 0; var held := 0.0; var feel := 0.0; var brain := AiDriver.new(s, pace)
 	for i in 4: s.temp[i] = 72.0
 	while time < 330.0 and laps < 4:
-		brain.drive(1.0 / 60); var place := t.locate(s.pos, s.at).x + 2.4 + s.speed() * 0.34; var goal := t.place(place, t.at(t.line, place)) - s.pos; var gx := goal.dot(s.basis.x); var gz := goal.dot(-s.basis.z); var bend := -2.0 * gx / maxf(gx * gx + gz * gz, 0.5); var full := clampf(atan(bend * 1.04) * (1.0 + s.speed() * s.speed() * 0.0013) / 0.40, -1.0, 1.0); line.append([full, s.throttle, s.brake])
+		brain.drive(1.0 / 60); var place := t.locate(s.pos, s.at).x + 2.4 + s.speed() * 0.34; var goal := t.place(place, t.at(t.line, place)) - s.pos; var gx := goal.dot(s.basis.x); var gz := goal.dot(-s.basis.z); var bend := -2.0 * gx / maxf(gx * gx + gz * gz, 0.5); var full := clampf(bend / minf(0.40, s.bite * 0.93 / maxf(s.speed() * s.speed(), 1.0)), -1.0, 1.0); line.append([full, s.throttle, s.brake])
 		var w: Array = line[maxi(line.size() - 6, 0)]
 		match o[1]:
 			"keys":
-				var d := was; held -= 1.0 / 60
+				var d := was; held -= 1.0 / 60; feel = lerpf(feel, c._asked, 0.14)
 				if held <= 0.0:
 					d = 0
-					if w[0] > c.steer + 0.05: d = 1
-					elif w[0] < c.steer - 0.05: d = -1
+					if w[0] > feel + 0.06 and w[0] > 0.12: d = 1
+					elif w[0] < feel - 0.06 and w[0] < -0.12: d = -1
 					if d != was: held = 0.07
 				key(KEY_LEFT, d > 0); key(KEY_RIGHT, d < 0); if d != was: changes += 1; was = d
 				key(KEY_UP, w[1] > 0.3); key(KEY_DOWN, w[2] > 0.15)
 			"pad":
-				var vv := s.speed(); var cap := clampf((atan(1.04 * 23.0 / maxf(vv * vv, 12.0)) * (1.0 + vv * vv * 0.0011) + 0.075) / 0.40, 0.12, 1.0); var most := absf(w[0]) / cap; axis(JOY_AXIS_LEFT_X, -signf(w[0]) * clampf(pow(most, 0.67) + 0.1, 0, 1)); axis(JOY_AXIS_TRIGGER_RIGHT, w[1]); axis(JOY_AXIS_TRIGGER_LEFT, w[2])
+				var cap := 1.0; var most := absf(w[0]) / cap; axis(JOY_AXIS_LEFT_X, -signf(w[0]) * clampf(pow(most, 0.67) + 0.1, 0, 1)); axis(JOY_AXIS_TRIGGER_RIGHT, w[1]); axis(JOY_AXIS_TRIGGER_LEFT, w[2])
 			"slide":
-				var vv := s.speed(); var cap := clampf((atan(1.04 * 23.0 / maxf(vv * vv, 12.0)) * (1.0 + vv * vv * 0.0011) + 0.075) / 0.40, 0.12, 1.0); var x: float = -signf(w[0]) * pow(clampf(absf(w[0]) / cap, 0, 1), 0.8); c._view.size = Vector2(1280, 720); c._touch = {0: ["wheel", Vector2.ZERO, Vector2(x * 144.0, 0)]}
+				var cap := 1.0; var x: float = -signf(w[0]) * pow(clampf(absf(w[0]) / cap, 0, 1), 0.8); c._view.size = Vector2(1280, 720); c._touch = {0: ["wheel", Vector2.ZERO, Vector2(x * 144.0, 0)]}
 				if w[1] > 0.3: c._touch[1] = ["gas", Vector2.ZERO, Vector2.ZERO]
 				elif w[2] > 0.15: c._touch[1] = ["brake", Vector2.ZERO, Vector2.ZERO]
 		c.read(1.0 / 60, s); s.advance(1.0 / 60, 4); time += 1.0 / 60

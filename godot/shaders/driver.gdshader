@@ -10,8 +10,8 @@ uniform sampler2D word : filter_linear_mipmap_anisotropic, repeat_disable;     /
 varying vec2 mat; varying vec3 own; varying float rear;
 uniform vec2 feet = vec2(0.0);      // how far each foot has turned about its heel, radians: brake, gas
 void vertex() { mat = COLOR.rg; own = VERTEX; rear = NORMAL.z;
-	float w = smoothstep(-0.535, -0.60, VERTEX.z) * smoothstep(0.30, 0.24, VERTEX.y);
-	if (w > 0.0) { float a = (VERTEX.x < 0.0 ? feet.x : feet.y) * w; vec2 h = vec2(0.045, -0.56); vec2 d = VERTEX.yz - h; VERTEX.yz = h + vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a)); }
+	float w = smoothstep(-0.02, 0.04, (VERTEX.y - 0.103) * 0.761 - (VERTEX.z + 0.480) * 0.654) * smoothstep(-0.38, -0.42, VERTEX.z) * smoothstep(0.42, 0.38, VERTEX.y);
+	if (w > 0.0) { float a = (VERTEX.x < 0.0 ? feet.x : feet.y) * w; vec2 h = vec2(0.045, -0.555); vec2 d = VERTEX.yz - h; VERTEX.yz = h + vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a)); }
 }
 void fragment() {
 	vec3 p = texture(paint, UV).rgb; vec3 r = texture(relief, UV).rgb; vec3 w = texture(cloth, UV * 46.0).rgb;
