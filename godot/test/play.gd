@@ -47,6 +47,9 @@ func _go() -> void:
 		main.controls._touch = {}; main.controls.device = Controls.KEYS; main.race.me.sim.reset(main.track.place(main.race.me.s, 0.0), main.track.heading(main.race.me.s)); main.race.me.sim.vel = main.race.me.sim.forward() * 15.0; await wait(0.2); main._slid = 1.3; main.hud.note_for = 0.0; for i in 5: await process_frame; print(main._slid, " ", main._caught, me.sim.ground, me.pit, main.race.phase, " ", main.hud.note_for)
 		await wait(0.6)
 		print("slid ", top, " note ", main.hud.note, " / ", main.hud.note_sub); await shot("e6")
+	if "turn" in a[1]:     # Through corners, from the seat and from behind, a picture every third of a second
+		main.opt.races = 9; main.opt.cars = 7; main.opt.camera = int(a[2]) if a.size() > 2 else 0; seed(5); main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); while main.race.time < (float(a[3]) if a.size() > 3 else 9.0): await process_frame
+		for i in 12: await shot("u%02d" % i); await wait(0.32)
 	if "temper" in a[1]:   # They break, limp, pit and pay it back, as I would see it
 		main.opt.races = 9; main.opt.cars = 7; main.opt.laps = 3; main.opt.camera = 1; seed(106); main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); var R: Race = main.race; var n := {}
 		R.said.connect(func(k: String, m: Dictionary) -> void: if k in ["grudge", "payback", "even", "justice", "rival_pits", "cracked"]: print("%.1f %s %s" % [R.time, k, m]); n[k] = -0.35)

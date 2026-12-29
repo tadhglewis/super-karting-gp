@@ -55,6 +55,8 @@ var temper := Temper.new(self)
 
 func setup(t: Track, w: World) -> void:
 	track = t; world = w; pits = PitLane.new(t, w.pit, w.boxes); w.pit_signs(pits); flags.resize(w.panels.size())
+	for b in pits.boxes:      # The signal, the wheels and the fuel beside every box
+		for o: Array in [[1.50, -1.92, 0.24], [1.47, 1.02, 0.17], [1.47, -1.22, 0.16]]: var at := b * Vector3(o[0], 0, o[1]); w.walls.append([at.x - 0.05, -at.z, at.x + 0.05, -at.z, 2, o[2]])
 	for k in w.walls.size():
 		var q: Array = w.walls[k]; var a := Vector2(q[0], -q[1]); var b := Vector2(q[2], -q[3]); var lo := a.min(b) - Vector2(1.6, 1.6); var hi := a.max(b) + Vector2(1.6, 1.6)
 		for x in range(floori(lo.x / 6.0), floori(hi.x / 6.0) + 1): for y in range(floori(lo.y / 6.0), floori(hi.y / 6.0) + 1):
@@ -344,7 +346,8 @@ func _pits(r: Racer, delta: float) -> void:
 					if i < pits.leaves + 45: s_drive(r, i, sqrt(17.0 * 17.0 + 2.0 * 5.5 * maxf(to_go, 0.0)), delta)
 			if _frame % 4 == 0 or r.wants_pit:
 				var near := pits.near(s.pos)
-				if near > pits.leaves and near < pits.leaves + 40 and pits.away(s.pos, near) < 3.2 and pits.gap(s.pos) > 0.3 and s.forward().dot(pits.heads[near]) > 0.5: r.pit = Racer.LANE; r.pit_i = near; r.pit_out = false; r.served = false; _way_to_box(r); _roll(r, delta); _came_in(r)
+				if near > pits.leaves and near < pits.leaves + 40 and pits.away(s.pos, near) < 3.2 and pits.gap(s.pos) > 0.3 and s.forward().dot(pits.heads[near]) > 0.5: _enter(r, near, -1, delta)
+				elif phase == GREEN: _late(r, near, delta * (4.0 if not r.wants_pit else 1.0))
 		# From here to the end of the way out it rolls along one line with one plan for its speed, so nothing jumps and nothing trembles
 		Racer.LANE, Racer.PARKING, Racer.LEAVING:
 			var way := pits.out if r.pit_out else pits.path; var ends := pits.out_joins if r.pit_out else pits.joins; r.pit_i = pits.near(s.pos, r.pit_i if r.pit != Racer.LEAVING else -1, way); var left := r.way.size() * PitLane.STEP - r.way_at
@@ -370,13 +373,38 @@ func _pits(r: Racer, delta: float) -> void:
 				if r.jobs.size() > 0: r.stops += 1
 				r.pit = Racer.LEAVING; r.clock = 0.0; r.served = true; r.pit_out = true; s.pos = r.from_pose.origin; _way_out(r); if r == me: said.emit("pit_go", {})
 
+## Into the lane: from here the kart steers itself.
+func _enter(r: Racer, near: int, box: int, delta: float) -> void:
+	r.pit = Racer.LANE; r.pit_i = near; r.pit_out = false; r.served = false; r.in_pits = 0.0; r.box = box; _way_to_box(r); _roll(r, delta); _came_in(r)
+
+func box_of(r: Racer) -> int: return r.box if r.box >= 0 else r.slot % pits.boxes.size()
+
+## Someone who gets to the pits another way than by the way in: across the grass, past a barrier, from anywhere. They are stopped at a box like everyone else.
+## Nobody is taken in for running a little wide where the lane lies close to the track.
+func _late(r: Racer, near: int, delta: float) -> void:
+	var s := r.sim; var last := pits.starts[-1]; var close := near < pits.leaves + 84; var far := pits.away(s.pos, near)
+	if near > last: var k := pits.near(s.pos, -1, pits.out); far = minf(far, Vector2(pits.out[k].x - s.pos.x, pits.out[k].z - s.pos.z).length())
+	var inside := near >= pits.leaves + 40 and near < pits.box_at[-1] + 60 and pits.gap(s.pos) > (0.8 if close else 4.0) and far < (2.4 if close else 8.0); var way := s.forward().dot(pits.heads[near])
+	if not inside: r.in_pits = 0.0; return
+	r.in_pits += delta
+	if near + int(far * 1.6) < last and way > (0.80 if close else 0.10) and r.in_pits > (0.45 if close else 0.12):
+		var own := r.slot % pits.boxes.size(); var pick := own; var need := near + int(far * 1.6)
+		if pits.starts[own] <= need:      # Past your own box: the next one that is free
+			pick = -1
+			for k in pits.boxes.size():
+				if pits.starts[k] > need and (pick < 0 or _taken(pick, r)): pick = k
+		_enter(r, near, pick, delta)
+	elif not close and r.in_pits > (4.0 if s.speed() < 2.0 else 1.6) and r.ghost <= 0.0: r.in_pits = 0.0; rescue(r, "cut")      # Against the traffic, or past every box
+
+func _taken(k: int, but: Racer) -> bool: return racers.any(func(o: Racer) -> bool: return o != but and o.pit in [Racer.LANE, Racer.PARKING, Racer.SERVICE] and not o.pit_out and box_of(o) == k)
+
 const PARK := 5.0        ## m/s into the box
 
 static func _flat(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
 
 ## One line from where the kart is, down the lane and into its box.
 func _way_to_box(r: Racer) -> void:
-	var s := r.sim; var box := pits.way_in(r.slot % pits.boxes.size()); var w := PackedVector2Array(); var stop := pits.near(Vector3(box[0].x, 0, box[0].y)) - 3
+	var s := r.sim; var box := pits.way_in(box_of(r)); var w := PackedVector2Array(); var stop := pits.near(Vector3(box[0].x, 0, box[0].y)) - 3
 	for i in range(maxi(r.pit_i - 4, 0), stop): w.append(_flat(pits.path[i]))
 	w.append_array(box); w = _smooth(PitLane.even(w), 12, box.size() - 20); r.way_box = box.size() * PitLane.STEP
 	# It begins right where the kart is and points its way, and is on the line after fifteen metres
@@ -387,7 +415,7 @@ func _way_to_box(r: Racer) -> void:
 
 ## Out of the box, along the second lane and back to the track.
 func _way_out(r: Racer) -> void:
-	var w := PackedVector2Array([_flat(PitLane.axle_of(r.from_pose.origin, r.from_pose.basis))]); var out := pits.way_out(r.slot % pits.boxes.size()); w.append_array(out.slice(2)); r.way_box = w.size() * PitLane.STEP
+	var w := PackedVector2Array([_flat(PitLane.axle_of(r.from_pose.origin, r.from_pose.basis))]); var out := pits.way_out(box_of(r)); w.append_array(out.slice(2)); r.way_box = w.size() * PitLane.STEP
 	var e := w[-1]; for i in range(pits.near(Vector3(e.x, 0, e.y), -1, pits.out) + 2, pits.out.size()): w.append(_flat(pits.out[i]))
 	r.way = _smooth(PitLane.even(w), 12, 0, 25); r.way_at = 0.0; r.way_v = 0.0; r.sim.held = true; _pace(r, 16.0, 0.0, 0, pits.out.size() - pits.out_joins + 6)
 
@@ -410,7 +438,7 @@ func _pace(r: Racer, last: float, slow: float, free: float, off: float) -> void:
 ## The player, or the computer driver, steers again.
 func _hand_back(r: Racer) -> void:
 	var s := r.sim; var p := s.pos; var f := s.forward(); var turned := s.steer; s.held = false; s.reset(Vector3(p.x, track.land(p.x, p.z), p.z), atan2(-f.x, -f.z)); s.steer = turned; s.vel = s.forward() * r.way_v; s.pos -= s.vel / 60.0; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0)
-	r.pit = Racer.TRACK; s.limit = 0.0; r.wants_pit = false; r.pit_out = false; r.served = false; if r == me: said.emit("pit_out", {})
+	r.pit = Racer.TRACK; r.box = -1; s.limit = 0.0; r.wants_pit = false; r.pit_out = false; r.served = false; if r == me: said.emit("pit_out", {})
 	if r.ai: r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 
 ## Rolls the kart along its line: the rear axle stays on it, the front wheels point where it bends, so nothing slides.
@@ -437,7 +465,7 @@ func _queue(r: Racer) -> float:
 func _in_the_way(r: Racer) -> bool:
 	var i := pits.near(_box_pose(r).origin, -1, pits.out)
 	for o in racers:
-		if o != r and ((o.pit == Racer.LANE and o.pit_out and o.pit_i > i - 16 and o.pit_i < i + 8) or (o.pit == Racer.LEAVING and o.slot % pits.boxes.size() < r.slot % pits.boxes.size())): return true
+		if o != r and ((o.pit == Racer.LANE and o.pit_out and o.pit_i > i - 16 and o.pit_i < i + 8) or (o.pit == Racer.LEAVING and box_of(o) < box_of(r))): return true
 	return false
 
 ## A kart on the track is about to come past the end of the pits. Waits seven seconds at most.
@@ -461,11 +489,11 @@ func s_drive(r: Racer, i: int, speed: float, delta: float) -> void:
 		else: r.sim.throttle = 0.6; r.sim.brake = 0.0
 
 func _box_pose(r: Racer) -> Transform3D:
-	var b := pits.boxes[r.slot % pits.boxes.size()]; return Transform3D(b.basis, b.origin + Vector3(0, KartSim.height(), 0))
+	var b := pits.boxes[box_of(r)]; return Transform3D(b.basis, b.origin + Vector3(0, KartSim.height(), 0))
 
 func _plan(r: Racer) -> void:
 	var s := r.sim; r.jobs = []; var t := 1.0; var worst := maxf(maxf(s.wear[0], s.wear[1]), maxf(s.wear[2], s.wear[3])); var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
-	if long or worst > 0.4 or flat: r.jobs.append("tyres"); t += 4.5
+	if long or worst > 0.4 or flat or r.who == Racer.ME: r.jobs.append("tyres"); t += 4.5
 	var broken := s.bumper + s.steering + s.bent_axle + s.frame + s.engine
 	if broken > 0.15: r.jobs.append("repairs"); t += 1.5 + broken * 1.6
 	var need := (laps - r.lap + 1.5) * 0.23 * rate() - s.fuel
