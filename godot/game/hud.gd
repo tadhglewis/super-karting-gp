@@ -126,7 +126,7 @@ func _names(x: float, y: float, touch: bool) -> void:
 	for i in range(from, from + show):
 		var r := list[i]; var mine := r == race.me; var ry := y + 3 + (i - from) * row
 		if mine: _pen.draw_rect(Rect2(x, ry, 206, row), Color(1, 1, 1, 0.13)); _pen.draw_rect(Rect2(x, ry, 3, row), YELLOW)
-		var c := WHITE if mine else Color(WHITE, 0.82); _put(_bold, Vector2(x + 21, ry + 18), str(i + 1), 17, c if mine else SOFT, 1); _pen.draw_rect(Rect2(x + 34, ry + 6, 3, 12), _seen(KartView.LIVERIES[r.livery % 12][0])); _put(_bold if mine else _text, Vector2(x + 44, ry + 18), r.name.left(17), 17, c)
+		var c := WHITE if mine else Color(WHITE, 0.82); _put(_bold, Vector2(x + 21, ry + 18), str(i + 1), 17, c if mine else SOFT, 1); _pen.draw_rect(Rect2(x + 34, ry + 6, 3, 12), _seen(KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0])); _put(_bold if mine else _text, Vector2(x + 44, ry + 18), r.name.left(17), 17, c)
 		var g := ""
 		if r.pit != Racer.TRACK: g = "PIT"
 		elif r.finished: g = "OUT" if r.out else "FIN"
@@ -167,7 +167,7 @@ func _tags(k: float, me: Racer) -> void:
 		var a := clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - near) / 1.2, 0.0, 1.0) * 0.92; var at := _on(cam, p); var size_ := int(clampf(19.0 - d * 0.22, 12.0, 18.0)); var n := r.name; var w := _bold.get_string_size(n, 0, -1, size_).x
 		var box := Rect2(at + Vector2(-w * 0.5 - 13, -size_ - 3), Vector2(w + 20, size_ + 7))
 		if taken.any(func(q: Rect2) -> bool: return q.intersects(box)): continue      # The nearest one is the one that counts
-		taken.append(box); _box(box, Color(GLASS, 0.50 * a), 4); draw_rect(Rect2(at + Vector2(-w * 0.5 - 8, -size_ + 1), Vector2(4, size_ - 1)), Color(_seen(KartView.LIVERIES[r.livery % 12][0]), a)); _put(_bold, at + Vector2(-w * 0.5 + 1, 0), n, size_, Color(WHITE, a))
+		taken.append(box); _box(box, Color(GLASS, 0.50 * a), 4); draw_rect(Rect2(at + Vector2(-w * 0.5 - 8, -size_ + 1), Vector2(4, size_ - 1)), Color(_seen(KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0]), a)); _put(_bold, at + Vector2(-w * 0.5 + 1, 0), n, size_, Color(WHITE, a))
 		# Who has a score to settle carries a red mark, which beats when they are on their way
 		if m > 0: var c := at + Vector2(-w * 0.5 - 22, -size_ * 0.36); var b := 1.0 if m == 1 else 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.018); draw_circle(c, 7.5 if m == 1 else 7.5 + 2.0 * b, Color(0.90, 0.09, 0.05, a * (0.8 if m == 1 else b))); _put(_bold, c + Vector2(0, 5), "!", 15, Color(WHITE, a), 1); draw_arc(c, 10.5, -PI / 2, -PI / 2 + TAU * maxf(race.temper.anger(r, me), 0.04), 20, Color(1.0, 0.42, 0.30, a), 2.2, true)
 
@@ -225,7 +225,7 @@ func _map_karts(on: Control, r: Rect2) -> void:
 	order.sort()
 	for q: Array in order:
 		var r2: Racer = q[2]
-		var c: Color = KartView.LIVERIES[r2.livery % 12][0]; var at: Vector2 = to.call(r2.sim.pos)
+		var c: Color = KartView.LIVERIES[r2.livery % KartView.LIVERIES.size()][0]; var at: Vector2 = to.call(r2.sim.pos)
 		if near.max() < 5 and at.distance_to(me) < 12.0 + 6.0 * near.max(): var side2 := int((r2.sim.pos - race.me.sim.pos).dot(ahead) < 0.0); at = to.call(t.place(race.me.s + (13.0 + near[side2] * 6.5) / k * (-1.0 if side2 else 1.0), 0.0)); near[side2] += 1      # Close together: lined up in front of your arrow and behind it, so that you see them all
 		on.draw_circle(at, 4.6 if many else 5.8, Color(0.02, 0.02, 0.02, 0.95), true, -1.0, true); on.draw_circle(at, 3.4 if many else 4.3, _seen(c), true, -1.0, true)
 	for q: Array in [[1.35, Color(0.02, 0.02, 0.02, 0.95)], [1.0, YELLOW]]: var u: float = q[0]; on.draw_colored_polygon(PackedVector2Array([me + go * 9 * u, me + (-go * 6 + out * 5.6) * u, me - go * 3 * u, me + (-go * 6 - out * 5.6) * u]), q[1])

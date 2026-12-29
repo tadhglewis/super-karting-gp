@@ -15,7 +15,7 @@ var back := false                ## Looking behind
 var driving := false:            ## The touch controls only show while you drive
 	set(on): driving = on; if not on: _touch.clear()
 # Settings
-var help := 1                    ## 0 none, 1 some, 2 a lot
+var help := 1                    ## 0 simulator, 1 realistic, 2 arcade
 var sense := 1.0                 ## Steering strength
 var touch_steer := SLIDE
 var auto_gas := false
@@ -178,10 +178,18 @@ func read(delta: float, s: KartSim) -> void:
 		# A good foot: as hard as the rear tyres hold, less what the bend takes of their grip, and a little off the moment they start to lock. Steady, so that it never pumps
 		var now := rear; var rise := now - _was_slip; _was_slip = now; _weight = lerpf(_weight, s.load[2] + s.load[3], 1.0 - exp(-delta * 7.0)); var bend := minf(absf(s.goal if not is_nan(s.goal) else 0.0) * v / maxf(s.bite, 4.0), 0.94)
 		var most := clampf(_weight * 2.05 * KartSim.RADIUS_R / 260.0, 0.35, 1.0) * maxf(sqrt(1.0 - bend * bend), 0.40) * clampf(1.0 + (1.0 - now) * 0.16 - rise * 0.55, 0.45, 1.12); _ease = lerpf(_ease, most, 1.0 - exp(-delta * (34.0 if most < _ease else 14.0))); out_b = minf(out_b, _ease)
+	if help == 2 and not s.held: var late := _too_fast(s); gas = minf(gas, 1.0 - late); out_b = maxf(out_b, minf(late * 0.75, _ease))      # Arcade brakes along with you
 	# Keep the brake on once you stand still, and you push the kart back
 	_still = _still + delta if b > 0.3 and g < 0.1 and (v < 0.5 or s.backing) and not s.held else 0.0; s.backing = _still > 0.45
 	s.steer = steer; s.throttle = gas if out_b < 0.05 or help == 0 else 0.0; s.brake = out_b
 	_drive = lerpf(_drive, lerpf(1.0, 0.45, clampf((_loose - 1.05) / 0.6, 0.0, 1.0)), 1.0 - exp(-delta * 9.0)); if help > 0: s.throttle *= _drive
+
+## 0 to 1: how much too fast you come up to a corner, if you brake as late as a good driver would.
+func _too_fast(s: KartSim) -> float:
+	var v := s.speed(); if v < 9.0 or s.ground[2] == Track.GRASS or s.forward().dot(s.track.heads[s.at]) < 0.6: return 0.0
+	var worst := 0.0; var from := s.at * s.track.step
+	for k in 10: var room := k * 6.0; worst = maxf(worst, sqrt(maxf(v * v - 2.0 * 7.0 * room, 0.0)) - s.track.at(s.track.speed, from + room) * 0.94)
+	return clampf(worst / 2.5, 0.0, 1.0)
 
 func _trigger(a: JoyAxis) -> float: return clampf((Input.get_joy_axis(pad, a) - 0.04) / 0.92, 0.0, 1.0)
 static func _key(list: Array) -> bool: return list.any(func(k: Key) -> bool: return Input.is_physical_key_pressed(k))

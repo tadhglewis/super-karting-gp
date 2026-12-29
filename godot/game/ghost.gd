@@ -125,7 +125,7 @@ static func read(from: String, t: Track) -> Lap:
 	var word := func(most: int) -> String:
 		var n := clampi(num.call(), 0, most); var w := b.slice(at[0], at[0] + n).get_string_from_utf8(); at[0] += n; return w
 	if num.call() != VERSION: return null
-	var l := Lap.new(); l.long = num.call(); l.time = num.call() / 1000.0; l.number = clampi(num.call(), 0, 99); l.livery = clampi(num.call(), 0, 11); l.style = clampi(num.call(), 0, 4); l.track = word.call(40); l.name = str(word.call(64)).strip_edges().strip_escapes().left(16); var n: int = num.call()
+	var l := Lap.new(); l.long = num.call(); l.time = num.call() / 1000.0; l.number = clampi(num.call(), 0, 99); l.livery = clampi(num.call(), 0, KartView.LIVERIES.size() - 1); l.style = clampi(num.call(), 0, 4); l.track = word.call(40); l.name = str(word.call(64)).strip_edges().strip_escapes().left(16); var n: int = num.call()
 	if l.track != id_of(t) or absi(l.long - roundi(t.length)) > 1 or l.time < t.length / 45.0 or l.time > 600.0 or n < 20 or n > 2410 or absf((n - 1) * STEP - l.time) > 1.0: return null
 	for v in 3:
 		var was := 0; var step := 0; var all := PackedInt32Array()

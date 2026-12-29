@@ -128,7 +128,7 @@ func update(full: float, racers: Array[Racer], eye: Vector3) -> void:
 func shards(where: Vector3, hard: float, racers: Array[Racer]) -> void:
 	for r in racers:
 		if r.sim.pos.distance_to(where) > 2.2: continue
-		var c: Color = KartView.LIVERIES[r.livery % 12][0].srgb_to_linear()
+		var c: Color = KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0].srgb_to_linear()
 		for n in clampi(int((hard - 4.5) * 1.2), 0, 7): puff(where + Vector3(randfn(0, 0.15), 0.15, randfn(0, 0.15)), r.sim.vel * randf_range(0.3, 0.9) + Vector3(randfn(0, 2.0), randf_range(1.0, 4.5), randfn(0, 2.0)), randf_range(0.012, 0.038), 0.0, randf_range(0.8, 1.8), Color(c * randf_range(0.6, 0.9), 1.0) if n % 3 else Color(0.02, 0.02, 0.022))
 	for n in 6: puff(where + Vector3(randfn(0, 0.2), 0.08, randfn(0, 0.2)), Vector3(randfn(0, 1.2), 0.6, randfn(0, 1.2)), 0.22, 1.2, randf_range(0.6, 1.1), Color(0.56, 0.52, 0.45, 0.30))
 

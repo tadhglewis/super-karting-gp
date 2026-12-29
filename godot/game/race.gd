@@ -16,7 +16,9 @@ const RADIUS := 0.60
 const SOFT := [[0.22, 0.45], [0.18, 0.30], [0.34, 0.25], [0.10, 0.35]]   ## How much it bounces and rubs: tyres, plastic, concrete, fence
 const LIMP := 12.0       ## m/s, for a computer driver whose front end is broken
 const WAIT := 40.0        ## Seconds for the others to finish, after the first one did
-const NAMES := ["Dizzy Lindqvist", "Marge Overtaker", "Slick Ricky", "Nonna Turbo", "Bruno Brakes", "Two-Stroke Tina", "Wide Load Walt", "Apex Annie", "Colin Kerb", "Late Lena", "Gravel Gus", "Hairpin Hana"]
+const NAMES := ["Dizzy Lindqvist", "Marge Overtaker", "Slick Ricky", "Nonna Turbo", "Bruno Brakes", "Two-Stroke Tina", "Wide Load Walt", "Apex Annie", "Colin Kerb", "Late Lena", "Gravel Gus", "Hairpin Hana",
+	"Full Send Fiona", "Lockup Larry", "Understeer Uma", "Barry Blowout", "Clutch Clive", "Drift Doris", "Pit Lane Pete", "Greta Grip", "Sideways Sid", "Vera Veloce", "Throttle Theo", "Box Box Bea",
+	"Kingpin Kai", "Slipstream Sue", "Monty Marbles", "Rosa Redline", "Oily Olaf", "Penny Podium", "Chicane Chad", "Tyre Wall Tess"]
 
 var track: Track
 var world: World
