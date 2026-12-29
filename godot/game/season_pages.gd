@@ -16,7 +16,7 @@ func _init(m: Node) -> void: main = m
 
 func _me() -> String: return main.opt.name if main.opt.name else "You"
 static func _th(n: int) -> String: return "%d%s" % [n, "th" if n % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
-static func _where(r: Dictionary) -> String: return "%s, %d laps%s" % [Track.ALL[r.track], int(r.laps), " with a pit stop" if r.long else ""] + (["", ", and it may rain", ", in the rain"][_sky(r)])
+static func _where(r: Dictionary) -> String: return "%s, %d laps%s" % [Track.ALL[r.track], int(r.laps), " with a pit stop" if r.long else ""] + (["", ", in the morning", ", at midday", ", at sunset", ", at night"][clampi(int(r.get("hour", 0)), 0, 4)] + ["", ", and it may rain", ", in the rain"][_sky(r)])
 static func _sky(r: Dictionary) -> int: return clampi(int(r.get("sky", 0)), 0, 2) if Season.rains else Weather.DRY
 
 ## Where the campaign stands. One that is on goes straight to its table.
@@ -37,17 +37,19 @@ func _own() -> void: menu.row("YOUR OWN CHAMPIONSHIP" if all.cup.is_empty() else
 func cup() -> void:
 	var o := all.last_cup; var levels: Array = main.LEVELS; var at := Season.tracks().map(func(id: String) -> String: return Track.ALL[id])
 	menu.show_page("cup", "CHAMPIONSHIP", "Points after every race, most points wins. " + ("All of it at %s." % at[0] if at.size() == 1 else "The tracks take turns: %s." % ", ".join(at)))
-	menu.row("START", func() -> void: all.start_cup(); table(all.cup), true)
+	menu.row("START", func() -> void: all.start_cup(); table(all.cup), true).set_meta("wide", true)
 	menu.option("Races", HOW_MANY, maxi(HOW_MANY.find(int(o.rounds)), 0), func(i: int) -> void: o.rounds = HOW_MANY[i]; all.save()); menu.option("Laps", LAPS, maxi(LAPS.find(int(o.laps)), 0), func(i: int) -> void: o.laps = LAPS[i]; all.save())
 	menu.option("Kind", KINDS, int(o.kind), func(i: int) -> void: o.kind = i; all.save()); menu.option("Other karts", range(1, Season.PEOPLE.size()), int(o.cars) - 1, func(i: int) -> void: o.cars = i + 1; all.save())
+	menu.option("Qualifying", ["Off", "One part", "Three parts"], int(o.quali), func(i: int) -> void: o.quali = i; all.save())
 	if Season.rains: menu.option("Weather", ["Dry", "Mixed", "Rain"], int(o.sky), func(i: int) -> void: o.sky = i; all.save())
+	menu.option("Time of day", Weather.HOURS + ["Mixed"], int(o.hour), func(i: int) -> void: o.hour = i; all.save())
 	menu.option("They are", levels, roundi(float(o.level) * (levels.size() - 1)), func(i: int) -> void: o.level = float(i) / (levels.size() - 1); all.save()); menu.row("BACK", campaign); menu.focus()
 
 ## Between the races: what comes next, what is bent, who has something to say, and the table.
 func table(s: Dictionary) -> void:
 	if Season.over(s): _end(s); return
 	var next := Season.next(s); var n := Season.round_of(s) + 1
-	menu.show_page("season", s.name, "Race %d of %d: %s." % [n, s.rounds.size(), _where(next)] + (" The leader starts last." if n > 1 else "")); menu.row("RACE", func() -> void: _go(s), true).set_meta("wide", true)
+	menu.show_page("season", s.name, "Race %d of %d: %s." % [n, s.rounds.size(), _where(next)] + (" You start from P%d." % (Season.grid(s).find("") + 1) if Season.qualified(s) else (" Qualifying comes first." if Season.quali_left(s) == 1 else " Qualifying comes first, in three parts." if Season.quali_left(s) else (" The leader starts last." if n > 1 else "")))); menu.row("QUALIFYING" if Season.quali_left(s) else "RACE", func() -> void: _go(s), true).set_meta("wide", true)
 	_say(s); var mad := Season.angry(s)
 	if mad: menu.words("Still angry with you: %s." % " and ".join(mad))
 	if Season.broken(s):
@@ -100,9 +102,10 @@ func race() -> void:
 	var s := _coming; var next := Season.next(s); var r: Race = main.race; var o: Dictionary = main.opt; var paint := Season.colours(s, o.livery); main._trial = false; main._by_myself = true; main._beaten = false; if not "quick" in main._debug_word: Engine.max_physics_steps_per_frame = 4
 	r.clear(); r.judge = true; r.practice = false; r.long = next.long; r.laps = int(next.laps); r.level = Season.how_fast(s); r.damage = o.damage; r.gears = o.gears == 1
 	r.sky = _sky(next); r.seed_ = int(next.get("seed", 1)); r.hour = int(next.get("hour", 0))
-	for n: String in Season.grid(s):
-		if n == "": r.add(Racer.ME, _me(), o.number, o.livery, o.style)
-		else: r.add(Racer.COMPUTER, n, Season.PEOPLE[n].number, paint[n], Season.PEOPLE[n].style)
+	var grid := Season.grid(s).map(func(n: String) -> Dictionary: return {who = Racer.ME, name = _me(), number = o.number, livery = o.livery, style = o.style} if n == "" else {who = Racer.COMPUTER, name = n, number = Season.PEOPLE[n].number, livery = paint[n], style = Season.PEOPLE[n].style, talent = Season.PEOPLE[n].talent})
+	if Season.quali_left(s):
+		main.quali.start(grid, Season.quali_left(s), func(list: Array) -> void: all.qualify(s, list.map(func(g: Dictionary) -> String: return "" if g.who == Racer.ME else g.name)); race(), func() -> void: all.equip(s, r)); return
+	main.put(grid)
 	main._begin(false); all.begin(s, r); main.hud.tell("%s, RACE %d OF %d" % [s.name, Season.round_of(s) + 1, s.rounds.size()], "%d laps%s. Go when the red lights go out" % [r.laps, ", and you must stop once" if r.long else ""], 0, 5.5)
 
 ## Under the result of a race: what it was worth. The others may still be on their way, and going on counts them as they are.

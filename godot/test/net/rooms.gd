@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|many|late|loading|rain|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|many|late|loading|qualifying|damage|rain|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -59,6 +59,23 @@ func late() -> void:      # Someone comes in while everyone fights: do they see 
 func loading() -> void:      # The host picks another track, and one player takes long to load it
 	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(false); run(1.0); b.net.enter("FAKES"); c.net.enter("FAKES"); run(1.0); a.net.set_cfg(a.net.cfg.merged({track = "other"}, true)); a.net.track = "other"; a.link.set_mine({t = "other"}); a.net.start(); run(3.0); check(not a.net.busy() and a.net.loading().size() == 2, "waits for those who are loading")
 	b.net.loaded("other"); run(2.0); check(not a.net.busy(), "still waits for Cat"); run(20.0, func() -> bool: return racing(a) and racing(b)); check(racing(b) and not "Cat" in grid_ids() and not c.in_race, "but not for ever"); run(6.0); c.net.loaded("other"); run(3.0); check(racing(c) and a.of("Cat") != null, "Cat comes in once it's loaded")
+
+func qualifying() -> void:      # The best laps decide the grid, also when the host leaves in between
+	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(false); run(1.0); b.net.enter("FAKES"); c.net.enter("FAKES"); run(1.0); a.net.set_cfg({cars = 8, laps = 2, quali = true}); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c))
+	check(ps.all(func(p: TestPlayer) -> bool: return racing(p) and p.race.session == 1), "everyone is in the qualifying"); run(30.0); var d := player("Dan"); d.net.enter("FAKES"); run(4.0); check(racing(d) and d.race.session == 1 and d.race.until == a.race.until, "someone new takes part")
+	c.race.me.best_lap = 5.0; run(0.3); check(a.of("Cat").best_lap != 5.0, "nobody believes a lap of 5 seconds"); c.race.me.best_lap = 0.0
+	var t := run(250.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER)); check(ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER), "over after %.0f s more" % t)
+	run(0.5); var ends := ps.map(func(p: TestPlayer) -> Array: return p.race.order.map(func(r: Racer) -> String: return r.name)); check(ends.all(func(e: Array) -> bool: return e == ends[0]), "the same order for all: %s" % [ends[0]]); print("  laps: ", a.race.order.map(func(r: Racer) -> float: return snappedf(r.best_lap, 0.001))); check(a.race.order.all(func(r: Racer) -> bool: return r.best_lap > 0.0), "and everyone has a lap"); check(a.race.order.all(func(r: Racer) -> bool: return r.best_lap > a.race.record - 0.01), "none shorter than the record of %.2f s" % a.race.record)
+	check(b.net.lined_up() and b.net.next_in() > 5.0, "the race comes in %.0f s" % b.net.next_in()); a.link.close(); ps.erase(a); var e := player("Eve"); e.net.enter("FAKES"); run(25.0, func() -> bool: return racing(b) and b.race.session == 0)
+	run(0.5); check(ps.all(func(p: TestPlayer) -> bool: return racing(p) and p.race.session == 0 and p.race.laps == 2), "the host left, and the race starts all the same"); var grid: Array = room.state.grid.map(func(g: Dictionary) -> String: return g.name); var want: Array = ends[0].filter(func(n: String) -> bool: return n != "Ada"); want = want.filter(func(n: String) -> bool: return n in grid); check(grid.filter(func(n: String) -> bool: return n != "Eve" and n != "Ada") == want and grid.size() == 8, "from the places they earned: %s" % [grid]); check(ps.all(func(p: TestPlayer) -> bool: return p.race.me.slot == grid.find(p.name)), "each in their own")
+	t = run(250.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER)); run(20.0); check(not b.net.busy() and not b.net.lined_up(), "after the race the room waits for the host")
+
+func damage() -> void:      # What breaks on a kart is broken on every screen, until the pits put it back
+	var a := player("Ada"); var b := player("Ben"); a.net.open(false); run(1.0); b.net.enter("FAKES"); run(1.0); a.net.set_cfg({cars = 8, laps = 5}); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b)); run(12.0)
+	var s := a.race.me.sim; var o := b.of("Ada").sim; s.hurt(Vector3(0, 0, -1), 9.0); s.hurt(Vector3(-1, 0, 0.1), 6.0); s.puncture[2] = 1.0; run(0.5)
+	check(s.bumper >= KartSim.OFF and o.bumper >= KartSim.OFF, "the nose is off on both screens"); check(o.pod_l > 0.4 and absf(o.pod_l - s.pod_l) < 0.15 and o.pod_r == 0.0, "the left pod is as broken: %.2f and %.2f" % [s.pod_l, o.pod_l]); check(o.puncture[2] == 1.0, "and the tyre is flat")
+	var c := player("Cat"); c.net.enter("FAKES"); run(4.0); check(racing(c) and c.of("Ada").sim.bumper >= KartSim.OFF and c.of("Ada").sim.puncture[2] == 1.0, "someone who comes in later sees it too")
+	a.race.me.wants_pit = true; var t := run(150.0, func() -> bool: return a.race.me.stops > 0 and a.race.me.pit == Racer.TRACK); run(0.5); check(a.race.me.stops > 0, "in the pits and out again after %.0f s" % t); check([b, c].all(func(p: TestPlayer) -> bool: var k: KartSim = p.of("Ada").sim; return k.bumper < 0.1 and k.pod_l < 0.15 and k.puncture[2] == 0.0), "and whole again for everyone")
 
 func rain() -> void:      # The weather and the tyres are the same for everyone
 	var a := player("Ada"); var b := player("Ben"); a.net.open(false); run(1.0); b.net.enter("FAKES"); run(1.0); a.net.set_cfg(a.net.cfg.merged({sky = 2}, true)); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b)); run(10.0); var c := player("Cat"); c.net.enter("FAKES"); run(8.0)

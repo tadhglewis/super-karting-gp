@@ -5,7 +5,7 @@ extends Control
 
 signal picked(what: String, value: Variant)
 const ROW := 58
-const WIDE := {race = 640.0, home = 520.0, settings = 2000.0, season = 760.0, room = 2000.0, result = 620.0, help = 640.0}      ## How wide a page is on a phone on its side, and otherwise 440
+const WIDE := {race = 640.0, cup = 640.0, home = 520.0, settings = 2000.0, season = 760.0, room = 2000.0, result = 620.0, help = 640.0}      ## How wide a page is on a phone on its side, and otherwise 440
 var main: Node
 var page := ""
 var _col: Flow
@@ -46,11 +46,11 @@ func fit() -> void:
 	var sb: StyleBoxEmpty = _panel.get_theme_stylebox("panel"); var side := 30.0 if not (_low or _up) else 20.0; var wide := 470.0
 	if _up: wide = minf(size.x, 680.0)
 	elif _many and not _low: wide = 760.0
-	elif page == "race" and not _low: wide = 720.0
+	elif page in ["race", "cup"] and not _low: wide = 720.0
 	elif _low: wide = minf(WIDE.get(page, 440.0) + 2 * side, size.x - e.x - e.z)
 	sb.content_margin_left = side + e.x; sb.content_margin_right = side; sb.content_margin_top = (22.0 if not _low else 12.0) + e.y; sb.content_margin_bottom = (20.0 if not _low else 8.0) + e.w
 	if _up: sb.content_margin_top = maxf(e.y, 0.0) + 62.0 * Hud.pt      # Below the button of Devs Listened and the camera
-	_col.cols = 2 if (_low and page in ["home", "race", "settings", "room", "result", "season"]) or (_up and page in ["home", "result", "season"]) or _many or (page == "race" and not _up) else 1; _col.gap = 7.0 if not _low else 6.0; _title.get_parent().custom_minimum_size.y = 58.0 * Hud.pt - sb.content_margin_top + e.y if _low and not _sub.visible else 0.0
+	_col.cols = 2 if (_low and page in ["home", "race", "cup", "settings", "room", "result", "season"]) or (_up and page in ["home", "result", "season"]) or _many or (page in ["race", "cup"] and not _up) else 1; _col.gap = 7.0 if not _low else 6.0; _title.get_parent().custom_minimum_size.y = 58.0 * Hud.pt - sb.content_margin_top + e.y if _low and not _sub.visible else 0.0
 	var tall := 92.0 if not (_low or _up) else (62.0 if _low else 112.0); _logo.custom_minimum_size = Vector2(tall * _logo.texture.get_width() / _logo.texture.get_height(), tall)
 	_panel.position = Vector2.ZERO; _panel.custom_minimum_size = Vector2(minf(wide + (e.x if _low else 0.0), size.x), size.y); _panel.size = _panel.custom_minimum_size; _col.queue_sort(); _shade()
 
@@ -70,7 +70,7 @@ func row(text: String, run: Callable, main_one := false) -> Button:
 		for c in _back.pressed.get_connections(): _back.pressed.disconnect(c.callable)
 		_back.pressed.connect(func() -> void: main.sound.shot("click", 0.6); run.call()); _back.visible = true; if _focus == null: _focus = _back
 		return _back
-	var b := _button(text, main_one); if main_one and page in ["home", "race"]: b.set_meta("wide", true)
+	var b := _button(text, main_one); if main_one and page in ["home", "race", "cup"]: b.set_meta("wide", true)
 	b.pressed.connect(func() -> void: main.sound.shot("click", 0.6); run.call()); b.mouse_entered.connect(func() -> void: if not b.disabled and main.controls.device != Controls.TOUCH: b.grab_focus()); _col.add_child(b)
 	if _focus == null: _focus = b
 	return b

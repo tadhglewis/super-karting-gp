@@ -74,7 +74,7 @@ lay(f*band(z,.345,.058)*(ax<.150),0,0,.045); seam(np.abs(z-.345)-.029,x,f&(ax<.1
 bz=z+.16*ax*ax/.17; lay(b*sm(.512,.514,bz)*(ax<.21),0,0,.045); lay(b*band(bz,.510,.006),0,0,.93); lay(b*band(bz,.502,.007),1,0,0); seam(bz-.506,x,b*1.); seam(ax-.139,z,b*(z<.505)*(z>.40)); seam(x,z,b*(z>.512)); stamp('GRIPP',x,z-.32,b,.13,(0,0,.92),'ExtraBoldItalic',(0,0,.05)); stamp('NOVA TYRES',x,z-.255,b,.15,(0,0,.05),'Bold',(0,0,.9))
 rr=.052
 for t,at,w,c,bk in(('GRIPP',.045,.066,(0,0,.92),(0,0,.045)),('NOVA',.078,.050,(0,0,.05),(0,0,.90)),('LOW SUN',.152,.066,(0,0,.92),None),('SLIPSTREAM',.190,.074,(0,0,.92),None)): stamp(t,a1*rr*-side,-(s1-at),up*(np.abs(a1)<1.2),w,c,'ExtraBoldItalic',bk)
-stamp('SUPER KARTING GP',s2-.070,a2*.042*side,fore*(np.abs(a2)<1.2)*(x>0),.085,(0,0,.93)); stamp('SUPER KARTING GP',-(s2-.070),a2*.042*-side*-1,fore*(np.abs(a2)<1.2)*(x<0),.085,(0,0,.93))
+stamp('SUPER KARTING GP',s2-.070,a2*.042*-side,fore*(np.abs(a2)<1.2)*(x>0),.085,(0,0,.93)); stamp('SUPER KARTING GP',-(s2-.070),a2*.042*-side*-1,fore*(np.abs(a2)<1.2)*(x<0),.085,(0,0,.93))
 for sg,t in((1,'NOVA TYRES'),(-1,'SUPER KARTING GP')):      # read from in front of the kart, down the thigh
     m=leg&(np.sign(x)==sg)&(z>-.30)&(y>.03); stamp(t,-(x-sg*.128),z+.19,m,.074,(0,0,.93),'ExtraBoldItalic',(0,0,.05))
 lay(S*(z>.575)*(ax<.12),0,0,.04)      # balaclava

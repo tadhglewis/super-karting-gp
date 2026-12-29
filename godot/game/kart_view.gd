@@ -157,34 +157,78 @@ func set_revs(rpm: float) -> void:
 	if _dash_in > 0.0 or _dash == null: return
 	_dash_in = 0.05; _dash.render_target_update_mode = SubViewport.UPDATE_ONCE      # Twenty times a second is as quick as the real one
 	for i in revs.size(): revs[i].color.a = 1.0 if rpm > i * 16000.0 / 24.0 else 0.10
-	for i in lights.size(): lights[i].color = Color(0.02, 0.02, 0.02) if rpm < 11500.0 + i * 550.0 else (Color(0.1, 1.0, 0.2) if i < 2 else (Color(1.0, 0.75, 0.05) if i < 4 else Color(1.0, 0.08, 0.05)))
+	for i in lights.size(): lights[i].color = Color(0.02, 0.02, 0.02) if rpm < 11500.0 + i * (550.0 if not _kit else 420.0) else (Color(0.1, 1.0, 0.2) if i < 2 else (Color(1.0, 0.75, 0.05) if i < 4 else Color(1.0, 0.08, 0.05)))
 	if not small.is_empty(): small[0].text = str(int(rpm / 100.0) * 100)
 
-## The number of the gear takes the place of the water temperature on the small screen.
+## On the kart with gears the gear stands beside the speed, as big, in a box of its own.
 var _gear_now := 0
 func show_gear(s: KartSim) -> void:
-	if not s.gears or small.size() < 2 or s.gear == _gear_now: return
-	if _gear_now == 0:
-		for l: Node in small[1].get_parent().get_children(): if l is Label and l.text == "H2O": l.text = "GEAR"
-	_gear_now = s.gear; small[1].text = str(s.gear)
+	if not s.gears or display == null or s.gear == _gear_now: return
+	if _gear_num == null:
+		var v := display.get_parent(); var box := ColorRect.new(); box.color = Color(0.05, 0.045, 0.02); box.position = Vector2(300, 106); box.size = Vector2(120, 99); v.add_child(box)
+		_gear_num = display.duplicate(); _gear_num.position = Vector2(300, 102); _gear_num.size = Vector2(120, 106); _gear_num.add_theme_color_override("font_color", Color(0.80, 0.70, 0.16)); v.add_child(_gear_num); display.size.x = 300
+	_gear_now = s.gear; _gear_num.text = str(s.gear); _dash_in = 0.0
+var _gear_num: Label
 
-## The gear lever: a rod that comes up from the gearbox to a knob beside the steering wheel. Pulled for a gear up, pushed for one down.
-const KNOB := Vector3(0.243, 0.500, -0.085)
-const GEARBOX := Vector3(0.288, 0.105, 0.060)
-var _lever: Node3D
-var _pull := 0.0
-var _had := 1
-func _gear_lever(s: KartSim, delta: float) -> void:
-	if _lever: _lever.visible = s.gears
-	if not s.gears: return
-	if _lever == null:
-		_lever = Node3D.new(); kart.add_child(_lever); _lever.position = GEARBOX; var way := KNOB - GEARBOX; var metal := StandardMaterial3D.new(); metal.albedo_color = Color(0.62, 0.63, 0.65); metal.metallic = 0.9; metal.roughness = 0.34; var black := StandardMaterial3D.new(); black.albedo_color = Color(0.03, 0.03, 0.033); black.roughness = 0.5
-		var add := func(m: Mesh, at: Vector3, mat: Material) -> void: var n := MeshInstance3D.new(); n.mesh = m; n.material_override = mat; n.transform = Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())), at); _lever.add_child(n)
-		var rod := CylinderMesh.new(); rod.top_radius = 0.0055; rod.bottom_radius = 0.0075; rod.height = way.length(); rod.radial_segments = 14; rod.rings = 1; add.call(rod, way * 0.5, metal)
-		var grip_ := CapsuleMesh.new(); grip_.radius = 0.0145; grip_.height = 0.075; grip_.radial_segments = 18; grip_.rings = 6; add.call(grip_, way, black)
-		var foot := CylinderMesh.new(); foot.top_radius = 0.013; foot.bottom_radius = 0.015; foot.height = 0.035; foot.radial_segments = 16; foot.rings = 1; add.call(foot, Vector3.ZERO, black)
-	if s.gear != _had: _pull = 1.0 if s.gear > _had else -1.0; _had = s.gear
-	_pull = move_toward(_pull, 0.0, delta * 6.0); _lever.basis = Basis(Vector3.RIGHT, 0.16 * _pull)
+## The driver's right hand and the gear lever. A hand can't be at the lever the moment you press the button, so it goes there when a change is near, as a driver's does: at high revs, or while braking.
+## Pulled for a gear up, pushed for one down, and the spring brings the lever back to the middle.
+const HAND_OUT := 0.13       ## Seconds from the wheel to the lever
+const HAND_BACK := 0.17
+const STAYS := 0.10          ## and this long it stays there afterwards, in case another gear follows
+var reach := 0.0             ## Where the right hand is: 0 on the wheel, 1 on the lever
+var lever := 0.0             ## Where the lever is: 1 pulled, -1 pushed
+var _clicked := false
+var clicks := 0              ## How often the lever has reached its end. The click you hear goes with it
+var _kit := {}
+var _had := 0
+var _todo := 0               ## Gears that the hand still has to change
+var _stroke := 0.0           ## Seconds since the hand began to pull, 0 when it does not
+var _stay := 0.0
+var _rpm := 0.0
+var _rise := 0.0
+var _open := 0.0
+var _hold := 0.0             ## How far the clutch is pulled
+func _gears(s: KartSim, delta: float) -> void:
+	if not s.gears:
+		if _kit: for n: Node3D in _kit.values(): n.queue_free()
+		_kit = {}; reach = 0.0; return
+	if _had == 0: _had = s.gear; _rpm = s.rpm
+	if s.gear != _had: _todo = clampi(s.gear - _had, -3, 3) if signi(s.gear - _had) != signi(_todo) else clampi(_todo + s.gear - _had, -3, 3); _had = s.gear; _rpm = s.rpm
+	if delta > 0.0: _rise = lerpf(_rise, clampf((s.rpm - _rpm) / delta, -30000.0, 30000.0), minf(delta * 18.0, 1.0)); _rpm = s.rpm
+	var moving := not s.held and s.speed() > 4.0; var soon := false
+	if moving and s.shifting <= 0.0:
+		if s.throttle > 0.3 and s.gear < 6: soon = s.rpm > 11500.0 and s.rpm + maxf(_rise, 0.0) * 0.20 > KartSim.UP_AT
+		elif s.brake > 0.15 and s.gear > 1: soon = s.speed() / KartSim.RADIUS_R * s.in_gear(s.gear - 1) * 9.5493 < 14300.0
+	_stay = STAYS if _todo != 0 or _stroke > 0.0 or soon else _stay - delta; var out := _stay > 0.0 and moving
+	reach = move_toward(reach, 1.0 if out else 0.0, delta / ((HAND_OUT if _todo == 0 else HAND_OUT * 0.55) if out else HAND_BACK))
+	if not moving: _todo = 0
+	if _todo != 0 and _stroke == 0.0 and reach > 0.92: _stroke = 0.0001
+	if _stroke > 0.0:      # In 45 ms to the end, held for a moment, and back
+		_stroke += delta * (1.0 if absi(_todo) < 2 else 1.5); var way := signf(_todo); if _stroke > 0.040 and not _clicked: _clicked = true; clicks += 1
+		lever = way * (smoothstep(0.0, 0.045, _stroke) - smoothstep(0.075, 0.17, _stroke))
+		if _stroke > 0.17 or (absi(_todo) > 1 and _stroke > 0.13): _stroke = 0.0; lever = 0.0; _clicked = false; _todo -= int(way)
+	elif lever != 0.0: lever = move_toward(lever, 0.0, delta * 12.0)
+	_hold = move_toward(_hold, 1.0 if s.held and s.rpm > 1000.0 else 0.0, delta * 5.0)
+
+## The parts only this kart has, and where they are now.
+func _show_kit(distance: float) -> void:
+	if _kit.is_empty():
+		for q: String in ["fixed", "lever", "rod", "arm"]: _kit[q] = GearKit.node(q, q == "lever"); kart.add_child(_kit[q])
+		for q: String in ["clamp", "clutch"]: _kit[q] = GearKit.node(q); kart.get_node("steering").add_child(_kit[q]); _kit[q].position = -COLUMN * 0.072
+		for i in 2:
+			var stub: Node3D = kart.get_node("stub_l" if i == 0 else "stub_r"); var turn_ := Basis(Vector3.UP, PI) if i == 0 else Basis()
+			_kit["disc%d" % i] = GearKit.node("disc"); _kit["caliper%d" % i] = GearKit.node("caliper"); _kit["hose%d" % i] = GearKit.node("hose")
+			for q: String in ["disc", "caliper", "hose"]: var n: Node3D = _kit[q + str(i)]; stub.add_child(n); n.position.x = DISC * (-1.0 if i == 0 else 1.0)
+			_kit["caliper%d" % i].basis = Basis() if i == 1 else Basis.from_scale(Vector3(-1, 1, 1)); _kit["hose%d" % i].basis = _kit["caliper%d" % i].basis; _kit["disc%d" % i].basis = turn_
+	var near := detail == WHOLE; for q: String in ["fixed", "rod", "arm", "clamp", "clutch"]: (_kit[q] as Node3D).visible = near
+	(_kit.lever as Node3D).visible = near or distance < 18.0
+	var swing := Basis(GearKit.AXIS.normalized(), -lever * GearKit.STROKE); (_kit.lever as Node3D).transform = Transform3D(swing, GearKit.PIVOT)
+	if not near: return
+	var foot := GearKit.PIVOT + swing * (GearKit.FOOT - GearKit.PIVOT); var arm := GearKit.ARM - GearKit.SHAFT; var a := asin(clampf((foot.z - GearKit.FOOT.z) / arm.length(), -0.9, 0.9)); var turn := Basis(Vector3.RIGHT, a)
+	(_kit.arm as Node3D).transform = Transform3D(turn, GearKit.SHAFT); var end := GearKit.SHAFT + turn * arm; var way := (end - foot).normalized(); var x := Vector3.UP.cross(way).normalized(); (_kit.rod as Node3D).transform = Transform3D(Basis(x, way.cross(x), way), foot)
+	(_kit.clutch as Node3D).transform = Transform3D(Basis(COLUMN.cross(Vector3.RIGHT), 0.30 * _hold), -COLUMN * 0.072)
+	for i in 2: (_kit["disc%d" % i] as Node3D).basis = Basis(Vector3.RIGHT, -turned) * (Basis(Vector3.UP, PI) if i == 0 else Basis())
+const DISC := 0.030      ## From the kingpin out to the front disc
 
 ## What you see of the steering has weight: hands, wheel and front wheels follow the steering as a mass on a damper, so its hundred small corrections a second do not show.
 var steered := 0.0
@@ -217,7 +261,8 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	if _joined: _choose(s, distance)
 	settle(s.angle, delta); _flap(s, delta, distance); _lean(s, delta)
 	transform = Transform3D(s.basis, s.pos)
-	if _lever and detail != WHOLE: _lever.visible = false
+	if s.gears or _kit: _gears(s, delta)
+	if _kit and detail == STILL: _kit.lever.visible = false
 	if detail == STILL:
 		turned = fmod(turned + s.wheel_l * delta, TAU); axle_turned = fmod(axle_turned + s.axle * delta, TAU); _far = true; _damage(s); return
 	var jack := 0.128 * sin(deg_to_rad(s.caster)) * sin(steered)
@@ -238,12 +283,12 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	var road := s.track.normal(s.pos.x, s.pos.z); var nose := s.basis.z.slide(road).normalized(); var under := Transform3D(Basis(road.cross(nose), road, nose), Vector3(s.pos.x, s.track.land(s.pos.x, s.pos.z) + 0.022, s.pos.z) + nose * 0.05); blob.transform = Transform3D(s.basis, s.pos).affine_inverse() * under; blob.visible = s.pos.y - s.track.land(s.pos.x, s.pos.z) < 0.5
 	if detail == LIGHT:      # The driver moves on every second picture, and nobody sees the frame twist
 		_damage(s); _late += delta; _turn += 1
-		_driver(s, _late); _late = 0.0
+		_driver(s, _late); _late = 0.0; if _kit: _show_kit(distance)
 		return
 	var fair: Node3D = kart.get_node("fairing"); fair.transform = _bend(s, -0.8) * Transform3D(Basis(), Vector3(0, 0.1, -0.8))
 	paint.set_shader_parameter("twist", s.twist); paint.set_shader_parameter("run", fposmod(axle_turned / TAU * 39.0, 1.0)); _damage(s)
 	if distance > 60.0: _far = true; return
-	_far = false; _driver(s, delta); _gear_lever(s, delta)
+	_far = false; _driver(s, delta); if s.gears: _show_kit(distance)
 
 ## Bodywork that is bent, hangs loose or is gone. Each part swings on what still holds it: the air gets under it, bumps and corners throw it about, and it knocks on the road. The shader moves it, on the whole kart and on the light one.
 const PIECES := ["piece_pod_l", "piece_pod_r", "piece_tail"]
@@ -284,12 +329,12 @@ func _flap(s: KartSim, delta: float, distance: float) -> void:
 		elif x <= KartSim.LOOSE or distance > 60.0: _lift[i] = -ROAD[i] * bent * 0.7; _back[i] = 0.035 * bent; _lift_v[i] = 0.0; _back_v[i] = 0.0; _swing[i] = _pose(i, side, 0.0) + shiver * 0.0012 * bent
 		else:
 			_hop(i, s, v, free, delta); _swing[i] = _pose(i, side, free) + shiver * (0.004 + 0.004 * free)
-		var b := Basis.from_euler(_swing[i]); var q := b.get_rotation_quaternion(); var o := _hold(i); var m := o - b * o
+		var b := Basis.from_euler(_swing[i]); var q := b.get_rotation_quaternion(); var o := _held_at(i); var m := o - b * o
 		turn[i] = Vector4(q.x, q.y, q.z, q.w); move[i] = Vector4(m.x, m.y, m.z, 1.0 if i < 4 and x >= KartSim.OFF else 0.0)
 	paint.set_shader_parameter("loose_turn", turn); paint.set_shader_parameter("loose_move", move)
 
 func drags(i: int) -> bool: return _lift[i] < 0.01 - ROAD[i]
-func _hold(i: int) -> Vector3: var o: Vector3 = HOLDS[i]; return Vector3(-o.x * side_[i], o.y, o.z) if i == 2 or i == 3 else o
+func _held_at(i: int) -> Vector3: var o: Vector3 = HOLDS[i]; return Vector3(-o.x * side_[i], o.y, o.z) if i == 2 or i == 3 else o
 func _pose(i: int, side: float, free: float) -> Vector3: return Vector3(-_lift[i], side * _back[i], 0) if i < 2 else Vector3((-0.045 if i == 3 else 0.03) * free, -side * _back[i], side * _lift[i])
 
 ## The loose end is a weight: it lies on the road and drags, every bump and the tyre behind it throw it up, and it falls back and knocks. The faster, the more the air carries it.
@@ -310,7 +355,7 @@ func _hop(i: int, s: KartSim, v: float, free: float, delta: float) -> void:
 ## A part by itself, as it was in the moment when it came off: its shape, its paint, and where it is on the kart.
 func piece(i: int) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = _made[(PIECES + ["piece_nose"])[i]]; var m: ShaderMaterial = paint.duplicate(); m.set_shader_parameter("loose_turn", PackedVector4Array([Vector4(), Vector4(), Vector4(), Vector4(), Vector4()])); m.set_shader_parameter("loose_move", PackedVector4Array([Vector4(), Vector4(), Vector4(), Vector4(), Vector4()])); n.material_override = m
-	var b := Basis.from_euler(_swing[i]); var o := _hold(i); n.transform = global_transform * Transform3D(Basis(), kart.position) * Transform3D(b, o - b * o) * Transform3D(Basis(), Vector3(0, 0.1, -0.8) if i == 3 else Vector3.ZERO); return n
+	var b := Basis.from_euler(_swing[i]); var o := _held_at(i); n.transform = global_transform * Transform3D(Basis(), kart.position) * Transform3D(b, o - b * o) * Transform3D(Basis(), Vector3(0, 0.1, -0.8) if i == 3 else Vector3.ZERO); return n
 
 func _damage(s: KartSim) -> void:
 	var dents := 0.0
@@ -336,9 +381,15 @@ func _arm(a: int, b: Transform3D, turn: Basis) -> void:
 	var u := _bone[a * 5]; var f := _bone[a * 5 + 1]; var w := _bone[a * 5 + 2]; var side := -1.0 if a == 0 else 1.0; var s0 := _rest[u].origin; var e0 := _rest[f].origin; var h0 := _rest[w].origin
 	var l1 := s0.distance_to(e0); var l2 := e0.distance_to(h0); var sh := b * s0
 	var out := (h0 - WHEEL) - COLUMN * COLUMN.dot(h0 - WHEEL); var g0 := WHEEL + out.normalized() * RIM; var grip := WHEEL + turn * (g0 - WHEEL); var along := (turn * COLUMN.cross(out)).normalized()
+	var at_lever := reach if a == 1 else 0.0; var hold_way := Basis(); var hold_at := Vector3.ZERO
+	if at_lever > 0.0:      # How the hand holds the lever: the same fist, round the grip instead of the rim, with the wrist towards the elbow
+		var swing := Basis(GearKit.AXIS.normalized(), -lever * GearKit.STROKE); var d := swing * GearKit.GRIP_WAY.normalized(); var n := Vector3(0.10, 0.02, 1.0); n = (n - d * n.dot(d)).normalized(); var al := COLUMN.cross(out).normalized(); var o0 := al.cross(COLUMN)
+		hold_way = Basis(d, n, d.cross(n)) * Basis(al, COLUMN, o0).inverse(); hold_at = GearKit.PIVOT + swing * (GearKit.GRIP - GearKit.PIVOT) - d * 0.030
 	var roll := 0.0; var hand := Vector3.ZERO; var e := Vector3.ZERO; var hb := turn; var pole := Vector3.ZERO
 	for k in 4:
 		hb = Basis(along, roll) * turn; hand = grip + hb * (h0 - g0)
+		if at_lever > 0.0:      # From the rim to the lever: first up off the rim, then across
+			var u_ := smoothstep(0.0, 1.0, at_lever); hb = Basis(hb.get_rotation_quaternion().slerp(hold_way.get_rotation_quaternion(), u_)); hand = hand.lerp(hold_at + hold_way * (h0 - g0), u_) + (turn * (COLUMN * 0.040 + out.normalized() * 0.030)) * sin(PI * at_lever)
 		var to := hand - sh; var far := to.length(); if k == 0: sh += to / far * clampf((far - (l1 + l2) * 0.93) * 0.8, 0.0, 0.07); to = hand - sh; far = to.length()
 		var d := clampf(far, absf(l1 - l2) + 0.02, l1 + l2 - 0.004); var dir := to / far; var x := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d); var y := sqrt(maxf(l1 * l1 - x * x, 0.0))
 		pole = Vector3(side * 0.62, -0.80, 0.10); pole = (pole - dir * pole.dot(dir)).normalized(); e = sh + dir * x + pole * y
@@ -353,6 +404,10 @@ func _arm(a: int, b: Transform3D, turn: Basis) -> void:
 	for i in 2:
 		var t := _bone[a * 5 + 3 + i]; var part := Basis(axis, twist * (0.38 + 0.38 * i)); rig.set_bone_global_pose(t, Transform3D(fore * part * _rest[t].basis, e + fore * (_rest[t].origin - e0)))
 	rig.set_bone_global_pose(w, Transform3D(hb * _rest[w].basis, hand))
+	if a == 1:      # It is open on the way, and closed round the rim or the grip
+		var open := smoothstep(0.02, 0.30, at_lever) * (1.0 - smoothstep(0.72, 0.98, at_lever)) if at_lever > 0.0 else 0.0
+		if open > 0.0: var al := COLUMN.cross(out).normalized(); suit.set_shader_parameter("fist", Transform3D(hb * Basis(al, COLUMN, al.cross(COLUMN)), hand - hb * (h0 - g0)))
+		if open != _open: _open = open; suit.set_shader_parameter("open", open)
 
 static func _frame(way: Vector3, across: Vector3) -> Basis:
 	var x := way.normalized(); var z := (across - x * across.dot(x)).normalized(); return Basis(x, z.cross(x), z)
@@ -366,7 +421,7 @@ func _bend(s: KartSim, z: float) -> Transform3D:
 
 ## Pedals, and the way from the steering wheel to the front wheels: the column turns a plate, the plate pulls the track rods, and they turn the stub axles.
 func _linkage(s: KartSim, angle: float, delta: float) -> void:
-	_pedal = _pedal.lerp(Vector2(s.brake, s.throttle), minf(delta * 22.0, 1.0)); var ends := [Vector3(-0.395, 0.127, -0.593), Vector3(0.395, 0.127, -0.593)]; var plate := Basis(COLUMN_WAY, angle); var front := _bend(s, -0.593)
+	_pedal = _pedal.lerp(Vector2(s.brake, s.throttle * (1.0 if s.shifting <= 0.0 and lever < 0.3 else 0.15)), minf(delta * 22.0, 1.0)); var ends := [Vector3(-0.395, 0.127, -0.593), Vector3(0.395, 0.127, -0.593)]; var plate := Basis(COLUMN_WAY, angle); var front := _bend(s, -0.593)
 	if detail != WHOLE: suit.set_shader_parameter("feet", _pedal * 0.2); return
 	kart.get_node("pitman").transform = front * Transform3D(plate, COLUMN_FOOT); var hang := Vector3(0, -COLUMN_WAY.z, COLUMN_WAY.y) * LEVER
 	for i in 2:
