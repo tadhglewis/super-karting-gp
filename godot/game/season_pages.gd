@@ -16,7 +16,7 @@ func _init(m: Node) -> void: main = m
 
 func _me() -> String: return main.opt.name if main.opt.name else "You"
 static func _th(n: int) -> String: return "%d%s" % [n, "th" if n % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
-static func _where(r: Dictionary) -> String: return "%s, %d laps%s" % [Track.ALL[r.track], int(r.laps), " with a pit stop" if r.long else ""] + (["", ", and it may rain", ", in the rain"][_sky(r)])
+static func _where(r: Dictionary) -> String: return "%s, %d laps%s" % [Track.ALL[r.track], int(r.laps), " with a pit stop" if r.long else ""] + (["", ", in the morning", ", at midday", ", at sunset", ", at night"][clampi(int(r.get("hour", 0)), 0, 4)] + ["", ", and it may rain", ", in the rain"][_sky(r)])
 static func _sky(r: Dictionary) -> int: return clampi(int(r.get("sky", 0)), 0, 2) if Season.rains else Weather.DRY
 
 ## Where the campaign stands. One that is on goes straight to its table.
@@ -41,6 +41,7 @@ func cup() -> void:
 	menu.option("Races", HOW_MANY, maxi(HOW_MANY.find(int(o.rounds)), 0), func(i: int) -> void: o.rounds = HOW_MANY[i]; all.save()); menu.option("Laps", LAPS, maxi(LAPS.find(int(o.laps)), 0), func(i: int) -> void: o.laps = LAPS[i]; all.save())
 	menu.option("Kind", KINDS, int(o.kind), func(i: int) -> void: o.kind = i; all.save()); menu.option("Other karts", range(1, Season.PEOPLE.size()), int(o.cars) - 1, func(i: int) -> void: o.cars = i + 1; all.save())
 	if Season.rains: menu.option("Weather", ["Dry", "Mixed", "Rain"], int(o.sky), func(i: int) -> void: o.sky = i; all.save())
+	menu.option("Time of day", Weather.HOURS + ["Mixed"], int(o.hour), func(i: int) -> void: o.hour = i; all.save())
 	menu.option("They are", levels, roundi(float(o.level) * (levels.size() - 1)), func(i: int) -> void: o.level = float(i) / (levels.size() - 1); all.save()); menu.row("BACK", campaign); menu.focus()
 
 ## Between the races: what comes next, what is bent, who has something to say, and the table.

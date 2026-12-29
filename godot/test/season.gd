@@ -49,7 +49,7 @@ func _club() -> void:
 	print("  ", Season.table(s)); check(int(a.career.best) == int(Season.place(s) <= Season.UP), "the next stage opens for the top three"); check((0 in a.prizes()) == (Season.place(s) <= Season.UP) and s.prizes.size() == a.prizes().size(), "and the prize comes with it"); var b := Season.new(); check(same(b.career, a.career), "the campaign is saved")
 
 func _street(k: int) -> void:
-	DirAccess.remove_absolute(Season.file); var a := Season.new(); a.start_stage(2); var s: Dictionary = a.career.series; check(s.rounds.size() == 3 and s.rounds.all(func(q: Dictionary) -> bool: return q.track in Track.STREET) and s.field.size() == 11, "three street races, twelve karts"); check(s.rounds[-1].track == "new_orleans" and s.rounds[-1].long, "it ends with the long one in New Orleans")
+	DirAccess.remove_absolute(Season.file); var a := Season.new(); a.start_stage(2); var s: Dictionary = a.career.series; check(s.rounds[-1].hour == 4 and s.rounds[0].hour != 4, "the last race of the Street series is at night"); check(s.rounds.size() == 3 and s.rounds.all(func(q: Dictionary) -> bool: return q.track in Track.STREET) and s.field.size() == 11, "three street races, twelve karts"); check(s.rounds[-1].track == "new_orleans" and s.rounds[-1].long, "it ends with the long one in New Orleans")
 	for i in k: s.results.append({order = Season.grid(s), fast = "-"})
 	var tr := Track.new(s.rounds[k].track); var w := World.new(); root.add_child(w); w.track = tr; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(tr.path("world/world.json"))); w.walls = it.walls; w.boxes = it.boxes
 	for p: Array in it.pit: w.pit.append(Vector3(p[0], tr.land(p[0], -p[1]), -p[1]))
