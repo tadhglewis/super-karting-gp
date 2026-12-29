@@ -250,6 +250,7 @@ func _seats() -> void:
 ## The computer kart in the middle of the field: someone new has karts to catch and karts to hold off. -1 when the race is nearly over.
 func _free_seat(grid: Array) -> int:
 	var free := race.order.filter(func(r: Racer) -> bool: return r.slot < grid.size() and _is_computer(r.id) and r.who == Racer.COMPUTER and not grid[r.slot].has("was") and not r.out and not r.finished and r.pit == Racer.TRACK and r.ghost <= 0.0 and r.done < race.laps * race.track.length - 300.0)
+	var going := free.filter(func(r: Racer) -> bool: return r.sim.speed() > 8.0 and not 1.0 in r.sim.puncture); if going: free = going      # Not one that just ran into something
 	return free[free.size() / 2].slot if free else -1
 
 func over() -> void:

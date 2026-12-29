@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|alone|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -37,6 +37,10 @@ func public() -> void:
 func alone() -> void:      # Only me in a public race, and the page is loaded again
 	var a := player("Ada"); a.net.open(true); run(15.0, func() -> bool: return racing(a)); run(20.0); var was := a.race.racers.map(func(r: Racer) -> float: return r.done); a.link.close(); ps.erase(a); run(1.5)
 	var b := TestPlayer.new(root, room, "Ada", 0.05); ps.append(b); b.net.open(false); run(4.0); check(racing(b) and b.net.host(), "back in the race"); var on := range(was.size()).map(func(i: int) -> int: return int(b.race.racers[i].done - was[i])); check(on.all(func(d: int) -> bool: return d > 20 and d < 200), "and every kart is where it should be: %s m further" % [on])
+
+func wreck() -> void:      # Someone drives straight into the fence with the gas down, and then leaves
+	var a := player("Ada"); a.net.open(true); run(1.0); var b := player("Ben"); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); a.drive = func(p: TestPlayer) -> void: p.race.me.ai = AiDriver.new(p.race.me.sim, 0.0); p.race.me.sim.throttle = 1.0; p.race.me.sim.steer = 0.0; p.race.me.sim.brake = 0.0
+	run(20.0); a.link.close(); ps.erase(a); var r := b.of("Ada"); var d := r.done; print("  stands at %.0f m, %.1f m/s" % [r.done, r.sim.speed()]); var t := run(30.0, func() -> bool: return r.done > d + 30.0); check(t < 14.0, "goes on %.1f s after they left" % t)
 
 func drop() -> void:
 	var a := player("Ada"); var b := player("Ben"); a.net.open(true); run(1.0); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); run(12.0)
