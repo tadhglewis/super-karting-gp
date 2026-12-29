@@ -57,8 +57,13 @@ func gap(p: Vector3) -> float:
 func near(p: Vector3, hint := -1, w := path) -> int:
 	var best := 0; var bd := 1e9; var a := 0; var b := w.size()
 	if hint >= 0: a = maxi(hint - 4, 0); b = mini(hint + 14, w.size())
+	else:      # The whole lane: every sixth point first, and then round the best of those
+		for i in range(0, b, 6):
+			var q := w[i]; var d := (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z)
+			if d < bd: bd = d; best = i
+		a = maxi(best - 6, 0); b = mini(best + 7, b)
 	for i in range(a, b):
-		var d := Vector2(w[i].x - p.x, w[i].z - p.z).length_squared()
+		var q := w[i]; var d := (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z)
 		if d < bd: bd = d; best = i
 	return best
 

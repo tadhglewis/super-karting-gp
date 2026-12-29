@@ -9,7 +9,10 @@ from shapely.geometry import Polygon,LineString,Point
 from shapely.ops import unary_union
 from PIL import Image
 IN,OUT=sys.argv[1:3]; W=json.load(open(IN+'/place.json')); os.makedirs(OUT+'/data',exist_ok=True); os.makedirs(OUT+'/art',exist_ok=True); os.makedirs(OUT+'/world',exist_ok=True)
-H0=np.load(IN+'/ground.npz')['h'].astype(float); BASE=np.percentile(H0,1); H0=H0-BASE; B=json.load(open(IN+'/buildings.json')); B=[b for b in B if not any(Point(q).distance(Polygon(b['p']).buffer(0))<.3 for q in W.get('skip',[]))]; polys=[Polygon(b['p']).buffer(0) for b in B];      # `skip`: a corner of each thing the map calls a house but that hangs over the street
+HZ=np.load(IN+'/ground.npz'); H0=HZ['h'].astype(float); REACH=len(H0)//2; BASE=np.percentile(H0,1) if 'level' not in HZ else float(HZ['level']); H0=H0-BASE; BARE=HZ['bare']-BASE if 'bare' in HZ else None; LAWNS=json.load(open(IN+'/lawns.json')) if os.path.exists(IN+'/lawns.json') else []; B=json.load(open(IN+'/buildings.json')); B=[b for b in B if not any(Point(q).distance(Polygon(b['p']).buffer(0))<.3 for q in W.get('skip',[]))]; polys=[Polygon(b['p']).buffer(0) for b in B];      # `skip`: a corner of each thing the map calls a house but that hangs over the street
+for r_ in W.get('ramps',[]):      # Where two streets only meet by steps: from the height at one end of a line down to that at the other, `left` and `right` metres wide, and back to the land over `soft`
+    y_,x_=np.mgrid[-REACH:REACH,-REACH:REACH]+.5; p_,e_=np.array(r_['line'][0],float),np.array(r_['line'][1],float); w_=np.hypot(*(e_-p_)); d_=(e_-p_)/w_; u_=(x_-p_[0])*d_[0]+(y_-p_[1])*d_[1]; v_=-(x_-p_[0])*d_[1]+(y_-p_[1])*d_[0]; z0_,z1_=[float(np.median(H0[int(q[1]+REACH)-3:int(q[1]+REACH)+4,int(q[0]+REACH)-3:int(q[0]+REACH)+4])) for q in (p_,e_)]
+    t_=np.clip(u_/w_,0,1); k_=.2; t_=np.where(t_<k_,t_*t_/(2*k_),np.where(t_>1-k_,1-k_-(1-t_)**2/(2*k_),t_-k_/2))/(1-k_); S_=lambda q:np.clip(q,0,1)**2*(3-2*np.clip(q,0,1)); m_=S_(1-np.maximum(v_-r_['left'],-v_-r_['right'])/r_['soft'])*S_(1+u_/6)*S_(1-(u_-w_)/12); H0=H0*(1-m_)+(z0_+(z1_-z0_)*t_)*m_; BARE=BARE*(1-m_)+(z0_+(z1_-z0_)*t_)*m_ if BARE is not None else None; print('ramp from',round(z0_,1),'to',round(z1_,1),'in',round(w_),'m')
 U=unary_union([q for q in polys if q.distance(LineString(W['route']+W['route'][:1]))<45]).simplify(.05)
 def at(A,x0,y0,r,p):
     p=np.asarray(p,float); u=(p[...,0]-x0)/r-.5; v=(p[...,1]-y0)/r-.5; h,w=A.shape; u=np.clip(u,0,w-1.001); v=np.clip(v,0,h-1.001); i=u.astype(int);j=v.astype(int);u=u-i;v=v-j
@@ -26,11 +29,11 @@ def clear(C,far=16.):
         out.append(r)
     return np.array(out)
 def arcs(V,sharp,rad):
-    out=[]; n=len(V)
+    out=[]; n=len(V); each=dict(zip(sharp,rad)) if isinstance(rad,list) else {}
     for i in range(n):
         a,b,c=V[i-1],V[i],V[(i+1)%n]
         if i not in sharp: out.append(b[None]); continue
-        u=(a-b)/np.hypot(*(a-b)); w=(c-b)/np.hypot(*(c-b)); th=np.arccos(np.clip(u@w,-1,1)); d=rad/np.tan(th/2); m=(u+w)/np.hypot(*(u+w)); o=b+m*rad/np.sin(th/2); p,q=b+u*d,b+w*d; a0=np.arctan2(*(p-o)[::-1]); a1=np.arctan2(*(q-o)[::-1]); da=(a1-a0+np.pi)%(2*np.pi)-np.pi; t=a0+da*np.linspace(0,1,16); out.append(o+rad*np.c_[np.cos(t),np.sin(t)])
+        rad=each.get(i,rad); u=(a-b)/np.hypot(*(a-b)); w=(c-b)/np.hypot(*(c-b)); th=np.arccos(np.clip(u@w,-1,1)); d=rad/np.tan(th/2); m=(u+w)/np.hypot(*(u+w)); o=b+m*rad/np.sin(th/2); p,q=b+u*d,b+w*d; a0=np.arctan2(*(p-o)[::-1]); a1=np.arctan2(*(q-o)[::-1]); da=(a1-a0+np.pi)%(2*np.pi)-np.pi; t=a0+da*np.linspace(0,1,16); out.append(o+rad*np.c_[np.cos(t),np.sin(t)])
     return np.vstack(out)
 V=np.array(W['route'],float); sharp=W['corners']
 legs=[]      # Each street between two corners is moved as a whole, so that it stays straight
@@ -64,7 +67,7 @@ print('lap',round(LEN,1),'half width',np.percentile(np.r_[a,b],[0,10,50,100]).ro
 i=np.arange(n); s_=4; M=coo_matrix((np.r_[np.ones(n),-2*np.ones(n),np.ones(n)],(np.r_[i,i,i],np.r_[(i-s_)%n,i,(i+s_)%n])),(n,n)).tocsr(); al=np.zeros(n)
 for _ in range(2):
     S=vstack([M.multiply(N[:,0][None,:]),M.multiply(N[:,1][None,:]),identity(n)*.004]).tocsr(); al=lsq_linear(S,np.r_[-(M@C[:,0]),-(M@C[:,1]),np.zeros(n)],bounds=(-(b-.95),a-.95),max_iter=30,lsmr_tol='auto',tol=1e-7).x
-al=g1(al,2.5,mode='wrap'); R=C+N*al[:,None]; kr,ds=curv(R); TOP=31.5; up=9.81*g1(np.gradient(g1(at(H0,-400,-400,1.,R),3,mode='wrap'))/ds,3,mode='wrap')      # What a hill takes away or gives
+al=g1(al,2.5,mode='wrap'); R=C+N*al[:,None]; kr,ds=curv(R); TOP=31.5; up=9.81*g1(np.gradient(g1(at(H0,-REACH,-REACH,1.,R),3,mode='wrap'))/ds,3,mode='wrap')      # What a hill takes away or gives
 GRIP=1.95*9.81*(1+1.1*np.minimum(up/9.81,0)); v=np.minimum(np.sqrt(GRIP/np.maximum(abs(kr),1e-4)),TOP)
 for _ in range(3):
     for j in range(2*n-1,-1,-1): j%=n; j2=(j+1)%n; lat=min(1,(v[j2]**2*abs(kr[j2])/GRIP[j2])**2); v[j]=min(v[j],np.sqrt(v[j2]**2+2*(7.+min(up[j],0)*1.2)*np.sqrt(1-lat*.92)*ds[j]))
@@ -82,10 +85,13 @@ K=g1(K,1.2,axis=0,mode='wrap'); corners.sort(); print(len(corners),'corners',[(q
 # ---- the window the fine maps cover
 PT=W['pits']; o=np.array(PT['along'][0],float); e=np.array(PT['along'][1],float); r_=np.array([e[1],-e[0]]); A=lambda u,w: o+e*u+r_*w      # u along the straight, w to its right, away from the houses
 pad=36; x0,y0=np.floor((C.min(0)-pad)/10)*10; x1,y1=np.ceil((C.max(0)+pad)/10)*10; x0,y0,x1,y1=[int(q) for q in (x0,y0,x1,y1)]; print('window',x0,y0,x1,y1)
-near=gf(at(H0,-400,-400,1.,np.stack(np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5),-1)),2.5)
+finer=lambda H,s:gf(at(H,-REACH,-REACH,1.,np.stack(np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5),-1)),s); near=finer(H0,2.5 if BARE is None else 1.5); bare=near if BARE is None else finer(BARE,1.); q_=REACH//2
 if W.get('hill'):      # A street on a hill is level from side to side, whatever a wall or a park beside it does
-    gx,gy=np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5); q=np.c_[gx.ravel(),gy.ravel()]; zc=g1(at(H0,-400,-400,1.,C),3.,mode='wrap'); dd,kk=cKDTree(C).query(q,k=6); w_=1/(dd**2+.5); w_*=dd<dd[:,:1]+4; flat=(zc[kk]*w_).sum(1)/w_.sum(1); m=np.clip((9.5-dd[:,0])/3.5,0,1); m=m*m*(3-2*m); near=(near.ravel()*(1-m)+flat*m).reshape(near.shape); near=gf(near,.8)
-farv=gf(H0,3.)[:800,:800].reshape(200,4,200,4).mean((1,3))
+    gx,gy=np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5); q=np.c_[gx.ravel(),gy.ravel()]; zc=g1(at(H0,-REACH,-REACH,1.,C),3.,mode='wrap'); dd,kk=cKDTree(C).query(q,k=6); w_=1/(dd**2+.5); w_*=dd<dd[:,:1]+4; flat=(zc[kk]*w_).sum(1)/w_.sum(1); m=np.clip((9.5-dd[:,0])/3.5,0,1); m=m*m*(3-2*m); near=(near.ravel()*(1-m)+flat*m).reshape(near.shape); near=gf(near,.8)
+if 'level_out' in W:      # The scan's bumps under the wheels, smoothed along the lap over so many metres; the land beside the road moves with it
+    from scipy.ndimage import gaussian_filter1d; from scipy.spatial import cKDTree
+    z_=at(near,x0,y0,1.,C); dz=gaussian_filter1d(z_,W['level_out'],mode='wrap')-z_; gx_,gy_=np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5); dd_,k_=cKDTree(C).query(np.c_[gx_.ravel(),gy_.ravel()],distance_upper_bound=22.); m_=dd_<22; o_=np.zeros(gx_.size); f_=np.clip((dd_[m_]-9)/13,0,1); o_[m_]=dz[k_[m_]]*(1-f_*f_*(3-2*f_)); near=near+gf(o_.reshape(gx_.shape),1.); print('levelled by at most',round(float(abs(dz).max()),2))
+farv=gf(H0 if BARE is None else BARE,3.).reshape(q_,4,q_,4).mean((1,3))
 # ---- the pits, in the open beside the straight: the way in, eight boxes at an angle, a second lane behind them and the way back (as tools/pits.py)
 HALF=2.8; TURN=np.radians(42); BEND=7.; OVER=7.1; STEP=4.4; COUNT=8; ease=lambda t:t*t*(3-2*t)
 def along(P,step):
@@ -123,6 +129,7 @@ if W.get('gardens'):      # Whatever lies this far from the middle of a street a
         if q['kind'] in ('residential','tertiary','secondary','primary','unclassified','living_street'): cv2.polylines(G,[px(q['p'])],False,2,int(2*W['gardens']/rb),shift=4)
         elif q['kind']=='service': cv2.polylines(G,[px(q['p'])],False,2,int(5/rb),shift=4)
 for q in W['grass']: cv2.fillPoly(G,[px(q)],0,shift=4)
+for q in LAWNS: cv2.fillPoly(G,[px(r) for r in q],0,shift=4)
 f=np.linspace(0,1,4,endpoint=False); fine=np.concatenate([C+(np.roll(C,-1,0)-C)*z for z in f]); fi=np.concatenate([np.arange(n)+z for z in f]); D,j=cKDTree(fine).query(np.c_[X.ravel(),Y.ravel()],distance_upper_bound=9); ok=np.isfinite(D); jo=np.where(ok,j,0); j0=np.floor(fi[jo]).astype(int)%n; lat=((np.c_[X.ravel(),Y.ravel()]-fine[jo])*N[j0]).sum(1)
 aa,bb=a[j0],b[j0]; kerb=((lat>=aa)&(lat<aa+.95)&(K[j0,0]>.5))|((lat<=-bb)&(lat>-bb-.95)&(K[j0,1]>.5)); g=G.ravel(); g[ok&kerb]=3; g[ok&(lat<aa)&(lat>-bb)]=1; G=g.reshape(ny,nx)
 lay=np.zeros_like(G); cv2.polylines(lay,[px(AA),px(BB)],False,1,int(2*(HALF+.4)/rb),shift=4); cv2.fillPoly(lay,[np.concatenate([px(AA[int(first)-6:int(end)]),px(BB[:int(end-first)])[::-1]])],1,shift=4); G[(lay>0)&(G==0)]=2      # Pits are paved, also where they cross a lawn
@@ -133,9 +140,9 @@ def pack(name,H): assert H.max()<65535*TICK-20,'too high for tick'; q=np.clip((H
 pack('near',near); pack('far',farv); open(OUT+'/data/ground.gz','wb').write(gzip.compress(G.tobytes(),9,mtime=0))
 sm=np.arange(n)*step; back=LEN-sm; gb=(back<78)&(back>4); cg=C[gb].mean(0); ax=np.linalg.svd(C[gb]-cg)[2][0]; ax=ax*np.sign((T[gb].mean(0)*ax).sum()); lane=np.where(back<100,(ax[0]*(cg[1]-C[:,1])-ax[1]*(cg[0]-C[:,0]))/(ax[0]*N[:,1]-ax[1]*N[:,0]),0)*np.clip((100-back)/15,0,1); print('grid off the middle at most',abs(lane).max().round(2))
 rd=lambda A,k=3:[round(float(q),k) for q in np.ravel(A)]
-json.dump({'length':LEN,'n':n,'c':rd(C),'l':rd(a),'r':rd(b),'z':rd(at(near,x0,y0,1.,C)),'line':rd(al),'v':rd(v,2),'kl':rd(K[:,0],2),'kr':rd(K[:,1],2),'curv':rd(kr,4),'corners':corners,'near':[x0,x1,y0,y1,1.],'far':[-400,400,-400,400,4],'tick':TICK,**{k:[int(np.argmin(np.hypot(*(C-np.array(q,float)).T)))*step for q in W[k]] for k in ('bricks','cable') if k in W},'ground':[x0,x1,y0,y1,rb],'grid':rd(np.r_[cg,ax],5),'lane':rd(lane)},open(OUT+'/data/track.json','w'),separators=(',',':'))
+json.dump({'length':LEN,'n':n,'c':rd(C),'l':rd(a),'r':rd(b),'z':rd(at(near,x0,y0,1.,C)),'line':rd(al),'v':rd(v,2),'kl':rd(K[:,0],2),'kr':rd(K[:,1],2),'curv':rd(kr,4),'corners':corners,'near':[x0,x1,y0,y1,1.],'far':[-REACH,REACH,-REACH,REACH,4],'tick':TICK,**{k:[int(np.argmin(np.hypot(*(C-np.array(q,float)).T)))*step for q in W[k]] for k in ('bricks','cable') if k in W},'ground':[x0,x1,y0,y1,rb],'grid':rd(np.r_[cg,ax],5),'lane':rd(lane)},open(OUT+'/data/track.json','w'),separators=(',',':'))
 r=lambda P:[[round(float(z),3) for z in p] for p in P]; json.dump(dict(path=r(AA),out=r(BB),boxes=boxes,half=HALF,turn=float(TURN),wide=float(STEP*np.sin(TURN)),bend=BEND,over=OVER),open(OUT+'/data/pits.json','w'))
-np.savez_compressed(IN+'/road.npz',near=near,far=farv,ground=G,first=first,end=end,i0=i0,last=last)
+np.savez_compressed(IN+'/road.npz',near=near,bare=bare,far=farv,ground=G,first=first,end=end,i0=i0,last=last)
 g=np.random.default_rng(3); nz=cv2.resize(g.normal(size=(ny//40,nx//40)).astype('f4'),(nx//2,ny//2),interpolation=cv2.INTER_CUBIC); G2=G[::2,::2]; b_=lambda m,s:cv2.GaussianBlur(m.astype('f4'),(0,0),s)
 Image.fromarray((np.dstack([np.clip((b_(G2>0,.6)-.5)*1.6+.5,0,1),np.zeros(G2.shape),np.clip(.40+.05*nz+.25*(G2==0),0,1)])*255).round().astype('u1')).save(OUT+'/art/land.png')
 if len(sys.argv)>3:      # A picture of it all, to look at

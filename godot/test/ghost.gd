@@ -31,6 +31,15 @@ func _go() -> void:
 		if out and race.me.lap == 1 and f % 3 == 0 and int(race.time * 20) % 160 < 3 and main.ghost.visible: await shot("%s/%03d.jpg" % [out, int(race.time)])
 		if race.me.lap == 2: break
 	print("shown for %.1f s, behind by %.2f, my lap %.3f" % [shown / 60.0, main.ghost.gap, race.me.last_lap]); ok("the ghost was on the track", shown > 1500)
+	# A lap of another track opens that track
+	var other := "elsewhere"; for id: String in Track.ALL: if id != main.track.id and Track.loaded(id): other = id; break
+	if other != "elsewhere":
+		var home_: String = main.track.id; var t := Track.new(other); var z := Ghost.Lap.new(); z.track = other; z.long = roundi(t.length); z.time = snappedf(t.length / 20.0, 0.25); z.name = "Kim"
+		for i in int(z.time / Ghost.STEP) + 1: var p := t.place(minf(i * Ghost.STEP * 20.0, t.length - 0.1), 0.0); z.x.append(roundi(p.x / Ghost.UNIT)); z.z.append(roundi(p.z / Ghost.UNIT)); z.yaw.append(roundi(t.heading(fposmod(i * 5.0, t.length)) / Ghost.ANGLE))
+		main.race.clear(); main.state = "menu"; var sent := "https://x.y/z#lap=" + Ghost.text(z); ok("the link names its track", Ghost.track_of(sent) == other, other); var went: bool = await main._open_lap(sent)
+		ok("a lap of another track opens that track", went and main.track.id == other and main.rival != null and main.rival.name == "Kim" and main.menu.page == "trial", main.track.id); if out: await shot(out + "/other.jpg")
+		main.rival = null; await main.use_track(home_)
+	ok("no lap is no track", Ghost.track_of("hello") == "" and Ghost.track_of("lap=" + "B".repeat(500)) == "")
 	if kept: FileAccess.open(Ghost.KEPT, FileAccess.WRITE).store_string(kept)
 	quit(bad)
 func shot(n: String) -> void:

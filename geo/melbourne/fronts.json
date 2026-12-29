@@ -1,0 +1,106 @@
+[
+{
+"at": [
+-292.1,
+199.6
+],
+"front": "shards",
+"colour": "#8a9296",
+"seed": 0.2
+},
+{
+"at": [
+-306.2,
+182.9
+],
+"front": "shards",
+"colour": "#c2a277",
+"seed": 0.35
+},
+{
+"at": [
+-348.3,
+186.7
+],
+"front": "shards",
+"colour": "#c2a277",
+"seed": 0.5
+},
+{
+"at": [
+-401,
+183.6
+],
+"front": "shards",
+"colour": "#b9a98c",
+"seed": 0.62
+},
+{
+"at": [
+-444.4,
+172.2
+],
+"front": "shards",
+"colour": "#8a9296",
+"seed": 0.71
+},
+{
+"at": [
+-294.6,
+140.3
+],
+"front": "shards",
+"colour": "#c2a277",
+"seed": 0.44
+},
+{
+"at": [
+-285.1,
+119.8
+],
+"front": "shards",
+"colour": "#7d8b90",
+"seed": 0.27
+},
+{
+"at": [
+-321.2,
+105.3
+],
+"front": "shards",
+"colour": "#c2a277",
+"seed": 0.15
+},
+{
+"at": [
+-396.4,
+86
+],
+"front": "shards",
+"colour": "#a98f69",
+"seed": 0.81
+},
+{
+"at": [
+-254.8,
+177.6
+],
+"front": "shards",
+"colour": "#c2a277",
+"seed": 0.58
+},
+{
+"at": [
+-514.8,
+203.1
+],
+"wall": "brick",
+"colour": "#8c5a45",
+"floors": 3,
+"ground": "shop",
+"paint": "none",
+"trim": "#d8c9a8",
+"parapet": true,
+"sash": 1
+}
+]

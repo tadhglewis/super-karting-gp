@@ -1,6 +1,6 @@
 shader_type spatial;
 // The front of a tall building, drawn by numbers. UV: metres along the wall and up. COLOR: the stone, brick or metal, and in its alpha a number of its own.
-// UV2: how wide and high the wall is, and what the photos say on top (city.py, high_code): width + 256 * (kind + 8 * foot + 32 * round windows under the roof), height + 512 * floors. Kinds: 1 windows in a wall, 2 upright piers with the floors set back between them, 3 bands of glass and wall, 4 a wall of glass in a metal frame, 5 an open car park; 0 is a guess. Feet: 1 shops, 2 high arches, 3 columns
+// UV2: how wide and high the wall is, and what the photos say on top (city.py, high_code): width + 256 * (kind + 8 * foot + 32 * round windows under the roof), height + 512 * floors. Kinds: 1 windows in a wall, 2 upright piers with the floors set back between them, 3 bands of glass and wall, 4 a wall of glass in a metal frame, 5 an open car park, 6 triangles of stone, zinc and glass; 0 is a guess. Feet: 1 shops, 2 high arches, 3 columns
 #include "res://shaders/town.gdshaderinc"
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 eye; varying flat vec4 own; varying flat vec2 size; varying flat vec4 look;
@@ -12,7 +12,7 @@ void vertex() {
 }
 void fragment() {
 	vec2 p = UV; vec2 px = fwidth(p) + 1e-4; float seed = own.a; float w = size.x; float h = size.y; float n = texture(noise, p * 0.05 + seed * 7.0).r; float fine = texture(noise, p * 0.6 + seed * 3.0).g;
-	float kind = look.x; float piers = step(1.5, kind) * step(kind, 2.5); float bands = step(2.5, kind) * step(kind, 3.5); float curtain = step(3.5, kind) * step(kind, 4.5); float park = step(4.5, kind); float arch = step(1.5, look.y) * step(look.y, 2.5); float columns = step(2.5, look.y);
+	float kind = look.x; float piers = step(1.5, kind) * step(kind, 2.5); float bands = step(2.5, kind) * step(kind, 3.5); float curtain = step(3.5, kind) * step(kind, 4.5); float park = step(4.5, kind) * step(kind, 5.5); float arch = step(1.5, look.y) * step(look.y, 2.5); float columns = step(2.5, look.y);
 	// The foot of the house: shops, or two floors of arches or columns. Then the floors
 	float foot = h < 9.0 ? 0.0 : mix(5.2, 9.0, max(arch, columns)); float floors = look.w > 0.5 ? max(look.w - (foot > 6.0 ? 2.0 : foot > 1.0 ? 1.0 : 0.0), 1.0) : max(1.0, floor((h - foot - 1.0) / 3.8 + 0.5)); float cap = mix(1.0, 0.5, curtain); float fh = max((h - foot - cap) / floors, 2.0);
 	float low = step(p.y, foot); float at = low > 0.5 ? -1.0 : floor((p.y - foot) / fh); float up = low > 0.5 ? p.y : p.y - foot - at * fh; float top = low > 0.5 ? foot : fh; float eyes = look.z * step(floors - 1.5, at) * (1.0 - low);
@@ -34,5 +34,10 @@ void fragment() {
 		c = mix(c, mix(g, frame, bars), open_); glass = open_ * (1.0 - bars) * (1.0 - park * (1.0 - low)); r = mix(r, 0.07, glass);
 	}
 	c *= 1.0 - 0.40 * open_ * smoothstep(0.5, 0.0, top - head - up) * (1.0 - curtain);
+	if (kind > 5.5) {      // Long right-angled triangles, turned this way and that, in big plates of one material each
+		vec2 g = p / vec2(3.6, 1.8); vec2 cell = floor(g); vec2 f = fract(g); f.x = hash(cell + 3.0) > 0.5 ? 1.0 - f.x : f.x; float side = step(f.x, f.y); vec2 a = side > 0.5 ? vec2(f.x, 1.0 - f.y) : vec2(1.0 - f.x, f.y); vec2 pg = px / vec2(3.6, 1.8); float e = min(min(a.x, a.y), abs(f.x - f.y) * 0.7); float seam = 1.0 - smoothstep(0.012, 0.012 + (pg.x + pg.y) * 0.8, e); seam *= 1.0 - 0.75 * smoothstep(0.06, 0.4, pg.x + pg.y);
+		vec2 b = p / vec2(14.4, 7.2); vec2 bc = floor(b); vec2 bf = fract(b); bf.x = hash(bc + 11.0) > 0.5 ? 1.0 - bf.x : bf.x; float plate = hash(bc * 1.7 + step(bf.x, bf.y) * 5.0 + seed * 9.0); float one = hash(cell * 1.3 + side * 7.0 + seed); plate = one > 0.86 ? fract(plate + 0.37) : plate;
+		vec3 m = plate < 0.42 ? own.rgb : plate < 0.78 ? vec3(0.20, 0.205, 0.21) : vec3(0.035, 0.050, 0.058); glass = step(0.78, plate) * (1.0 - seam); c = mix(m * (0.78 + 0.40 * one) * (0.88 + 0.24 * fine), vec3(0.055), seam * 0.85); r = plate < 0.42 ? 0.8 : plate < 0.78 ? 0.5 : 0.1; lightup = glass * step(0.6, one) * vec3(1.0, 0.8, 0.5) * 0.35 * night;
+	}
 	ALBEDO = c; ROUGHNESS = r; EMISSION = lightup; SPECULAR = mix(0.3, 0.8, glass); NORMAL_MAP = vec3(vec2(0.5) + (texture(noise, p * 0.8).rg - 0.5) * 0.22 * (1.0 - glass), 1.0); NORMAL_MAP_DEPTH = 0.5;
 }

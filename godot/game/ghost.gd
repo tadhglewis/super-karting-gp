@@ -114,7 +114,12 @@ static func text(l: Lap) -> String:
 	return Marshalls.raw_to_base64(b.compress(FileAccess.COMPRESSION_DEFLATE)).replace("+", "-").replace("/", "_").replace("=", "")
 
 ## What is in a text or a link, or null when it is not a lap of this track. It may come from anyone, so everything in it is checked.
-static func read(from: String, t: Track) -> Lap:
+static func read(from: String, t: Track) -> Lap: return _read(from, t) as Lap
+
+## Which track a text or a link is a lap of, or "" when it is no lap at all.
+static func track_of(from: String) -> String: var id := str(_read(from, null)); return id if Track.ALL.has(id) else ""
+
+static func _read(from: String, t: Track) -> Variant:
 	var i := from.rfind("lap="); var s := (from.substr(i + 4) if i >= 0 else from).strip_edges().replace("-", "+").replace("_", "/")
 	if s.length() < 100 or s.length() > 12000 or RegEx.create_from_string("[^A-Za-z0-9+/]").search(s): return null
 	while s.length() % 4: s += "="
@@ -130,6 +135,7 @@ static func read(from: String, t: Track) -> Lap:
 		var n := clampi(num.call(), 0, most); var w := b.slice(at[0], at[0] + n).get_string_from_utf8(); at[0] += n; return w
 	if num.call() != VERSION: return null
 	var l := Lap.new(); l.long = num.call(); l.time = num.call() / 1000.0; l.number = clampi(num.call(), 0, 99); l.livery = clampi(num.call(), 0, KartView.LIVERIES.size() - 1); l.style = clampi(num.call(), 0, 4); l.track = word.call(40); l.name = str(word.call(64)).strip_edges().strip_escapes().left(16); var n: int = num.call()
+	if t == null: return l.track.trim_suffix(GEARS)
 	if l.track.trim_suffix(GEARS) != id_of(t) or absi(l.long - roundi(t.length)) > 1 or l.time < t.length / 45.0 or l.time > 600.0 or n < 20 or n > 2410 or absf((n - 1) * STEP - l.time) > 1.0: return null
 	for v in 3:
 		var was := 0; var step := 0; var all := PackedInt32Array()
