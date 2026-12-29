@@ -169,7 +169,11 @@ func rate() -> float: return clampf(75.0 / (maxf(laps, 1.0) * track.lap), 1.0, 1
 
 func go() -> void:
 	world.loose.tidy(); phase = LIGHTS; clock = 0.0; lights_at = LAMP * 5.0 + randf_range(0.7, 1.9); _lamps = 0
-	if timed(): lights_out(); until = 58.0 * track.lap * 1.75
+	if timed(): lights_out(); until = quali_time()
+
+## How long the others get once the first one is done. In the qualifying a whole lap can be left.
+func patience() -> float: return maxf(WAIT, 80.0 * track.lap) if session else WAIT
+func quali_time() -> float: return 58.0 * track.lap * 1.75
 
 ## How far behind the line a place on the grid is. The front wheels stand just behind it.
 static func grid_back(slot: int) -> float: return 1.9 + floorf(slot / 2.0) * ROW + (ROW * 0.5 if slot % 2 else 0.0)
@@ -258,16 +262,17 @@ func _where(r: Racer) -> void:
 	var now := floori(r.done / track.length) + 1
 	if now > r.lap and not r.finished and phase == GREEN:
 		var line := time - clampf((r.done - (now - 1) * track.length) / maxf(r.sim.speed(), 1.0), 0.0, 1.0 / 60.0)      # When it crossed the line, which is somewhere between this step and the last
-		if r.lap > 0:
+		var half := r.half; r.half = false
+		if r.lap > 0 and not half:
 			var t := line - r.lap_from; r.last_lap = t; r.last_foul = r.foul
 			if (r.best_lap == 0.0 or t < r.best_lap) and not (timed() and r.foul): r.best_lap = t
 		r.foul = false; r.lap = now; r.lap_from = line
-		if r.lap > 1:
+		if r.lap > 1 and not half:
 			if record == 0.0 or r.last_lap < record: record = r.last_lap; fastest = r
 			lap_done.emit(r)
 		if session and time >= until: _stop(r)
 		elif not timed() and r.lap > laps: _finish(r)
-		elif session and r == me and r.lap > 1 and fastest == me: said.emit("fastest", {})
+		elif session and r == me and r.lap > 1 and not half and fastest == me: said.emit("fastest", {})
 		elif r == me and r.lap > 1 and not timed():
 			var left := laps - r.lap + 1
 			if left == 1: said.emit("last_lap", {})
@@ -286,7 +291,7 @@ func _finish(r: Racer) -> void:
 ## The end of the qualifying for this kart: it rolls home beside the line.
 func _stop(r: Racer) -> void:
 	r.finished = true; r.time = r.lap_from
-	if closing < 0.0: closing = WAIT
+	if closing < 0.0: closing = patience()
 	if r.ai == null: r.ai = AiDriver.new(r.sim, 0.7); r.ai.offset = r.lat - track.at(track.line, r.s)
 	r.ai.want_offset = 2.2 if track.at(track.line, r.s) < 0.0 else -2.2; r.ai.top = 17.0
 	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("timed_out", {place = me.place, of = racers.size()})

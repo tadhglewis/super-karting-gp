@@ -323,15 +323,16 @@ func _wait_page(t: String) -> void: menu.show_page("wait", "ONE MOMENT", t); men
 func _room_says() -> String:
 	var wait := net.loading().map(func(p: Dictionary) -> String: return "you" if p.isMe else str(p.name))
 	if net.starts_by > 0.0 and wait: return "Starts as soon as %s got %s ready." % [" and ".join(wait) + (" have" if wait.size() > 1 or wait[0] == "you" else " has"), Track.ALL.get(str(net.cfg.track), "the track")]
+	if net.lined_up(): return "The race starts in %d" % ceili(net.next_in()) if net.next_in() > 0.0 else "The race is about to start."
 	if not net.open_to_all: return "A race is on. You are in the next one." if net.busy() else "Friends open your link, or pick JOIN WITH A CODE and type %s." % net.code()
 	return "Next race in %d" % ceili(net.next_in()) if net.next_in() > 0.0 else "Your race is about to start."
 
 const GRIDS := [0, 4, 6, 8, 12, 16, 20]
 func _room_page(first := true) -> void:
-	var at := get_viewport().gui_get_focus_owner(); var i := at.get_index() if at and at.get_parent() == menu._col and not first else -1; var mine: bool = net.host() and not net.open_to_all; var c := net.cfg.duplicate(); var kind := 1 if c.long else 0; var full := int(c.cars)
+	var at := get_viewport().gui_get_focus_owner(); var i := at.get_index() if at and at.get_parent() == menu._col and not first else -1; var mine: bool = net.host() and not net.open_to_all and not net.lined_up(); var c := net.cfg.duplicate(); var kind := 1 if c.long else 0; var full := int(c.cars)
 	menu.show_page("room", "PUBLIC RACE" if net.open_to_all else "ROOM  " + net.code(), _room_says())
 	if mine and not net.busy(): menu.row("START THE RACE", func() -> void: net.start(); _room_track(), true)
-	elif not net.open_to_all and not net.busy(): menu.words("Waiting for the host to start.", Hud.YELLOW, 24)
+	elif not net.open_to_all and not net.busy() and not net.lined_up(): menu.words("Waiting for the host to start.", Hud.YELLOW, 24)
 	menu.row("SEND THE LINK", func() -> void: JavaScriptBridge.eval("Sheet.share(%s,%s)" % [JSON.stringify(net.code()), JSON.stringify(DevsListened.link)]))
 	var names := net.here().map(func(p: Dictionary) -> String: return str(p.name) + (" (you)" if p.isMe else (" (away)" if p.get("away", false) else (" (host)" if p.isHost and not net.open_to_all else ""))))
 	menu.words("%s %s" % ["Just you so far:" if names.size() < 2 else "%d here:" % names.size(), ", ".join(names)], Hud.WHITE, 24)
@@ -339,8 +340,9 @@ func _room_page(first := true) -> void:
 		var ids := Track.ALL.keys().filter(Track.here); if ids.size() > 1: menu.option("Track", ids.map(func(id: String) -> String: return Track.ALL[id]), maxi(ids.find(c.track), 0), func(k: int) -> void: c.track = ids[k]; net.set_cfg(c); _room_track_soon())
 		menu.option("Computer karts", ["None"] + GRIDS.slice(1).map(func(n: int) -> String: return "Fill up to %d" % n), maxi(GRIDS.find(full), 0), func(k: int) -> void: c.cars = GRIDS[k]; net.set_cfg(c)); menu.option("They are", LEVELS, int(c.level), func(k: int) -> void: c.level = k; net.set_cfg(c))
 		menu.option("Kind", ["Sprint", "Endurance"], kind, func(k: int) -> void: c.long = k == 1; net.set_cfg(c)); menu.option("Laps", LAPS, maxi(LAPS.find(int(c.laps)), 0), func(k: int) -> void: c.laps = LAPS[k]; net.set_cfg(c)); menu.option("Damage", ["Off", "On"], int(c.damage), func(k: int) -> void: c.damage = k == 1; net.set_cfg(c))
+		menu.option("Qualifying", ["Off", "On"], int(c.quali), func(k: int) -> void: c.quali = k == 1; net.set_cfg(c))
 		if Season.rains: menu.option("Weather", Weather.KINDS, int(c.sky), func(k: int) -> void: c.sky = k; net.set_cfg(c)); menu.option("Time of day", Weather.HOURS, int(c.hour), func(k: int) -> void: c.hour = k; net.set_cfg(c))
-	else: menu.words("%s, %s, %d laps, %s" % [Track.ALL.get(str(c.track), "A track that this page doesn't have. Load it again"), ["Sprint", "Endurance"][kind], int(c.laps), ("no computer karts" if full < 2 else "computer karts fill up to %d" % full) + ["", ", weather that changes", ", rain"][clampi(int(c.sky), 0, 2)]])
+	else: menu.words("%s, %s, %d laps, %s" % [Track.ALL.get(str(c.track), "A track that this page doesn't have. Load it again"), ["Sprint", "Endurance"][kind], int(c.laps), ("no computer karts" if full < 2 else "computer karts fill up to %d" % full) + ["", ", weather that changes", ", rain"][clampi(int(c.sky), 0, 2)] + (", with qualifying" if c.quali else "")])
 	if mine: menu.option("Karts", ["One gear", "Six gears"], int(c.get("gears", false)), func(k: int) -> void: c.gears = k == 1; net.set_cfg(c))
 	menu.row("LEAVE", func() -> void: net.leave(); home())
 	if i >= 0 and i < menu._col.get_child_count() and menu._col.get_child(i) is Button: menu.grab.call_deferred(menu._col.get_child(i))
@@ -376,13 +378,13 @@ func _pause_page() -> void:
 
 func _result_page() -> void:
 	state = "result"; controls.driving = false; hud.visible = false; var me := race.me
-	if race.session: quali.page(); return
-	season.score(race)
-	menu.show_page("result", "YOU WON!" if me.place == 1 else ("P%d" % me.place), _story())
+	if race.session and not net.on: quali.page(); return
+	if race.session: menu.show_page("result", "POLE POSITION!" if me.place == 1 else "P%d ON THE GRID" % me.place, "" if me.best_lap > 0.0 else "You have no lap that counts.")
+	else: season.score(race); menu.show_page("result", "YOU WON!" if me.place == 1 else ("P%d" % me.place), _story())
 	menu.table(race); menu.space(4)
-	if net.on and race.phase != Race.OVER: menu.words("The others are still racing.", Hud.YELLOW, 24)
+	if net.on and race.phase != Race.OVER: menu.words("Some are still on a lap." if race.session else "The others are still racing.", Hud.YELLOW, 24)
 	elif season.racing(): seasons.after()
-	elif net.on: _next = menu.words("", Hud.YELLOW, 24); _next.visible = net.open_to_all; menu.row("BACK TO THE ROOM", _to_room, true)
+	elif net.on: _next = menu.words("", Hud.YELLOW, 24); _next.visible = net.open_to_all or net.lined_up(); menu.row("BACK TO THE ROOM", _to_room, true)
 	else:
 		menu.row("RACE AGAIN" if me.place == 1 else "GET THEM BACK", _again, true)
 		if me.place == 1 and opt.level < LEVELS.size() - 1: menu.row("FASTER RIVALS", func() -> void: opt.level += 1; save(); _solo())
@@ -473,6 +475,7 @@ func put(grid: Array) -> void:
 
 func _net_race(grid: Array, late: bool) -> void:
 	season.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.damage = net.cfg.damage; race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
+	if net.part: race.session = 1; race.parts = 1; race.stay = grid.size(); race.laps = 999; race.long = false
 	for g: Dictionary in grid:
 		var r := race.add(Racer.ME if g.id == DevsListened.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); r.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0)))
 	_begin(late)
@@ -524,7 +527,7 @@ func _process(delta: float) -> void:
 	if _tests and Engine.get_process_frames() % 10 == 0: _debug()
 	if "quick" in _debug_word and race.me and race.time > 50.0: _debug_word = "watched"; race.me.sim.hurt(Vector3(1, 0, 0.1), 7.0)
 	if net.on and state == "menu" and menu.page == "room": menu._sub.text = _room_says()
-	if net.on and state == "result" and net.open_to_all and is_instance_valid(_next): _next.text = _room_says()
+	if net.on and state == "result" and is_instance_valid(_next): _next.visible = net.open_to_all or net.lined_up(); _next.text = _room_says()
 	if state == "replay": replay.frame(delta); return
 	if state == "menu": _show_cam(delta); sound.update(delta, false); return
 	var f := Engine.get_physics_interpolation_fraction(); var moving := not (state == "paused" and not net.on); var me := race.me
@@ -542,7 +545,7 @@ func _process(delta: float) -> void:
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.
 func _debug() -> void:
 	var me := race.me; var it := {state = state, track = track.id, page = menu.page, fps = roundf(picture.fps), look = picture.label(), ease = picture.ease, light = light, device = controls.device, msaa = picture.view.msaa_3d, scale = snappedf(float(picture.view.size.x) / get_window().size.x, 0.01), physics = snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1), process = snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}
-	if net.on: it.net = {track = net.cfg.track, code = net.code(), host = net.host(), run = net.run, racing = net.racing, here = net.here().size(), auto = net.auto, next = roundf(net.next_in())}
+	if net.on: it.net = {track = net.cfg.track, code = net.code(), host = net.host(), run = net.run, part = net.part, racing = net.racing, here = net.here().size(), auto = net.auto, next = roundf(net.next_in())}
 	if race.weather and me: it.sky = {kind = race.weather.kind, hour = race.hour, rain = snappedf(race.weather.rain, 0.01), film = snappedf(race.weather.film, 0.001), wets = race.racers.map(func(r: Racer) -> int: return int(r.sim.wets))}
 	if me: it.merge({kmh = roundf(me.sim.speed() * 3.6), steer = snappedf(me.sim.steer, 0.01), gas = me.sim.throttle, brake = snappedf(me.sim.brake, 0.01), s = roundf(me.s), lat = snappedf(me.lat, 0.1), place = me.place, lap = me.lap, phase = race.phase, time = snappedf(race.time, 0.1), pit = me.pit, penalty = me.penalty, camera = opt.camera, all = race.racers.map(func(r: Racer) -> Array: return [r.name, r.who, roundf(r.done), roundf(r.sim.pos.x * 10) / 10, roundf(r.sim.pos.z * 10) / 10, r.finished, r.place])})
 	JavaScriptBridge.eval("window.kw=" + JSON.stringify(it))
