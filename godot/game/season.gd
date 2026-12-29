@@ -3,18 +3,26 @@ extends RefCounted
 ## Several races that belong together: a championship you put together yourself, or the campaign with its three stages. It keeps the points, what the rivals remember of you and what is still
 ## bent on your kart, and saves all of it after every race. It knows nothing of menus. In every list of drivers, "" is me.
 
-const SAVE := "user://season.json"
+static var file := "user://season.json"      ## The tests use one of their own
 const POINTS := [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
 const FASTEST := 1          ## For the fastest lap of the race
 const STREETS := ["new_orleans"]
 const PARTS := ["bumper", "steering", "bent_axle", "frame", "engine"]
 const UP := 3               ## This place or better in the table moves you up
 
-## The campaign. `on` is what kind of track it wants, `races` are [laps, endurance]. `level` runs from 0, the easiest rivals there are, to 1, the best.
+## The campaign. `on` is what kind of track it wants, `races` are [laps, endurance, weather]. `level` runs from 0, the easiest rivals there are, to 1, the best.
 const STAGES := [
 	{name = "CLUB", on = "kart", field = 7, level = 0.0, kits = 1, races = [[3, false], [3, false], [5, false]], about = "Three short races close to home. Finish in the top three overall to move up."},
-	{name = "NATIONAL", on = "kart", field = 9, level = 0.5, kits = 2, races = [[5, false], [5, false], [12, true], [5, false], [8, false]], about = "Five races, and a long one with a pit stop. The same rivals, only quicker."},
+	{name = "NATIONAL", on = "kart", field = 9, level = 0.5, kits = 2, races = [[5, false], [5, false, Weather.CHANGING], [12, true], [5, false, Weather.WET], [8, false]], about = "Five races, and a long one with a pit stop. The same rivals, only quicker."},
 	{name = "STREET SERIES", on = "street", field = 11, level = 0.9, kits = 2, races = [[5, false], [8, false], [12, true]], about = "City streets with a wall on both sides. Win this one and you are the champion."},
+]
+
+## What you can win. None of it makes the kart quicker. `top`: a place in the top three of that stage, `win`: first in it, `cup`: a championship of your own.
+const PRIZES := [
+	{kind = "plate", i = 1, name = "white number plates", by = "top", stage = 0}, {kind = "livery", i = 12, name = "midnight and lime paint", by = "win", stage = 0},
+	{kind = "helmet", i = 1, name = "a chrome helmet", by = "top", stage = 1}, {kind = "livery", i = 13, name = "candy red and silver paint", by = "win", stage = 1},
+	{kind = "plate", i = 2, name = "black number plates", by = "top", stage = 2}, {kind = "livery", i = 14, name = "gold and black paint", by = "win", stage = 2}, {kind = "helmet", i = 2, name = "a gold helmet", by = "win", stage = 2},
+	{kind = "plate", i = 3, name = "red number plates", by = "cup", stage = 0},
 ]
 
 ## Who they are, the same people in every season: number, colours, pattern, how much quicker or slower than the level, how hard they defend, how calm they stay, and how they talk.
@@ -34,15 +42,15 @@ const PEOPLE := {
 }
 
 var cup := {}               ## The championship that is on, or empty
-var career := {stage = 0, best = 0, won = [], minds = {}, series = {}}      ## best: the furthest stage that is open
-var last_cup := {rounds = 3, laps = 3, kind = 0, cars = 7, level = 0.0}       ## What you picked last time
+var career := {stage = 0, best = 0, won = [], top = [], cups = 0, minds = {}, series = {}}      ## best: the furthest stage that is open
+var last_cup := {rounds = 3, laps = 3, kind = 0, cars = 7, level = 0.0, sky = 0}       ## What you picked last time
 var on := {}                ## The one of them being raced now
 var _opened := []           ## What the campaign had open and won before this race
 var _was := {}              ## It as it was before this race, so that counting the same race again changes nothing
 
 func _init() -> void:
-	if not FileAccess.file_exists(SAVE): return
-	var it: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	if not FileAccess.file_exists(file): return
+	var it: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
 	if it is not Dictionary: return
 	if it.get("cup") is Dictionary and _fine(it.cup): cup = it.cup
 	if it.get("career") is Dictionary: career.merge(it.career, true); if not _fine(career.series): career.series = {}
@@ -52,20 +60,23 @@ func _init() -> void:
 static func _fine(s: Dictionary) -> bool: return s.is_empty() or (s.has_all(["rounds", "field", "results", "minds", "kits", "harm"]) and s.field.all(func(n: String) -> bool: return PEOPLE.has(n)))
 
 func save() -> void:
-	var f := FileAccess.open(SAVE, FileAccess.WRITE); if f: f.store_string(JSON.stringify({cup = cup, career = career, last_cup = last_cup}))
+	var f := FileAccess.open(file, FileAccess.WRITE); if f: f.store_string(JSON.stringify({cup = cup, career = career, last_cup = last_cup}))
 
 # --- putting one together
 
-static func tracks(kind := "") -> Array: return Track.ALL.keys().filter(func(id: String) -> bool: return Track.here(id) and (kind == "" or (id in STREETS) == (kind == "street")))
+static var rains := false         ## Whether it may rain in a season. Off until rain can be seen as well as felt
+static var switches := false      ## The game can go to another track than the first
+static func tracks(kind := "") -> Array: return Track.ALL.keys().filter(func(id: String) -> bool: return Track.here(id) and (switches or id == Track.FIRST) and (kind == "" or (id in STREETS) == (kind == "street")))
 static func open(stage: int) -> bool: return not tracks(STAGES[stage].on).is_empty()
 
-## `list` is the races: [laps, endurance]. The tracks take turns.
+## `list` is the races: [laps, endurance, weather]. The tracks take turns.
 static func make(name: String, list: Array, on_tracks: Array, field: Array, level: float, kits: int, minds := {}) -> Dictionary:
-	var rounds := []; for i in list.size(): rounds.append({track = on_tracks[i % on_tracks.size()], laps = list[i][0], long = list[i][1]})
+	var rounds := []; for i in list.size(): rounds.append({track = on_tracks[i % on_tracks.size()], laps = list[i][0], long = list[i][1], sky = list[i][2] if list[i].size() > 2 else Weather.DRY, seed = randi() % 100000})
 	return {name = name, rounds = rounds, field = field, level = level, kits = kits, minds = minds.duplicate(true), harm = {}, dents = [], results = [], said = {}}
 
 func start_cup() -> void:
-	var o := last_cup; var list := []; for i in int(o.rounds): list.append([maxi(int(o.laps), 5), true] if o.kind == 1 or (o.kind == 2 and i % 3 == 2) else [int(o.laps), false])
+	var o := last_cup; var list := []
+	for i in int(o.rounds): var long: bool = o.kind == 1 or (o.kind == 2 and i % 3 == 2); list.append([maxi(int(o.laps), 5) if long else int(o.laps), long, [Weather.DRY, [Weather.DRY, Weather.CHANGING, Weather.DRY, Weather.WET][i % 4], Weather.WET][clampi(int(o.sky), 0, 2)]])
 	var names := PEOPLE.keys(); names.shuffle(); cup = make("CHAMPIONSHIP", list, tracks(), names.slice(0, int(o.cars)), float(o.level), 1 + int(o.rounds) / 4); cup.said = _greeting(cup); save()
 
 ## Who has raced you before stays in the field, those you fight with first.
@@ -99,7 +110,7 @@ static func colours(s: Dictionary, mine: int) -> Dictionary:
 
 ## Before the lights: everyone on the grid is who they are, and remembers. `s` is the season, and the race has its racers already.
 func begin(s: Dictionary, race: Race) -> void:
-	on = s; _was = s.duplicate(true); _opened = [career.best, career.won.duplicate()]
+	on = s; _was = s.duplicate(true); _opened = [career.best, career.won.duplicate(), career.top.duplicate(), career.cups]
 	for r in race.racers:
 		if PEOPLE.has(r.name) and r != race.me: var p: Dictionary = PEOPLE[r.name]; r.talent = p.talent; r.guard = p.guard; r.calm = p.calm
 	var angry: Array = s.minds.keys().filter(func(n: String) -> bool: return float(s.minds[n].sore) > 0.1); angry.sort_custom(func(a: String, b: String) -> bool: return s.minds[a].sore > s.minds[b].sore)
@@ -137,7 +148,10 @@ func score(race: Race) -> bool:
 	if race.damage:
 		for k: String in PARTS: var v := minf(float(sim.get(k)) * 0.85, 0.45); if v > 0.08: on.harm[k] = snappedf(v, 0.01)      # The mechanics do what they can without new parts
 		for d in sim.dents: on.dents.append([snappedf(d.x, 0.01), snappedf(d.y, 0.01), snappedf(d.z, 0.001), snappedf(d.w, 0.01)])
+	career.best = _opened[0]; career.won = _opened[1].duplicate(); career.top = _opened[2].duplicate(); career.cups = _opened[3]; on.prizes = []; var had := prizes()
 	if is_same(on, career.series): _promote()
+	elif over(on) and place(on) == 1: career.cups = int(career.cups) + 1
+	for i in prizes(): if i not in had: on.prizes.append(i)
 	var changed := JSON.stringify(on) != before
 	if changed: save()
 	return changed
@@ -147,11 +161,19 @@ static func broken(s: Dictionary) -> bool: return not s.harm.is_empty()
 func repair(s: Dictionary) -> void: if s.kits > 0 and broken(s): s.kits -= 1; s.harm = {}; s.dents = []; save()
 
 func _promote() -> void:
-	var s: Dictionary = career.series; career.minds.merge(s.minds, true); career.best = _opened[0]; career.won = _opened[1].duplicate()
+	var s: Dictionary = career.series; career.minds.merge(s.minds, true)
 	if not over(s): return
 	var st := int(s.stage)
 	if place(s) <= UP: career.best = maxi(int(career.best), mini(st + 1, STAGES.size() - 1))
-	if place(s) == 1 and st not in career.won.map(func(x: Variant) -> int: return int(x)): career.won.append(st)
+	if place(s) <= UP and not _has(career.top, st): career.top.append(st)
+	if place(s) == 1 and not _has(career.won, st): career.won.append(st)
+
+static func _has(list: Array, st: int) -> bool: return list.any(func(x: Variant) -> bool: return int(x) == st)
+
+## What has been won so far, as places in PRIZES.
+func prizes() -> Array: return range(PRIZES.size()).filter(func(i: int) -> bool: var p: Dictionary = PRIZES[i]; return int(career.cups) > 0 if p.by == "cup" else _has(career.top if p.by == "top" else career.won, p.stage))
+## The ones of one kind that you may use, as their numbers there. 0 is always free.
+func yours(kind: String) -> Array: return [0] + prizes().map(func(i: int) -> Dictionary: return PRIZES[i]).filter(func(p: Dictionary) -> bool: return p.kind == kind).map(func(p: Dictionary) -> int: return p.i)
 
 # --- what it adds up to
 

@@ -6,25 +6,27 @@ func check(ok: bool, what: String) -> void: print("ok    " if ok else "FAIL  ", 
 func same(p: Dictionary, q: Dictionary) -> bool: return JSON.stringify(JSON.parse_string(JSON.stringify(p))) == JSON.stringify(JSON.parse_string(JSON.stringify(q)))
 func order(s: Dictionary, first: Array) -> Array: return first + (s.field + [""]).filter(func(n: String) -> bool: return n not in first)
 func _init() -> void:
-	var keep := FileAccess.get_file_as_string(Season.SAVE) if FileAccess.file_exists(Season.SAVE) else ""; DirAccess.remove_absolute(Season.SAVE); seed(3)
+	Season.file = "user://test_season_a.json"; DirAccess.remove_absolute(Season.file); seed(3)
 	var a := Season.new(); a.last_cup.rounds = 5; a.last_cup.kind = 2; a.start_cup(); var s := a.cup
-	check(s.rounds.size() == 5 and s.rounds[2].long and s.rounds[2].laps == 5 and not s.rounds[0].long, "five races, the third with a pit stop"); check(s.field.size() == 7 and Season.grid(s).size() == 8 and Season.grid(s)[4] == "", "I start in the middle")
+	check(s.rounds.size() == 5 and s.rounds[2].long and s.rounds[2].laps == 5 and not s.rounds[0].long, "five races, the third with a pit stop"); check(s.rounds.all(func(q: Dictionary) -> bool: return q.sky == Weather.DRY), "dry unless asked"); check(s.field.size() == 7 and Season.grid(s).size() == 8 and Season.grid(s)[4] == "", "I start in the middle")
 	var x: String = s.field[0]; var y: String = s.field[1]
 	s.results.append({order = order(s, [x, "", y]), fast = ""}); var t := Season.table(s)
 	check(t[0].name == x and t[0].points == 15 and t[1].name == "" and t[1].points == 13, "15 for a win, 12 and one for the fastest lap"); check(Season.grid(s)[-1] == x and Season.grid(s)[-2] == "", "the leader starts last")
 	s.results = [{order = order(s, [x, y]), fast = "-"}, {order = order(s, [y, x]), fast = "-"}]; t = Season.table(s); check(t[0].points == t[1].points and t[0].name == y, "the same points: the last race decides")
 	a.save(); var b := Season.new(); check(same(b.cup, a.cup) and Season.place(b.cup) == Season.place(a.cup), "saved and read again")
-	var f := FileAccess.open(Season.SAVE, FileAccess.WRITE); f.store_string("{\"cup\": {\"rounds\": 3}, \"career\": 5"); f.close(); b = Season.new(); check(b.cup.is_empty() and b.career.stage == 0, "a broken file starts over")
-	f = FileAccess.open(Season.SAVE, FileAccess.WRITE); f.store_string("{\"cup\": {\"rounds\": 3}, \"career\": {\"series\": {\"field\": [\"Nobody\"]}}}"); f.close(); b = Season.new(); check(b.cup.is_empty() and b.career.series.is_empty() and b.career.has("best"), "so does a season that makes no sense")
+	var f := FileAccess.open(Season.file, FileAccess.WRITE); f.store_string("{\"cup\": {\"rounds\": 3}, \"career\": 5"); f.close(); b = Season.new(); check(b.cup.is_empty() and b.career.stage == 0, "a broken file starts over")
+	f = FileAccess.open(Season.file, FileAccess.WRITE); f.store_string("{\"cup\": {\"rounds\": 3}, \"career\": {\"series\": {\"field\": [\"Nobody\"]}}}"); f.close(); b = Season.new(); check(b.cup.is_empty() and b.career.series.is_empty() and b.career.has("best"), "so does a season that makes no sense")
 	check(Season.PEOPLE.keys().all(func(n: String) -> bool: return n in Race.NAMES and ["hi", "sore", "even", "lost", "won", "sorry"].all(func(k: String) -> bool: return Season.PEOPLE[n].get(k, "") != "")), "every rival has something to say")
 	check(range(12).all(func(i: int) -> bool: var c := Season.colours({field = Season.PEOPLE.keys().slice(0, 9)}, i).values(); return i not in c and c.all(func(q: int) -> bool: return c.count(q) == 1)), "nobody drives in anybody else's colours")
+	a.career.top = [0.0]; a.career.won = [0.0]; check(a.prizes() == [0, 1] and a.yours("plate") == [0, 1] and a.yours("livery") == [0, 12] and a.yours("helmet") == [0], "what the Club brings")
+	a.start_cup(); s = a.cup; for i in s.rounds.size(): s.results.append({order = order(s, [""]), fast = ""})
+	check(Season.place(s) == 1 and Season.over(s), "won them all")
 	if "races" in OS.get_cmdline_user_args(): _club()
-	DirAccess.remove_absolute(Season.SAVE)
-	if keep: f = FileAccess.open(Season.SAVE, FileAccess.WRITE); f.store_string(keep); f.close()
+	DirAccess.remove_absolute(Season.file)
 	print("all fine" if bad == 0 else "FAIL  %d wrong" % bad); quit(int(bad > 0))
 
 func _club() -> void:
-	DirAccess.remove_absolute(Season.SAVE); var tr := Track.new(); var w := World.new(); root.add_child(w); w.track = tr
+	DirAccess.remove_absolute(Season.file); var tr := Track.new(); var w := World.new(); root.add_child(w); w.track = tr
 	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/world.json")); w.walls = it.walls; w.boxes = it.boxes
 	for p: Array in it.pit: w.pit.append(Vector3(p[0], tr.land(p[0], -p[1]), -p[1]))
 	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(tr, w); var a := Season.new(); a.start_stage(0); var s: Dictionary = a.career.series; var hurt := ""; var told := []
@@ -43,4 +45,4 @@ func _club() -> void:
 			if r.phase == Race.OVER: break
 		a.score(r); var o: Array = s.results[k].order; check(o == r.order.map(func(q: Racer) -> String: return "" if q == r.me else q.name), "the order of the table is the order at the end"); check(Season.round_of(s) == k + 1, "race %d counted once" % (k + 1))
 		print("  race %d: %s  said %s  %s  harm %s  sore %s" % [k + 1, o, s.said, told, s.harm, s.minds.keys().map(func(n: String) -> Array: return [n.left(5), s.minds[n].sore, s.minds[n].heat])]); a.leave()
-	print("  ", Season.table(s)); check(int(a.career.best) == int(Season.place(s) <= Season.UP), "the next stage opens for the top three"); var b := Season.new(); check(same(b.career, a.career), "the campaign is saved")
+	print("  ", Season.table(s)); check(int(a.career.best) == int(Season.place(s) <= Season.UP), "the next stage opens for the top three"); check((0 in a.prizes()) == (Season.place(s) <= Season.UP) and s.prizes.size() == a.prizes().size(), "and the prize comes with it"); var b := Season.new(); check(same(b.career, a.career), "the campaign is saved")

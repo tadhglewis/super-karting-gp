@@ -144,13 +144,16 @@ func _is_host(id: String) -> bool: return here().any(func(p: Dictionary) -> bool
 
 ## Two karts never look the same: whoever comes later gets the next free colours.
 static func _colours(like: int, grid: Array) -> int:
+	if like >= KartView.FREE:     # Won in the campaign. Two people can have the same
+		if not grid.any(func(g: Dictionary) -> bool: return int(g.livery) == like): return like
+		like = KartView.LIKE[like - KartView.FREE]
 	for i in 12:
 		if not grid.any(func(g: Dictionary) -> bool: return int(g.livery) == (like + i) % 12): return (like + i) % 12
 	return like      # More karts than colours: their pattern and number tell them apart
 
 func _entry(p: Dictionary, grid: Array) -> Dictionary:
 	var l: Variant = p.get("look"); var d: Dictionary = l if l is Dictionary else {}
-	return {id = p.id, name = str(p.name).left(20), number = clampi(int(d.get("number", 7)), 0, 99), livery = _colours(clampi(int(d.get("livery", 0)), 0, 11), grid), style = clampi(int(d.get("style", 0)), 0, 4)}
+	return {id = p.id, name = str(p.name).left(20), number = clampi(int(d.get("number", 7)), 0, 99), livery = _colours(clampi(int(d.get("livery", 0)), 0, KartView.LIVERIES.size() - 1), grid), style = clampi(int(d.get("style", 0)), 0, 4), helmet = clampi(int(d.get("helmet", 0)), 0, KartView.HELMETS.size() - 1), plate = clampi(int(d.get("plate", 0)), 0, KartView.PLATES.size() - 1)}
 
 ## The host starts: everyone who is here, in a random order among the computer drivers.
 func start() -> void:
@@ -184,7 +187,7 @@ func _regrid(grid: Array) -> void:
 	for i in grid.size():
 		var g: Dictionary = grid[i]
 		if i >= race.racers.size():     # A race without computer drivers has room for more: they come out of the pits
-			var fresh := race.add(Racer.REMOTE, str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); race.join_late(fresh); fresh.sim.held = false; race.order = race.racers.duplicate(); news.emit("%s IS HERE" % fresh.name.to_upper(), "On the way out of the pits"); continue
+			var fresh := race.add(Racer.REMOTE, str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); fresh.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0))); race.join_late(fresh); fresh.sim.held = false; race.order = race.racers.duplicate(); news.emit("%s IS HERE" % fresh.name.to_upper(), "On the way out of the pits"); continue
 		var r := race.racers[i]
 		if g.get("gone", false): race.retire(r)
 		if r.id == str(g.id): continue
@@ -192,7 +195,7 @@ func _regrid(grid: Array) -> void:
 		if r == race.me:     # I was away and a computer kept my seat, or I have it back
 			if r.id == dl.me.id and _asleep: _asleep = false; _wake(g.get("car", {}))
 			continue
-		r.name = str(g.name); r.livery = int(g.livery); r.number = int(g.number); r.style = int(g.style); r.view.colour(r.livery, r.style, r.number)
+		r.name = str(g.name); r.livery = int(g.livery); r.number = int(g.number); r.style = int(g.style); r.view.colour(r.livery, r.style, r.number); r.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0)))
 		if _is_computer(r.id):
 			if host() and not r.out: _drive_for(r, was)
 			if not _is_computer(was) and not r.out: news.emit("%s DROPPED OUT" % was_name.to_upper(), "A computer drives on")

@@ -12,11 +12,12 @@ var menu: Menu:
 var all: Season:
 	get: return main.season
 
-func _init(m: Node) -> void: main = m
+func _init(m: Node) -> void: main = m; Season.switches = m.has_method("use_track")
 
 func _me() -> String: return main.opt.name if main.opt.name else "You"
 static func _th(n: int) -> String: return "%d%s" % [n, "th" if n % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
-static func _where(r: Dictionary) -> String: return "%s, %d laps%s" % [Track.ALL[r.track], int(r.laps), " with a pit stop" if r.long else ""]
+static func _where(r: Dictionary) -> String: return "%s, %d laps%s" % [Track.ALL[r.track], int(r.laps), " with a pit stop" if r.long else ""] + (["", ", and it may rain", ", in the rain"][_sky(r)])
+static func _sky(r: Dictionary) -> int: return clampi(int(r.get("sky", 0)), 0, 2) if Season.rains else Weather.DRY
 
 ## Where the campaign stands. One that is on goes straight to its table.
 func campaign() -> void:
@@ -39,6 +40,7 @@ func cup() -> void:
 	menu.row("START", func() -> void: all.start_cup(); table(all.cup), true)
 	menu.option("Races", HOW_MANY, maxi(HOW_MANY.find(int(o.rounds)), 0), func(i: int) -> void: o.rounds = HOW_MANY[i]; all.save()); menu.option("Laps", LAPS, maxi(LAPS.find(int(o.laps)), 0), func(i: int) -> void: o.laps = LAPS[i]; all.save())
 	menu.option("Kind", KINDS, int(o.kind), func(i: int) -> void: o.kind = i; all.save()); menu.option("Other karts", range(1, Season.PEOPLE.size()), int(o.cars) - 1, func(i: int) -> void: o.cars = i + 1; all.save())
+	if Season.rains: menu.option("Weather", ["Dry", "Mixed", "Rain"], int(o.sky), func(i: int) -> void: o.sky = i; all.save())
 	menu.option("They are", levels, roundi(float(o.level) * (levels.size() - 1)), func(i: int) -> void: o.level = float(i) / (levels.size() - 1); all.save()); menu.row("BACK", campaign); menu.focus()
 
 ## Between the races: what comes next, what is bent, who has something to say, and the table.
@@ -80,6 +82,8 @@ func _end(s: Dictionary) -> void:
 	menu.show_page("season", title, sub)
 	if up and Season.open(st + 1): menu.row("ON TO THE " + Season.STAGES[st + 1].name, func() -> void: all.start_stage(st + 1); table(all.career.series), true).set_meta("wide", true)
 	elif up: menu.words("The %s opens with the first street circuit." % Season.STAGES[st + 1].name.capitalize(), Hud.YELLOW, 24)
+	var got: Array = s.get("prizes", []).map(func(i: Variant) -> String: return Season.PRIZES[int(i)].name)
+	if got: menu.words("You won %s. Find %s in YOUR KART." % [" and ".join(got), "them" if got.size() > 1 or got[0].ends_with("s") else "it"], Hud.WHITE, 23)
 	_say(s); _standings(s); menu.row("DRIVE IT AGAIN" if mine else "NEW CHAMPIONSHIP", func() -> void: if mine: all.start_stage(st); table(all.career.series) else: _drop(s); cup(), not up)
 	menu.row("DONE", func() -> void: _drop(s); campaign()); menu.focus()
 
@@ -95,6 +99,7 @@ func _go(s: Dictionary) -> void:
 func race() -> void:
 	var s := _coming; var next := Season.next(s); var r: Race = main.race; var o: Dictionary = main.opt; var paint := Season.colours(s, o.livery); main._trial = false; main._by_myself = true; main._beaten = false; if not "quick" in main._debug_word: Engine.max_physics_steps_per_frame = 4
 	r.clear(); r.judge = true; r.practice = false; r.long = next.long; r.laps = int(next.laps); r.level = roundi(float(s.level) * (main.LEVELS.size() - 1)); r.damage = o.damage
+	if Season.rains: r.sky = _sky(next); r.seed_ = int(next.get("seed", 1))
 	for n: String in Season.grid(s):
 		if n == "": r.add(Racer.ME, _me(), o.number, o.livery, o.style)
 		else: r.add(Racer.COMPUTER, n, Season.PEOPLE[n].number, paint[n], Season.PEOPLE[n].style)
