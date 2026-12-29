@@ -11,6 +11,9 @@ uniform vec3 two : source_color = vec3(0.92, 0.92, 0.90);
 uniform vec3 three : source_color = vec3(0.03, 0.03, 0.035);
 uniform int style = 0;
 uniform int number = 7;
+uniform vec3 paper = vec3(0.88, 0.66, 0.02);      // The number plates, and the digits on them
+uniform vec3 ink_colour = vec3(0.012);
+uniform float flake = 0.0;      // Metal in the paint, for the colours you win
 uniform float dirt = 0.15;
 uniform float scuff = 0.0;
 uniform float worn = 0.0;
@@ -38,7 +41,7 @@ vec3 around(sampler2D t, vec3 p, vec3 n) { vec3 w = pow(abs(n) + 0.001, vec3(6.0
 float plate(vec2 px, vec2 c, vec2 size, inout vec3 col) {
 	vec2 a = (px - c) / size + 0.5; vec2 e = fwidth(a) + 0.0005; vec2 i = smoothstep(vec2(0.0) - e, e, a) * smoothstep(vec2(0.0) - e, e, 1.0 - a); float on = i.x * i.y; if (on <= 0.001) return 0.0;
 	vec2 g = clamp((a - 0.5) * vec2(1.0, 1.06) + 0.5, 0.01, 0.99); float t = textureGrad(numbers, (vec2(float(number % 10), float(number / 10)) + g) * 0.1, dFdx(a) * 0.1, dFdy(a) * 0.1).r;
-	float rim = max(abs(a.x - 0.5) * size.x - size.x * 0.5, abs(a.y - 0.5) * size.y - size.y * 0.5); vec3 p = mix(vec3(0.012), vec3(0.88, 0.66, 0.02), t); p = mix(p, vec3(0.012), smoothstep(-9.0, -6.0, rim)); col = mix(col, p, on); return on;
+	float rim = max(abs(a.x - 0.5) * size.x - size.x * 0.5, abs(a.y - 0.5) * size.y - size.y * 0.5); vec3 p = mix(ink_colour, paper, t); p = mix(p, vec3(0.012), smoothstep(-9.0, -6.0, rim)); col = mix(col, p, on); return on;
 }
 void fragment() {
 	vec3 c = tint; float rough = mat.x; float metal = mat.y; float ao = mat.z; float spec = 0.5; float dusty = dirt; vec2 dent = vec2(0.0); vec3 nq = normalize(qn);
@@ -56,7 +59,7 @@ void fragment() {
 		// Plastic that has raced: fine scratches show the white under the ink, the edges and the belly are scraped and grey
 		float near = smoothstep(9.0, 2.0, -VERTEX.z); float rub = 0.10 + rubbed; float edge = smoothstep(0.10, 0.045, q.y) * step(0.2, abs(q.z)); float patchy = texture(noise, q.xz * 1.1 + q.y * 0.7).b; float s = smoothstep(0.62 - 0.35 * rub, 1.0 - 0.3 * rub, d.r + 0.25 * edge) * smoothstep(0.50 - 0.4 * rub, 0.75, patchy) * near;
 		c = mix(c, mix(c, vec3(0.62, 0.61, 0.58), 0.55), s * 0.65); float scrape = smoothstep(0.66, 0.84, edge * 0.50 + mix(d2.g, patchy, 0.6) * 0.5 + rubbed * 0.35 * d.g); c = mix(c, vec3(0.10, 0.098, 0.093), scrape * 0.8);
-		rough = 0.17 + 0.10 * patchy + 0.35 * s + 0.5 * scrape; { vec2 g = q.xz * 0.45 + q.y * 0.6; float g0 = textureLod(detail, g, 2.5).b; dent = vec2(textureLod(detail, g + vec2(0.012, 0.0), 2.5).b - g0, textureLod(detail, g + vec2(0.0, 0.012), 2.5).b - g0) * (0.35 + 2.2 * rubbed); } coat = 1.0 - scrape; clean = yellow;
+		rough = 0.17 + 0.10 * patchy + 0.35 * s + 0.5 * scrape; { vec2 g = q.xz * 0.45 + q.y * 0.6; float g0 = textureLod(detail, g, 2.5).b; dent = vec2(textureLod(detail, g + vec2(0.012, 0.0), 2.5).b - g0, textureLod(detail, g + vec2(0.0, 0.012), 2.5).b - g0) * (0.35 + 2.2 * rubbed); } coat = 1.0 - scrape; clean = yellow; metal = flake * 0.72 * (1.0 - yellow) * (1.0 - scrape) * (1.0 - ink); rough = mix(rough, rough + 0.10, flake * (1.0 - yellow));
 	}
 	else if (kind == 2) { vec3 d = around(detail, q * 4.0, nq); c = mix(vec3(0.030, 0.030, 0.032), vec3(0.085, 0.083, 0.080), smoothstep(0.35, 0.9, d.r * 0.8 + d.g * 0.35)); rough = 0.46 + 0.3 * d.g; dusty += 0.15; }
 	else if (kind == 3 || kind == 4) {   // Suede: a nap that lies one way here and another there, dark where hands polish it, a seam on the inside
@@ -64,7 +67,7 @@ void fragment() {
 		vec3 base = kind == 3 ? vec3(0.034, 0.034, 0.036) : mix(one, vec3(dot(one, vec3(0.33))), 0.15) * 0.46; c = base * (0.62 + 0.55 * nap.r + 0.75 * (hair.r - 0.35)); rough = 0.93; spec = 0.22; dusty *= 0.35;
 		float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5); c += (base * 1.6 + 0.018) * edge; dent = (hair.rg - 0.5) * 0.55;
 	}
-	else if (kind == 5) { vec4 t = texture(numbers, (vec2(float(number % 10), float(number / 10)) + clamp(UV, 0.01, 0.99)) * 0.1); c = mix(vec3(0.012), vec3(0.88, 0.66, 0.02), t.r); rough = 0.3; }
+	else if (kind == 5) { vec4 t = texture(numbers, (vec2(float(number % 10), float(number / 10)) + clamp(UV, 0.01, 0.99)) * 0.1); c = mix(ink_colour, paper, t.r); rough = 0.3; }
 	else if (kind == 6) { float shine = texture(noise, vec2(q.x * 3.0, atan(q.y, q.z) * 0.9)).g; c = mix(vec3(0.022), vec3(0.055, 0.053, 0.050), shine * 0.6 + worn * 0.5); rough = mix(0.62, 0.85, shine); spec = 0.35; dusty *= 0.6; }
 	else if (kind == 7) { vec3 d = around(detail, q * 5.0, nq); float brushed = texture(noise, vec2((q.x + q.y) * 1.1, (q.x - q.y - q.z) * 60.0)).r; c = vec3(0.33, 0.333, 0.34) * (0.62 + 0.62 * brushed); rough = 0.34 + 0.22 * brushed + 0.15 * d.g; metal = 0.75; dusty *= 0.5; }
 	else if (kind == 8) { c = vec3(0.010, 0.012, 0.014); rough = 0.05; spec = 0.6; dusty *= 0.3; }

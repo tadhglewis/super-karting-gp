@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "res://shaders/baked.gdshaderinc"
+#include "res://shaders/wet.gdshaderinc"
 uniform sampler2D asphalt : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 w; varying float sun;
@@ -15,5 +16,7 @@ void fragment() {   // UV: 0 to 1 across from the track, metres along
 	c = mix(c, vec3(0.22, 0.17, 0.11), smoothstep(0.80, 1.0, UV.x + (f1.r - 0.5) * 0.35) * 0.75);
 	float joint = smoothstep(0.012, 0.004, abs(fract(UV.y) - 0.5) - 0.0); c *= 1.0 - 0.55 * joint;
 	vec2 bk = baked_at(w); sun = bk.r; AO = bk.g; ALBEDO = c; ROUGHNESS = mix(0.52, 0.85, chip); NORMAL_MAP = vec3(a.r, a.g + 0.14 * sin(UV.y * 25.13), 1.0); NORMAL_MAP_DEPTH = 0.8;
+	EMISSION = ALBEDO * bounce * (1.0 - sun) * (1.0 - sky_day.y) * (1.0 - 0.8 * sky_day.z);
+	if (sky_wet.y > 0.004) { float damp = smoothstep(0.0, 0.2, sky_wet.y); ALBEDO *= mix(1.0, 0.66, damp); ROUGHNESS = mix(ROUGHNESS, mix(0.14, 0.40, chip), damp); SPECULAR = 0.55; NORMAL_MAP_DEPTH *= 1.0 - 0.5 * damp; }
 }
 #include "res://shaders/lit.gdshaderinc"

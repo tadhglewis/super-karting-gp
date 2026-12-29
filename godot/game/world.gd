@@ -20,6 +20,8 @@ var mats := {}
 var noise: Texture2D
 var star := Vector4()       ## Where your kart is (x, z) and how fast it goes
 var _news: Array[Vector4] = [Vector4(0, 0, 99, 0), Vector4(0, 0, 99, 0), Vector4(0, 0, 99, 0), Vector4(0, 0, 99, 0)]
+var air: Air               ## The hour and the weather as you see them
+var sunny: Array[ShaderMaterial] = []      ## Materials that want to know where the sun stands
 var kit := {}       ## Meshes others may use
 var _crowd: Node3D          ## The people beside the track, one mesh each
 var _lit_road: ShaderMaterial
@@ -49,6 +51,8 @@ func _materials() -> void:
 	mats.shutter = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.32, colour = Color(0.9, 0.9, 0.9), rough = 0.45, dirt = 0.3})
 	mats.concrete = shader("pack", {pack = tex("concrete"), noise = noise, scale = 0.5, colour = Color(0.72, 0.71, 0.68), rough = 0.85, dirt = 0.5})
 	mats.cone = shader("cone")
+	if track.city: for k: String in ["track", "ground", "far", "kerb"]: mats[k].set_shader_parameter("bounce", Color(0.75, 0.63, 0.50))
+	if track.city: mats.facade = shader("facade", {noise = noise}); mats.lace = shader("lace"); mats.lampglass = shader("lampglass"); mats.roof = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.9, colour = Color(1.0, 1.0, 1.0), rough = 0.8, dirt = 0.4})
 	mats.cloth = shader("tent", {cloth = tex("cloth"), noise = noise}); 
 	mats.steel = plain(Color.WHITE, 0.42, 0.6)
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
@@ -59,7 +63,7 @@ func _materials() -> void:
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
 	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json")))
-	var size := 0
+	var size := int(it.get("size", 0))
 	for m: Dictionary in it.meshes: size = maxi(size, int(m.i[0] + m.i[1]))
 	for m: Dictionary in it.insts: size = maxi(size, int(m.b[0] + m.b[1]))
 	var raw := FileAccess.get_file_as_bytes(t.path("world/world.zst")).decompress(size, FileAccess.COMPRESSION_ZSTD)
@@ -71,6 +75,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 	for m: Dictionary in it.meshes:
 		var a := []; a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = _v3(cut.call(m.v)); a[Mesh.ARRAY_NORMAL] = _v3(cut.call(m.n)); a[Mesh.ARRAY_TANGENT] = cut.call(m.t).to_float32_array()
+		if m.mat == "lampglass": _street_lamps(a[Mesh.ARRAY_VERTEX])
 		a[Mesh.ARRAY_TEX_UV] = _v2(cut.call(m.uv)); a[Mesh.ARRAY_INDEX] = cut.call(m.i).to_int32_array()
 		if m.has("uv2"): a[Mesh.ARRAY_TEX_UV2] = _v2(cut.call(m.uv2))
 		if m.has("col"): a[Mesh.ARRAY_COLOR] = _col(cut.call(m.col))
@@ -98,7 +103,15 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
-	_lights(it); _alive()
+	_lights(it); _alive(); air = Air.new(); add_child(air); air.setup(self, it.get("masts", []))
+
+## Where the lamps of a street hang: in the middle of each piece of glass.
+var street: Array[Vector3] = []
+func _street_lamps(v: PackedVector3Array) -> void:
+	for p in v:
+		var known := false
+		for q in street: if q.distance_squared_to(p) < 1.5: known = true; break
+		if not known: street.append(p)
 
 ## Something the people nearby should have seen: 1 a pass or a finish, 2 a crash.
 func react(at: Vector3, what: int) -> void:
@@ -262,7 +275,8 @@ func _alive() -> void:
 	for kind: String in ["birds", "drift"]:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = st.commit() if kind == "birds" else _tree(); mm.instance_count = 5 if kind == "birds" else (70 if light else 190)
 		for i in mm.instance_count: mm.set_instance_transform(i, Transform3D()); mm.set_instance_custom_data(i, Color(rng.randf() if kind == "drift" else rng.randf() * 0.16 + (i % 3) * 0.33, rng.randf() if kind == "drift" else (i % 3) * 0.33 + rng.randf() * 0.10, rng.randf(), rng.randf()))
-		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = shader(kind, {sun_at = SUN_FROM.normalized()} if kind == "drift" else {}); n.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 400, 1800)); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = shader(kind, {sun_at = SUN_FROM.normalized()} if kind == "drift" else {}); n.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 400, 1800)); if kind == "drift": sunny.append(n.material_override)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
 
 func _tuft() -> ArrayMesh:   # Three crossed cards with a picture of real grass
 	var v := []; var uv := []; var ix := []
@@ -288,12 +302,13 @@ func pit_signs(pits: PitLane) -> void:
 	var board := QuadMesh.new(); board.size = Vector2(1.9, 0.95); var m := StandardMaterial3D.new(); m.albedo_texture = tex("pit_sign"); m.roughness = 0.6; m.emission_enabled = true; m.emission_texture = tex("pit_sign"); m.albedo_color = Color(0.55, 0.55, 0.55); m.emission_energy_multiplier = 0.10
 	var back := BoxMesh.new(); back.size = Vector3(1.98, 1.03, 0.05); var dark := StandardMaterial3D.new(); dark.albedo_color = Color(0.10, 0.10, 0.11); dark.roughness = 0.7; var post := BoxMesh.new(); post.size = Vector3(0.07, 1.7, 0.07)
 	var road := PlaneMesh.new(); road.size = Vector2(1.9, 5.2); var rm := StandardMaterial3D.new(); rm.albedo_texture = tex("pit_road"); rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.roughness = 0.9; rm.render_priority = -3
+	var left := track.locate(pits.path[pits.leaves], track.nearest(pits.path[pits.leaves].x, pits.path[pits.leaves].z)).y > 0.0; var sd := 1.0 if left else -1.0; var high := 0.75 if track.city else 0.0      # In a street it hangs over the barrier
 	for back_m: float in [110.0, 60.0, 26.0]:
-		var s := pits.from - back_m; var i := track.nearest(track.place(s, 0.0).x, track.place(s, 0.0).z); var way := Basis(Vector3.UP, track.heading(s)); var lat := track.half_l[i] + 1.9; var p := track.place(s, lat); p.y = track.land(p.x, p.z)
-		for q: Array in [[board, m, Vector3(0, 1.75, 0.035)], [back, dark, Vector3(0, 1.75, 0)], [post, dark, Vector3(-0.7, 0.8, -0.02)], [post, dark, Vector3(0.7, 0.8, -0.02)]]:
+		var s := pits.from - back_m; var i := track.nearest(track.place(s, 0.0).x, track.place(s, 0.0).z); var way := Basis(Vector3.UP, track.heading(s)); var half := track.half_l[i] if left else track.half_r[i]; var lat := (half + (1.25 if track.city else 1.9)) * sd; var p := track.place(s, lat); p.y = track.land(p.x, p.z)
+		for q: Array in [[board, m, Vector3(0, 1.75 + high, 0.035)], [back, dark, Vector3(0, 1.75 + high, 0)], [post, dark, Vector3(-0.7, 0.8, -0.02)], [post, dark, Vector3(0.7, 0.8, -0.02)]]:
 			var n := MeshInstance3D.new(); n.mesh = q[0]; n.material_override = q[1]; n.transform = Transform3D(way, p) * Transform3D(Basis(), q[2]); add_child(n)
-		var e := way.x * 0.95; walls.append([p.x - e.x, -(p.z - e.z), p.x + e.x, -(p.z + e.z), 2, 0.06])
-		var r := MeshInstance3D.new(); r.mesh = road; r.material_override = rm; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var rp := track.place(s + 6.0, track.half_l[i] - 1.7); r.transform = Transform3D(way, rp + Vector3(0, 0.012, 0)); add_child(r)
+		var e := way.x * 0.95; if not track.city: walls.append([p.x - e.x, -(p.z - e.z), p.x + e.x, -(p.z + e.z), 2, 0.06])
+		var r := MeshInstance3D.new(); r.mesh = road; r.material_override = rm; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var rp := track.place(s + 6.0, (half - 1.7) * sd); r.transform = Transform3D(way, rp + Vector3(0, 0.012, 0)); add_child(r)
 
 func start_lights(count: int) -> void:
 	for i in lamps.size():

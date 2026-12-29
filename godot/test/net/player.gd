@@ -16,15 +16,15 @@ var seen := {}
 
 func _init(root: Node, room: FakeRoom, who: String, delay: float, jitter := 0.008, loss := 0.0) -> void:
 	name = who; link.room = room; link.id = who; link.delay = delay; link.jitter = jitter; link.loss = loss; link.rng.seed = hash(who); link.clock_off = link.rng.randf_range(-90000.0, 90000.0)
-	if track == null: track = Track.new(); walls = JSON.parse_string(FileAccess.get_file_as_string("res://world/world.json"))
+	if track == null: track = Track.new(OS.get_environment("TRACK") if OS.get_environment("TRACK") else Track.FIRST); walls = JSON.parse_string(FileAccess.get_file_as_string(track.path("world/world.json")))
 	var w := World.new(); w.track = track; w.walls = walls.walls; w.boxes = walls.boxes; w.set_process(false); root.add_child(w)
 	for p: Array in walls.pit: w.pit.append(Vector3(p[0], track.land(p[0], -p[1]), -p[1]))
 	w._lights(walls); race = Race.new(); root.add_child(race); race.setup(track, w); root.add_child(link)
-	net = Net.new(); net.dl = link; net.race = race; net.look = {name = who, number = 7, livery = hash(who) % 12, style = 0}; net.set_physics_process(false); root.add_child(net)
+	net = Net.new(); net.dl = link; net.track = track.id; net.cfg.track = track.id; net.race = race; net.look = {name = who, number = 7, livery = hash(who) % 12, style = 0}; net.set_physics_process(false); root.add_child(net)
 	race.ended.connect(func() -> void: net.over()); net.race_on.connect(_begin); net.set_process(false)
 
 func _begin(grid: Array, is_late: bool) -> void:
-	race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.level = [1, 2, 4][int(net.cfg.level)]; race.damage = net.cfg.damage; in_race = true; late = is_late
+	race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.seed_ = net.seed_; race.level = [1, 2, 4][int(net.cfg.level)]; race.damage = net.cfg.damage; in_race = true; late = is_late
 	for g: Dictionary in grid: race.add(Racer.ME if g.id == link.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id))
 	race.line_up()
 	if net.has_method("begin"): net.begin(is_late)

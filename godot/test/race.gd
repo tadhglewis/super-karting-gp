@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless -s test/race.gd -- <laps> <long 0/1> <level> <karts> [seconds]: a whole race between computer drivers. One of them counts as me, to hear race control. With seconds, my tyre gets cut then.
+## godot --headless -s test/race.gd -- <laps> <long 0/1> <level> <karts> [seconds]: a whole race between computer drivers. One of them counts as me, to hear race control. With seconds, my tyre gets cut then (0 is never). SKY=1 is changeable weather, 2 rain, and SEED says how it goes.
 func _init() -> void:
 	var o := OS.get_cmdline_user_args(); var t := Track.new(OS.get_environment("TRACK")); var w := World.new(); root.add_child(w); w.track = t
 	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json"))); w.walls = it.walls; w.boxes = it.boxes
@@ -15,14 +15,14 @@ func _init() -> void:
 			for q in r.racers: if q.sim.pos.distance_to(p) < 1.5: print("   HIT %.1f at %.1f kind %d at %.0f %.0f  %s s %.0f lat %.1f pit %d short %s v %.0f in_pits %.1f wants %s" % [h, r.time, k, p.x, p.z, q.name, q.s, q.lat, q.pit, q.short, q.sim.speed(), q.in_pits, q.wants_pit], trail.filter(func(x: Array) -> bool: return x[0] == q).slice(-9).map(func(x: Array) -> String: return x[1]) if h > 12.0 else [])
 		if h > 2.0: hits[0] += 1; hits[1] = maxf(hits[1], h))
 	if OS.get_environment("WHOLE"): for q in r.racers: q.whole_for = 1e9
-	r.line_up(); r.go(); var worst := {}; var began := Time.get_ticks_msec()
-	var lap_over := 0; var over := {}; var waiting := 0; var changes := 0; var last := []
+	r.sky = int(OS.get_environment("SKY")); r.seed_ = int(OS.get_environment("SEED")); r.line_up(); r.go(); var worst := {}; var began := Time.get_ticks_msec()
+	var lap_over := 0; var over := {}; var waiting := 0; var changes := 0; var last := []; var ins := {}
 	for f in 60 * 60 * 20:
 		r.step(1.0 / 60)
 		if f % 12 == 0:
 			for q in r.racers: if q.wants_pit: trail.append([q, "%.1f:%.0f/%.1f v%.0f st%.2f o%.1f" % [r.time, q.s, q.lat, q.sim.speed(), q.sim.steering, q.ai.offset]])
 			while trail.size() > 200: trail.pop_front()
-		if o.size() > 4 and f == int(float(o[4]) * 60): r.me.sim.hurt(Vector3(1, 0, 0.1), 7.0)
+		if o.size() > 4 and float(o[4]) > 0.0 and f == int(float(o[4]) * 60): r.me.sim.hurt(Vector3(1, 0, 0.1), 7.0)
 		if f % 6 == 0:
 			for i in r.racers.size(): for k in i:
 				var a := r.racers[i]; var b := r.racers[k]
@@ -30,6 +30,10 @@ func _init() -> void:
 			waiting = maxi(waiting, r.racers.filter(func(q: Racer) -> bool: return q.pit in [Racer.LANE, Racer.PARKING] and q.way_v < 1.0).size())
 		var now := r.order.map(func(q: Racer) -> int: return q.slot)
 		if now != last: changes += 1; last = now
+		for q in r.racers:
+			if q.pit == Racer.SERVICE: ins[q] = true
+			elif ins.has(q): ins.erase(q); print("    %.0f %s leaves on %s, lap %d" % [r.time, q.name, "wets" if q.sim.wets else "slicks", q.lap])
+		if r.sky > 0 and f % 1200 == 0: print("  %4.0f s  rain %.2f water %.2f line %.2f  wets %d  spun %d" % [r.time, r.weather.rain, r.weather.film, r.weather.line, r.racers.filter(func(q: Racer) -> bool: return q.sim.wets).size(), r.racers.filter(func(q: Racer) -> bool: return q.spun).size()])
 		if r.phase == Race.OVER: break
 	print("%.0f s, %d changes of order, %d hits over 2 m/s, hardest %.1f, cost %.2f ms a frame" % [r.time, changes, hits[0], hits[1], float(Time.get_ticks_msec() - began) / (r.time * 60)])
 	print("in the pits: %d times two karts in one place %s, at most %d waiting" % [lap_over, over, waiting])
