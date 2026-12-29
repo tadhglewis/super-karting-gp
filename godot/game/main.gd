@@ -2,7 +2,8 @@ extends Node3D
 ## Holds it all together: loading, menus, the camera, and the steps of a race.
 
 const SAVE := "user://kart.json"
-var opt := {name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 0, damage = true, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1}
+var opt := {name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 0, damage = true, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, gears = 0, own_gears = false}
+var _gear := 1               ## The one I heard last
 var ghost := Ghost.new()
 var rival: Ghost.Lap         ## The lap a friend sent
 var _trial := false          ## Alone against the clock
@@ -116,7 +117,7 @@ func save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE); if f: f.store_string(JSON.stringify(opt))
 
 func _apply() -> void:
-	sound.volume = opt.volume / 10.0; sound.voice_on = opt.voice; controls.help = opt.help; controls.sense = 0.6 + opt.sense * 0.08; controls.touch_steer = opt.touch_steer; controls.auto_gas = opt.auto_gas; controls.swap = opt.swap; controls.rumble = opt.rumble
+	sound.volume = opt.volume / 10.0; sound.voice_on = opt.voice; controls.help = opt.help; controls.sense = 0.6 + opt.sense * 0.08; controls.touch_steer = opt.touch_steer; controls.auto_gas = opt.auto_gas; controls.own_gears = opt.own_gears; ghost.gears = opt.gears == 1; controls.swap = opt.swap; controls.rumble = opt.rumble
 
 func _quality() -> void:
 	picture.use(opt.quality if opt.quality >= 0 else picture.level, opt.quality < 0); _window()
@@ -162,7 +163,7 @@ func _wire() -> void:
 # --- the showroom behind the menus
 
 func _showroom() -> void:
-	show_sim = KartSim.new(); show_sim.track = track; var s := track.length - 12.0; show_sim.reset(track.place(s, track.at(track.lane, s)), track.heading(s)); show_sim.held = true; for i in 40: show_sim.advance(1.0 / 60, 4)
+	show_sim = KartSim.new(); show_sim.track = track; show_sim.gears = opt.gears == 1; var s := track.length - 12.0; show_sim.reset(track.place(s, track.at(track.lane, s)), track.heading(s)); show_sim.held = true; for i in 40: show_sim.advance(1.0 / 60, 4)
 	show_kart = KartView.new(); add_child(show_kart); show_kart.setup(opt.livery, opt.style, opt.number); show_kart.update(show_sim, 0.016); world.start_lights(3)
 
 func _show_cam(delta: float) -> void:
@@ -229,13 +230,18 @@ func _paste_lap() -> void:
 		if l: _challenged(l)
 		else: menu._sub.text = "That isn't a lap of this track. Copy the whole link and try again.")
 
-func _challenged(l: Ghost.Lap) -> void: rival = l; opt.ghost = 1; _trial_page()
+func _challenged(l: Ghost.Lap) -> void:
+	rival = l; opt.gears = int(l.gears()); _apply()
+	if show_sim: show_sim.gears = l.gears(); show_kart.update(show_sim, 0.016)
+	opt.ghost = 1; _trial_page()
 
 func _garage_page() -> void:
 	menu.show_page("garage", "YOUR KART"); var look := func() -> void: show_kart.colour(opt.livery, opt.style, opt.number); save()
 	menu.option("Colours", ["Red and white", "Blue and yellow", "Orange and black", "Green and white", "White and red", "Lime and black", "Purple and gold", "Teal and white", "Yellow and blue", "Black and orange", "Pink and white", "Sky blue"], opt.livery, func(i: int) -> void: opt.livery = i; look.call()); menu.option("Pattern", ["Stripes", "Split", "Racing stripe", "Checks", "Half and half"], opt.style, func(i: int) -> void: opt.style = i; look.call()); menu.option("Number", range(0, 100), opt.number, func(i: int) -> void: opt.number = i; look.call())
 	menu.space(); menu.option("Tyre pressure", range(0, 11).map(func(i: int) -> String: return "%.2f bar" % (0.52 + i * 0.02)), opt.pressure, func(i: int) -> void: opt.pressure = i; save()); menu.option("Rear sprocket", range(72, 85), opt.sprocket - 72, func(i: int) -> void: opt.sprocket = 72 + i; save())
-	menu.words("More pressure warms the tyres sooner, but they overheat sooner too. A bigger sprocket pulls harder out of corners and runs out of revs on the straight."); menu.row("BACK", home); menu.focus()
+	menu.option("Kart", ["One gear", "Six gears"], opt.gears, func(i: int) -> void: opt.gears = i; rival = null; _apply(); show_sim.gears = i == 1; show_kart.update(show_sim, 0.016); save())
+	menu.option("Gears change", ["By themselves", "When you say"], int(opt.own_gears), func(i: int) -> void: opt.own_gears = i == 1; _apply(); save())
+	menu.words("More pressure warms the tyres sooner, and overheats them sooner. A bigger sprocket pulls harder but tops out earlier."); menu.row("BACK", home); menu.focus()
 
 func _settings_page() -> void:
 	menu.show_page("settings", "SETTINGS"); var done := func() -> void: _apply(); save()
@@ -249,7 +255,7 @@ func _settings_page() -> void:
 func _help_page() -> void:
 	menu.show_page("help", "HOW TO DRIVE")
 	if controls.device == Controls.TOUCH: menu.words("Slide your left thumb to steer. The pedals are on the right: the tall one is the gas. Settings has buttons, tilting, and gas by itself.\n\nThe round arrow puts you back on the track, the eye changes the view.")
-	else: menu.words("Keyboard: arrows or WASD. Space tightens wheel nuts, C changes the view, R puts you back on the track, keep the brake on when you stand still to push the kart back, T starts the race again, Shift looks back, Esc pauses.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
+	else: menu.words("Keyboard: arrows or WASD. Space tightens wheel nuts, C changes the view, R puts you back on the track, keep the brake on when you stand still to push the kart back, T starts the race again, Shift looks back, Esc pauses. With six gears: E up, Q down.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back. With six gears: RB up, LB down, and the right stick looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
 	menu.words("A kart has no suspension. The frame itself bends, and when you turn, it lifts the inside rear wheel. Brake in a straight line, turn once, and let it roll. Both rear wheels are on one axle, so a kart that slides is a slow kart.", Hud.YELLOW)
 	menu.words("Pits: follow the blue signs into the lane on the left before the last corner. It slows and parks by itself. New tyres and repairs are only there: getting put back on the track fixes nothing. Hit the green to be quicker.\n\nKeep a wheel inside the white lines. Three warnings, then five seconds. Pushing people off, jumping the start and finishing with a hanging front bumper cost time too."); menu.words("The track is a real one, from the public laser scan of the USGS. Buildings, roads and railway: © OpenStreetMap contributors. Scanned things: Poly Haven.", Color(1, 1, 1, 0.55), 17); menu.row("BACK", home); menu.focus()
 
@@ -272,6 +278,7 @@ func _room_page(first := true) -> void:
 		menu.option("Computer karts", ["None"] + GRIDS.slice(1).map(func(n: int) -> String: return "Fill up to %d" % n), maxi(GRIDS.find(full), 0), func(k: int) -> void: c.cars = GRIDS[k]; net.set_cfg(c)); menu.option("They are", LEVELS, int(c.level), func(k: int) -> void: c.level = k; net.set_cfg(c))
 		menu.option("Kind", ["Sprint", "Endurance"], kind, func(k: int) -> void: c.long = k == 1; net.set_cfg(c)); menu.option("Laps", LAPS, maxi(LAPS.find(int(c.laps)), 0), func(k: int) -> void: c.laps = LAPS[k]; net.set_cfg(c)); menu.option("Damage", ["Off", "On"], int(c.damage), func(k: int) -> void: c.damage = k == 1; net.set_cfg(c))
 	else: menu.words("%s, %d laps, %s" % [["Sprint", "Endurance"][kind], int(c.laps), "no computer karts" if full < 2 else "computer karts fill up to %d" % full])
+	if mine: menu.option("Karts", ["One gear", "Six gears"], int(c.get("gears", false)), func(k: int) -> void: c.gears = k == 1; net.set_cfg(c))
 	menu.row("LEAVE", func() -> void: net.leave(); home())
 	if i >= 0 and i < menu._col.get_child_count() and menu._col.get_child(i) is Button: menu.grab.call_deferred(menu._col.get_child(i))
 	else: menu.focus()
@@ -359,7 +366,7 @@ func _solo() -> void: _trial = false; _start_alone()
 
 func _start_alone() -> void:
 	_beaten = false; _by_myself = true; if not "quick" in _debug_word: Engine.max_physics_steps_per_frame = 4
-	race.clear(); race.judge = true; race.practice = _trial; race.long = opt.kind == 1 and not _trial; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage
+	race.clear(); race.judge = true; race.practice = _trial; race.long = opt.kind == 1 and not _trial; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage; race.gears = opt.gears == 1; ghost.gears = race.gears
 	var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
 	for i in n + 1:
 		if i == mine: race.add(Racer.ME, opt.name if opt.name else "You", opt.number, opt.livery, opt.style)
@@ -367,7 +374,7 @@ func _start_alone() -> void:
 	_begin(false)
 
 func _net_race(grid: Array, late: bool) -> void:
-	_by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.level = int(net.cfg.level); race.damage = net.cfg.damage
+	_by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.level = int(net.cfg.level); race.damage = net.cfg.damage; race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
 	for g: Dictionary in grid: race.add(Racer.ME if g.id == DevsListened.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id))
 	_begin(late)
 
@@ -425,7 +432,10 @@ func _process(delta: float) -> void:
 			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
 		_crowd_sees()
 		boxes.update(delta, cam.position); _camera(delta); ghost.update(race.time - me.lap_from - (1.0 - f) / 60.0, me.done - (me.lap - 1) * track.length, race.practice and me.lap > 0 and me.pit == Racer.TRACK, me.sim.pos, cam.position, delta); effects.update(delta, race.racers, cam.position); backfire.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
-		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.revs()); me.view.show_speed(me.sim.speed() * 3.6, maxi(me.lap, 1), delta)
+		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.revs()); me.view.show_gear(me.sim); me.view.show_speed(me.sim.speed() * 3.6, maxi(me.lap, 1), delta)
+	if me.sim.gear != _gear:
+		_gear = me.sim.gear
+		if me.sim.gears and moving and me.pit == Racer.TRACK: sound.shot("click", 0.30, 0.62); controls.shake(0.18, 0.0, 0.05)
 	sound.update(delta, opt.camera == 0); _rumble(delta); picture.watch(delta); _slides(delta)
 
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.

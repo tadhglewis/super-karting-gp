@@ -1,12 +1,12 @@
 extends SceneTree
-## godot --headless -s test/race.gd -- <laps> <long 0/1> <level> <karts> [seconds]: a whole race between computer drivers. One of them counts as me, to hear race control. With seconds, my tyre gets cut then.
+## With GEARS=1 in the environment they all have six gears. godot --headless -s test/race.gd -- <laps> <long 0/1> <level> <karts> [seconds]: a whole race between computer drivers. One of them counts as me, to hear race control. With seconds, my tyre gets cut then.
 func _init() -> void:
 	var o := OS.get_cmdline_user_args(); var t := Track.new(OS.get_environment("TRACK")); var w := World.new(); root.add_child(w); w.track = t
 	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json"))); w.walls = it.walls; w.boxes = it.boxes
 	for p: Array in it.pit: w.pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
 	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(t, w)
 	print("pit from s=%.0f to s=%.0f  leaves %d joins %d of %d" % [r.pits.from, r.pits.to, r.pits.leaves, r.pits.joins, r.pits.path.size()], " boxes ", r.pits.box_at)
-	r.laps = int(o[0]); r.long = o[1] == "1"; r.level = int(o[2])
+	r.gears = OS.get_environment("GEARS") == "1"; r.laps = int(o[0]); r.long = o[1] == "1"; r.level = int(o[2])
 	for i in int(o[3]): r.add(Racer.COMPUTER, Race.NAMES[i], i + 3, i, i)
 	r.me = r.racers[3]; var hits := [0, 0.0]
 	r.said.connect(func(k: String, m: Dictionary) -> void: print("  %.1f  %s %s" % [r.time, k, m]))

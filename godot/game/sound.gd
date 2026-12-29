@@ -63,7 +63,7 @@ func update(delta: float, inside: bool) -> void:
 	_speak(delta)
 	if _hushed or race.me == null: return
 	_duck = move_toward(_duck, 0.42 if _voice.playing else 1.0, delta * 3.0)
-	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, s.throttle if s.rpm < KartSim.RPM_MAX else 0.3, delta * 9.0); _drift = lerpf(_drift, randf_range(-1.0, 1.0), minf(delta * 5.0, 1.0)); _rev = lerpf(_rev, s.revs(), 1.0 - exp(-delta * 16.0)); var rpm := _rev * DEEP * (1.0 + 0.012 * _drift)      # No engine holds one exact note
+	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, 0.0 if s.shifting > 0.0 else (s.throttle if s.rpm < s.most_revs() else 0.3), delta * (9.0 if not s.gears else 26.0)); _drift = lerpf(_drift, randf_range(-1.0, 1.0), minf(delta * 5.0, 1.0)); _rev = lerpf(_rev, s.revs(), 1.0 - exp(-delta * (16.0 if not s.gears else 38.0))); var rpm := _rev * DEEP * (1.0 + 0.012 * _drift)      # No engine holds one exact note
 	if s.engine > 0.4: rpm *= 1.0 - 0.06 * s.engine * maxf(0.0, sin(race.time * 31.0) * sin(race.time * 7.3))
 	var fast := clampf(v / 30.0, 0.0, 1.0); var loud := _duck * volume * (0.62 if inside else 0.52) * (0.62 + 0.45 * clampf(rpm / DEEP / KartSim.RPM_MAX, 0.0, 1.0))     # It gets louder as it revs, and everything else as it gets faster
 	for i in REV.size():

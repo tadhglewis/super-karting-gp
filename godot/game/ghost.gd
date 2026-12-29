@@ -7,6 +7,7 @@ const UNIT := 0.02           ## Metres
 const ANGLE := TAU / 720.0
 const KEPT := "user://ghosts.json"
 const VERSION := 1
+const GEARS := "-gears"
 
 ## One lap that someone drove.
 class Lap:
@@ -23,6 +24,7 @@ class Lap:
 	var yaw := PackedInt32Array()
 	var along := PackedFloat32Array()  ## How far it had come at each note
 	func size() -> int: return x.size()
+	func gears() -> bool: return track.ends_with(GEARS)
 
 	static func _soft(a: float, b: float, c: float, d: float, f: float) -> float: return b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a)))
 	## Where it was at a moment: x, z and the way it pointed.
@@ -44,6 +46,7 @@ class Lap:
 			s += clampf(d, 0.0, 14.0); along.append(maxf(s, along[-1] + 0.001))
 
 var track: Track
+var gears := false               ## Which kart's laps count: the one with gears, or the one without
 var lap: Lap                     ## The one that is shown, or null
 var gap := 0.0                   ## Seconds that I am behind it
 var showing := false
@@ -60,7 +63,8 @@ func setup(t: Track) -> void:
 	track = t; var f := FileAccess.open(KEPT, FileAccess.READ)
 	if f: var it: Variant = JSON.parse_string(f.get_as_text()); if it is Dictionary: _all = it
 
-static func id_of(t: Track) -> String: return str(t.get("id")) if t.get("id") else "mooresville"
+## Laps are kept for each track and for each kind of kart.
+static func id_of(t: Track, quick := false) -> String: return (str(t.get("id")) if t.get("id") else "mooresville") + (GEARS if quick else "")
 
 # --- writing it down
 
@@ -80,13 +84,13 @@ func note(r: Racer, now: float) -> void:
 ## The lap that has just ended, still in the same step.
 func finished(r: Racer) -> Lap:
 	var n: int = _notes[0].size(); if n < 20 or _from < 0.0 or absf((n - 1) * STEP - r.last_lap) > 0.6: return null
-	var l := Lap.new(); l.track = id_of(track); l.long = roundi(track.length); l.time = roundf(r.last_lap * 1000.0) / 1000.0; l.name = r.name if r.name != "You" else ""; l.number = r.number; l.livery = r.livery; l.style = r.style; l.x = _notes[0]; l.z = _notes[1]; l.yaw = _notes[2]
+	var l := Lap.new(); l.track = id_of(track, r.sim.gears); l.long = roundi(track.length); l.time = roundf(r.last_lap * 1000.0) / 1000.0; l.name = r.name if r.name != "You" else ""; l.number = r.number; l.livery = r.livery; l.style = r.style; l.x = _notes[0]; l.z = _notes[1]; l.yaw = _notes[2]
 	while (l.x.size() - 1) * STEP < l.time + STEP: for v: PackedInt32Array in [l.x, l.z, l.yaw]: v.append(2 * v[-1] - v[-2])      # It rolls on over the line
 	l.measure(track); return l
 
 # --- the best one of each track
 
-func best() -> Lap: return read(str(_all.get(id_of(track), "")), track)
+func best() -> Lap: return read(str(_all.get(id_of(track, gears), "")), track)
 
 func keep(l: Lap) -> void:
 	_all[l.track] = text(l); var f := FileAccess.open(KEPT, FileAccess.WRITE)
@@ -126,7 +130,7 @@ static func read(from: String, t: Track) -> Lap:
 		var n := clampi(num.call(), 0, most); var w := b.slice(at[0], at[0] + n).get_string_from_utf8(); at[0] += n; return w
 	if num.call() != VERSION: return null
 	var l := Lap.new(); l.long = num.call(); l.time = num.call() / 1000.0; l.number = clampi(num.call(), 0, 99); l.livery = clampi(num.call(), 0, 11); l.style = clampi(num.call(), 0, 4); l.track = word.call(40); l.name = str(word.call(64)).strip_edges().strip_escapes().left(16); var n: int = num.call()
-	if l.track != id_of(t) or absi(l.long - roundi(t.length)) > 1 or l.time < t.length / 45.0 or l.time > 600.0 or n < 20 or n > 2410 or absf((n - 1) * STEP - l.time) > 1.0: return null
+	if l.track.trim_suffix(GEARS) != id_of(t) or absi(l.long - roundi(t.length)) > 1 or l.time < t.length / 45.0 or l.time > 600.0 or n < 20 or n > 2410 or absf((n - 1) * STEP - l.time) > 1.0: return null
 	for v in 3:
 		var was := 0; var step := 0; var all := PackedInt32Array()
 		for q in n:

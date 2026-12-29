@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --fixed-fps 60 -s test/drive.gd -- <grid place> <laps> <long 0/1> <level> <pace>: a whole race in the real game, driven with real key presses by a slightly clumsy person. Writes down what they would notice.
+## GEARS=1 in the environment takes the kart with gears, GEARS=own changes them with E and Q. godot --headless --fixed-fps 60 -s test/drive.gd -- <grid place> <laps> <long 0/1> <level> <pace>: a whole race in the real game, driven with real key presses by a slightly clumsy person. Writes down what they would notice.
 var main: Node
 var told: Array[String] = []
 func key(k: Key, on: bool) -> void:
@@ -9,7 +9,7 @@ func _init() -> void: _go.call_deferred()
 func _go() -> void:
 	var o := OS.get_cmdline_user_args(); main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
-	seed(int(o[0]) * 7 + 1); main.opt.races = 9; main.opt.cars = 7; main.opt.laps = int(o[1]); main.opt.kind = int(o[2]); main.opt.level = int(o[3]); main._solo(); var race: Race = main.race; var me: Racer = race.me; var t: Track = main.track
+	seed(int(o[0]) * 7 + 1); main.opt.races = 9; main.opt.cars = 7; main.opt.laps = int(o[1]); main.opt.kind = int(o[2]); main.opt.level = int(o[3]); var g := OS.get_environment("GEARS"); main.opt.gears = int(g != ""); main.opt.own_gears = g == "own"; main._apply(); main._solo(); var race: Race = main.race; var me: Racer = race.me; var t: Track = main.track
 	var want := int(o[0]); for r in race.racers: if r.slot == want: r.slot = me.slot; me.slot = want; break
 	race.line_up(); var c: Controls = main.controls; c.help = 1; c.device = 0; var brain := AiDriver.new(me.sim, float(o[4])); var line: Array = []; var was := 0; var held := 0.0; var feel := 0.0; var note := ""; var alone := 0.0; var alone_from := 0.0; var place := 0; var quiet := 0.0; var slow := 0.0; var last_said := 0.0; var gaps := []; var fights := 0.0; var nut_at := -1.0; var wide := 0.0
 	race.hit.connect(func(p: Vector3, h: float, k: int, mine: bool) -> void:
@@ -28,6 +28,7 @@ func _go() -> void:
 			if w[0] > feel + 0.06 and w[0] > 0.12: d = 1
 			elif w[0] < feel - 0.06 and w[0] < -0.12: d = -1
 			if d != was: held = 0.07
+		if main.opt.own_gears: var top := s.speed() / KartSim.RADIUS_R * 9.55; key(KEY_E, not Input.is_physical_key_pressed(KEY_E) and s.gear < 6 and top * s.in_gear(s.gear) > 13500.0); key(KEY_Q, not Input.is_physical_key_pressed(KEY_Q) and s.gear > 1 and top * s.in_gear(s.gear - 1) < 12300.0 and w[1] < 0.3)
 		key(KEY_LEFT, d > 0); key(KEY_RIGHT, d < 0); was = d; key(KEY_UP, w[1] > 0.3 and race.phase == Race.GREEN); key(KEY_DOWN, w[2] > 0.15 and race.phase == Race.GREEN)
 		if me.pit == Racer.SERVICE and Hud.in_green(me.clock) and me.clock - nut_at > 0.5: nut_at = me.clock; key(KEY_SPACE, true)
 		elif me.pit != Racer.SERVICE: nut_at = -1.0; key(KEY_SPACE, false)

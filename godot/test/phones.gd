@@ -36,6 +36,7 @@ func _go() -> void:
 					main.controls._touch = {0: ["wheel", Vector2(150, 300), Vector2(120, 300)], 1: ["gas", Vector2.ZERO, Vector2.ZERO]}; main.controls.gas = 1.0
 				"note": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.puncture[3] = 1.0; main.race.flag_me = 2; main.race.flag_for = 4.0; main.hud.tell("TRACK LIMITS", "Warning 2 of 3. Then five seconds.", 1, 4.0); main.hud.said = "Yellow flag, slow down, no overtaking"; main.hud.said_for = 4.0; await wait(0.4)
 				"buttons": main.controls.touch_steer = Controls.BUTTONS; main.controls.auto_gas = true; main.hud.note_for = 0.0; main.hud.said_for = 0.0; main.race.flag_for = 0.0; main.opt.camera = 0; await wait(0.3); main.controls._view.queue_redraw()
+				"gears": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.gears = true; me.sim.gear = 4; main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; main.controls.own_gears = true; main.controls._gears = true; me.ai = null; main.race.flag_for = 0.0; main.hud.note_for = 0.0; await wait(0.3)
 				"pits": main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; var me: Racer = main.race.me; main.opt.camera = 0; me.jobs = ["tyres", "repairs"]; me.service = 9.0; me.clock = 2.2; me.nuts = 2; me.pit = Racer.SERVICE; await wait(0.05)
 				"trial": main._trial_page()
 				"pause": main.race.me.pit = Racer.TRACK; main.state = "race"; main.controls.driving = true; main._pressed("pause")

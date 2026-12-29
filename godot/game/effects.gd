@@ -200,8 +200,8 @@ func _tyres(r: Racer, delta: float) -> void:
 func line(me: Racer, on: bool) -> void:
 	dots.visible = on
 	if not on: return
-	var v := me.sim.speed(); var first := ceilf((me.s + 5.0) / 2.6) * 2.6
+	var v := me.sim.speed(); var first := ceilf((me.s + 5.0) / 2.6) * 2.6; var pace := track.pace(me.sim.gears); var stops := 7.5 if not me.sim.gears else 10.5
 	for i in _dots.instance_count:
-		var s := first + i * 2.6; var p := track.place(s, track.at(track.line, s)); var next := track.place(s + 0.8, track.at(track.line, s + 0.8)); var room := s - me.s; var could := sqrt(maxf(v * v - 2.0 * 7.5 * room, 0.0)); var limit := track.at(track.speed, s) * 0.98; var over := clampf((could - limit) / 3.0 + (0.35 if v > limit and could > limit - 2.5 else 0.0), 0.0, 1.0)
+		var s := first + i * 2.6; var p := track.place(s, track.at(track.line, s)); var next := track.place(s + 0.8, track.at(track.line, s + 0.8)); var room := s - me.s; var could := sqrt(maxf(v * v - 2.0 * stops * room, 0.0)); var limit := track.at(pace, s) * 0.98; var over := clampf((could - limit) / 3.0 + (0.35 if v > limit and could > limit - 2.5 else 0.0), 0.0, 1.0)
 		var c := Color(0.12, 0.85, 0.25).lerp(Color(1.0, 0.70, 0.05), minf(over * 2.0, 1.0)).lerp(Color(0.95, 0.10, 0.05), maxf(over * 2.0 - 1.0, 0.0)); c = c * 1.7; c.a = 0.85 * clampf((i + 1) / 4.0, 0.0, 1.0) * clampf((_dots.instance_count - i) / 10.0, 0.0, 1.0)
 		var d := (next - p).normalized(); _dots.set_instance_transform(i, Transform3D(Basis.looking_at(d), p + Vector3(0, 0.02, 0))); _dots.set_instance_color(i, c)

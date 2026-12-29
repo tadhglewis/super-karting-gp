@@ -27,6 +27,7 @@ var phase := WAITING
 var time := 0.0          ## Since the lights went out
 var clock := 0.0         ## In this phase
 var laps := 5
+var gears := false       ## Everyone drives the kart with six gears
 var long := false        ## Tyres and fuel run down fast, and you must stop once
 var practice := false
 var level := 1           ## 0 easy, 1 club, 2 fast
@@ -71,7 +72,7 @@ func clear() -> void:
 
 func add(who: int, name: String, number: int, livery: int, style: int, id := "") -> Racer:
 	var r := Racer.new(); r.who = who; r.name = name; r.number = number; r.livery = livery; r.style = style; r.id = id; r.slot = racers.size(); r.talent = 0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot; r.guard = fposmod(r.slot * 0.53 + 0.25, 1.0); r.calm = fposmod(r.slot * 0.71 + 0.1, 1.0)
-	r.sim = KartSim.new(); r.sim.track = track; r.view = KartView.new(); add_child(r.view); r.view.setup(livery, style, number)
+	r.sim = KartSim.new(); r.sim.track = track; r.sim.gears = gears; r.view = KartView.new(); add_child(r.view); r.view.setup(livery, style, number)
 	if who == Racer.ME: me = r; r.view.with_screen()
 	racers.append(r); order.append(r); return r
 
@@ -265,7 +266,7 @@ func _rules(r: Racer, delta: float) -> void:
 		if r.off_for == 0.0: r.off_speed = v
 		r.off_for += delta
 		# Only counts when it did not cost any time: losing speed on the grass is punishment enough
-		if r.off_for > 0.35 and not r.off_counted and v > track.speed[r.sim.at] * 0.82 and v > r.off_speed * 0.85 and v > 9.0 and pits.away(r.sim.pos, pits.near(r.sim.pos)) > 3.0:
+		if r.off_for > 0.35 and not r.off_counted and v > track.pace(gears)[r.sim.at] * 0.82 and v > r.off_speed * 0.85 and v > 9.0 and pits.away(r.sim.pos, pits.near(r.sim.pos)) > 3.0:
 			r.off_counted = true; r.foul = true
 			if r == me and practice: said.emit("foul", {})
 			if r == me and not practice:
@@ -451,7 +452,7 @@ func _pace(r: Racer, last: float, slow: float, free: float, off: float) -> void:
 
 ## The player, or the computer driver, steers again.
 func _hand_back(r: Racer) -> void:
-	var s := r.sim; var p := s.pos; var f := s.forward(); var turned := s.steer; s.held = false; s.reset(Vector3(p.x, track.land(p.x, p.z), p.z), atan2(-f.x, -f.z)); s.steer = turned; s.vel = s.forward() * r.way_v; s.pos -= s.vel / 60.0; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0)
+	var s := r.sim; var p := s.pos; var f := s.forward(); var turned := s.steer; s.held = false; s.reset(Vector3(p.x, track.land(p.x, p.z), p.z), atan2(-f.x, -f.z)); s.steer = turned; s.vel = s.forward() * r.way_v; s.settle(); s.pos -= s.vel / 60.0; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0)
 	r.pit = Racer.TRACK; r.box = -1; s.limit = 0.0; r.wants_pit = false; r.pit_out = false; r.served = false; if r == me: said.emit("pit_out", {})
 	if r.ai: r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 
@@ -465,7 +466,7 @@ func _roll(r: Racer, delta: float) -> void:
 	var a := w[maxi(i - 3, 0)]; var b := w[mini(i + 4, w.size() - 1)]; var c := w[mini(i + 11, w.size() - 1)]; var d := (b - a).normalized(); var ahead := (c - b).normalized() if c != b else d
 	var bend := -d.angle_to(ahead) / (PitLane.STEP * 7.0) if i + 11 < w.size() else s.steer * 0.4; var angle := atan(bend * (KartSim.A + KartSim.B)); s.angle = lerpf(s.angle, angle, minf(delta * 12.0, 1.0)); s.steer = clampf(s.angle / 0.40, -1.0, 1.0)
 	var fwd := Vector3(d.x, 0, d.y); var c3 := Vector3(p.x, 0, p.y) + fwd * KartSim.B; var up := track.normal(c3.x, c3.z); fwd = (fwd - up * fwd.dot(up)).normalized(); c3.y = lerpf(s.pos.y, track.land(c3.x, c3.z) + KartSim.height(), 0.25)
-	var was := s.vel; s.basis = Basis(fwd.cross(up), up, -fwd).orthonormalized(); s.pos = c3; s.vel = fwd * r.way_v; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0); s.at = track.nearest(c3.x, c3.z, s.at)
+	var was := s.vel; s.basis = Basis(fwd.cross(up), up, -fwd).orthonormalized(); s.pos = c3; s.vel = fwd * r.way_v; s.settle(); s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0); s.at = track.nearest(c3.x, c3.z, s.at)
 	var g := (s.vel - was) / maxf(delta, 0.001) / 9.81; s.g_force = s.g_force.lerp(Vector3(g.dot(s.basis.x), 0.0, g.dot(fwd)), 0.2)
 
 ## How fast to go behind a kart that is right ahead in the lane.
@@ -531,13 +532,14 @@ func _think(r: Racer, delta: float) -> void:
 	var a := r.ai; var s := r.sim; var v := s.speed()
 	if phase == GREEN and not r.finished and _frame % 3 == r.slot % 3:
 		var best: Racer = null; var gap := 99.0; a.top = 99.0; var left := 9.0; var right := -9.0; var edge_l := track.at(track.half_l, r.s) - 0.75; var edge_r := -track.at(track.half_r, r.s) + 0.75
+		var aside := 1.45 if not gears else 1.80
 		var mood := temper.think(r, delta * 3.0); var foe: Racer = temper.mind(r).at if temper._minds.has(r) else null
 		for o in racers:
 			if o == r or o.ghost > 0.0 or o.pit != Racer.TRACK: continue
 			var d := fposmod(o.s - r.s + track.length * 0.5, track.length) - track.length * 0.5; var x := o.lat - r.lat
 			if absf(d) < 2.3:   # Side by side: leave each other room
-				if x > 0.0: left = minf(left, o.lat - (mood.room if o == foe else 1.45))
-				else: right = maxf(right, o.lat + (mood.room if o == foe else 1.45))
+				if x > 0.0: left = minf(left, o.lat - (mood.room if o == foe else aside))
+				else: right = maxf(right, o.lat + (mood.room if o == foe else aside))
 			elif d > 0.0 and d < 9.0 + v * 0.4 and d < gap and absf(x) < 1.7: gap = d; best = o
 		var angry := foe != null; var last := laps - r.lap < 1; var line := track.at(track.line, r.s + 4.0); var want := 0.0
 		if best:
@@ -546,7 +548,7 @@ func _think(r: Racer, delta: float) -> void:
 				var room_l := edge_l - best.lat; var room_r := best.lat - edge_r; var bend := track.at(track.curve, r.s + 18.0); var go_left := room_l + bend * 25.0 > room_r
 				if maxf(room_l, room_r) > 1.35: want = (best.lat + 1.5 if go_left else best.lat - 1.5) - line
 			elif gap > 4.0 and v > 14.0 and absf(track.at(track.curve, r.s + 10.0)) < 0.012: want = clampf(best.lat, edge_r, edge_l) - line     # Sit in the hole it makes in the air
-			var room := 0.7 if best.who != Racer.COMPUTER and best != foe else 0.0      # You brake when you like, so they keep a little more off your bumper
+			var room := (0.7 if best.who != Racer.COMPUTER and best != foe else 0.0) + (1.0 if gears else 0.0)      # You brake when you like, so they keep a little more off your bumper
 			if absf(best.lat - r.lat) < 1.38 and gap < 2.6 + room + maxf(close, 0.0) * (0.9 + room * 0.5): a.top = best.sim.speed() + (gap - 2.2 - room) * 0.8 + (mood.top if best == foe else 0.0)
 		# Someone right behind: cover the inside of the next corner, once, and then hold that line. And sweat a bit
 		var hunter: Racer = null; var back := 11.0
