@@ -14,10 +14,10 @@ def race(s):
     for i in range(30,len(R)-24):
         w=R[i:i+24]
         if min(x[2] for x in w[:12])<84 or min(x[2] for x in w)<65 or max(abs(x[3]) for x in w[:4])>.05: continue
-        if any(.6<x<6 and -2<d<7 for q in w[8:] for d,x,_ in q[5]): continue      # the camera's side, to the right and ahead
-        behind=sum(1 for d,x,_ in w[14][5] if -12<d<2 and x<3)
-        best.append((min(behind,4)+w[8][2]/60,s,round(w[0][0],2),w[0][2],w[-1][2],behind))
+        if any(-7.5<d<-.8 and -1.6<x<3.2 for q in w[4:] for d,x,_ in q[5]): continue      # the camera's place, behind and to the right
+        ahead=sum(1 for d,x,_ in w[14][5] if 1<d<13)
+        best.append((min(ahead,3)*.4+w[8][2]/60,s,round(w[0][0],2),w[0][2],w[-1][2],ahead))
     return best
 with ThreadPoolExecutor(2) as pool: all_=sorted((x for r in pool.map(race,range(a,b+1)) for x in r),reverse=True)
-for x in all_[:12]: print('score %.1f seed %d t %.2f, %.0f to %.0f km/h, %d behind'%x)
+for x in all_[:12]: print('score %.1f seed %d t %.2f, %.0f to %.0f km/h, %d ahead'%x)
 if all_: json.dump(dict(seed=all_[0][1],t=all_[0][2]),open(HERE+'/ending.json','w'))

@@ -37,6 +37,8 @@ func _go() -> void:
 	var shots: Array = p.shots; shots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.t < b.t)
 	for q: Dictionary in shots:
 		while (main.race.time if main.race.phase == Race.GREEN else (main.race.clock - 100.0 if main.race.phase == Race.LIGHTS else -200.0)) < q.t: await process_frame
+		if q.has("burst"): var b := who(q.get("who", "me")); b.sim.strain[int(q.burst)] = 1.5; continue      # A tyre goes, as in a crash
+		if q.has("bang"): main.backfire.bang(who(q.get("who", "me")), q.bang); continue      # A backfire, as under braking
 		if q.has("camera"): main.opt.camera = int(q.camera); main.hud.visible = true; for i in 12: await process_frame
 		if q.has("hud"): main.hud.visible = q.hud
 		if q.has("eye"):      # a free camera, held by a kart: eye and target in metres right, up, ahead of it, along the track
