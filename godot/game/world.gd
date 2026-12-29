@@ -167,19 +167,18 @@ func _from(v: Array, uv: Array, ix: Array) -> ArrayMesh:
 	var n := PackedVector3Array(); n.resize(v.size()); n.fill(Vector3.UP); a[Mesh.ARRAY_NORMAL] = n
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-0.6, 0, -0.6), Vector3(1.2, 1.1, 1.2)); return m
 
-## A stack of three tyres, turned on a lathe.
+## A stack of three old car tyres, turned on a lathe. The colour says which of the three, for the shader to push them about a little.
 func _tyres() -> ArrayMesh:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rows: Array[Vector2] = []
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rows: Array[Vector3] = []
 	for k in 3:
-		var y := k * 0.205
-		for p: Vector2 in [Vector2(0.245, 0.0), Vector2(0.300, 0.035), Vector2(0.305, 0.17), Vector2(0.245, 0.205)]: rows.append(p + Vector2(0, y))
-	rows.append(Vector2(0.175, 0.60)); rows.append(Vector2(0.165, 0.45))
-	var sides := 12
+		for p: Vector2 in [Vector2(0.215, 0.004), Vector2(0.272, 0.010), Vector2(0.301, 0.038), Vector2(0.309, 0.102), Vector2(0.301, 0.167), Vector2(0.272, 0.195), Vector2(0.215, 0.201)]: rows.append(Vector3(p.x, p.y + k * 0.205, k))
+	rows.append(Vector3(0.190, 0.590, 2)); rows.append(Vector3(0.180, 0.45, 2))
+	var sides := 16; var n := rows.size()
 	for i in sides + 1:
-		for j in rows.size(): st.set_uv(Vector2(float(i) / sides, float(j))); st.set_color(Color(rows[j].x, rows[j].y, 0)); st.add_vertex(Vector3(cos(TAU * i / sides) * rows[j].x, rows[j].y, sin(TAU * i / sides) * rows[j].x))
-	for i in sides: for j in rows.size() - 1:
-		var a := i * rows.size() + j; var b := a + rows.size()
-		for q: int in [a, a + 1, b, b, a + 1, b + 1]: st.add_index(q)
+		for j in n: st.set_uv(Vector2(float(i) / sides, float(j))); st.set_color(Color(rows[j].z / 2.0, 0, 0)); st.add_vertex(Vector3(cos(TAU * i / sides) * rows[j].x, rows[j].y, sin(TAU * i / sides) * rows[j].x))
+	for i in sides: for j in n - 1:
+		var q := i * n + j; var o := q + n
+		for v: int in [q, o, q + 1, o, o + 1, q + 1]: st.add_index(v)
 	st.generate_normals(); return st.commit()
 
 ## A plastic barrier block, a metre long, with rounded shoulders and a groove.

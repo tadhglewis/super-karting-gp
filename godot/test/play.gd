@@ -48,7 +48,7 @@ func _go() -> void:
 		await wait(0.6)
 		print("slid ", top, " note ", main.hud.note, " / ", main.hud.note_sub); await shot("e6")
 	if "turn" in a[1]:     # Through corners, from the seat and from behind, a picture every third of a second
-		main.opt.races = 9; main.opt.cars = 7; main.opt.camera = int(a[2]) if a.size() > 2 else 0; seed(5); main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); while main.race.time < (float(a[3]) if a.size() > 3 else 9.0): await process_frame
+		main.opt.races = 9; main.opt.cars = 7; main.opt.camera = 1 if "behind" in a[1] else 0; seed(5); main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); while main.race.time < 9.0: await process_frame
 		for i in 12: await shot("u%02d" % i); await wait(0.32)
 	if "temper" in a[1]:   # They break, limp, pit and pay it back, as I would see it
 		main.opt.races = 9; main.opt.cars = 7; main.opt.laps = 3; main.opt.camera = 1; seed(106); main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); var R: Race = main.race; var n := {}

@@ -31,6 +31,7 @@ var _shape := {}
 var _loose := 0.0         ## How much of its grip the loaded rear tyre uses, and how much of that sideways
 var _side := 0.0
 var _along := 0.0
+var _tuck := 0.0
 var _ease := 1.0
 var _was_slip := 0.0
 var _weight := 600.0      ## On the rear axle, evened out
@@ -99,6 +100,7 @@ func _pedal_at(p: Vector2) -> String:
 	return "gas" if (p.x > mid) == (g.position.x > b.position.x) else "brake"
 
 func _finger(i: int, p: Vector2) -> void:
+	if _shape.is_empty(): _paint_shapes(_view.size)
 	var pedal := _pedal_at(p); if pedal: _touch[i] = [pedal, p, p]; pressed.emit("tap"); return
 	for k: String in ["pause", "camera", "rescue", "left", "right"]:
 		if _shape.has(k) and (_shape[k] as Rect2).grow(16 if k in ["gas", "brake", "left", "right"] else 6).has_point(p):
@@ -151,7 +153,9 @@ func read(delta: float, s: KartSim) -> void:
 		# You say how tight the bend should be, out of what the tyres can do at this speed on this ground, and good hands do the rest: they turn the wheel
 		# until the front tyres push just that hard, and steer against it when the back comes round
 		var side := s.bite * (0.93 if help == 1 else 0.88); _along = lerpf(_along, minf(absf(s.g_force.z) * 9.81, side * 0.6), 1.0 - exp(-delta * 5.0)); var along := minf(_along, side * 0.6); side = sqrt(side * side - along * along * 0.8)
-		var goal := _asked * minf(0.40 * v, side / maxf(v, 1.0)); goal *= 1.0 - clampf((_side - 0.95) * 0.8, 0.0, 0.40); s.goal = goal
+		var goal := _asked * minf(0.40 * v, side / maxf(v, 1.0)); goal *= 1.0 - clampf((_side - 0.95) * 0.8, 0.0, 0.40)
+		# Lift, and the weight goes to the front: the nose tucks in. On the gas it runs a little wide
+		_tuck = lerpf(_tuck, clampf(-s.g_force.z * 0.45, -0.045, 0.10) * smoothstep(5.0, 10.0, v), 1.0 - exp(-delta * 9.0)); goal *= 1.0 + _tuck; s.goal = goal
 		var share := clampf(absf(goal) * v / maxf(s.bite, 2.0), 0.0, 0.97); var push := share * (0.66 + 0.24 * share * share)      # How far the front tyres must slip for that push, 1 is the most
 		if s.hang > 0.0: push = lerpf(push, 0.62, minf(s.hang * 1.6, 1.0))
 		var ahead := maxf(s.vel.dot(-s.basis.z), 2.0); var goes := atan((-s.vel.dot(s.basis.x) + s.spin.y * KartSim.A) / ahead); var turned := goes + signf(_asked) * push * 0.125 + clampf((goal - s.spin.y) * 0.05, -0.05, 0.05) * (1.0 if s.hang <= 0.0 else 0.0)
@@ -215,8 +219,9 @@ func _pedal(r: Rect2, much: float, tone: Color, u: float, wide: bool) -> void:
 		for k in rows:
 			var at := Vector2(r.get_center().x + (i - (cols - 1) * 0.5) * r.size.x * (0.27 if wide else 0.34), r.position.y + dip + r.size.y * (0.20 + 0.60 * k / maxf(rows - 1, 1))); _view.draw_circle(at, 1.55 * u, Color(0, 0, 0, 0.35), true, -1.0, true); _view.draw_circle(at, 1.2 * u, Color(1, 1, 1, 0.72), true, -1.0, true)
 
-func _paint() -> void:
-	var z := _view.size; var u := minf(z.y, z.x * 0.62) / 100.0; var safe := 3.0 * u; _shape = {}
+## Where everything is on this screen. Gives the size of one unit.
+func _paint_shapes(z: Vector2) -> float:
+	var u := minf(z.y, z.x * 0.62) / 100.0; var safe := 3.0 * u; _shape = {}
 	var gw := 22.0 * u; var gh := 36.0 * u; var bw := 24.0 * u; var bh := 30.0 * u; var right := not swap
 	if auto_gas: _shape.brake = Rect2(z.x - safe - 28 * u if right else safe, z.y - 34 * u - safe, 28 * u, 34 * u)
 	else:
@@ -224,6 +229,10 @@ func _paint() -> void:
 	if touch_steer == BUTTONS:
 		var x := safe if right else z.x - safe - 43 * u; _shape.left = Rect2(x, z.y - 27 * u - safe, 20 * u, 27 * u); _shape.right = Rect2(x + 23 * u, z.y - 27 * u - safe, 20 * u, 27 * u)
 	_shape.pause = Rect2(z.x * 0.5 - 6 * u, safe * 0.6, 12 * u, 9 * u); _shape.camera = Rect2(z.x * 0.5 + 8 * u, safe * 0.6, 12 * u, 9 * u); _shape.rescue = Rect2(z.x * 0.5 - 20 * u, safe * 0.6, 12 * u, 9 * u)
+	return u
+
+func _paint() -> void:
+	var z := _view.size; var u := _paint_shapes(z); var safe := 3.0 * u; var right := not swap
 	var on := {}
 	for f: Array in _touch.values(): on[f[0]] = f
 	for k: String in _shape:
