@@ -270,7 +270,6 @@ func _ask(what: Dictionary, then: Callable) -> void:
 	_sheet_done = then; JavaScriptBridge.eval("Sheet.ask(%s)" % JSON.stringify(JSON.stringify(what)))
 
 func _sheet(answer: String) -> void:
-	if answer.begins_with("!"): menu._sub.text = answer.substr(1); return
 	var f := _sheet_done; _sheet_done = Callable()
 	if answer and f.is_valid(): f.call(JSON.parse_string(answer))
 
@@ -283,7 +282,7 @@ func _meet(room: String) -> void:
 
 func _alone() -> bool:
 	if DevsListened.available() or not OS.has_feature("web"): return false
-	_notice = "Playing together works once the game is on Devs Listened. This copy is just for you."; home(); return true
+	_notice = "This preview can't reach other players. Racing with friends works at kerb-weight.tadhglewis.com."; home(); return true
 
 func _name_then(go_on: Callable) -> void:
 	if _alone(): return
@@ -310,6 +309,7 @@ func _net_race(grid: Array, late: bool) -> void:
 	_begin(late)
 
 func _begin(late: bool) -> void:
+	if OS.has_feature("web"): JavaScriptBridge.eval("window.Sheet&&Sheet.close()")
 	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; _end_cam = 0.0; race.line_up(); effects.clear_marks(); backfire.clear(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
 	var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
 	if not _by_myself: net.begin(late); _basis = s.basis; _place = race.me.place; _began_at = _place if late else _began_at
