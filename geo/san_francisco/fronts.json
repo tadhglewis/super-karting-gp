@@ -442,5 +442,115 @@
   "gallery": [],
   "sash": 1,
   "ground": "plain"
+ },
+ {
+  "at": [
+   313.7,
+   -135.5
+  ],
+  "wall": "painted",
+  "colour": "#8fb0b3",
+  "trim": "#7a3038",
+  "pale": false,
+  "bays": 0,
+  "garage": 0,
+  "ground": "shop",
+  "floors": 3,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street, at Columbus Avenue and Jansen Street, San Francisco (April 2012).jpg",
+   "Lombard Street San Fran.JPG"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1
+ },
+ {
+  "at": [
+   305.7,
+   -138.8
+  ],
+  "wall": "painted",
+  "colour": "#c9bda3",
+  "trim": "#6d2c33",
+  "bays": 1,
+  "garage": 0,
+  "ground": "shop",
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street, at Columbus Avenue and Jansen Street, San Francisco (April 2012).jpg",
+   "Lombard Street San Fran.JPG"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1
+ },
+ {
+  "at": [
+   292.6,
+   -146.4
+  ],
+  "wall": "plaster",
+  "colour": "#a7a8a4",
+  "trim": "#6b5a5c",
+  "bays": 0,
+  "garage": 4,
+  "door": 0,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street, at Columbus Avenue and Jansen Street, San Francisco (April 2012).jpg",
+   "Lombard Street San Fran.JPG"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   271.0,
+   -148.2
+  ],
+  "wall": "plaster",
+  "colour": "#b4b5b0",
+  "trim": "#5a6a66",
+  "bays": 0,
+  "garage": 4,
+  "door": 0,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street, at Columbus Avenue and Jansen Street, San Francisco (April 2012).jpg",
+   "Lombard Street San Fran.JPG"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1,
+  "ground": "plain"
+ },
+ {
+  "at": [
+   281.2,
+   -100.6
+  ],
+  "wall": "brick",
+  "colour": "#a98458",
+  "trim": "#8a7350",
+  "bays": 0,
+  "garage": 0,
+  "ground": "shop",
+  "floors": 3,
+  "flat": true,
+  "parapet": true,
+  "seen": [
+   "Lombard Street, at Columbus Avenue and Jansen Street, San Francisco (April 2012).jpg",
+   "Lombard Street San Fran.JPG"
+  ],
+  "paint": "none",
+  "gallery": [],
+  "sash": 1
  }
 ]
