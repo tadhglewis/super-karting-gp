@@ -9,16 +9,17 @@ P=[('0open',dict(game=OLD,seed=8,opt=dict(cars=11,laps=3,level=2,camera=1,livery
 ('1nola_night',seat('new_orleans',0,4,4,12.6,.45)),
 ('2moo_rain',seat('mooresville',2,0,3,5.0,.45)),
 ('3sav_morn',seat('savannah',0,1,5,14.6,.45)),
-('4nola_sun',seat('new_orleans',0,3,6,5.6,.45)),
-('5sav_rain',seat('savannah',2,4,7,17.0,.45)),
-('6nola_rain',seat('new_orleans',2,2,10,12.6,.45)),
+('4moo_fire',seat('mooresville',0,4,7,5.9,.55,bang=[[.08,1.0],[.2,.8],[.35,.9]])),
+('5nola_sun',seat('new_orleans',0,3,6,5.6,.45)),
+('6sav_rain',seat('savannah',2,4,7,17.0,.45)),
 ('7moo_sun',(lambda d:(d['clip'].update(kind='out'),d)[1])(seat('mooresville',0,3,8,18.0,2.3,out=1.35,burst=1.12,tyre=1,eye=[2.05,.5,2.7],at=[-.1,.36,-.6],fov=44,hold=0,swing=2.3,dive=1.4,move=3.0)))]
+if os.path.exists(HERE+'/moments.json'):      # {piece: seconds}, where this machine's race needs another moment
+    for n,t in json.load(open(HERE+'/moments.json')).items(): dict(P)[n]['clip']['t']=t
+if os.path.exists(HERE+'/backfire.json'): e=json.load(open(HERE+'/backfire.json')); f=dict(P)['4moo_fire']; f['seed']=e['seed']; f['clip']['t']=e['t']-.1
 if os.path.exists(HERE+'/ending.json'): e=json.load(open(HERE+'/ending.json')); P[-1][1]['seed']=e['seed']; P[-1][1]['clip']['t']=e['t']
-steer=json.load(open(HERE+'/steer.json')) if os.path.exists(HERE+'/steer.json') else {}
 os.makedirs(OUT,exist_ok=True)
 for i,(n,p) in enumerate(P):
     p.update(out=f'{OUT}/{n}',size=size,level=level,samples=samples,shutter=.011,ffmpeg=FF); p['clip']['every']=every
     if n=='0open': p['blur']=[1.2,2.6]
     else: p['blur']=[-2,-1]
-    if i and P[i-1][0] in steer: p['clip']['steer']=steer[P[i-1][0]]
     json.dump(p,open(f'{OUT}/{n}.json','w'))

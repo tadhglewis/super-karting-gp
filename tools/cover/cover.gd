@@ -42,6 +42,10 @@ func _go() -> void:
 		var t: float = state.t; state.t += d; state.steer = r.view.steered; state.v = r.view._steer_v; c.h_offset = 0; c.v_offset = 0; var kart := r.view.global_transform
 		if q.kind == "out": t = hold + move * (1.0 - clampf((t - 0.05) / float(q.out), 0.0, 1.0))      # The way in, backwards
 		if q.has("burst") and state.t - d >= q.burst and not state.has("gone"): state.gone = true; r.sim.strain[int(q.get("tyre", 0))] = 1.5
+		if q.has("bang") and state.t - d >= q.bang[0][0]:      # The nearest kart ahead backfires, as they do when they brake: [[seconds, how hard], ...]
+			var near: Racer = null; for z: Racer in R.racers: var at: Vector3 = r.sim.basis.inverse() * (z.sim.pos - r.sim.pos); if z != r and at.z < -1.5 and (near == null or z.sim.pos.distance_to(r.sim.pos) < near.sim.pos.distance_to(r.sim.pos)): near = z
+			if near: main.backfire.bang(near, q.bang[0][1])
+			q.bang.remove_at(0); if q.bang.is_empty(): q.erase("bang")
 		var into := 1.0 if q.kind == "seat" else ease5((t - hold - dive) / (move - dive))
 		# The driver sits still, and the hands go on from where they were in the piece before
 		if into > 0.0: r.view.steered = state.steer + state.off * (1.0 - smoothstep(0.0, 0.35, state.t - d)); r.view.lean *= 1.0 - into; r.view.look *= 1.0 - into; var at0 := r.view.transform; r.view.update(r.sim, 0.0, 1.0); r.view.transform = at0

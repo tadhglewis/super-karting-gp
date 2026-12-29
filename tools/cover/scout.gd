@@ -15,6 +15,6 @@ func _go() -> void:
 	while R.time < p.get("until", 45.0):
 		await process_frame; n += 1
 		if n % 6: continue
-		var near := []; for z in R.racers: if z != r: var d: Vector3 = r.sim.basis.inverse() * (z.sim.pos - r.sim.pos); if absf(d.z) < 14: near.append("%.0f/%.1f" % [-d.z, d.x])
+		var near := []; for z in R.racers: if z != r: var d: Vector3 = r.sim.basis.inverse() * (z.sim.pos - r.sim.pos); if absf(d.z) < 14: near.append("%.1f/%.1f/%.1f" % [-d.z, d.x, z.sim.brake])
 		print("D %.2f s%.0f lat%.1f v%.0f a%.3f g%.1f rain%.1f p%d %s" % [R.time, r.s, r.lat, r.sim.speed() * 3.6, r.view.steered, r.sim.g_force.x, R.weather.rain if R.weather else 0.0, r.place, " ".join(near)])
 	quit()
