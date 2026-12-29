@@ -587,7 +587,7 @@ for v in cells.values():      # Bushes give way, but they do hold you up
     for m_ in v:
         if m_[12] in(9,10) and edge_gap(np.array([m_[3]]),np.array([-m_[11]]))[0]<26: solid(m_[3],-m_[11],(1,0),.7,.7,3)
 lane_=[(round(float(a),1),round(float(b),1),q[4]) for q in walls for a,b in [((q[0]+q[2])/2,(q[1]+q[3])/2)] if near_pit((a,b))<2.6+q[5] or edge_gap(np.array([a]),np.array([b]))[0]<.5]; print('IN THE WAY',lane_)
-inst('cone',[xf(x,n,float(land(x,n)),P_.random()*6,1.,(1,1,1,0)) for x,n in cones]); print('solid things',len(walls)-n0_,'cones',len(cones)); print('people',sum(map(len,folk.values())),'flags',len(flags_))
+inst('cone',[xf(x,n,float(land(x,n)),P_.random()*6,1.,(1,1,1,0)) for x,n in cones if near_pit((x,n))>3.4]); print('solid things',len(walls)-n0_,'cones',sum(near_pit(c_)>3.4 for c_ in cones)); print('people',sum(map(len,folk.values())),'flags',len(flags_))
 # --- grass that stands up beside the track
 cells={}; cnt=0
 for i in range(N):
