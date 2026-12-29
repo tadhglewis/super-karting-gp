@@ -30,7 +30,12 @@ var on := false
 var open_to_all := false
 var look := {}                       ## name, number, livery, style
 var run := 0
-var cfg := {laps = 3, long = false, level = 1, damage = true, cars = 8}
+const PLAIN := {laps = 3, long = false, level = 1, damage = true, cars = 8, track = Track.FIRST, sky = 0, hour = 0}
+const VERSION := 2                   ## Goes up when a page from before can't take part in every race any more
+var cfg := PLAIN.duplicate()
+var track := Track.FIRST             ## The one this device has ready. Nobody gets a kart on a track that they haven't loaded
+var seed_ := 0                       ## For what has to come out the same on every screen, such as the weather. Made of the start time: a value of its own can arrive after the race has begun
+var starts_by := 0.0                 ## The host pressed start, and waits no longer than this for those who are still loading
 var racing := false                  ## I have a kart in the race that is on
 var auto := false                    ## My kart drives itself, until I touch something
 var late_car := {}                   ## The kart that a latecomer takes over, as it is
@@ -88,7 +93,7 @@ func _options() -> Dictionary:
 func welcome() -> void: dl.with_friends(_options())
 func open(all: bool) -> void:
 	open_to_all = all; var o := _options()
-	if all: cfg = {laps = 3, long = false, level = 1, damage = true, cars = SEATS}
+	if all: cfg = PLAIN.duplicate()
 	var why := ""
 	if all: why = await dl.play_online(o)
 	else: why = await dl.join(o)
@@ -104,14 +109,15 @@ func leave() -> void: on = false; racing = false; dl.leave()
 
 func _opened() -> void:
 	on = true; racing = false; run = 0; _off = 0.0; _off_to = 0.0; _pings.clear(); _ping_in = 0.0; _last = now(); _merge_in = 3.0
-	dl.set_mine({look = look, s = 1})
+	dl.set_mine({look = look, s = 1, t = track, v = VERSION}); starts_by = 0.0
+	if dl.shared.get("cfg") is Dictionary: cfg = PLAIN.merged(dl.shared.cfg, true)      # Also for a host whose page was loaded again
 	if host():
 		if int(dl.shared.get("run", 0)) == 0: dl.share({cfg = cfg, all = open_to_all})
 		if open_to_all and not busy(): start(); return      # Nobody ever waits in an empty public room: the computer drivers are there already
 	_shared(); changed.emit()
 
 func set_cfg(c: Dictionary) -> void:
-	cfg = c; if on and host(): dl.share({cfg = cfg})
+	cfg = cfg.merged(c, true); if on and host(): dl.share({cfg = cfg})
 
 func set_look(l: Dictionary) -> void:
 	look = l; if on: dl.set_mine({look = look})
@@ -155,23 +161,37 @@ func _entry(p: Dictionary, grid: Array) -> Dictionary:
 	var l: Variant = p.get("look"); var d: Dictionary = l if l is Dictionary else {}
 	return {id = p.id, name = str(p.name).left(20), number = clampi(int(d.get("number", 7)), 0, 99), livery = _colours(clampi(int(d.get("livery", 0)), 0, KartView.LIVERIES.size() - 1), grid), style = clampi(int(d.get("style", 0)), 0, 4), helmet = clampi(int(d.get("helmet", 0)), 0, KartView.HELMETS.size() - 1), plate = clampi(int(d.get("plate", 0)), 0, KartView.PLATES.size() - 1)}
 
-## The host starts: everyone who is here, in a random order among the computer drivers.
+## This device has a track ready. If the race on it waited for that, it's my turn.
+func loaded(id: String) -> void:
+	track = id
+	if on: dl.set_mine({t = id}); _shared()
+
+func can_race(p: Dictionary) -> bool: return str(p.get("t", Track.FIRST)) == str(cfg.track) and (int(p.get("v", 1)) >= VERSION or int(cfg.sky) == 0)
+func loading() -> Array: return here().filter(func(p: Dictionary) -> bool: return not p.get("away", false) and not can_race(p))
+
+## The host starts, once everyone has the track. Someone who takes too long comes in later, in a kart that is going.
 func start() -> void:
 	if not host() or busy(): return
-	var grid := []; for p: Dictionary in here(): if not p.get("away", false) and grid.size() < SEATS: grid.append(_entry(p, grid))
+	if starts_by == 0.0: starts_by = now() + 15000.0
+	if track != str(cfg.track) or (not loading().is_empty() and now() < starts_by): changed.emit(); return
+	starts_by = 0.0; _start()
+
+## Everyone who is here, in a random order among the computer drivers.
+func _start() -> void:
+	var grid := []; for p: Dictionary in here(): if not p.get("away", false) and can_race(p) and grid.size() < SEATS: grid.append(_entry(p, grid))
 	var names := Race.NAMES.duplicate(); names.shuffle(); var k := 0
 	while grid.size() < mini(int(cfg.cars), KARTS): grid.append({id = "c%d" % k, name = names[k % names.size()], number = randi_range(2, 98), livery = _colours((k * 5 + 3) % 12, grid), style = k % 5}); k += 1
-	grid.shuffle(); var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, go = go, seed = randi() % 1000000, lights = go + randf_range(4450.0, 5650.0), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
+	grid.shuffle(); var go := now() + (1500.0 if open_to_all else 3500.0); dl.share({cfg = cfg, all = open_to_all, over = 0, next = 0, go = go, lights = go + randf_range(4450.0, 5650.0), grid = grid, run = int(dl.shared.get("run", 0)) + 1})
 
 func _shared() -> void:
 	if not on: return
 	var s: Dictionary = dl.shared
-	if s.get("cfg") is Dictionary and not host(): var c: Dictionary = cfg.duplicate(); c.merge(s.cfg, true); cfg = c
+	if s.get("cfg") is Dictionary and not host(): var c: Dictionary = PLAIN.duplicate(); c.merge(s.cfg, true); cfg = c
 	open_to_all = bool(s.get("all", false)); var n := int(s.get("run", 0))
 	if n > 0 and s.get("grid") is Array:
 		if (n != run or not racing) and busy() and _over != n:
-			if _slot(s.grid, dl.me.id) >= 0:
-				run = n; _go = s.go; _lights = s.lights; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _out.clear(); _where.clear()
+			if _slot(s.grid, dl.me.id) >= 0 and track == str(cfg.track):
+				run = n; _go = s.go; _lights = s.lights; seed_ = int(_go) % 1000000; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _out.clear(); _where.clear()
 				var e: Dictionary = s.grid[_slot(s.grid, dl.me.id)]; late_car = e.get("car", {}); race_on.emit(s.grid.duplicate(true), now() > _lights + 1500.0)
 		elif n == run and racing: _regrid(s.grid)
 		if int(s.get("over", 0)) == run and racing and _over != run: _over = run; race.finish_now(); race_over.emit()
@@ -245,7 +265,7 @@ func _seats() -> void:
 			var r := race.racers[i]; var f: FarKart = _far.get(r)
 			if not r.finished and f and (away or now() - f.heard > SILENT) and now() - f.heard > SILENT * 0.5:
 				var grid: Array = s.grid.duplicate(true); grid[i].was = p.id; grid[i].id = "c9%d" % i; grid[i].erase("car"); grid[i].erase("back"); dl.share({grid = grid}); return
-		elif i < 0 and not away and p.has("look") and int(p.get("s", 0)) == 1:
+		elif i < 0 and not away and can_race(p) and p.has("look") and int(p.get("s", 0)) == 1:
 			var grid: Array = s.grid.duplicate(true); var at := -1; var e := _entry(p, grid)
 			for q in grid.size(): if grid[q].get("was", "") == p.id: at = q; e.back = true
 			if at < 0: at = _free_seat(grid)
@@ -271,6 +291,7 @@ func duty(delta: float) -> void:
 	_keep_time(delta); _duty_in -= delta
 	if _duty_in > 0.0: return
 	_duty_in = 0.25
+	if starts_by > 0.0: start()
 	if not host(): return
 	_seats()
 	if not open_to_all or busy(): return
@@ -292,7 +313,7 @@ func _find_others() -> void:
 
 ## t, place (cm), turn, speed (cm/s), turning, how the speed changes, wheel and pedals, revs, how far, penalty, finish, best lap, pit, stops, bumper, flags
 static func pack(r: Racer, t: float) -> Array:
-	var s := r.sim; var q := s.basis.get_rotation_quaternion(); var flags := (1 if r.out else 0) + (2 if r.ghost > 0.0 else 0); for i in 4: if s.puncture[i] > 0.5: flags += 4 << i
+	var s := r.sim; var q := s.basis.get_rotation_quaternion(); var flags := (64 if s.wets else 0) + (1 if r.out else 0) + (2 if r.ghost > 0.0 else 0); for i in 4: if s.puncture[i] > 0.5: flags += 4 << i
 	return [roundi(fmod(t, 1e9)), roundi(s.pos.x * 100), roundi(s.pos.y * 100), roundi(s.pos.z * 100), roundi(q.x * 2000), roundi(q.y * 2000), roundi(q.z * 2000), roundi(q.w * 2000), roundi(s.vel.x * 100), roundi(s.vel.z * 100), roundi(s.spin.y * 100), roundi(clampf(s.g_force.z, -3.0, 3.0) * 98.1),
 		roundi(s.steer * 100), roundi(s.throttle * 10), roundi(s.brake * 10), roundi(s.rpm / 50.0), roundi(r.done * 10), r.penalty, roundi(r.time * 1000) if r.finished else 0, roundi(r.best_lap * 1000), r.pit, r.stops, roundi(s.bumper * 20), flags]
 
