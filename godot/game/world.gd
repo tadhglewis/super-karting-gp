@@ -26,6 +26,7 @@ var kit := {}       ## Meshes others may use
 var _crowd: Node3D          ## The people beside the track, one mesh each
 var _lit_road: ShaderMaterial
 const REACH := 115.0     # How far from the camera trees are real, and pictures beyond
+const CLOSE := 14.0      # How far from a row of tyres its plainer copy takes over
 var _tufts: Array[MultiMeshInstance3D] = []
 
 static func tex(name: String) -> Texture2D: return load("res://art/%s.png" % name)
@@ -84,6 +85,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		count += 1
 		if count % 12 == 0: await wait.call()
 	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft(), folk = _tree(), sail = _sail(), leaf = _leaf(), bloom = _bloom(), cone = _cone()}
+	var plainer := {tyres = _tyres(true), block = _block(true)}
 	if not light: _real(shapes)
 	var things: Node = load("res://models/props.scn").instantiate()
 	for m: Node in things.get_children(): shapes["prop" + String(m.name).substr(1)] = m.mesh
@@ -96,7 +98,14 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		if m.kind == "folk": _people(cut.call(m.b).to_float32_array())
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = _grass(cut.call(m.b), int(m.count), m.o) if m.has("o") else cut.call(m.b).to_float32_array()
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.bits if m.kind in ["leaf", "bloom"] else mats.cone if m.kind == "cone" else mats.props if m.kind.begins_with("prop") else mats.cars if m.kind.begins_with("car") else mats.get(m.kind); add_child(n)
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "sail", "cone"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if plainer.has(m.kind):      # Most of what a lap is lined with: round and grooved close by, with few corners farther off and in the shadows
+			var few := MultiMesh.new(); few.transform_format = MultiMesh.TRANSFORM_3D; few.use_custom_data = true; few.mesh = plainer[m.kind]; few.instance_count = mm.instance_count; few.buffer = mm.buffer; var out := mm.get_aabb().size.length() * 0.5 + CLOSE
+			for shade: bool in [false, true]:
+				var f := MultiMeshInstance3D.new(); f.multimesh = few; f.material_override = mats[m.kind]; f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shade else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(f)
+				if shade: f.visibility_range_end = out + 130.0
+				else: f.visibility_range_begin = out
+			n.visibility_range_end = out
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["sail", "cone"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if Loose.KINDS.has(m.kind): loose.take(m.kind, mm)
 		if m.kind.begins_with("real"): n.visibility_range_end = REACH + 45.0
 		if m.kind in ["leaf", "bloom"]: n.visibility_range_end = 95.0
@@ -182,12 +191,13 @@ func _from(v: Array, uv: Array, ix: Array) -> ArrayMesh:
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-0.6, 0, -0.6), Vector3(1.2, 1.1, 1.2)); return m
 
 ## A stack of three old car tyres, turned on a lathe. The colour says which of the three, for the shader to push them about a little.
-func _tyres() -> ArrayMesh:
+func _tyres(far := false) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rows: Array[Vector3] = []
 	for k in 3:
-		for p: Vector2 in [Vector2(0.215, 0.004), Vector2(0.272, 0.010), Vector2(0.301, 0.038), Vector2(0.309, 0.102), Vector2(0.301, 0.167), Vector2(0.272, 0.195), Vector2(0.215, 0.201)]: rows.append(Vector3(p.x, p.y + k * 0.205, k))
-	rows.append(Vector3(0.190, 0.590, 2)); rows.append(Vector3(0.182, 0.45, 2)); rows.append(Vector3(0.182, 0.24, 2)); rows.append(Vector3(0.0, 0.22, 2))     # Down the hole it ends in the dark, never in thin air
-	var sides := 16; var n := rows.size()
+		for p: Vector2 in ([Vector2(0.255, 0.008), Vector2(0.310, 0.055), Vector2(0.310, 0.150), Vector2(0.255, 0.197)] if far else [Vector2(0.215, 0.004), Vector2(0.272, 0.010), Vector2(0.301, 0.038), Vector2(0.309, 0.102), Vector2(0.301, 0.167), Vector2(0.272, 0.195), Vector2(0.215, 0.201)]): rows.append(Vector3(p.x, p.y + k * 0.205, k))
+	if far: rows.append(Vector3(0.19, 0.56, 2)); rows.append(Vector3(0.0, 0.50, 2))
+	else: rows.append(Vector3(0.190, 0.590, 2)); rows.append(Vector3(0.182, 0.45, 2)); rows.append(Vector3(0.182, 0.24, 2)); rows.append(Vector3(0.0, 0.22, 2))     # Down the hole it ends in the dark, never in thin air
+	var sides := 9 if far else 16; var n := rows.size()
 	for i in sides + 1:
 		for j in n: st.set_uv(Vector2(float(i) / sides, float(j))); st.set_color(Color(rows[j].z / 2.0, 0, 0)); st.add_vertex(Vector3(cos(TAU * i / sides) * rows[j].x, rows[j].y, sin(TAU * i / sides) * rows[j].x))
 	for i in sides: for j in n - 1:
@@ -196,9 +206,10 @@ func _tyres() -> ArrayMesh:
 	st.generate_normals(); return st.commit()
 
 ## A plastic barrier block, a metre long, with rounded shoulders and a groove.
-func _block() -> ArrayMesh:
+func _block(far := false) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)
 	var side: Array[Vector2] = [Vector2(0.23, 0.0), Vector2(0.24, 0.10), Vector2(0.215, 0.16), Vector2(0.215, 0.24), Vector2(0.235, 0.30), Vector2(0.225, 0.50), Vector2(0.18, 0.56)]
+	if far: side = [Vector2(0.235, 0.0), Vector2(0.225, 0.50), Vector2(0.18, 0.56)]
 	var ring: Array[Vector2] = []; ring.append_array(side)
 	for i in range(side.size() - 1, -1, -1): ring.append(Vector2(-side[i].x, side[i].y))
 	for i in ring.size() - 1:

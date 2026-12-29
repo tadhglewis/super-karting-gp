@@ -77,6 +77,8 @@ PAINT=dict(green=1,teal=2,red=3,black=4,leaf=5,blue=6,white=7); GROUND=dict(door
 def hexed(c): v=np.array([int(c[i:i+2],16) for i in (1,3,5)])/255; v=np.where(v<.04045,v/12.92,((v+.055)/1.055)**2.4); g=v@np.array([.21,.72,.07]); return tuple(float(x) for x in (g+(v-g)*.52)*.92)      # The game's picture makes colours stronger than a photo does
 def code(lk):      # For facade.gdshader: two numbers that ride on the width and the height of the wall
     return 256*(PAINT.get(lk.get('paint'),0)+8*GROUND.get(lk.get('ground'),0)+32*WALL.get(lk.get('wall'),0)+128*min(lk.get('sash',next((f for f in range(1,4) if f not in lk['gallery'] and f<lk.get('floors',0)),0) if 'gallery' in lk else 0),3)),128*(lk.get('floors',0)+8*(bool(lk.get('arched'))+2*(lk.get('paint')=='none')+4*bool(lk.get('pale'))+8*(lk.get('arched')=='ground')))
+KIND=dict(windows=1,piers=2,bands=3,glass=4,park=5); FOOT=dict(shops=1,arches=2,columns=3)
+def high_code(lk): return 256*(KIND.get(lk.get('front'),0)+8*FOOT.get(lk.get('foot'),0)+32*bool(lk.get('eyes'))),512*lk.get('floors',0)      # The same for tower.gdshader: front windows|piers|bands|glass|park . foot shops|arches|columns . eyes: a row of round windows under the roof
 def cut(p,lk):
     """One outline as the houses it really is: cut across from the street, by their shares of the front."""
     parts=lk['parts']; st_=lk.get('street'); e=np.array(p.exterior.coords); best=None
@@ -93,7 +95,7 @@ def cut(p,lk):
 if SEEN:
     new=[]; tree0=STRtree([Point(k['at']) for k in SEEN]); used=set()
     for H_ in houses:
-        hit=[int(j) for j in tree0.query(H_['p']) if H_['p'].contains(Point(SEEN[j]['at']))]
+        hit=[int(j) for j in sorted(tree0.query(H_['p'])) if H_['p'].contains(Point(SEEN[j]['at']))]
         if not hit: new.append(H_); continue
         lk=SEEN[hit[0]]; used.update(hit)
         for y,k in (cut(H_['p'],lk) if 'parts' in lk else [(H_['p'],lk)]): h=float(k.get('h',H_['h'])); new.append({**H_,'p':y,'look':k,'h':h,'top':max(H_['top'],h) if 'h' not in k else h+float(k.get('rise',2.6))})
@@ -137,9 +139,11 @@ def gallery(a,b,d,o,base,h,seed,g,lk={}):
         c=(e0+e1)/2+o*deep/2; r=kit('roof',m)
         if not lk.get('cover',True): return
         A,B_=e0+o*(deep+.15),e1+o*(deep+.15); r.quad([[A[0],top,A[1]],[B_[0],top,B_[1]],[e1[0],top+.5,e1[1]],[e0[0],top+.5,e0[1]]],col=(.30,.30,.31)); con.box([c[0],top-.06,c[1]],d,ww+.1,.05,deep+.1,(.55,.54,.50),True); lace(lc,e0+o*(deep-.05),e1+o*(deep-.05),top-.62,.56,2.)
-def roof_on(p,z,top,k,col):
+def roof_on(p,z,top,k,col,flat=False):
     rise=min(max(top-z,0.),4.5); q=p.exterior; n=max(int(q.length/2.5),4); e=np.array([q.interpolate(i/n,True).coords[0] for i in range(n)]); e=np.vstack([e,np.array(q.coords)[:-1]]); bx=p.bounds; gx,gy=np.meshgrid(np.arange(bx[0]+1,bx[2],2.2),np.arange(bx[1]+1,bx[3],2.2)); g=np.c_[gx.ravel(),gy.ravel()]
-    g=g[contains_xy(p.buffer(-.8),g[:,0],g[:,1])] if len(g) else g; v=np.unique(np.round(np.vstack([e,g]),2),axis=0)
+    g=g[contains_xy(p.buffer(-.8),g[:,0],g[:,1])] if len(g) else g
+    if flat: e=np.array(q.coords)[:-1]; g=g[:0]
+    v=np.unique(np.round(np.vstack([e,g]),2),axis=0)
     if len(v)<4: return
     t=Delaunay(v).simplices; m=v[t].mean(1); t=t[contains_xy(p,m[:,0],m[:,1])]; ex=p.exterior; hh=np.array([min(ex.distance(Point(q_))*.62,rise) for q_ in v]); X=np.c_[v[:,0],z+hh,v[:,1]]
     A,B_,C_=X[t[:,0]],X[t[:,1]],X[t[:,2]]; nn=-np.cross(B_-A,C_-A); f=nn[:,1]<0; t[f]=t[f][:,[0,2,1]]; A,B_,C_=X[t[:,0]],X[t[:,1]],X[t[:,2]]; nn=-np.cross(B_-A,C_-A); nn/=np.linalg.norm(nn,axis=1)[:,None]+1e-9
@@ -151,12 +155,13 @@ for hi,H_ in enumerate(houses):
     base=float(min(land(q[:,0],q[:,1])))-.15; h=H_['h']; rg=np.random.default_rng(int(abs(q[0,0]*37+q[0,1]*91))); col=HUE[int(rg.integers(len(HUE)))]; col=tuple(np.array(col)*rg.uniform(.85,1.05)); kn=known(H_['name']); church='towers' in kn; seed=float(np.clip(rg.random(),.01,.99))
     col=tuple(kn.get('col',col)); seed=kn.get('seed',seed); lk=H_.get('look',{}); cd=code(lk) if lk else (0,0); trim=hexed(lk['trim']) if 'trim' in lk else None
     if 'colour' in lk: col=hexed(lk['colour'])
-    c=q.mean(0); high=h>TOWER; fk=kit('tower' if high else 'facade',c)
-    if high and 'seed' not in kn: seed=float(rg.uniform(.74,.99) if rg.random()<(.60 if h>95 else .16) else rg.uniform(.01,.70))
+    c=q.mean(0); high=h>TOWER or 'front' in lk; fk=kit('tower' if high else 'facade',c)
+    if high and 'seed' in lk: seed=lk['seed']
+    elif high and 'seed' not in kn: seed=float(rg.uniform(.74,.99) if rg.random()<(.60 if h>95 else .16) else rg.uniform(.01,.70))
     for i in range(len(q)):
         a,b=q[i],q[(i+1)%len(q)]; w=np.hypot(*(b-a))
         if w<.05: continue
-        d=(b-a)/w; o=np.array([d[1],-d[0]]); wall_face(fk,a,b,base,h+.15,col,seed,(0,0) if high else cd); m=(a+b)/2
+        d=(b-a)/w; o=np.array([d[1],-d[0]]); wall_face(fk,a,b,base,h+.15,col,seed,high_code(lk) if high else cd); m=(a+b)/2
         if lk.get('parapet') and w>1: t_=m-o*.12; kit('concrete',m).box([t_[0],base+h,t_[1]],d,w,.85,.24,tuple(np.array(trim or col)*.95))
         if H_['near']<22 and w>3:
             g=float(edge_gap(*m)); i_=int(RT.query(m)[1]); to=C[i_]-m; to/=np.hypot(*to)+1e-9
@@ -167,11 +172,11 @@ for hi,H_ in enumerate(houses):
                 fronts+=1
                 for u,col2 in ((.0,.9),): kit('concrete',m).box([m[0]+o[0]*.09,base+h-.28,m[1]+o[1]*.09],d,w+.1,.34,.22,tuple(trim or np.array(col)*.9+.06),True)
                 if not church and not high and (bool(lk['gallery']) if 'gallery' in lk else rg.random()<kn.get('gallery',W.get('gallery',.78))): gallery(a,b,d,o,base+.15,h,seed,room,lk)
-    roof_on(p,base+h+.13,base+H_['top'],kit('roof',c),hexed(lk['roof']) if 'roof' in lk else [(.20,.20,.21),(.26,.22,.20),(.17,.18,.20),(.24,.17,.14)][int(rg.integers(4))]) if H_['near']<120 and not high else roof_on(p.simplify(1.5),base+h+.13,base+h+.5,kit('roof',c),(.2,.2,.21))
+    roof_on(p,base+h+.13,base+H_['top'],kit('roof',c),hexed(lk['roof']) if 'roof' in lk else [(.20,.20,.21),(.26,.22,.20),(.17,.18,.20),(.24,.17,.14)][int(rg.integers(4))]) if H_['near']<120 and not high else roof_on(p.simplify(1.5),base+h+.13,base+h+.5,kit('roof',c),(.2,.2,.21),True)
     if lk: dormers(p,base+h,base+H_['top'],lk.get('dormers',0),trim or (.70,.68,.62),hexed(lk['roof']) if 'roof' in lk else (.2,.2,.21),lk.get('street')); chimneys(p,base+h+min(H_['top']-h,4.5)*.4,lk.get('chimneys',0),(.24,.11,.08),rg)
 print('street fronts',fronts,'galleries',len(GAL))
 # --- an elevated railway: a deck on girders over the street, on frames that stand clear of the barriers, and its stations
-INK=(.16,.17,.16); DECK=5.9
+INK=(.21,.12,.09); DECK=5.9
 def bent(q): return along(smooth(q) if len(q)>3 else q,1.)
 for q in W.get('rail',[]):
     q=bent(q); hd_=np.gradient(q,axis=0); hd_/=np.linalg.norm(hd_,axis=1)[:,None]; ol=np.stack([-hd_[:,1],hd_[:,0]],1); legs=0
