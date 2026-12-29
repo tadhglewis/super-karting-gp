@@ -9,7 +9,7 @@ P=[('0open',dict(game=OLD,seed=8,opt=dict(cars=11,laps=3,level=2,camera=1,livery
 ('1nola_night',seat('new_orleans',0,4,4,12.6,.6)),
 ('2moo_rain',seat('mooresville',2,0,3,5.0,.6)),
 ('3sav_morn',seat('savannah',0,1,5,14.6,.6)),
-('7moo_sun',(lambda d:(d['clip'].update(kind='out'),d)[1])(seat('mooresville',0,3,8,18.0,3.3,out=1.1,eye=[-2.35,.55,1.0],at=[0,.25,-.35],fov=44,hold=0,swing=2.3,dive=1.4,move=3.0,
+('7moo_sun',(lambda d:(d['clip'].update(kind='out'),d)[1])(seat('mooresville',0,3,8,18.0,3.3,out=1.1,left=1,eye=[-2.35,.55,1.0],at=[0,.25,-.35],fov=44,hold=0,swing=2.3,dive=1.4,move=3.0,
     mine=[[.95,.9],[1.1,1.0],[1.24,.8],[1.38,1.0],[1.52,.8],[1.66,1.0],[1.82,.9],[1.98,1.0]],slide=[[2.0,.8,1.0],[2.4,-.8,.6]],pops=[[2.4,0],[2.6,3],[2.8,1]])))]
 if os.path.exists(HERE+'/moments.json'):      # {piece: seconds}, where this machine's race needs another moment
     for n,t in json.load(open(HERE+'/moments.json')).items(): dict(P)[n]['clip']['t']=t
