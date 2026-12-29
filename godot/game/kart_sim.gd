@@ -84,6 +84,9 @@ var backing := false      ## A kart has no reverse: you push it back with your h
 var tow := 0.0            ## 0 to 1, behind another kart
 # Damage, 0 fine to 1 broken
 var bumper := 0.0         ## The front fairing. From 0.5 it hangs down, and that costs 5 seconds
+var pod_l := 0.0          ## The side pods and the rear bumper: loose from LOOSE, and off from OFF, like the front one
+var pod_r := 0.0
+var tail := 0.0
 var steering := 0.0       ## Bent track rod or stub axle: pulls to a side
 var steering_side := 1.0
 var bent_axle := 0.0
@@ -95,6 +98,8 @@ var strain := PackedFloat32Array([0, 0, 0, 0])     ## How close it is to burstin
 var cut := [false, false, false, false]            ## A hard knock from the side: this one will go soon
 var bursts := true        ## Off with the damage setting
 const WARN := 0.6
+const LOOSE := 0.5         ## Bodywork damaged more than this hangs and flaps, and works itself free with speed and kerbs
+const OFF := 0.97          ## and from here it is gone
 var wear_rate := 1.0
 var weather: Weather      ## Rain. Nothing here, or a dry one, is the dry road
 var wets := false         ## Tyres with grooves, for the rain
@@ -139,7 +144,7 @@ func _pick(delta: float) -> void:
 	elif gear > 1 and turn * in_gear(gear - 1) < (12600.0 if brake > 0.1 or throttle < 0.3 else 11200.0):
 		if shift(-1): _wait = 0.12
 static func height() -> float: return 0.235
-const SAG := 0.022         ## How far a burst tyre drops the kart
+const SAG := 0.028         ## How far a burst tyre drops the kart
 
 func reset(p: Vector3, heading: float) -> void:
 	basis = Basis(Vector3.UP, heading); pos = p + Vector3(0, height() + 0.002, 0); vel = Vector3.ZERO; spin = Vector3.ZERO
@@ -217,12 +222,13 @@ func advance(delta: float, steps: int) -> void:
 			water = maxf(water, film)
 		mu[i] = (1.98 if i < 2 else 2.30) * s * heat_grip(temp[i] + (30.0 if wets else 0.0)) * wear_grip(wear[i]) * _pressure_grip(i) * (1.0 if i < 2 else 1.0 - 0.24 * hang)
 	if gears and absf(basis.x.y) > 0.05: var edge := 1.0 - clampf((absf(basis.x.y) - 0.05) * 3.0, 0.0, 0.5); for i in 4: mu[i] *= edge      # A tyre on its edge holds less, so it comes down again instead of rolling over
+	_shed(delta); mu[0] *= _nose_grip; mu[1] *= _nose_grip; pull += _scrape
 	var up := track.normal(pos.x, pos.z)
 	var lock := 0.40 + 0.02 * (caster - 14.0) * 0.0
-	var aim := steer * lock + steering * steering_side * 0.05
+	var aim := steer * lock + steering * steering_side * 0.05 + _drags
 	var jack := 0.128 * sin(deg_to_rad(caster)) * (1.0 - 0.75 * frame)
 	var flap := 0.0; for i in 4: flap = maxf(flap, clampf((strain[i] - WARN) / (1.0 - WARN), 0.0, 1.0) * 0.7 + puncture[i])
-	if flap > 0.0: aim += (sin(_phase) * 0.0022 * (0.4 + flap) + (puncture[0] - puncture[1]) * 0.02) * minf(vel.length() / 10.0, 1.0)     # A tyre that is coming apart shakes the wheel
+	if flap > 0.0: aim += (sin(_phase) * 0.0022 * (0.4 + flap) + (puncture[0] - puncture[1]) * 0.026) * minf(vel.length() / 10.0, 1.0)     # A tyre that is coming apart shakes the wheel
 	var frame_k := 10000.0 * (1.0 - 0.35 * frame); var frame_c := 230.0; var frame_i := 1.5
 	var r := ratio(); var i_axle := 0.135 + 0.00095 * r * r
 	var brake_force := brake * 420.0 if not backing else 0.0
@@ -389,16 +395,37 @@ func _strain(i: int, v: float, delta: float) -> void:
 	if cut[i]: more += (0.2 + v / 20.0) / 14.0
 	if more == 0.0: more = -0.03
 	strain[i] = clampf(strain[i] + more * delta, 0.0, 1.0)
-	if strain[i] >= 1.0: puncture[i] = 1.0; strain[i] = 0.0; cut[i] = false
+	if strain[i] >= 1.0: blow(i)
+
+## The bang: the corner drops onto the rim and the kart lurches to that side.
+func blow(i: int) -> void:
+	puncture[i] = 1.0; strain[i] = 0.0; cut[i] = false; var hard := minf(vel.length() / 18.0, 1.2); var way := 1.0 if i & 1 == 0 else -1.0
+	spin.y += way * (0.55 if i < 2 else 0.35) * hard; spin -= basis.z * way * 0.5 * hard
+
+## Loose bodywork works itself free: slowly at speed, quicker over kerbs. What drags along or is missing costs grip in front, speed, and a straight line.
+var _nose_grip := 1.0
+var _scrape := 0.0      ## N
+var _drags := 0.0       ## Turn of the front wheels, rad
+func _shed(delta: float) -> void:
+	_nose_grip = 1.0; _scrape = 0.0; _drags = 0.0
+	if maxf(maxf(bumper, tail), maxf(pod_l, pod_r)) <= LOOSE: return
+	var v := vel.length(); var more := delta * (v / 20.0) * (0.011 + 0.10 * kerb * kerb); var fast := minf(v / 20.0, 1.3)
+	if bumper >= OFF: _nose_grip = 0.90; _scrape += 12.0 * fast * fast
+	elif bumper > LOOSE: bumper = minf(bumper + more, 1.0); _nose_grip = 0.95; _scrape += 38.0; _drags += sin(_phase * 0.31) * 0.0016 * minf(v / 10.0, 1.0)
+	if tail > LOOSE and tail < OFF: tail = minf(tail + more * 0.8, 1.0); _scrape += 24.0
+	if pod_l > LOOSE: _drags += 0.0035 if pod_l < OFF else 0.0; _scrape += 24.0 if pod_l < OFF else 6.0 * fast * fast; if pod_l < OFF: pod_l = minf(pod_l + more * 0.8, 1.0)
+	if pod_r > LOOSE: _drags -= 0.0035 if pod_r < OFF else 0.0; _scrape += 24.0 if pod_r < OFF else 6.0 * fast * fast; if pod_r < OFF: pod_r = minf(pod_r + more * 0.8, 1.0)
 
 ## What a hit does. `side` is where it came from in the kart's axes, `hard` the change of speed in m/s.
 func hurt(side: Vector3, hard: float) -> void:
 	if hard < 1.2: return
 	dent(side, hard)
 	var d := (hard - 1.2) * 0.085
-	if side.z < -0.6: bumper = minf(bumper + d * 1.5, 1.0); steering = minf(steering + d * 0.55, 1.0) if hard > 3.5 else steering
-	elif side.z > 0.6: bent_axle = minf(bent_axle + d * 0.45, 1.0) if hard > 4.0 else bent_axle
+	if side.z < -0.6: steering = minf(steering + d * (0.55 if bumper < OFF else 0.95), 1.0) if hard > (3.5 if bumper < OFF else 2.2) else steering; bumper = minf(bumper + d * 1.5, 1.0)      # With nothing left in front, the next knock goes straight into the steering
+	elif side.z > 0.6: tail = minf(tail + d * 1.4, 1.0); bent_axle = minf(bent_axle + d * 0.45, 1.0) if hard > 4.0 else bent_axle
 	else:
+		if side.x < 0.0: pod_l = minf(pod_l + d * 1.4, 1.0)
+		else: pod_r = minf(pod_r + d * 1.4, 1.0)
 		if hard > 2.6: steering = minf(steering + d * 0.6, 1.0); bent_axle = minf(bent_axle + d * 0.4, 1.0)
 		if side.x > 0.0 and hard > 5.0: engine = minf(engine + d * 0.5, 1.0)   # The engine is on the right
 	if hard > 6.0: frame = minf(frame + d * 0.5, 1.0)
@@ -421,7 +448,7 @@ func dent(side: Vector3, hard: float) -> void:
 
 func repair() -> void:
 	dents.clear()
-	bumper = 0.0; steering = 0.0; bent_axle = 0.0; frame = 0.0; engine = 0.0
+	bumper = 0.0; pod_l = 0.0; pod_r = 0.0; tail = 0.0; steering = 0.0; bent_axle = 0.0; frame = 0.0; engine = 0.0
 	for i in 4: puncture[i] = 0.0; strain[i] = 0.0; cut[i] = false
 
 func new_tyres() -> void:
@@ -441,14 +468,15 @@ var _light_t := 0.0
 var _light_heat := PackedFloat32Array([0, 0, 0, 0])
 ## The short way for a kart that nobody is near: the same engine, brakes, weight, grip and tyres, but the kart as one piece instead of four wheels on a frame. It costs about an eighth.
 func glide(delta: float) -> void:
+	_shed(delta)
 	if gears:
 		shifting = maxf(shifting - delta, 0.0)
 		_pick(delta)
 	at = track.nearest(pos.x, pos.z, at); var m := mass(); var up := track.normal(pos.x, pos.z); var ahead := (-basis.z).slide(up).normalized(); var right := ahead.cross(up); var v := maxf(vel.dot(ahead), 0.0); var r := ratio()
-	angle += clampf(steer * 0.40 + steering * steering_side * 0.05 - angle, -7.0 * delta, 7.0 * delta)
+	angle += clampf(steer * 0.40 + steering * steering_side * 0.05 + _drags - angle, -7.0 * delta, 7.0 * delta)
 	var wet := 1.0; water = 0.0      # Rain takes as much here as it does from four wheels
 	if wets or (weather != null and not weather.dry()): var rubber := absf(track.locate(pos, at).y - track.line[at]) < 1.8; wet = weather.here(rubber, wets) if weather else 1.0; water = (weather.line if rubber else weather.film) if weather else 0.0
-	var hold_ := grip * wet * heat_grip((temp[2] + temp[3]) * 0.5 + (30.0 if wets else 0.0)) * wear_grip((wear[2] + wear[3]) * 0.5) * _pressure_grip(2) * G; var side := hold_ * 2.12
+	var hold_ := grip * wet * heat_grip((temp[2] + temp[3]) * 0.5 + (30.0 if wets else 0.0)) * wear_grip((wear[2] + wear[3]) * 0.5) * _pressure_grip(2) * G; var side := hold_ * 2.12 * _nose_grip
 	var ask := tan(angle) / (A + B) * v / (1.0 + v * v * 0.0011); ask = clampf(ask, -side / maxf(v, 1.0), side / maxf(v, 1.0)); spin = Vector3(0, lerpf(spin.y, ask, 1.0 - exp(-16.0 * delta)), 0); var lean := v * spin.y      # m/s² to the left
 	# Along the road: engine and clutch as in advance(), brakes, air, slope, and what cornering costs
 	var want := (torque(rpm) * throttle * ((1.0 - 0.6 * engine) if fuel > 0.0 else 0.0) - (1.0 - throttle) * (0.6 + rpm * 0.00016)) if rpm <= most_revs() else -3.0
@@ -457,7 +485,7 @@ func glide(delta: float) -> void:
 	if turning > hold and turning > 3600.0: rpm = turning; drive = want * r * 0.92
 	else: rpm = lerpf(rpm, maxf(turning, hold), minf(delta * 11.0, 1.0)); drive = maxf(want, 0.0) * r * 1.15 * clampf((rpm - 2600.0) / 2400.0, 0.0, 1.0) if throttle > 0.02 else (want * r * 0.92 if turning > 3600.0 else 0.0)
 	var share := absf(lean) / maxf(side, 1.0); var most := hold_ * 1.25 * sqrt(maxf(1.0 - share * share, 0.04)) * m; var push := clampf((drive - brake * (260.0 if not gears else 400.0)) / RADIUS_R, -most, most)
-	var air := 0.36 * (1.0 - 0.45 * tow) * v * v + 30.0 + 0.0077 * m * G + m * absf(lean) * share * SCRUB
+	var air := 0.36 * (1.0 - 0.45 * tow) * v * v + 30.0 + _scrape + 0.0077 * m * G + m * absf(lean) * share * SCRUB
 	var a := (push - air) / (m + (0.135 + 0.00095 * r * r) / (RADIUS_R * RADIUS_R)) - G * ahead.y; var was := v; v = maxf(v + a * delta, 0.0)
 	var turned := Basis(up, spin.y * delta); ahead = turned * ahead; right = turned * right; up = basis.y.lerp(up, 0.35).normalized(); right = ahead.cross(up).normalized(); basis = Basis(right, up, -up.cross(right))
 	var out := B * spin.y - lean / 21.0 * 0.075 * v; vel = ahead * v - right * out; pos += vel * delta; pos.y = lerpf(pos.y, track.land(pos.x, pos.z) + height() - 0.004, 0.35)

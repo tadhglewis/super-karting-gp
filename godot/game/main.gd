@@ -79,7 +79,7 @@ func _ready() -> void:
 	track = Track.new(first); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
-	race = Race.new(); add_child(race); race.setup(track, world); boxes = PitBoxes.new(); add_child(boxes); boxes.setup(race); boxes.gun.connect(func(r: Racer) -> void: if r == race.me: sound.shot("gun", 0.55)); effects = Effects.new(); add_child(effects); effects.setup(track, light); world.sunny.append(effects.haze); effects.dots.visible = false; backfire = Backfire.new(); add_child(backfire); backfire.setup(effects); backfire.pop.connect(_popped)
+	race = Race.new(); add_child(race); race.setup(track, world); boxes = PitBoxes.new(); add_child(boxes); boxes.setup(race); boxes.gun.connect(func(r: Racer) -> void: if r == race.me: sound.shot("gun", 0.55)); effects = Effects.new(); effects.wreck.off.connect(_lost); add_child(effects); effects.setup(track, light); world.sunny.append(effects.haze); effects.dots.visible = false; backfire = Backfire.new(); add_child(backfire); backfire.setup(effects); backfire.pop.connect(_popped)
 	cam = Camera3D.new(); cam.near = 0.06; cam.far = 1000.0; picture = Picture.new(); picture.world = world; add_child(picture); world.eye = picture.view; picture.view.disable_3d = "blind" in _debug_word; picture.view.add_child(cam); cam.current = true
 	ghost.setup(track); add_child(ghost); sound = Sound.new(); sound.race = race; add_child(sound); controls = Controls.new(); add_child(controls)
 	_ui = CanvasLayer.new(); _ui.layer = 4; add_child(_ui); hud = Hud.new(); hud.race = race; hud.controls = controls; hud.ghost = ghost; hud.visible = false; _ui.add_child(hud)
@@ -645,6 +645,12 @@ func _popped(r: Racer, hard: float) -> void:
 	var near := 1.0 if r == race.me else clampf(5.0 / maxf(r.sim.pos.distance_to(cam.position), 1.0), 0.0, 0.75)
 	if near > 0.10: sound.backfire(hard, near)
 	if r == race.me and hard > 0.6: _jolt = maxf(_jolt, 0.10 * hard); controls.shake(0.35 * hard, 0.25 * hard, 0.07)
+
+## A piece of somebody's bodywork has come off.
+func _lost(where: Vector3, part: int, r: Racer) -> void:
+	var near := clampf(1.0 - where.distance_to(cam.position) / 45.0, 0.0, 1.0); if near > 0.0: sound.shot("hit_hard", 0.55 * near, 1.25)
+	if r != race.me or state != "race": return
+	_jolt = maxf(_jolt, 0.35); _jolt_t = 0.0; controls.shake(0.5, 0.4, 0.15); hud.tell(["LEFT SIDE POD GONE", "RIGHT SIDE POD GONE", "REAR BUMPER GONE", "FRONT BUMPER GONE"][part], "It turns in worse now. The pits have a new one" if part == 3 else "The pits have a new one", 1, 3.5)
 
 func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 	if hard > 4.5: world.react(where, 2)

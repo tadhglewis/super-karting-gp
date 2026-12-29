@@ -99,8 +99,9 @@ func _hear(n: Array, now: float, then: float, race: Race) -> void:
 	var g2 := _guess(then); _err = before.origin - (g2[0] as Vector3); _err_turn = (before.basis.orthonormalized() * (g2[1] as Basis).orthonormalized().inverse()).get_rotation_quaternion()
 	if first or _err.length() > 14.0: _err = Vector3.ZERO; _err_turn = Quaternion.IDENTITY
 	r.penalty = maxi(r.penalty, int(k[17])); r.best_lap = k[19] / 1000.0; r.pit = clampi(int(k[20]), 0, 4); r.stops = int(k[21]); s.held = r.pit == Racer.SERVICE; s.bumper = k[22] / 20.0
-	s.wets = int(k[23]) & 64 != 0; r.box = mini(int(k[23]) >> 7, 31) - 1
+	s.wets = int(k[23]) & 64 != 0; r.box = (int(k[23]) >> 7 & 31) - 1
 	for i in 4: s.puncture[i] = 1.0 if int(k[23]) & (4 << i) else 0.0
+	_loose(s)
 	if int(k[18]) > 0 and not r.finished: r.finished = true; r.time = k[18] / 1000.0; if race.closing < 0.0: race.closing = race.WAIT
 
 ## What others see and hear of it: the wheel, the pedals, the engine, the tyres.
@@ -110,11 +111,16 @@ func _dress(delta: float) -> void:
 	for i in 4: s.load[i] = 450.0; s.ground[i] = track.surface(s.pos.x, s.pos.z)
 	s.g_force = s.g_force.lerp(Vector3(-s.spin.y * f / 9.81, 0, _pull / 9.81), 0.1)
 
+## How loose a part is, in eight steps for the wire. The last one is for a part that is gone.
+static func level(x: float) -> int: return 7 if x >= KartSim.OFF else clampi(roundi(x * 7.0), 0, 6)
+func _loose(s: KartSim) -> void: var f := int(k[23]); s.pod_l = (f >> 12 & 7) / 7.0; s.pod_r = (f >> 15 & 7) / 7.0; s.tail = (f >> 18 & 7) / 7.0
+
 ## Puts the kart itself where they said it was, ready to be driven.
 func sit() -> void:
 	var s := r.sim; s.reset(_pos, 0.0); s.pos = _pos; s.basis = _turn.orthonormalized(); s.vel = _vel; s.spin = Vector3(0, _spin, 0); s.held = false; s.settle(); _dress(1.0); s.rpm = maxf(k[15] * 50.0, 1800.0); s._last_vel = s.vel; s.bumper = k[22] / 20.0
-	s.wets = int(k[23]) & 64 != 0; r.box = mini(int(k[23]) >> 7, 31) - 1
+	s.wets = int(k[23]) & 64 != 0; r.box = (int(k[23]) >> 7 & 31) - 1
 	for i in 4: s.puncture[i] = 1.0 if int(k[23]) & (4 << i) else 0.0
+	_loose(s)
 	r.done = k[16] / 10.0; r.s = fposmod(r.done, track.length); r.lap = maxi(floori(r.done / track.length) + 1, 0); r.penalty = int(k[17]); r.best_lap = k[19] / 1000.0; r.stops = int(k[21]); r.lat = track.locate(s.pos, s.at).y
 
 ## Silence. The kart drives on along the track instead of standing there or flying straight on, and nobody can run into it.
