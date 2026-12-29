@@ -1,0 +1,295 @@
+class_name KartSim
+extends RefCounted
+## A direct-drive 125 cc kart as it works in real life. There is no suspension: the tyres are the only springs, and the steel frame twists.
+## Turning the wheel pushes the inside front tyre down (caster and scrub), the frame carries that to the back, and the inside rear tyre lifts.
+## That matters because both rear wheels sit on one solid axle, so a kart only turns well with the inside rear off the ground.
+## Sources for the numbers are in docs/physics.md. Order of wheels: front left, front right, rear left, rear right.
+
+const FL := 0
+const FR := 1
+const RL := 2
+const RR := 3
+const G := 9.81
+const A := 0.593          ## Middle of mass to the front axle (57% of the weight on the rear)
+const B := 0.447          ## and to the rear axle
+const RADIUS_F := 0.127   ## 10 inch front tyres
+const RADIUS_R := 0.1395  ## 11 inch rear tyres
+const KF := 95000.0       ## How stiff a front tyre and its hub are together, N/m. The tyre alone is about 150,000
+const KR := 120000.0      ## The rear tyre alone is about 200,000
+const CAPACITY := 8.5     ## Litres of fuel
+const RPM_MAX := 15900.0
+const RPM := [0.0, 2000.0, 4000.0, 6000.0, 8000.0, 9000.0, 10000.0, 11000.0, 11750.0, 13000.0, 14000.0, 15000.0, 15900.0, 17000.0]
+const NM := [6.0, 8.0, 10.5, 13.8, 18.2, 20.4, 20.6, 19.7, 18.6, 15.6, 12.9, 9.8, 6.4, 0.0]
+
+var track: Track
+# What the mechanic can change
+var pressure_f := 0.62    ## Cold, in bar
+var pressure_r := 0.62
+var sprocket := 78        ## Teeth on the axle, against 11 on the engine
+var width_f := 1.00       ## Middle of tyre to middle of tyre
+var width_r := 1.185
+var caster := 14.0
+var driver_mass := 75.0
+
+# Where it is and how it moves
+var pos := Vector3.ZERO
+var basis := Basis.IDENTITY
+var vel := Vector3.ZERO
+var spin := Vector3.ZERO  ## In the world's axes
+var axle := 0.0           ## The solid rear axle, rad/s
+var wheel_l := 0.0
+var wheel_r := 0.0
+var twist := 0.0          ## How far the front of the frame is twisted against the back, rad
+var twist_speed := 0.0
+var rpm := 1800.0
+# What the driver does
+var steer := 0.0          ## -1 right to 1 left
+var throttle := 0.0
+var brake := 0.0
+var held := false         ## Held on the grid or in the pit box
+var limit := 0.0          ## Pit limiter, m/s. 0 is off
+# What everyone can see
+var load := PackedFloat32Array([400, 400, 500, 500])
+var slip := PackedFloat32Array([0, 0, 0, 0])      ## 1 is the most grip, above it slides
+var ground := PackedInt32Array([1, 1, 1, 1])
+var temp := PackedFloat32Array([45, 45, 45, 45])
+var wear := PackedFloat32Array([0, 0, 0, 0])      ## 0 new to 1 gone
+var squash := PackedFloat32Array([0, 0, 0, 0])
+var fuel := 6.0
+var angle := 0.0          ## Of the front wheels, rad
+var g_force := Vector3.ZERO  ## In the kart's axes
+var kick := 0.0           ## What comes back through the steering wheel
+var shake := 0.0          ## How rough it is, for the camera and the sound
+var kerb := 0.0
+var at := 0               ## Nearest point of the track
+var tow := 0.0            ## 0 to 1, behind another kart
+# Damage, 0 fine to 1 broken
+var bumper := 0.0         ## The front fairing. From 0.5 it hangs down, and that costs 5 seconds
+var steering := 0.0       ## Bent track rod or stub axle: pulls to a side
+var steering_side := 1.0
+var bent_axle := 0.0
+var frame := 0.0          ## A bent frame no longer lifts the inside wheel
+var engine := 0.0
+var puncture := PackedFloat32Array([0, 0, 0, 0])
+var wear_rate := 1.0
+var grip := 1.0           ## Of the whole track: it rubbers in
+var _slip_x := 0.0
+var _slip_y := PackedFloat32Array([0, 0, 0, 0])
+var _press := PackedFloat32Array([400, 400, 500, 500])   ## The load the rubber has settled into
+var _phase := 0.0
+var _last_vel := Vector3.ZERO
+
+func mass() -> float: return 84.0 + driver_mass + fuel * 0.75
+func speed() -> float: return vel.length()
+func forward() -> Vector3: return -basis.z
+func ratio() -> float: return sprocket / 11.0
+static func height() -> float: return 0.235
+
+func reset(p: Vector3, heading: float) -> void:
+	basis = Basis(Vector3.UP, heading); pos = p + Vector3(0, height() + 0.002, 0); vel = Vector3.ZERO; spin = Vector3.ZERO
+	axle = 0.0; wheel_l = 0.0; wheel_r = 0.0; twist = 0.0; twist_speed = 0.0; rpm = 1800.0; _last_vel = Vector3.ZERO; _slip_x = 0.0
+	for i in 4: _slip_y[i] = 0.0; slip[i] = 0.0
+	at = track.nearest(pos.x, pos.z)
+
+func torque(r: float) -> float:
+	for i in range(1, RPM.size()):
+		if r < RPM[i]: return lerpf(NM[i - 1], NM[i], (r - RPM[i - 1]) / (RPM[i] - RPM[i - 1]))
+	return -4.0
+
+## Rubber at the wrong temperature has less grip: cold it slides, above 100 degrees it goes greasy.
+static func heat_grip(t: float) -> float:
+	if t < 82.0: return 1.0 - 0.20 * pow((82.0 - t) / 62.0, 1.4)
+	if t < 97.0: return 1.0
+	return maxf(1.0 - 0.0052 * (t - 97.0), 0.72)
+
+static func wear_grip(w: float) -> float: return 1.0 - 0.07 * w - (0.30 * (w - 0.85) / 0.15 if w > 0.85 else 0.0)
+
+func hot_pressure(i: int) -> float: return (pressure_f if i < 2 else pressure_r) * (1.0 + (temp[i] - 20.0) * 0.0068) * (1.0 - puncture[i])
+
+func _pressure_grip(i: int) -> float:
+	var d := hot_pressure(i) - 0.92; return clampf(1.0 - d * d * 0.55, 0.55, 1.0)
+
+## Moves the kart on by `delta`, in `steps` parts. The tyres are stiff, so it takes at least 120 steps a second.
+func advance(delta: float, steps: int) -> void:
+	var dt := delta / steps; var m := mass(); var inv_m := 1.0 / m
+	at = track.nearest(pos.x, pos.z, at)
+	var here := track.locate(pos, at); var road := here.y
+	var on_road: bool = absf(road) < 7.5 
+	var bumps := 0.0011 if on_road else 0.008
+	# Grip that changes slowly: worked out once
+	var mu := PackedFloat32Array([0, 0, 0, 0]); var pull := 0.0; kerb = 0.0
+	var right := basis.x; var ahead := -basis.z; var hf := width_f * 0.5; var hr := width_r * 0.5
+	var kl := 0.0; var kr_ := 0.0; var wl := 9.0; var wr := 9.0
+	if on_road: kl = track.kerb_l[at]; kr_ = track.kerb_r[at]; wl = track.half_l[at]; wr = track.half_r[at]
+	var side_lat := right.dot(track.lefts[at]); var fwd_lat := ahead.dot(track.lefts[at])
+	for i in 4:
+		var ox := (-hf if i == 0 else hf) if i < 2 else (-hr if i == 2 else hr); var oz := A if i < 2 else -B
+		var w := pos + right * ox + ahead * oz; var g := track.surface(w.x, w.z); ground[i] = g
+		var s := 1.0
+		match g:
+			Track.ASPHALT: s = grip * (1.0 if absf(here.y + ox * side_lat + oz * fwd_lat - track.line[at]) < 1.8 else 0.955)
+			Track.KERB: s = 0.88 * grip; kerb = maxf(kerb, 0.4)
+			Track.PAVED: s = 0.88
+			Track.WATER: s = 0.2; pull += 260.0
+			_: s = 0.42; pull += 62.0
+		if puncture[i] > 0.5: s *= 0.6; pull += 45.0
+		mu[i] = (2.04 if i < 2 else 2.20) * s * heat_grip(temp[i]) * wear_grip(wear[i]) * _pressure_grip(i)
+	var up := track.normal(pos.x, pos.z) if on_road else Vector3.UP
+	var lock := 0.40 + 0.02 * (caster - 14.0) * 0.0
+	var aim := steer * lock + steering * steering_side * 0.05
+	var jack := 0.128 * sin(deg_to_rad(caster)) * (1.0 - 0.75 * frame)
+	var frame_k := 10000.0 * (1.0 - 0.35 * frame); var frame_c := 75.0; var frame_i := 1.5
+	var r := ratio(); var i_axle := 0.135 + 0.00095 * r * r
+	var brake_force := brake * 420.0
+	var drag := 0.36 * (1.0 - 0.28 * tow)
+	var ground_l := track.land(pos.x, pos.z)
+	# Fuel, and an engine that is damaged or empty
+	var power := (1.0 - 0.6 * engine) if fuel > 0.0 else 0.0
+	var sf := KF * (0.72 + 0.28 * hot_pressure(0) / 0.92); var sr := KR * (0.72 + 0.28 * hot_pressure(2) / 0.92)
+	var heat := PackedFloat32Array([0, 0, 0, 0]); var rough := 0.0; var kick_sum := 0.0; var axle_torque := 0.0
+	var iv := Vector3(1.0 / 15.0, 1.0 / 19.0, 1.0 / 9.5)   # 1 / inertia: pitch, yaw, roll
+	for _s in steps:
+		angle += clampf(aim - angle, -7.0 * dt, 7.0 * dt)
+		right = basis.x; ahead = -basis.z; var top := basis.y
+		var force := Vector3(0, -G * m, 0); var turn := Vector3.ZERO
+		var v2 := vel.length(); force -= vel * (drag * v2)
+		if v2 > 0.05: force -= vel * (minf(26.0 + pull, m * v2 / dt * 0.25) / v2)
+		var sn := sin(angle); var moment := 0.0; var long_rear := 0.0; var stiff := 0.0
+		for i in 4:
+			var front := i < 2; var leftside := (i & 1) == 0
+			var half := hf if front else hr; var ox := -half if leftside else half; var oz := A if front else -B
+			var radius := RADIUS_F if front else RADIUS_R
+			# The hub: the frame's twist and the steering move the front ones up and down
+			var oy := -height() + radius
+			if front: oy += (twist * half - jack * sn) * (1.0 if leftside else -1.0)
+			var arm := right * ox + ahead * oz + top * oy
+			var hub := pos + arm
+			# The road under it, with kerbs and roughness
+			var h := track.land(hub.x, hub.z)
+			var g := ground[i]
+			if on_road:
+				var lat := road + ox * side_lat + oz * fwd_lat
+				var over := lat - wl if kl > 0.4 and lat > 0.0 else (-lat - wr if kr_ > 0.4 and lat < 0.0 else -1.0)
+				if over > 0.0 and over < Track.KERB_WIDTH:
+					var along := here.x + oz + v2 * dt * _s
+					h += 0.022 * smoothstep(0.0, 0.5, over) * (1.0 if over < 0.75 else (Track.KERB_WIDTH - over) * 5.0) + 0.0045 * absf(sin(along * 7.0)) * minf(over * 5.0, 1.0)
+					kerb = 1.0
+			var b := bumps if g == Track.ASPHALT else (0.004 if g == Track.PAVED or g == Track.KERB else 0.011)
+			var f1 := hub.x * 5.1 + hub.z * 3.7; var f2 := hub.x * 13.7 - hub.z * 17.3
+			h += b * (sin(f1 + 2.0 * sin(hub.z * 1.3)) + 0.5 * sin(f2))
+			if not front and bent_axle > 0.0: h += bent_axle * 0.006 * sin(_phase + (0.0 if leftside else PI))
+			var deep := h + radius - hub.y; squash[i] = maxf(deep, 0.0)
+			if deep <= 0.0: load[i] = 0.0; _press[i] *= 0.9; _slip_y[i] *= 0.9; slip[i] = 0.0; continue
+			var v := vel + spin.cross(arm - top * radius)
+			var fz := minf((sf if front else sr) * deep, 9000.0) - (1500.0 if front else 2300.0) * v.y
+			if fz <= 0.0: load[i] = 0.0; continue
+			load[i] = fz; rough += absf(v.y)
+			# Along and across the tyre, on the ground
+			var a := angle * (1.0 + (0.16 if (angle > 0.0) == leftside else -0.10)) if front else 0.0
+			var dir := ahead * cos(a) - right * sin(a) if front else ahead
+			dir = (dir - up * dir.dot(up)).normalized(); var across := dir.cross(up)
+			var vx := v.dot(dir); var vy := v.dot(across); var base := maxf(absf(vx), 1.6)
+			# The tyre needs a few centimetres of rolling before it pushes sideways
+			_slip_y[i] += (vy / base - _slip_y[i]) * minf(base * dt / (0.11 if front else 0.13), 1.0)
+			var sy := _slip_y[i] / 0.125 if front else _slip_y[i] / 0.115
+			var sx := 0.0; var omega := 0.0
+			if not front: omega = axle; sx = clampf((omega * radius - vx) / maxf(base, 3.0), -2.0, 2.0) / 0.11
+			var rho := sqrt(sx * sx + sy * sy); slip[i] = rho
+			_press[i] += (fz - _press[i]) * minf(dt * 90.0, 1.0); var fp := minf(_press[i], fz * 1.6)
+			var peak := mu[i] * fp * (1.0 - 0.055 * clampf((fp - 500.0) / 500.0, -1.0, 3.0))
+			# Rises to the most grip at 1, then drops off slowly
+			var grab := peak * (rho * (1.55 - 0.55 * rho * rho) if rho < 1.0 else maxf(1.0 - 0.07 * (rho - 1.0), 0.80))
+			var fx := 0.0; var fy := 0.0
+			if rho > 0.0001: fx = grab * sx / rho; fy = -grab * sy / rho
+			if front: fx = -minf(fz * 0.018, absf(vx) * 200.0) * signf(vx)
+			else:
+				long_rear += fx * radius
+				stiff += peak * 1.55 * radius * radius / (0.11 * maxf(base, 3.0)) if rho < 1.0 else 0.0
+			force += up * fz + dir * fx + across * fy
+			turn += (arm - top * radius).cross(up * fz + dir * fx + across * fy)
+			if front: moment += fz * half * (1.0 if leftside else -1.0); kick_sum += fy * 0.018 + fx * ox * 0.1
+			heat[i] += (absf(fy * vy) + absf(fx * (omega * radius - vx) if not front else 0.0)) * dt
+		# The frame: twists with what the front wheels carry, and springs back
+		twist_speed += (moment - frame_k * twist - frame_c * twist_speed) / frame_i * dt
+		twist = clampf(twist + twist_speed * dt, -0.09, 0.09)
+		# Engine, clutch and brake all work on the one axle
+		var want := torque(rpm) * throttle * power - (1.0 - throttle) * (0.6 + rpm * 0.00016)
+		if rpm > RPM_MAX: want = -3.0
+		if limit > 0.0 and v2 > limit: want = minf(want, -2.0)
+		var turning := axle * r * 9.5493
+		var drive := 0.0
+		if turning > 3600.0: rpm = turning; drive = want * r * 0.92
+		else:
+			rpm = lerpf(rpm, clampf(1800.0 + throttle * 5200.0, maxf(turning, 1800.0), 7000.0), minf(dt * 9.0, 1.0))
+			drive = maxf(want, 0.0) * r * 0.85 * clampf((rpm - 2600.0) / 1400.0, 0.0, 1.0)
+		var stop := brake_force * 0.62
+		axle_torque = drive - long_rear
+		axle += axle_torque * dt / (i_axle + stiff * dt)
+		var slow := stop * dt / (i_axle + stiff * dt); axle = 0.0 if absf(axle) < slow else axle - slow * signf(axle)
+		_phase += axle * dt
+		vel += force * (inv_m * dt)
+		# Turn in the kart's own axes, where the inertia is
+		var local := Vector3(turn.dot(right), turn.dot(top), turn.dot(-ahead)) * iv
+		spin += (right * local.x + top * local.y - ahead * local.z) * dt; spin *= 1.0 - 0.25 * dt
+		if held: vel.x = 0.0; vel.z = 0.0; spin.y = 0.0; axle = minf(axle, 0.0) if false else 0.0
+		pos += vel * dt
+		var w := spin.length()
+		if w > 0.0001: basis = Basis(spin / w, w * dt) * basis
+		road += vel.dot(track.lefts[at]) * dt
+	basis = basis.orthonormalized()
+	# The floor tray and the frame touch down on kerbs and when it tips
+	_belly(delta, m)
+	wheel_l = vel.dot(ahead) / RADIUS_F; wheel_r = wheel_l
+	var acc := (vel - _last_vel) / delta; _last_vel = vel
+	g_force = g_force.lerp(Vector3(acc.dot(basis.x), acc.dot(basis.y), acc.dot(-basis.z)) / G, 0.35)
+	kick = lerpf(kick, kick_sum / steps, 0.4)
+	shake = lerpf(shake, rough / steps * 0.25 + kerb * 0.3 * minf(vel.length() * 0.1, 1.0) + bent_axle * 0.5, 0.3)
+	_tyres(delta, heat)
+	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * 0.00245) * wear_rate, 0.0)
+
+func _belly(delta: float, m: float) -> void:
+	var tilt := basis.y.y
+	if tilt > 0.97 and kerb == 0.0 and pos.y - track.land(pos.x, pos.z) > height() - 0.06: return
+	for c: Vector3 in [Vector3(-0.5, -0.19, -0.35), Vector3(0.5, -0.19, -0.35), Vector3(-0.55, -0.19, 0.4), Vector3(0.55, -0.19, 0.4), Vector3(-0.35, 0.5, 0.15), Vector3(0.35, 0.5, 0.15)]:
+		var arm := basis * c; var p := pos + arm; var deep := track.land(p.x, p.z) - p.y
+		if deep <= 0.0: continue
+		var v := vel + spin.cross(arm); var j := Vector3.UP * clampf(deep * 3.0 / delta * 0.2 - v.y, 0.0, 4.0) * m * 0.22
+		var flat := Vector3(v.x, 0, v.z); if flat.length() > 0.1: j -= flat.normalized() * minf(j.y * 0.4, flat.length() * m * 0.1)
+		push(j, p)
+
+## An impulse at a place in the world, such as a hit.
+func push(j: Vector3, p: Vector3) -> void:
+	vel += j / mass(); var t := (p - pos).cross(j)
+	var l := Vector3(t.dot(basis.x) / 15.0, t.dot(basis.y) / 19.0, t.dot(basis.z) / 9.5)
+	spin += basis * l
+
+func _tyres(delta: float, heat: PackedFloat32Array) -> void:
+	var v := vel.length()
+	for i in 4:
+		var low := clampf(1.0 + (0.92 - hot_pressure(i)) * 0.9, 0.7, 1.5)   # A soft tyre bends more, and gets hotter
+		var gain := heat[i] * (0.0060 if i < 2 else 0.0021) * low + v * load[i] * 0.0000062 * low * delta
+		var cool := (temp[i] - 27.0) * (0.0085 + v * 0.00135) * delta
+		temp[i] = clampf(temp[i] + gain - cool, 20.0, 160.0)
+		var hot := 1.0 + maxf(temp[i] - 100.0, 0.0) * 0.05
+		wear[i] = minf(wear[i] + heat[i] * 0.00000021 * hot * wear_rate * (2.0 if ground[i] == Track.PAVED else 1.0), 1.0)
+		if wear[i] >= 1.0 and puncture[i] == 0.0 and randf() < delta * 0.05: puncture[i] = 1.0
+
+## What a hit does. `side` is where it came from in the kart's axes, `hard` the change of speed in m/s.
+func hurt(side: Vector3, hard: float) -> void:
+	if hard < 1.2: return
+	var d := (hard - 1.2) * 0.085
+	if side.z < -0.6: bumper = minf(bumper + d * 1.5, 1.0); steering = minf(steering + d * 0.55, 1.0) if hard > 3.5 else steering
+	elif side.z > 0.6: bent_axle = minf(bent_axle + d * 0.45, 1.0) if hard > 4.0 else bent_axle
+	else:
+		if hard > 2.6: steering = minf(steering + d * 0.6, 1.0); bent_axle = minf(bent_axle + d * 0.4, 1.0)
+		if side.x > 0.0 and hard > 5.0: engine = minf(engine + d * 0.5, 1.0)   # The engine is on the right
+	if hard > 6.0: frame = minf(frame + d * 0.5, 1.0)
+	if randf() < 0.5: steering_side = -signf(side.x) if side.x != 0.0 else 1.0
+	if hard > 7.0 and randf() < 0.35: puncture[(0 if side.x < 0.0 else 1) + (0 if side.z < 0.0 else 2)] = 1.0
+
+func repair() -> void:
+	bumper = 0.0; steering = 0.0; bent_axle = 0.0; frame = 0.0; engine = 0.0
+	for i in 4: puncture[i] = 0.0
+
+func new_tyres() -> void:
+	for i in 4: wear[i] = 0.0; temp[i] = 42.0; puncture[i] = 0.0

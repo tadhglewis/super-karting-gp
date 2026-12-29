@@ -1,0 +1,115 @@
+class_name Track
+extends RefCounted
+## The circuit, from the laser scan: heights, what the ground is, and where the track goes. Everything here is fast enough to ask thousands of times a frame.
+
+const GRASS := 0
+const ASPHALT := 1
+const PAVED := 2
+const KERB := 3
+const DIRT := 4
+const WATER := 5
+const KERB_WIDTH := 0.95
+
+var n := 0
+var length := 0.0
+var step := 1.0
+var points := PackedVector3Array()   ## Middle of the track
+var lefts := PackedVector3Array()    ## Unit vectors to the left, flat
+var heads := PackedVector3Array()    ## Unit vectors forward, flat
+var half_l := PackedFloat32Array()
+var half_r := PackedFloat32Array()
+var kerb_l := PackedFloat32Array()
+var kerb_r := PackedFloat32Array()
+var line := PackedFloat32Array()     ## The racing line, metres to the left of the middle
+var speed := PackedFloat32Array()    ## What the line allows, m/s
+var curve := PackedFloat32Array()    ## 1/m, positive to the left
+var corners: Array = []
+
+var _near := PackedFloat32Array()
+var _far := PackedFloat32Array()
+var _ground := PackedByteArray()
+var _nw := 580
+var _nh := 570
+var _gw := 1160
+var _gh := 1140
+var _x0 := -215.0
+var _y0 := -80.0
+var _cells := {}
+
+func _init() -> void:
+	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/track.json"))
+	n = int(it.n); length = it.length; step = length / n
+	half_l = PackedFloat32Array(it.l); half_r = PackedFloat32Array(it.r); kerb_l = PackedFloat32Array(it.kl); kerb_r = PackedFloat32Array(it.kr)
+	line = PackedFloat32Array(it.line); speed = PackedFloat32Array(it.v); curve = PackedFloat32Array(it.curv)
+	for c: Array in it.corners: corners.append({at = int(c[0]), left = c[1] > 0, angle = c[2], from = int(c[3]), to = int(c[4])})
+	for i in n: points.append(Vector3(it.c[i * 2], it.z[i], -it.c[i * 2 + 1]))
+	for i in n:
+		var d := points[(i + 1) % n] - points[(i - 1 + n) % n]; d.y = 0.0; d = d.normalized()
+		heads.append(d); lefts.append(Vector3(d.z, 0, -d.x))
+	_near = _read("res://data/near.u16", _nw * _nh); _far = _read("res://data/far.u16", 200 * 200)
+	_ground = FileAccess.get_file_as_bytes("res://data/ground.bin")
+	for i in n:
+		var key := _cell(points[i].x, points[i].z)
+		for dx in range(-1, 2): for dz in range(-1, 2):
+			var k := key + dx + dz * 1000
+			if not _cells.has(k): _cells[k] = PackedInt32Array()
+			_cells[k].append(i)
+
+static func _cell(x: float, z: float) -> int: return int(floorf((x + 500.0) / 16.0)) + int(floorf((z + 500.0) / 16.0)) * 1000
+
+func _read(path: String, count: int) -> PackedFloat32Array:
+	var raw := FileAccess.get_file_as_bytes(path); var out := PackedFloat32Array(); out.resize(count)
+	for i in count: out[i] = raw.decode_u16(i * 2) * 0.001 - 20.0
+	return out
+
+## Smooth height of the land, without kerbs.
+func land(x: float, z: float) -> float:
+	var u := (x - _x0) * 2.0 - 0.5; var v := (-z - _y0) * 2.0 - 0.5
+	if u < 0.0 or v < 0.0 or u >= _nw - 1 or v >= _nh - 1: return _land_far(x, z)
+	var i := int(u); var j := int(v); u -= i; v -= j; var k := j * _nw + i
+	var a := _near[k]; var b := _near[k + 1]; var c := _near[k + _nw]; var d := _near[k + _nw + 1]
+	return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+
+func _land_far(x: float, z: float) -> float:
+	var u := clampf((x + 400.0) * 0.25 - 0.5, 0.0, 198.99); var v := clampf((-z + 400.0) * 0.25 - 0.5, 0.0, 198.99)
+	var i := int(u); var j := int(v); u -= i; v -= j; var k := j * 200 + i
+	return lerpf(lerpf(_far[k], _far[k + 1], u), lerpf(_far[k + 200], _far[k + 201], u), v)
+
+func surface(x: float, z: float) -> int:
+	var i := int((x - _x0) * 4.0); var j := int((-z - _y0) * 4.0)
+	return _ground[j * _gw + i] if i >= 0 and j >= 0 and i < _gw and j < _gh else GRASS
+
+## The nearest point of the middle line. With a hint it only looks around there.
+func nearest(x: float, z: float, hint := -1) -> int:
+	var best := -1; var bd := 1e12
+	if hint >= 0:
+		for k in range(-6, 12):
+			var i := (hint + k + n) % n; var p := points[i]; var d := (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
+			if d < bd: bd = d; best = i
+		if bd < 196.0: return best
+	bd = 1e12
+	var near: Variant = _cells.get(_cell(x, z))
+	if near == null: near = range(0, n, 4)
+	for i: int in near:
+		var p := points[i]; var d := (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
+		if d < bd: bd = d; best = i
+	return best
+
+## How far along (metres) and how far to the left of the middle.
+func locate(p: Vector3, i: int) -> Vector2:
+	var d := p - points[i]; return Vector2((i * step + d.dot(heads[i])), d.dot(lefts[i]))
+
+## A place on the track: metres along, metres to the left.
+func place(s: float, lat: float) -> Vector3:
+	s = fposmod(s, length) / step; var i := int(s) % n; var f := s - floorf(s); var j := (i + 1) % n
+	var p := points[i].lerp(points[j], f) + lefts[i].lerp(lefts[j], f) * lat
+	p.y = land(p.x, p.z); return p
+
+func heading(s: float) -> float:
+	var h := heads[int(fposmod(s, length) / step) % n]; return atan2(-h.x, -h.z)
+
+func at(values: PackedFloat32Array, s: float) -> float:
+	s = fposmod(s, length) / step; var i := int(s) % n; return lerpf(values[i], values[(i + 1) % n], s - floorf(s))
+
+func normal(x: float, z: float) -> Vector3:
+	return Vector3(land(x - 0.6, z) - land(x + 0.6, z), 1.2, land(x, z - 0.6) - land(x, z + 0.6)).normalized()

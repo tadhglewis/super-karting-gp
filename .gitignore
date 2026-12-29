@@ -1,0 +1,10 @@
+art/src/
+*.blend1
+.godot/
+*.log
+__pycache__/
+build/
+art/out/
+art/*.json
+!art/kart.json
+!art/driver.json
