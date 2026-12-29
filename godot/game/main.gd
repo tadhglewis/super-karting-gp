@@ -498,6 +498,7 @@ func _begin(late: bool) -> void:
 	elif race.session: hud.tell("QUALIFYING" if race.parts == 1 else "QUALIFYING, PART %d OF %d" % [race.session, race.parts], "Your best lap decides where you start" if race.session == race.parts else "The slowest %d go no further" % (race.racers.size() - race.stay), 0, 5.0)
 	else: sound.say("lights", true); hud.tell("%s, %d LAP%s" % [["SPRINT", "ENDURANCE"][int(race.long)], race.laps, "S" if race.laps > 1 else ""], "Go when the red lights go out" if not race.me.sim.wets else "You start on rain tyres. Go when the red lights go out", 0, 5.5)
 	if opt.camera == 0: race.me.view.bare_head = true
+	race.whole = 4 if light or OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.get_environment("PHONE") else 7
 
 func _physics_process(delta: float) -> void:
 	if state not in ["race", "result"] and not (state == "paused" and net.on): return

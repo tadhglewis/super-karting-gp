@@ -128,9 +128,14 @@ func surface(x: float, z: float) -> int:
 func nearest(x: float, z: float, hint := -1) -> int:
 	var best := -1; var bd := 1e12
 	if hint >= 0:
-		for k in range(-6, 12):
-			var i := (hint + k + n) % n; var p := points[i]; var d := (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
-			if d < bd: bd = d; best = i
+		# Downhill from where it was: ahead first, and back when that is no nearer
+		best = hint % n; var p := points[best]; bd = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); var way := 1; var left := 11
+		while left > 0:
+			var i := best + way; i = i - n if i >= n else (i + n if i < 0 else i)
+			p = points[i]; var d := (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
+			if d < bd: bd = d; best = i; left -= 1
+			elif way == 1 and left == 11: way = -1; left = 6
+			else: break
 		if bd < 196.0: return best
 	bd = 1e12
 	var near: Variant = _cells.get(_cell(x, z))
