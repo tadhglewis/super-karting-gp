@@ -51,8 +51,8 @@ func _init() -> void:
 	for i in n:
 		var d := points[(i + 1) % n] - points[(i - 1 + n) % n]; d.y = 0.0; d = d.normalized()
 		heads.append(d); lefts.append(Vector3(d.z, 0, -d.x))
-	_near = _read("res://data/near.u16", _nw * _nh); _far = _read("res://data/far.u16", 200 * 200)
-	_ground = FileAccess.get_file_as_bytes("res://data/ground.bin")
+	_near = _read("res://data/near.gz", _nw * _nh); _far = _read("res://data/far.gz", 200 * 200)
+	_ground = FileAccess.get_file_as_bytes("res://data/ground.gz").decompress(_gw * _gh, FileAccess.COMPRESSION_GZIP)
 	for i in n:
 		var key := _cell(points[i].x, points[i].z)
 		for dx in range(-1, 2): for dz in range(-1, 2):
@@ -63,8 +63,8 @@ func _init() -> void:
 static func _cell(x: float, z: float) -> int: return int(floorf((x + 500.0) / 16.0)) + int(floorf((z + 500.0) / 16.0)) * 1000
 
 func _read(path: String, count: int) -> PackedFloat32Array:
-	var raw := FileAccess.get_file_as_bytes(path); var out := PackedFloat32Array(); out.resize(count)
-	for i in count: out[i] = raw.decode_u16(i * 2) * 0.001 - 20.0
+	var raw := FileAccess.get_file_as_bytes(path).decompress(count * 2, FileAccess.COMPRESSION_GZIP); var out := PackedFloat32Array(); out.resize(count); var v := 0      # tools/pits.py packs them: each a step from the one before
+	for i in count: v = (v + raw[i] + (raw[count + i] << 8)) & 0xffff; out[i] = v * 0.001 - 20.0
 	return out
 
 ## Smooth height of the land, without kerbs.

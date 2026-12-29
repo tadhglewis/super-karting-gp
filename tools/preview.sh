@@ -1,7 +1,7 @@
 #!/bin/sh
 # tools/preview.sh: the Web build as a private Claude artifact (build/preview). #speed in the address shows the frame rate.
 cd "$(dirname "$0")/.." && rm -rf build/preview && cp -r build/web build/preview && rm -f build/preview/index.png build/preview/engine.js
-cd build/preview; base64 -w0 engine.bin > engine.txt; base64 -w0 index.pck | split -n 3 -d -a 1 --additional-suffix=.txt - game; rm engine.bin index.pck; cp ../../web/engine-text.js engine-text.js; cd ../..
+cd build/preview; base64 -w0 engine.bin > engine.txt; base64 -w0 index.pck | split -n 3 -d -a 1 --additional-suffix=.txt - game; base64 -w0 phone.pck | split -n 2 -d -a 1 --additional-suffix=.txt - phone; rm engine.bin index.pck phone.pck; cp ../../web/engine-text.js engine-text.js; cd ../..
 python3 - <<'E'
 p='build/preview/index.html'; s=open(p).read()
 s=s.replace('<script src="https://devslistened.tadhglewis.com/sdk/v1/multiplayer.js"></script>','').replace(' src="index.png"','')

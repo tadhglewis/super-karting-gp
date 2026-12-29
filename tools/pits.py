@@ -55,3 +55,9 @@ if len(sys.argv)>1:
     for P,c in ((A,(255,0,0)),(B,(255,255,0))): cv2.polylines(im,[np.array([px(p) for p in P])],False,c,2)
     for x,y,t in boxes: e=np.array([np.cos(t),np.sin(t)]); cv2.line(im,px((x-e[0]*.9,y-e[1]*.9)),px((x+e[0]*.9,y+e[1]*.9)),(255,0,255),8)
     Image.fromarray(im).save(sys.argv[1])
+
+# --- what the game loads: the same, packed. Heights as steps from the one before, low bytes first and then the high ones
+import gzip
+def pack(name,w):
+    v=np.fromfile(D+f'data/{name}.u16','<u2').astype(int); q=((np.diff(v,prepend=0))&0xffff).astype('<u2').view('u1').reshape(-1,2).T; open(D+f'data/{name}.gz','wb').write(gzip.compress(q.tobytes(),9,mtime=0))
+pack('near',580); pack('far',200); open(D+'data/ground.gz','wb').write(gzip.compress(open(D+'data/ground.bin','rb').read(),9,mtime=0))
