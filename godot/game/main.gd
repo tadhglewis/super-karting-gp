@@ -95,7 +95,7 @@ func _ready() -> void:
 	_load.get_parent().queue_free(); home(); if OS.has_feature("web"): _page_ready()
 	sound.hush(true)
 	var sent := str(JavaScriptBridge.eval("/^#lap=/.test(location.hash)?location.hash:''")) if OS.has_feature("web") else ""
-	if sent: var l := Ghost.read(sent, track); if l: _challenged(l)
+	if sent: await _open_lap(sent)
 	var room := str(JavaScriptBridge.eval("window.Sheet?window.Sheet.invited():''")) if OS.has_feature("web") else ""
 	if _test_speed: speed.run()
 	elif _show_race: _solo(); race._make_ai(race.me)
@@ -279,9 +279,16 @@ func _send_lap() -> void:
 
 func _paste_lap() -> void:
 	_ask({title = "Race a friend's lap", text = "Paste the link or the code they sent you.", fields = [{name = "lap", label = "Link or code", max = 12000}], ok = "Race it"}, func(a: Dictionary) -> void:
-		var l := Ghost.read(str(a.lap), track)
-		if l: _challenged(l)
-		else: menu._sub.text = "That isn't a lap of this track. Copy the whole link and try again.")
+		if not await _open_lap(str(a.lap)) and menu.page == "trial": menu._sub.text = "That isn't a lap. Copy the whole link and try again.")
+
+## Opens a lap that somebody sent, on the track it was driven on.
+func _open_lap(from: String) -> bool:
+	var on := Ghost.track_of(from)
+	if not on: return false
+	if not await use_track(on): no_track(on); return false
+	var l := Ghost.read(from, track)
+	if l: _challenged(l)
+	return l != null
 
 func _challenged(l: Ghost.Lap) -> void:
 	rival = l; opt.gears = int(l.gears()); _apply()
