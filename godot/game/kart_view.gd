@@ -156,6 +156,32 @@ func set_revs(rpm: float) -> void:
 	for i in lights.size(): lights[i].color = Color(0.02, 0.02, 0.02) if rpm < 11500.0 + i * 550.0 else (Color(0.1, 1.0, 0.2) if i < 2 else (Color(1.0, 0.75, 0.05) if i < 4 else Color(1.0, 0.08, 0.05)))
 	if not small.is_empty() and Engine.get_process_frames() % 6 == 0: small[0].text = str(int(rpm / 100.0) * 100)
 
+## The number of the gear takes the place of the water temperature on the small screen.
+var _gear_now := 0
+func show_gear(s: KartSim) -> void:
+	if not s.gears or small.size() < 2 or s.gear == _gear_now: return
+	if _gear_now == 0:
+		for l: Node in small[1].get_parent().get_children(): if l is Label and l.text == "H2O": l.text = "GEAR"
+	_gear_now = s.gear; small[1].text = str(s.gear)
+
+## The gear lever: a rod that comes up from the gearbox to a knob beside the steering wheel. Pulled for a gear up, pushed for one down.
+const KNOB := Vector3(0.243, 0.500, -0.085)
+const GEARBOX := Vector3(0.288, 0.105, 0.060)
+var _lever: Node3D
+var _pull := 0.0
+var _had := 1
+func _gear_lever(s: KartSim, delta: float) -> void:
+	if _lever: _lever.visible = s.gears
+	if not s.gears: return
+	if _lever == null:
+		_lever = Node3D.new(); kart.add_child(_lever); _lever.position = GEARBOX; var way := KNOB - GEARBOX; var metal := StandardMaterial3D.new(); metal.albedo_color = Color(0.62, 0.63, 0.65); metal.metallic = 0.9; metal.roughness = 0.34; var black := StandardMaterial3D.new(); black.albedo_color = Color(0.03, 0.03, 0.033); black.roughness = 0.5
+		var add := func(m: Mesh, at: Vector3, mat: Material) -> void: var n := MeshInstance3D.new(); n.mesh = m; n.material_override = mat; n.transform = Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())), at); _lever.add_child(n)
+		var rod := CylinderMesh.new(); rod.top_radius = 0.0055; rod.bottom_radius = 0.0075; rod.height = way.length(); rod.radial_segments = 14; rod.rings = 1; add.call(rod, way * 0.5, metal)
+		var grip_ := CapsuleMesh.new(); grip_.radius = 0.0145; grip_.height = 0.075; grip_.radial_segments = 18; grip_.rings = 6; add.call(grip_, way, black)
+		var foot := CylinderMesh.new(); foot.top_radius = 0.013; foot.bottom_radius = 0.015; foot.height = 0.035; foot.radial_segments = 16; foot.rings = 1; add.call(foot, Vector3.ZERO, black)
+	if s.gear != _had: _pull = 1.0 if s.gear > _had else -1.0; _had = s.gear
+	_pull = move_toward(_pull, 0.0, delta * 6.0); _lever.basis = Basis(Vector3.RIGHT, 0.16 * _pull)
+
 ## What you see of the steering has weight: hands, wheel and front wheels follow the steering as a mass on a damper, so its hundred small corrections a second do not show.
 var steered := 0.0
 var _steer_v := 0.0
@@ -187,6 +213,7 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	if _joined: _choose(s, distance)
 	settle(s.angle, delta)
 	transform = Transform3D(s.basis, s.pos)
+	if _lever and detail != WHOLE: _lever.visible = false
 	if detail == STILL:
 		turned = fmod(turned + s.wheel_l * delta, TAU); axle_turned = fmod(axle_turned + s.axle * delta, TAU); _far = true; _damage(s); return
 	var jack := 0.128 * sin(deg_to_rad(s.caster)) * sin(steered)
@@ -214,7 +241,7 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	fair.transform = _bend(s, -0.8) * fair.transform
 	paint.set_shader_parameter("twist", s.twist); paint.set_shader_parameter("run", fposmod(axle_turned / TAU * 39.0, 1.0)); _damage(s)
 	if distance > 60.0: _far = true; return
-	_far = false; _driver(s, delta)
+	_far = false; _driver(s, delta); _gear_lever(s, delta)
 
 func _damage(s: KartSim) -> void:
 	var dents := 0.0

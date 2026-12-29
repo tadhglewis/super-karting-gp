@@ -83,7 +83,7 @@ func _draw() -> void:
 	_minimap(Rect2(z.x - map.x - m, m, map.x, map.y), 13.0 if not touch else 9.0)
 	if race.weather and not race.weather.dry(): _sky(Rect2(z.x - map.x - m - 60, m, 54, 50) if not touch else Rect2(m + 212, m + 62, 54, 50), me)      # On a touch screen the buttons are beside the map
 	_now_and_then("kart", not touch or race.long or _trouble(me.sim), _kart, [Vector2(z.x - m - 44, z.y - 78), me, false] if not touch else [Vector2(z.x - m - 44, m + map.y + 84) if not up else Vector2(m + 46, m + (207 if not race.practice else 119)), me, up])
-	if not inside and not busy: _speed(Vector2(z.x * 0.5, z.y - (26.0 if not up else 116.0 * _c)), me)
+	if not inside and not busy: _speed(Vector2(z.x * 0.5 - (34.0 if up and me.sim.gears else 0.0), z.y - (26.0 if not up else 116.0 * _c)), me)
 	_messages(z, me, touch, up)
 	if busy: _nuts(z, me, touch, up)
 
@@ -265,8 +265,10 @@ func _kart(c: Vector2, me: Racer, up := false) -> void:
 	if race.long: var f := s.fuel / KartSim.CAPACITY; var low := s.fuel < 0.8; _pen.draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68, 3)), Color(1, 1, 1, 0.22)); _pen.draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68 * f, 3)), RED if low else Color(WHITE, 0.8)); _put(_text, c + Vector2(0, 73), "%.1f L" % s.fuel, 14, WHITE if low else SOFT, 1)
 
 func _speed(c: Vector2, me: Racer) -> void:
-	var r := clampf(me.sim.revs() / KartSim.RPM_MAX, 0, 1); var w := 190.0; var red := r > 0.9
+	var r := clampf(me.sim.revs() / me.sim.most_revs(), 0, 1); var w := 190.0; var red := r > 0.9
 	_put(_head, c + Vector2(8, -10), "%d" % int(me.sim.speed() * 3.6), 54, WHITE, 2); _put(_text, c + Vector2(15, -11), "km/h", 17, SOFT)
+	if me.sim.gears:      # The gear, yellow when it is time for the next
+		var now := not me.sim.by_itself and me.sim.revs() > 13300.0 and me.sim.gear < 6; _box(Rect2(c + Vector2(-w * 0.5 - 50, -44), Vector2(40, 48)), YELLOW if now else GLASS); _put(_head, c + Vector2(-w * 0.5 - 31, -7), str(me.sim.gear), 42, INK if now else WHITE, 1)
 	draw_rect(Rect2(c + Vector2(-w * 0.5, 0), Vector2(w, 4)), Color(0, 0, 0, 0.45)); draw_rect(Rect2(c + Vector2(-w * 0.5, 0), Vector2(w * r, 4)), RED if red else WHITE)
 
 func _messages(z: Vector2, me: Racer, touch: bool, up: bool) -> void:

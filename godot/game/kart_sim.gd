@@ -20,6 +20,14 @@ const CAPACITY := 8.5     ## Litres of fuel
 const RPM_MAX := 15900.0
 const CLUTCH := 9300.0     ## Where the clutch stops slipping
 const RPM := [0.0, 2000.0, 4000.0, 6000.0, 8000.0, 9000.0, 10000.0, 11000.0, 11750.0, 13000.0, 14000.0, 15000.0, 15900.0, 17000.0]
+## The kart with gears: a 125 cc engine with six of them, 48 hp, and brakes on the front wheels too
+const TEETH := [33.0 / 13.0, 29.0 / 16.0, 27.0 / 18.0, 26.0 / 21.0, 31.0 / 29.0, 29.0 / 31.0]
+const PRIMARY := 70.0 / 18.0
+const RPM_G := [0.0, 3000.0, 6000.0, 8000.0, 9500.0, 10500.0, 11500.0, 12500.0, 13500.0, 14200.0, 14800.0, 15400.0]
+const NM_G := [6.0, 8.0, 11.0, 15.5, 20.5, 24.0, 26.6, 26.8, 25.0, 21.5, 14.0, 0.0]
+const LIMIT_G := 14700.0
+const UP_AT := 13900.0      ## Where the gears change up by themselves
+const SHIFT := 0.06         ## Seconds without power while the next gear goes in
 const NM := [6.0, 8.0, 10.5, 13.8, 18.2, 20.4, 20.6, 19.7, 18.6, 15.6, 12.9, 9.8, 6.4, 0.0]
 
 var track: Track
@@ -31,6 +39,13 @@ var width_f := 1.00       ## Middle of tyre to middle of tyre
 var width_r := 1.185
 var caster := 14.0
 var driver_mass := 75.0
+
+# The kart with gears
+var gears := false
+var gear := 1             ## 1 to 6. The kart without gears stays in 1
+var by_itself := true     ## The gears change without you
+var shifting := 0.0       ## Seconds until the next gear is in
+var _wait := 0.0          ## Until it may change by itself again
 
 # Where it is and how it moves
 var pos := Vector3.ZERO
@@ -94,16 +109,41 @@ var _press := PackedFloat32Array([400, 400, 500, 500])   ## The load the rubber 
 var _phase := 0.0
 var _last_vel := Vector3.ZERO
 
-func mass() -> float: return 84.0 + driver_mass + fuel * 0.75
+func mass() -> float: return (96.0 if gears else 84.0) + driver_mass + fuel * 0.75
 func speed() -> float: return vel.length()
 func forward() -> Vector3: return -basis.z
-func ratio() -> float: return sprocket / 11.0
+func ratio() -> float: return sprocket / 11.0 if not gears else in_gear(gear)
+func in_gear(g: int) -> float: return PRIMARY * TEETH[g - 1] * (sprocket / 78.0) * (28.0 / 18.0)
+func most_revs() -> float: return LIMIT_G if gears else RPM_MAX
+
+## One gear up or down. A gear that would burst the engine does not go in.
+func shift(way: int) -> bool:
+	var to := gear + way
+	if not gears or held or to < 1 or to > 6 or shifting > 0.0: return false
+	if way < 0 and speed() / RADIUS_R * in_gear(to) * 9.5493 > 14900.0: return false
+	gear = to; shifting = SHIFT; return true
+
+## The right gear for this speed, for when something else moved the kart.
+func settle() -> void:
+	if not gears: return
+	gear = 1; shifting = 0.0
+	while gear < 6 and speed() / RADIUS_R * in_gear(gear) * 9.5493 > 12600.0: gear += 1
+
+## A good hand on the lever: up near the top of the revs, down while you brake, and never back and forth.
+func _pick(delta: float) -> void:
+	_wait -= delta
+	if _wait > 0.0 or shifting > 0.0 or held: return
+	var turn := vel.dot(-basis.z) / RADIUS_R * 9.5493
+	if gear < 6 and (turn * in_gear(gear) > UP_AT or rpm > LIMIT_G - 250.0 and turn * in_gear(gear + 1) > 8000.0) and throttle > 0.3 and brake < 0.1:
+		if shift(1): _wait = 0.14
+	elif gear > 1 and turn * in_gear(gear - 1) < (12600.0 if brake > 0.1 or throttle < 0.3 else 11200.0):
+		if shift(-1): _wait = 0.12
 static func height() -> float: return 0.235
 const SAG := 0.022         ## How far a burst tyre drops the kart
 
 func reset(p: Vector3, heading: float) -> void:
 	basis = Basis(Vector3.UP, heading); pos = p + Vector3(0, height() + 0.002, 0); vel = Vector3.ZERO; spin = Vector3.ZERO
-	axle = 0.0; wheel_l = 0.0; wheel_r = 0.0; twist = 0.0; twist_speed = 0.0; rpm = 1800.0; _last_vel = Vector3.ZERO; _slip_x = 0.0
+	axle = 0.0; wheel_l = 0.0; wheel_r = 0.0; twist = 0.0; twist_speed = 0.0; rpm = 1800.0; _last_vel = Vector3.ZERO; _slip_x = 0.0; gear = 1; shifting = 0.0; _wait = 0.0
 	for i in 4: _slip_y[i] = 0.0; slip[i] = 0.0
 	at = track.nearest(pos.x, pos.z)
 
@@ -111,11 +151,15 @@ func reset(p: Vector3, heading: float) -> void:
 ## Here they climb with the kart from the first metre, with the gas on top, and meet the real ones where the clutch closes.
 func revs() -> float:
 	var turning := maxf(axle, 0.0) * ratio() * 9.5493
-	if turning >= CLUTCH: return rpm
+	if turning >= CLUTCH or gear > 1: return rpm
 	if held: return lerpf(1800.0, 5600.0, clampf((rpm - 1800.0) / (CLUTCH - 1800.0), 0.0, 1.0))
 	var x := turning / CLUTCH; return maxf(lerpf(lerpf(1900.0, CLUTCH, x), lerpf(4300.0, CLUTCH, x), throttle), 1800.0)
 
 func torque(r: float) -> float:
+	if gears:
+		for i in range(1, RPM_G.size()):
+			if r < RPM_G[i]: return lerpf(NM_G[i - 1], NM_G[i], (r - RPM_G[i - 1]) / (RPM_G[i] - RPM_G[i - 1]))
+		return -6.0
 	for i in range(1, RPM.size()):
 		if r < RPM[i]: return lerpf(NM[i - 1], NM[i], (r - RPM[i - 1]) / (RPM[i] - RPM[i - 1]))
 	return -4.0
@@ -135,6 +179,10 @@ func _pressure_grip(i: int) -> float:
 
 ## Moves the kart on by `delta`, in `steps` parts. The tyres are stiff, so it takes at least 120 steps a second.
 func advance(delta: float, steps: int) -> void:
+	if gears:
+		shifting = maxf(shifting - delta, 0.0)
+		if by_itself: _pick(delta)
+		elif gear > 1 and speed() < 1.2: gear = 1      # Nobody has to start in fifth
 	var dt := delta / steps; var m := mass(); var inv_m := 1.0 / m
 	at = track.nearest(pos.x, pos.z, at)
 	var here := track.locate(pos, at); var road := here.y
@@ -168,6 +216,7 @@ func advance(delta: float, steps: int) -> void:
 				_: s *= 1.0 - 0.30 * film; pull += 40.0 * film
 			water = maxf(water, film)
 		mu[i] = (1.98 if i < 2 else 2.30) * s * heat_grip(temp[i] + (30.0 if wets else 0.0)) * wear_grip(wear[i]) * _pressure_grip(i) * (1.0 if i < 2 else 1.0 - 0.24 * hang)
+	if gears and absf(basis.x.y) > 0.05: var edge := 1.0 - clampf((absf(basis.x.y) - 0.05) * 3.0, 0.0, 0.5); for i in 4: mu[i] *= edge      # A tyre on its edge holds less, so it comes down again instead of rolling over
 	var up := track.normal(pos.x, pos.z)
 	var lock := 0.40 + 0.02 * (caster - 14.0) * 0.0
 	var aim := steer * lock + steering * steering_side * 0.05
@@ -177,7 +226,8 @@ func advance(delta: float, steps: int) -> void:
 	var frame_k := 10000.0 * (1.0 - 0.35 * frame); var frame_c := 230.0; var frame_i := 1.5
 	var r := ratio(); var i_axle := 0.135 + 0.00095 * r * r
 	var brake_force := brake * 420.0 if not backing else 0.0
-	var drag := 0.36 * (1.0 - 0.45 * tow)
+	var front_brake := minf(brake * 1.15, 1.0) * 720.0 if gears and not backing else 0.0      # N on each front wheel
+	var most := most_revs(); var drag := 0.36 * (1.0 - 0.45 * tow)
 	var ground_l := track.land(pos.x, pos.z)
 	# Fuel, and an engine that is damaged or empty
 	var power := (1.0 - 0.6 * engine) if fuel > 0.0 else 0.0
@@ -242,7 +292,9 @@ func advance(delta: float, steps: int) -> void:
 			var grab := peak * (rho * (1.55 - 0.55 * rho * rho) if rho < 1.0 else maxf(1.0 - 0.07 * (rho - 1.0), 0.80))
 			var fx := 0.0; var fy := 0.0
 			if rho > 0.0001: fx = grab * sx / rho; fy = -grab * sy / rho
-			if front: fx = -minf(fz * 0.018, absf(vx) * 200.0) * signf(vx)
+			if front:
+				fx = -minf(fz * 0.018, absf(vx) * 200.0) * signf(vx)
+				if front_brake > 0.0: var bites := minf(minf(front_brake, peak * 0.82), absf(vx) * 400.0); fy *= sqrt(1.0 - pow(bites / maxf(peak, 1.0), 2.0)); fx -= bites * signf(vx)      # What stops the kart is not there to turn it
 			else:
 				long_rear += fx * radius
 				stiff += peak * 1.55 * radius * radius / (0.11 * maxf(base, 3.0)) if rho < 1.0 else 0.0
@@ -256,12 +308,13 @@ func advance(delta: float, steps: int) -> void:
 		twist = clampf(twist + twist_speed * dt, -0.09, 0.09)
 		# Engine, clutch and brake all work on the one axle
 		var want := torque(rpm) * throttle * power - (1.0 - throttle) * (0.6 + rpm * 0.00016)
-		if rpm > RPM_MAX: want = -3.0
+		if rpm > most: want = -3.0
+		if shifting > 0.0: want = 0.0
 		if limit > 0.0 and v2 > limit: want = minf(want, -2.0)
 		var turning := axle * r * 9.5493
 		var drive := 0.0
 		# A dry centrifugal clutch: out of slow corners and off the line it slips and holds the engine where it pulls hardest
-		var hold := lerpf(1800.0, CLUTCH, minf(throttle * 1.15, 1.0))
+		var hold := lerpf(1800.0, CLUTCH if gear == 1 else 5200.0, minf(throttle * 1.15, 1.0))
 		if turning > hold and turning > 3600.0: rpm = turning; drive = want * r * 0.92
 		else:
 			rpm = lerpf(rpm, maxf(turning, hold), minf(dt * 11.0, 1.0))
@@ -297,7 +350,7 @@ func advance(delta: float, steps: int) -> void:
 	kick = lerpf(kick, kick_sum / steps, 0.4)
 	shake = lerpf(shake, rough / steps * 0.25 + kerb * 0.3 * minf(vel.length() * 0.1, 1.0) + bent_axle * 0.5, 0.3)
 	_tyres(delta, heat)
-	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * 0.00245) * wear_rate, 0.0)
+	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * wear_rate, 0.0)
 
 func _belly(delta: float, m: float) -> void:
 	var tilt := basis.y.y
@@ -388,6 +441,9 @@ var _light_t := 0.0
 var _light_heat := PackedFloat32Array([0, 0, 0, 0])
 ## The short way for a kart that nobody is near: the same engine, brakes, weight, grip and tyres, but the kart as one piece instead of four wheels on a frame. It costs about an eighth.
 func glide(delta: float) -> void:
+	if gears:
+		shifting = maxf(shifting - delta, 0.0)
+		_pick(delta)
 	at = track.nearest(pos.x, pos.z, at); var m := mass(); var up := track.normal(pos.x, pos.z); var ahead := (-basis.z).slide(up).normalized(); var right := ahead.cross(up); var v := maxf(vel.dot(ahead), 0.0); var r := ratio()
 	angle += clampf(steer * 0.40 + steering * steering_side * 0.05 - angle, -7.0 * delta, 7.0 * delta)
 	var wet := 1.0; water = 0.0      # Rain takes as much here as it does from four wheels
@@ -395,11 +451,12 @@ func glide(delta: float) -> void:
 	var hold_ := grip * wet * heat_grip((temp[2] + temp[3]) * 0.5 + (30.0 if wets else 0.0)) * wear_grip((wear[2] + wear[3]) * 0.5) * _pressure_grip(2) * G; var side := hold_ * 2.12
 	var ask := tan(angle) / (A + B) * v / (1.0 + v * v * 0.0011); ask = clampf(ask, -side / maxf(v, 1.0), side / maxf(v, 1.0)); spin = Vector3(0, lerpf(spin.y, ask, 1.0 - exp(-16.0 * delta)), 0); var lean := v * spin.y      # m/s² to the left
 	# Along the road: engine and clutch as in advance(), brakes, air, slope, and what cornering costs
-	var want := (torque(rpm) * throttle * ((1.0 - 0.6 * engine) if fuel > 0.0 else 0.0) - (1.0 - throttle) * (0.6 + rpm * 0.00016)) if rpm <= RPM_MAX else -3.0
+	var want := (torque(rpm) * throttle * ((1.0 - 0.6 * engine) if fuel > 0.0 else 0.0) - (1.0 - throttle) * (0.6 + rpm * 0.00016)) if rpm <= most_revs() else -3.0
+	if shifting > 0.0: want = 0.0
 	var turning := v / RADIUS_R * r * 9.5493; var hold := lerpf(1800.0, CLUTCH, minf(throttle * 1.15, 1.0)); var drive := 0.0
 	if turning > hold and turning > 3600.0: rpm = turning; drive = want * r * 0.92
 	else: rpm = lerpf(rpm, maxf(turning, hold), minf(delta * 11.0, 1.0)); drive = maxf(want, 0.0) * r * 1.15 * clampf((rpm - 2600.0) / 2400.0, 0.0, 1.0) if throttle > 0.02 else (want * r * 0.92 if turning > 3600.0 else 0.0)
-	var share := absf(lean) / maxf(side, 1.0); var most := hold_ * 1.25 * sqrt(maxf(1.0 - share * share, 0.04)) * m; var push := clampf((drive - brake * 260.0) / RADIUS_R, -most, most)
+	var share := absf(lean) / maxf(side, 1.0); var most := hold_ * 1.25 * sqrt(maxf(1.0 - share * share, 0.04)) * m; var push := clampf((drive - brake * (260.0 if not gears else 400.0)) / RADIUS_R, -most, most)
 	var air := 0.36 * (1.0 - 0.45 * tow) * v * v + 30.0 + 0.0077 * m * G + m * absf(lean) * share * SCRUB
 	var a := (push - air) / (m + (0.135 + 0.00095 * r * r) / (RADIUS_R * RADIUS_R)) - G * ahead.y; var was := v; v = maxf(v + a * delta, 0.0)
 	var turned := Basis(up, spin.y * delta); ahead = turned * ahead; right = turned * right; up = basis.y.lerp(up, 0.35).normalized(); right = ahead.cross(up).normalized(); basis = Basis(right, up, -up.cross(right))
@@ -411,6 +468,6 @@ func glide(delta: float) -> void:
 		_light_heat[i] += (load[i] if i > 1 else m * G * 0.28) * WARMS * (share * share * 0.115 * v + (absf(push) / most * 0.03 * v if i > 1 else 0.0)) * delta
 	_light_t += delta
 	if _light_t > 0.06: _tyres(_light_t, _light_heat); _light_t = 0.0; _light_heat.fill(0.0)
-	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * 0.00245) * wear_rate, 0.0)
+	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * wear_rate, 0.0)
 const SCRUB := 0.24       ## How much of the push to the side holds the kart back
 const WARMS := 1.5        ## Heat and wear against the whole way, over a lap

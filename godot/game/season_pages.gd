@@ -98,7 +98,7 @@ func _go(s: Dictionary) -> void:
 ## Puts everyone on the grid. Also for starting the same race again.
 func race() -> void:
 	var s := _coming; var next := Season.next(s); var r: Race = main.race; var o: Dictionary = main.opt; var paint := Season.colours(s, o.livery); main._trial = false; main._by_myself = true; main._beaten = false; if not "quick" in main._debug_word: Engine.max_physics_steps_per_frame = 4
-	r.clear(); r.judge = true; r.practice = false; r.long = next.long; r.laps = int(next.laps); r.level = Season.how_fast(s); r.damage = o.damage
+	r.clear(); r.judge = true; r.practice = false; r.long = next.long; r.laps = int(next.laps); r.level = Season.how_fast(s); r.damage = o.damage; r.gears = o.gears == 1
 	r.sky = _sky(next); r.seed_ = int(next.get("seed", 1)); r.hour = int(next.get("hour", 0))
 	for n: String in Season.grid(s):
 		if n == "": r.add(Racer.ME, _me(), o.number, o.livery, o.style)
