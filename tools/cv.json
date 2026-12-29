@@ -1,0 +1,1 @@
+{"out": "/home/user/out", "level": 3, "size": [1920, 1080], "seed": 8, "opt": {"cars": 11, "laps": 3, "level": 2, "camera": 1, "livery": 11, "style": 0, "number": 20}, "shots": [{"t": 7.2, "n": "cv", "who": 1, "eye": [2.7, 0.55, 3.9], "at": [-0.32, 0.4, -2], "fov": 39, "blur": [0.011, 24], "steady": 1}]}
