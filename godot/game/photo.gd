@@ -72,9 +72,10 @@ func watch(delta: float) -> void:
 	if key != _key: _key = key; _wait = 0.0; _n = 0; _show.visible = false; _all.render_target_update_mode = SubViewport.UPDATE_DISABLED; return
 	_wait += delta
 	if _wait < 0.35 or not blurs() or r.playing: return
-	if _n == 0: _all.size = _view().size
-	if _n < times: _step(_n, r.main.cam, r.fov); _n += 1; if _n == 2: _show.texture = _all.get_texture(); _show.visible = true
-	else: _all.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _n == 0 and _all.size != _view().size: _all.size = _view().size; return      # The new size takes a frame to arrive: until then the first of the many would miss, and all of it would stay darker
+	if _n >= times: _all.render_target_update_mode = SubViewport.UPDATE_DISABLED; return
+	_step(_n, r.main.cam, r.fov); _n += 1
+	if _n == 2: _show.texture = _all.get_texture(); _show.visible = true
 
 ## Draws one of the many: a moment of the open shutter, and a point of the lens.
 func _step(i: int, cam: Camera3D, fov_: float) -> void:

@@ -1,6 +1,6 @@
 extends SceneTree
 ## A race, its replay and a photo, with pictures: xvfb-run godot --audio-driver Dummy --fixed-fps 60 -s test/replay.gd -- <folder> <what> [touch WxH]
-## what: check (no pictures needed, says what is wrong), look, spots, photo-plain, photo-blur, photo-square, photo-story, phone (with a size)
+## what: check (no pictures needed, says what is wrong), look, spots, still, photo-plain, photo-blur, photo-square, photo-story, phone (with a size)
 var main: Node
 var out := ""
 var bad := 0
@@ -9,6 +9,7 @@ func say(ok: bool, what: String) -> void: if not ok: bad += 1; print("FAIL  " + 
 func shot(n: String) -> void:
 	RenderingServer.render_loop_enabled = true; for i in 5: await process_frame
 	await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s/%s.png" % [out, n]); RenderingServer.render_loop_enabled = false      # needs --fixed-fps 60
+func bright() -> float: var i := root.get_texture().get_image(); i.convert(Image.FORMAT_RGB8); i.resize(1, 1, Image.INTERPOLATE_LANCZOS); return i.get_pixel(0, 0).get_luminance()
 func wait(secs: float) -> void: for i in int(secs * 60): await process_frame
 func key(code: int) -> void: for down in [true, false]: var e := InputEventKey.new(); e.physical_keycode = code; e.keycode = code; e.pressed = down; Input.parse_input_event(e); await process_frame
 func _go() -> void:
@@ -45,6 +46,10 @@ func _go() -> void:
 		R.use(0); R.bar._idle = 9.0; await wait(0.6); await shot("3-only-watching")
 	if a[1] == "spots":
 		R.open("pause"); R.play(false); R.use(0); var i := 0; for q in range(6, 26, 1): R.seek(float(q)); await wait(0.05); R.bar.visible = false; await shot("s%02d" % i); i += 1
+	if a[1] == "still":      # Holding still blurs the picture on the screen, and must not make it darker
+		R.open("pause", true); R.photo.moving = 0; R.photo.depth = 0; R.seek(17.0); R.bar.visible = false; await wait(0.2); await shot("still-sharp"); var was := bright(); R.photo.times = 16; R.photo.moving = 1; R.photo.depth = 1; R.bar.visible = false
+		RenderingServer.render_loop_enabled = true; for i in 42: await process_frame
+		await shot("still-blurred"); var now := bright(); print("still: ", was, " then ", now); say(R.photo._show.visible and absf(now - was) < was * 0.02, "holding still keeps it as bright")
 	if a[1].begins_with("photo"):      # photo-plain, photo-blur, photo-square or photo-story: small ones, because this machine has no graphics card
 		R.open("pause", true); var P: Photo = R.photo; R.seek(17.0); P.long = 960; P.times = 16; P.moving = 0; P.depth = 0; await wait(0.1); var began := Time.get_ticks_msec()
 		var q: Array = {plain = [0, 0, 0, 0], blur = [3, 3, 0, 1], square = [2, 2, 1, 2], story = [1, 1, 4, 4]}[a[1].get_slice("-", 1)]; P.moving = q[0]; P.depth = q[1]; P.look = q[2]; P.shape = q[3]
