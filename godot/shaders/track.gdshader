@@ -6,7 +6,7 @@ uniform sampler2D asphalt : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D land : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_disable;   // From tools/marks.py: rubber, patches and dust, skid marks
-uniform vec2 bricks = vec2(-1.0); uniform vec2 cable = vec2(-1.0);      // From where to where the road is laid with bricks, and has the rails of a cable car in it
+uniform vec2 bricks = vec2(-1.0); uniform vec2 cable = vec2(-1.0); uniform vec2 tram = vec2(-1.0);      // From where to where the road is laid with bricks, and has the rails of a cable car or a tram in it
 uniform float length_m = 1203.5;
 uniform vec3 lamp_tone = vec3(0.85, 0.92, 1.0);
 uniform vec4 heads[12];      // Where the floodlights hang, and 1
@@ -35,6 +35,11 @@ void fragment() {
 	c = mix(c, vec3(0.030), clamp(tar, 0.0, 0.85));
 	float laid = clamp(rub * (0.80 + 0.35 * grain) * 1.05, 0.0, 0.90); c = mix(c, vec3(0.046, 0.045, 0.045) * (0.70 + 0.6 * stone), laid);
 	float s1 = clamp(skid * 1.35 * (0.60 + 0.75 * smoothstep(0.75, 0.30, stone)), 0.0, 0.92); c = mix(c, vec3(0.013), s1);
+	if (UV.y > tram.x && UV.y < tram.y) {      // Each way two rails in a strip of concrete, and a yellow line beside it
+		float x = abs(UV.x) - 1.72; float ax = abs(x); vec3 slabs = texture(noise, vec2(UV.x * 0.6, UV.y * 0.16)).rgb; float bed = 1.0 - smoothstep(1.52, 1.55, ax); float ends = smoothstep(tram.x, tram.x + 6.0, UV.y) * smoothstep(tram.y, tram.y - 6.0, UV.y);
+		vec3 con = mix(vec3(0.20, 0.195, 0.185), vec3(0.30, 0.29, 0.275), slabs.g) * (0.80 + 0.35 * slabs.r); con *= 1.0 - 0.45 * band(fract(UV.y / 5.0) * 5.0, 2.5, 0.03); c = mix(c, mix(con, c, 0.35), bed * 0.85 * ends);
+		c = mix(c, vec3(0.025), band(ax, 0.655, 0.055) * 0.9 * ends); c = mix(c, vec3(0.42, 0.41, 0.40), band(ax, 0.720, 0.060) * 0.85 * ends); c = mix(c, vec3(0.70, 0.36, 0.035) * (0.7 + 0.4 * slabs.b), band(x, 1.70, 0.12) * smoothstep(0.25, 0.42, slabs.r + 0.14) * 0.9 * ends);
+	}
 	if (UV.y > cable.x && UV.y < cable.y) {      // Each way a strip of concrete with two rails and the slot of the cable, and a double yellow line in the middle
 		float x = abs(UV.x) - 1.75; float ax = abs(x); vec3 slabs = texture(noise, vec2(UV.x * 0.6, UV.y * 0.16)).rgb; float bed = 1.0 - smoothstep(0.96, 0.99, ax); vec3 con = mix(vec3(0.27, 0.265, 0.25), vec3(0.38, 0.37, 0.345), slabs.g) * (0.80 + 0.35 * slabs.r); con *= 1.0 - 0.5 * band(fract(UV.y / 6.0) * 6.0, 3.0, 0.025); c = mix(c, mix(con, c, 0.30), bed * 0.85); c = mix(c, vec3(0.05), band(ax, 0.975, 0.03) * 0.8);
 		c = mix(c, vec3(0.03), band(ax, 0.485, 0.045) * 0.9); c = mix(c, vec3(0.40, 0.39, 0.38), band(ax, 0.545, 0.05) * 0.85); c = mix(c, vec3(0.34, 0.33, 0.32), band(ax, 0.055, 0.055) * 0.8); c = mix(c, vec3(0.012), band(x, 0.0, 0.022));

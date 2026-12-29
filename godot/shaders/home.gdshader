@@ -1,5 +1,5 @@
 shader_type spatial;
-// Town houses made of real shapes (tools/homes.py). COLOR: the paint, and in its alpha what a thing is made of. UV: metres. UV2: a number of its own, and how much light gets there
+// Town houses (tools/homes.py) and landmarks (tools/stone.py) made of real shapes. COLOR: the paint, and in its alpha what a thing is made of. UV: metres. UV2: a number of its own, and how much light gets there
 #include "res://shaders/town.gdshaderinc"
 #include "res://shaders/day.gdshaderinc"
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -33,8 +33,10 @@ void fragment() {
 		else if (k == 8) { c *= 0.75 + 0.5 * fine.g; r = 0.95; }
 		else if (k == 9) { r = 0.5; }
 		else if (k == 10) { c = mix(c, vec3(0.62, 0.60, 0.55), step(0.5, fract(p.x / 0.5)) * step(0.5, seed)); }
+		else if (k == 12) { float f = fract(p.y / 0.62); float see = 1.0 - smoothstep(0.10, 0.45, px.y / 0.62); float g = smoothstep(0.10 + px.y, 0.0, abs(f - 0.05) * 0.62); c *= 1.0 - 0.48 * g * see; nrm = vec3(0.5, 0.5 + 0.35 * see * (smoothstep(0.10, 0.16, f) - smoothstep(0.0, 0.10, f)) * step(f, 0.16), 1.0); c *= 0.92 + 0.12 * fine.g; r = 0.8; }
+		else if (k == 13) { float run_ = texture(noise, vec2(p.x * 0.55 + seed, wp.y * 0.05)).g; float old = texture(noise, wp.xz * 0.11 + wp.y * 0.07).r; c = mix(c, vec3(0.150, 0.098, 0.066), smoothstep(0.46, 0.66, run_ * 0.6 + old * 0.4) * 0.85); c *= 0.80 + 0.4 * fine.g; r = 0.55; }
 		else { c *= 0.75 + 0.4 * fine.g; }
-		if (k < 3 || k == 5) { c *= mix(1.0, 0.86 + 0.20 * n.r, 0.8); c *= 1.0 - 0.10 * smoothstep(0.50, 0.75, texture(noise, vec2(wp.x + wp.z, wp.y * 0.12) * 0.30).g); }      // Weather
+		if (k < 3 || k == 5 || k == 12) { c *= mix(1.0, 0.86 + 0.20 * n.r, 0.8); c *= 1.0 - 0.10 * smoothstep(0.50, 0.75, texture(noise, vec2(wp.x + wp.z, wp.y * 0.12) * 0.30).g); }      // Weather
 		c *= mix(0.55, 1.0, light_); e = c * vec3(0.86, 0.81, 0.74) * daylight * (1.0 - night) * light_;      // Light from the street and the houses across
 	}
 	r = mix(r, r * 0.55, sky_wet.w * step(0.3, r)); ALBEDO = c; ROUGHNESS = r; EMISSION = e; AO = light_; AO_LIGHT_AFFECT = 0.55; NORMAL_MAP = nrm; NORMAL_MAP_DEPTH = 0.7;

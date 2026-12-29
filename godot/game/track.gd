@@ -14,11 +14,11 @@ static func kerb_height(over: float) -> float:
 	return 0.018 * smoothstep(0.0, 0.40, over) + 0.022 * smoothstep(0.46, 0.68, over) * (1.0 if over < 0.80 else maxf((KERB_WIDTH - over) / 0.15, 0.0)) - 0.018 * smoothstep(0.80, 0.95, over)
 
 ## Every track there is. The first is at the root of the project, the others each in a folder of their own in tracks/, laid out the same.
-const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans", savannah = "Savannah", chicago = "Chicago", san_francisco = "San Francisco"}
+const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans", savannah = "Savannah", chicago = "Chicago", san_francisco = "San Francisco", melbourne = "Melbourne"}
 const LATER: Array[String] = ["san_francisco", "melbourne"]      ## Still being rebuilt: players don't see them yet. #tracks behind the address of a web build shows them, and outside a browser they are always there
 static var all_of_them := not OS.has_feature("web")
 const FIRST := "mooresville"
-const STREET := ["new_orleans", "savannah", "chicago", "san_francisco"]      ## Raced between houses
+const STREET := ["new_orleans", "savannah", "chicago", "san_francisco", "melbourne"]      ## Raced between houses
 var id := FIRST
 var n := 0
 var length := 0.0
@@ -47,6 +47,7 @@ var _nh := 570
 var _fine := 2.0         ## Heights to a metre there
 var bricks := -Vector2.ONE      ## From where to where, in metres along the lap, the road is laid with bricks, and has cable car rails in it
 var cable := -Vector2.ONE
+var tram := -Vector2.ONE
 var _tick := 0.001        ## Metres in one step of the stored heights
 var _gw := 1160
 var _gh := 1140
@@ -98,6 +99,7 @@ func _init(which := FIRST) -> void:
 		heads.append(d); lefts.append(Vector3(d.z, 0, -d.x))
 	if it.has("bricks"): bricks = Vector2(it.bricks[0], it.bricks[1])
 	if it.has("cable"): cable = Vector2(it.cable[0], it.cable[1])
+	if it.has("tram"): tram = Vector2(it.tram[0], it.tram[1])
 	_tick = it.get("tick", 0.001); _near = _read(path("data/near.gz"), _nw * _nh); _wide = float(it.far[1]); _nf = roundi(_wide * 0.5); _far = _read(path("data/far.gz"), _nf * _nf)
 	_ground = FileAccess.get_file_as_bytes(path("data/ground.gz")).decompress(_gw * _gh, FileAccess.COMPRESSION_GZIP)
 	for i in n:

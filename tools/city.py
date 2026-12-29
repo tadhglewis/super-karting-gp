@@ -356,6 +356,7 @@ if BRIDGES:      # The strip between the road and its barriers, where a bridge h
             con.quad([[v[0],float(land(*v))-.06,v[1]] for v in (a,b,c,c)],[tuple(v*.5) for v in (a,b,c,c)],(.30,.29,.28))
 # --- bridges: stone arches between piers, with a parapet on each side, over whatever lies below
 for b in BRIDGES:
+    if b.get('own'): continue      # landmarks.py builds this one
     p,q=np.array(b['line'],float); w=np.hypot(*(q-p)); d=(q-p)/w; o=np.array([-d[1],d[0]]); n=b['arches']; col=hexed(b['colour']); dark=tuple(np.array(col)*.55); hf=b['half']; top=lambda s:float(land(*(p+d*s)))+.10; pier=b.get('pier',2.6); span=(w-pier*(n-1))/n; low=-1.6
     for k in range(n):
         s0=k*(span+pier); u=np.linspace(0,1,15); y=[.9+(top(s0+span*t)-1.7-.9)*np.sqrt(max(1-(2*t-1)**2,0)) for t in u]; s=s0+span*u

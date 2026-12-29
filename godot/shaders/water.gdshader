@@ -1,8 +1,11 @@
 shader_type spatial;
+// A slow brown river: small waves from many sides that carry the sky, and the colour of clay where you look into it
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 w;
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	vec2 a = texture(noise, w.xz * 0.05 + TIME * 0.004).rg - 0.5; vec2 b = texture(noise, w.zx * 0.09 - TIME * 0.006).rg - 0.5;
-	ALBEDO = vec3(0.035, 0.045, 0.028); ROUGHNESS = 0.06; SPECULAR = 0.6; NORMAL = normalize((VIEW_MATRIX * vec4((a.x + b.x) * 0.05, 1.0, (a.y + b.y) * 0.05, 0.0)).xyz);
+	float d = length(VERTEX); vec2 q = texture(noise, w.xz * 0.011 + TIME * 0.0012).rg; vec2 p = w.xz + (q - 0.5) * 9.0; float gust = texture(noise, w.xz * 0.0045 + TIME * 0.001).b; vec2 n = vec2(0.0); float a = 0.4; float k = 1.3; float amp = 0.055;
+	for (int i = 0; i < 7; i++) { vec2 r = vec2(cos(a), sin(a)); n += r * cos(dot(p, r) * k + TIME * sqrt(9.8 * k) * 0.55 + float(i) * 1.9) * amp / (1.0 + d * k * 0.010); a += 2.4; k *= 1.52; amp *= 0.92; }
+	n *= 0.35 + 1.1 * smoothstep(0.30, 0.65, gust); vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz); float down = clamp(v.y, 0.0, 1.0);
+	ALBEDO = mix(vec3(0.125, 0.092, 0.050), vec3(0.085, 0.064, 0.034), down); ROUGHNESS = 0.05 + 0.10 * smoothstep(20.0, 200.0, d); SPECULAR = 0.40; NORMAL = normalize((VIEW_MATRIX * vec4(n.x, 1.0, n.y, 0.0)).xyz);
 }
