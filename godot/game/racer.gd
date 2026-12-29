@@ -65,6 +65,7 @@ var saved := 0.0
 var from_pose: Transform3D
 var jobs: Array[String] = []
 var nuts := 0
+var next_wets := false   ## The tyres it gets in the box
 # Trouble
 var stuck := 0.0
 var slow_for := 0.0

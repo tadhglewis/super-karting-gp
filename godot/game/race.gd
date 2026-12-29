@@ -9,6 +9,7 @@ signal ended
 signal lamp(on: int)                            ## Another red light came on
 
 enum { WAITING, LIGHTS, GREEN, OVER }     ## On the grid, lights coming on, racing, done
+const STOP := 21.0       ## Seconds that a stop for tyres costs
 const LAMP := 0.75       ## Seconds between the red lights
 const ROW := 4.2         ## Metres between the rows of the grid
 const CIRCLES := [-0.46, 0.0, 0.46]
@@ -34,6 +35,9 @@ var damage := true
 var judge := true        ## This device decides about the computer drivers and the start
 var steps := 3          ## Parts of a frame for a kart someone drives here. The computer ones do with 2
 var lights_at := 4.0
+var weather := Weather.new()
+var sky := Weather.DRY   ## Which kind of weather, and the number that says how it goes. Everyone in a room has the same
+var seed_ := 0
 var flags := PackedInt32Array()
 var flag_me := 0
 var flag_for := 0.0
@@ -108,7 +112,12 @@ func line_up() -> void:
 		if r.who == Racer.COMPUTER: _make_ai(r); r.ai.offset = side + track.at(track.lane, s) - track.at(track.line, s); r.ai.want_offset = r.ai.offset
 		r.sim.new_tyres()
 		for i in 4: r.sim.temp[i] = 72.0     # The formation lap warmed them up
-	world.start_lights(0)
+	world.start_lights(0); begin_weather()
+
+## Rain comes from the race's settings and its clock alone. Everybody starts on the right tyres.
+func begin_weather() -> void:
+	_sky_told = {}; weather.begin(track, sky, seed_, minf(laps, 30.0) * 58.0 * track.lap)
+	for r in racers: r.sim.weather = weather; r.sim.wets = weather.pick(0.0); if r.sim.wets: for i in 4: r.sim.temp[i] = 45.0
 
 ## In a long race a set of tyres lasts a bit more than half of it, however short it is.
 func rate() -> float: return clampf(75.0 / (maxf(laps, 1.0) * track.lap), 1.0, 14.0) if long else 1.0
@@ -137,6 +146,7 @@ func lights_out() -> void:
 func step(delta: float) -> void:
 	_frame += 1; clock += delta
 	if phase == GREEN or phase == OVER: time += delta
+	weather.at(time)
 	if phase == LIGHTS:
 		var on := mini(int(clock / LAMP) + 1, 5)
 		if on != _lamps: _lamps = on; world.start_lights(on); lamp.emit(on)
@@ -164,7 +174,7 @@ func step(delta: float) -> void:
 		_rules(r, delta)
 		_trouble(r, delta)
 	_contacts(); world.loose.step(delta, racers, track, func(at: Vector3, hard: float, mine: bool) -> void: hit.emit(at, hard, 1, mine), me); _sort()
-	if _frame % 15 == 0: _panels()
+	if _frame % 15 == 0: _panels(); _sky_talk()
 	if flag_for > 0.0:
 		flag_for -= delta
 		if flag_for <= 0.0: flag_me = 0
@@ -331,6 +341,17 @@ func _panels() -> void:
 			var d := fposmod(q - me.s, track.length)
 			if d > 8.0 and d < 100.0 and time - _yellow_told > 12.0: _yellow_told = time; flag_me = 2; flag_for = 4.0; said.emit("yellow", {})
 
+## What the engineer sees in the sky and on the road. Each of these is said once, until it changes back.
+var _sky_told := {}
+func _sky_talk() -> void:
+	if weather.dry() or me == null or me.finished or phase != GREEN or me.pit != Racer.TRACK: return
+	var soon := weather.soon(time)
+	if soon >= 0.0 and soon < 40.0 and not _sky_told.has("soon"): _sky_told = {soon = true}; said.emit("rain_soon", {n = roundi(soon / 5.0) * 5})
+	if weather.rain > 0.10 and not _sky_told.has("rain") and time > 2.0: _sky_told.rain = true; if _sky_told.has("soon"): said.emit("rain", {})
+	if weather.rain < 0.05 and _sky_told.has("rain") and weather.film > 0.3: _sky_told = {}; if time > 6.0: said.emit("rain_over", {})
+	var key := "slicks" if me.sim.wets else "wets"
+	if not me.wants_pit and not _sky_told.has(key) and time > 8.0 and laps - me.lap >= 1 and weather.gain(me.sim.wets, time, laps - me.lap + 1.0 - me.s / track.length) > (8.0 if long and me.stops == 0 else STOP) + 2.0: _sky_told[key] = true; said.emit(key, {})
+
 # --- the pits
 
 func _pits(r: Racer, delta: float) -> void:
@@ -369,9 +390,9 @@ func _pits(r: Racer, delta: float) -> void:
 			r.feet = Vector2(move_toward(r.feet.x, blip, delta * 7.0), move_toward(r.feet.y, 0.55 if goes > 0.15 else 0.0, delta * 4.5)); s.throttle = r.feet.x; s.brake = r.feet.y; s.rpm = 1800.0; _rev(r, delta)
 			r.clock += delta; var up := minf(minf(r.clock * 1.5, (r.service - r.clock) * 2.0), 1.0); var p := r.from_pose; p.origin.y += 0.32 * smoothstep(0.0, 1.0, maxf(up, 0.0)); s.pos = p.origin; s.basis = p.basis; s.vel = Vector3.ZERO; s.axle = 0.0; s.wheel_l = 0.0
 			if "tyres" in r.jobs:      # One wheel after the other is new
-				for i in 4: if r.clock / r.service > (i + 1) / 5.0 and s.wear[i] + s.puncture[i] > 0.001: s.new_tyre(i)
+				for i in 4: if r.clock / r.service > (i + 1) / 5.0 and s.wear[i] + s.puncture[i] > 0.001: s.wets = r.next_wets; s.new_tyre(i)
 			if r.clock >= r.service and not _in_the_way(r):
-				if "tyres" in r.jobs: s.new_tyres(); r.told_tyres = false
+				if "tyres" in r.jobs: s.wets = r.next_wets; s.new_tyres(); r.told_tyres = false
 				if "repairs" in r.jobs: s.repair(); r.orange_lap = -1; r.broke_by = null
 				if "fuel" in r.jobs: s.fuel = minf(maxf(s.fuel, (laps - r.lap + 1.5) * 0.23 * track.lap * rate()), KartSim.CAPACITY)
 				if r.jobs.size() > 0: r.stops += 1
@@ -501,7 +522,8 @@ func _box_pose(r: Racer) -> Transform3D:
 
 func _plan(r: Racer) -> void:
 	var s := r.sim; r.jobs = []; var t := 1.0; var worst := maxf(maxf(s.wear[0], s.wear[1]), maxf(s.wear[2], s.wear[3])); var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
-	if long or worst > 0.4 or flat or r.who == Racer.ME: r.jobs.append("tyres"); t += 4.5
+	r.next_wets = weather.pick(time)
+	if long or worst > 0.4 or flat or r.who == Racer.ME or r.next_wets != s.wets: r.jobs.append("tyres"); t += 4.5
 	var broken := s.bumper + s.steering + s.bent_axle + s.frame + s.engine
 	if broken > 0.15 or not s.dents.is_empty(): r.jobs.append("repairs"); t += 1.5 + broken * 1.6
 	var need := (laps - r.lap + 1.5) * 0.23 * track.lap * rate() - s.fuel
@@ -569,6 +591,7 @@ func _think(r: Racer, delta: float) -> void:
 		a.skill = [0.865, 0.925, 0.972][level] + 0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot + pull + (0.065 if r.hurry > 0.0 else 0.0) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
 		var tired := maxf(s.wear[2], s.wear[3])
 		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.55 + 0.25 * a.nerve or r.lap >= laps - 1)) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat): r.wants_pit = true
+		if not r.wants_pit and not weather.dry() and laps - r.lap >= 1 and weather.swap(s.wets, time, laps - r.lap + 1.0 - r.s / track.length, 8.0 if long and r.stops == 0 else STOP + 3.0, a.nerve): r.wants_pit = true
 	a.drive(delta)
 
 func _tow(r: Racer) -> void:
