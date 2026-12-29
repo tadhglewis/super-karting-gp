@@ -9,3 +9,4 @@ art/*.json
 !art/kart.json
 !art/driver.json
 art/src2/
+art/sky/

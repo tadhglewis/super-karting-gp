@@ -115,7 +115,7 @@ def smooth(P):
     P=np.array(P,float)
     if len(P)<4: return P
     tck,_=splprep(P.T,s=0,k=3); return np.stack(splev(np.linspace(0,1,len(P)*6),tck),1)
-B={1:[(-97,188),(-90,189),(-82,188),(-76,183),(-66,170),(-55,155),(-41,145)],2:[(-127,160),(-117,167),(-110,175),(-100,181),(-92,183),(-83,180),(-72,168),(-65,158),(-61,145),(-60,131),(-64,122)],3:[(-83,101),(-70,110),(-55,122),(-40,137),(-33,142),(-25,142),(-10,136),(12,129)],4:[(8,136),(15,136),(27,132),(34,127),(38,120),(35,114)],5:[(-55,96),(-45,106),(-32,114),(-20,113),(3,107)],6:[(-116,112),(-125,103),(-138,91),(-147,78),(-152,65),(-159,52)],7:[(-124,59),(-126,53),(-123,43)],8:[(-97,18),(-90,17),(-82,18),(-76,23),(-69,31)],9:[(-161,10),(-150,5),(-140,1),(-125,-3)],10:[(-41,34),(-52,13),(-65,-9)],11:[(-4,92),(-7,84),(-19,70)],12:[(16,87),(27,105)],14:[(-26,0),(-45,-30),(-58,-53)],15:[(-122,-27),(-117,-31),(-115,-37)],16:[(-114,-53),(-105,-61),(-95,-66),(-85,-67),(-73,-64)],17:[(-116,-55),(-108,-63),(-100,-70),(-88,-76),(-78,-76)],18:[(-198,60),(-206,40),(-210,21)],19:[(22,47),(1,23)]}
+B={1:[(-97,188),(-90,189),(-82,188),(-76,183),(-66,170),(-55,155),(-41,145)],2:[(-127,160),(-117,167),(-110,175),(-100,181),(-92,183),(-83,180),(-72,168),(-65,158),(-61,145),(-60,131),(-64,122)],3:[(-83,101),(-70,110),(-55,122),(-40,137),(-33,142),(-25,142),(-10,136),(12,129)],4:[(8,136),(15,136),(27,132),(34,127),(38,120),(35,114)],5:[(-55,96),(-45,106),(-32,114),(-20,113),(3,107)],6:[(-116,112),(-125,103),(-138,91),(-147,78),(-152,65),(-159,52)],7:[(-124,59),(-126,53),(-123,43)],8:[(-97,18),(-90,17),(-82,18),(-76,23),(-69,31)],9:[(-161,10),(-150,5),(-140,1),(-125,-3)],10:[(-41,34),(-52,13),(-65,-9)],11:[(-4,92),(-7,84),(-19,70)],12:[(16,87),(27,105)],14:[(-26,0),(-45,-30),(-58,-53)],15:[(-122,-27),(-117,-31),(-115,-37)],16:[(-114,-53),(-105,-61),(-95,-66),(-85,-67),(-73,-64)],17:[(-116,-55),(-108,-63),(-100,-70),(-88,-76),(-78,-76)],18:[(-198,60),(-206,40),(-210,21)]}
 TYRES={5,6,7,9,16,18,3,8,15}
 boards=[]
 for k,P in B.items():
@@ -166,7 +166,7 @@ for P,wl in (([(-210,20),(-207,45),(-197,75),(-180,107),(-160,116),(-140,140),(-
         walls.append([round(float(v),2) for v in (*a,*b)]+[3,.05])
 fk.done(False)
 # --- buildings
-iron=Kit('iron'); shut=Kit('shutter'); con=Kit('concrete'); glass=Kit('glass'); roof=Kit('iron')
+iron=Kit('iron'); shut=Kit('shutter'); con=Kit('concrete'); glass=Kit('glass'); win=Kit('window'); roof=Kit('iron')
 def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,floors=1):
     P=np.array(P,float); c=P.mean(0)
     # Longest side first, against the clock
@@ -174,8 +174,7 @@ def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,fl
     if e[0]<e[1]: P=np.roll(P,-1,0)
     base=min(land(*p) for p in P)-.1; H=h+.1
     for i in range(4):
-        a,b=P[i],P[(i+1)%4]; w=np.linalg.norm(b-a); d=(b-a)/w; o=np.array([d[1],-d[0]]); walls.append([round(float(v),2) for v in (*a,*b)]+[2,.05])
-        iron.quad([[a[0],base,a[1]],[b[0],base,b[1]],[b[0],base+H,b[1]],[a[0],base+H,a[1]]],col=colour)
+        a,b=P[i],P[(i+1)%4]; w=np.linalg.norm(b-a); d=(b-a)/w; o=np.array([d[1],-d[0]]); walls.append([round(float(v),2) for v in (*a,*b)]+[2,.05]); iron.quad([[a[0],base,a[1]],[b[0],base,b[1]],[b[0],base+H,b[1]],[a[0],base+H,a[1]]],col=colour)
         q=[a+o*.03,b+o*.03]; con.quad([[q[0][0],base,q[0][1]],[q[1][0],base,q[1][1]],[q[1][0],base+.55,q[1][1]],[q[0][0],base+.55,q[0][1]]],col=(.55,.55,.54))
         q=[a+o*.12,b+o*.12]; iron.quad([[q[0][0],base+H-.35,q[0][1]],[q[1][0],base+H-.35,q[1][1]],[q[1][0],base+H+.12,q[1][1]],[q[0][0],base+H+.12,q[0][1]]],col=trim)
         if doors and i%2==0:
@@ -183,12 +182,39 @@ def house(P,h,doors=None,colour=(.80,.81,.80),trim=(.10,.11,.13),glazed=False,fl
             for k in range(n):
                 m=a+d*(w*(k+.5)/n); p0=m-d*doors[1]/2+o*.05; p1=m+d*doors[1]/2+o*.05; y0=base+.1; y1=y0+doors[2]
                 shut.quad([[p0[0],y0,p0[1]],[p1[0],y0,p1[1]],[p1[0],y1,p1[1]],[p0[0],y1,p0[1]]],col=[(.72,.73,.74),(.62,.10,.08),(.72,.73,.74),(.12,.16,.22)][k%4])
+        ang=np.arctan2(d[1],d[0]); at=lambda u,y,out=0.:[*(a+d*u+o*out)[:1],y,(a+d*u+o*out)[1]]; bx=lambda kit,u,y,out,wd,hi,dp,col_:kit.box(at(u,y,out),d,wd,hi,dp,col_,True)
+        # Corner trims, a gutter with pipes, and a plinth that stands out
+        for u in (.05,w-.05): bx(iron,u,base+.5,.035,.16,H-.8,.07,trim)
+        bx(iron,w/2,base+H+.10,.20,w+.3,.10,.14,(.62,.63,.64)); 
+        for u in np.arange(.6,w,9.5): bx(iron,u,base,.09,.09,H+.1,.09,(.55,.56,.57))
+        gr=lambda u:max(float(land(*(a+d*u+o*.6)))-base-.1,0)      # How far the ground has risen here
+        def window(u,y0,ww,hh,bars=1,sill=True):
+            q=[at(u-ww/2,y0,.012),at(u+ww/2,y0,.012),at(u+ww/2,y0+hh,.012),at(u-ww/2,y0+hh,.012)]; win.quad(q,[(0,0),(ww,0),(ww,hh),(0,hh)],col=(R.random(),R.random(),min(hh/4,1)))
+            fc=(.13,.135,.15) if sum(trim)<1 else (.80,.80,.79)
+            for e in (-1,1): bx(st,u+e*ww/2,y0-.04,.05,.07,hh+.08,.11,fc)
+            for e in (0,hh): bx(st,u,y0+e-.035,.05,ww+.07,.07,.11,fc)
+            for e in range(1,bars+1): bx(st,u-ww/2+ww*e/(bars+1),y0,.035,.045,hh,.07,fc)
+            if sill: bx(con,u,y0-.10,.10,ww+.24,.06,.22,(.70,.69,.66))
+        def door(u,col_):
+            b0=base+gr(u); bx(st,u,b0+.12,.05,1.0,2.12,.10,(.16,.165,.18)); bx(iron,u,b0+.14,.085,.86,2.0,.06,col_); bx(st,u+.33,b0+1.08,.14,.12,.035,.06,(.75,.75,.76)); bx(st,u,b0+2.62,.10,.30,.10,.16,(.85,.80,.60)); bx(con,u,b0,.42,1.3,.14,.75,(.6,.6,.58))
         if glazed:
             for fl in range(floors):
-                y0=base+1.1+fl*3.1; y1=y0+1.5; n=max(int(w//1.6),1)
+                n=max(int(w//2.5),1); y0=base+1.0+fl*3.1; big_=fl==floors-1 and floors>1
                 for k in range(n):
-                    m=a+d*(w*(k+.5)/n); ww=w/n*.42; p0=m-d*ww+o*.05; p1=m+d*ww+o*.05
-                    glass.quad([[p0[0],y0,p0[1]],[p1[0],y0,p1[1]],[p1[0],y1,p1[1]],[p0[0],y1,p0[1]]])
+                    if fl==0 and k%5==2 and w>6: door(w*(k+.5)/n,[(.55,.07,.05),(.10,.16,.28)][k//5%2]); continue
+                    window(w*(k+.5)/n,y0+(gr(w*(k+.5)/n) if fl==0 else 0)-(.25 if big_ else 0),w/n*(.88 if big_ else .68),2.0 if big_ else 1.35,2 if big_ else 1)
+        elif not doors or i%2:
+            for u in np.arange(2.2,w-1.5,5.2): window(u,base+H-1.75,1.5,.7,1,False)
+            if w>5: door(w*.5,(.20,.22,.25))
+        if doors and i%2==0:
+            n=int(w//doors[0])
+            for k in range(n):
+                u=w*(k+.5)/n
+                for e_ in(-1,1): bx(st,u+e_*(doors[1]/2+.04),base+.05,.06,.12,doors[2]+.12,.12,(.30,.31,.33))
+                bx(st,u,base+.1+doors[2],.10,doors[1]+.24,.26,.22,(.45,.46,.48))
+                if k%2: bx(st,u+doors[0]/2,base+doors[2]+.35,.18,.34,.12,.22,(.88,.84,.66))
+            for k in range(1,n,4):      # Names on the wall over the doors
+                if H-doors[2]>1.0: q=w*k/n; v0=(k+i)%8/8; y1=base+H-.45; y0=y1-.62; bn.quad([at(q-1.25,y0,.14),at(q+1.25,y0,.14),at(q+1.25,y1,.14),at(q-1.25,y1,.14)],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)])
     # A low gable along the length
     a,b,c2,d2=[np.array([p[0],base+H,p[1]]) for p in P]; r=min(e)*.10; m0=(b+c2)/2+[0,r,0]; m1=(d2+a)/2+[0,r,0]
     over=.35; 
@@ -206,50 +232,33 @@ for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,
     for k in range(4):
         a,b=q[k],q[(k+1)%4]; A=np.array([a[0],h+2.35,a[1]]); BB=np.array([b[0],h+2.35,b[1]]); nrm=(1,1,1); cl.quad([A,BB,top,top],col=col); cl.quad([A-[0,.28,0],BB-[0,.28,0],BB,A],col=col); st.box([a[0],h-.05,a[1]],ax,.045,2.4,.045,(.75,.75,.76))
         cl.quad([BB,A,top,top],col=np.array(col)*.45)
-for k in (iron,shut,con,glass,cl): k.done()
+for k in (iron,shut,con,glass,win,cl): k.done()
 huts=[]
 # --- vans and trailers in the paddock, posts for the marshals and cones
 van=Kit('iron'); vg=Kit('glass'); rub=Kit('concrete')
-def side_on(kit,c,ax,prof,half,col,h):
-    """A shape cut from a side view: points against the clock, first and last on the floor."""
-    ax=np.array(ax,float); ax/=np.linalg.norm(ax); o=np.array([-ax[1],ax[0]]); P=lambda q,b:[c[0]+ax[0]*q[0]+o[0]*b,h+q[1],c[1]+ax[1]*q[0]+o[1]*b]
-    for a,b in zip(prof[:-1],prof[1:]): kit.quad([P(a,-half),P(a,half),P(b,half),P(b,-half)],col=col)
-    m=(sum(q[0] for q in prof)/len(prof),.5)
-    for a,b in zip(prof,prof[1:]+prof[:1]): kit.quad([P(a,-half),P(b,-half),P(m,-half),P(m,-half)],col=col); kit.quad([P(b,half),P(a,half),P(m,half),P(m,half)],col=col)
-    return P
-def wheel(P,x,b,r=.33):
-    t=np.linspace(0,2*np.pi,13); s_=1 if b>0 else -1
-    for i in range(12):
-        a,e=(x+r*np.cos(t[i]),r+r*np.sin(t[i])),(x+r*np.cos(t[i+1]),r+r*np.sin(t[i+1])); q=[P(a,b),P(e,b),P((x,r),b),P((x,r),b)]
-        rub.quad(q if s_<0 else [q[1],q[0],q[2],q[3]],col=(.07,.07,.07)); k=lambda z:(x+(z[0]-x)*.6,r+(z[1]-r)*.6); q=[P(k(a),b+.01*s_),P(k(e),b+.01*s_),P((x,r),b+.01*s_),P((x,r),b+.01*s_)]
-        rub.quad(q if s_<0 else [q[1],q[0],q[2],q[3]],col=(.55,.56,.58))
-def a_van(c,ax,col,long=0.,high=0.):
-    h=float(land(*c)); e=-2.6-long; T=2.25+high; P=side_on(van,c,ax,[(2.55,.32),(2.58,.72),(2.42,.98),(1.62,1.18),(.92,T-.14),(.6,T),(e+.12,T),(e,T-.15),(e,.32)],.98,col,h); w=1.01
-    for sd in (-1,1):
-        f=lambda q:q if sd<0 else q[::-1]
-        vg.quad(f([P((.30,1.22),w*sd),P((1.48,1.22),w*sd),P((.92,1.93),w*sd),P((.30,1.93),w*sd)]))
-        van.quad(f([P((e+.02,.30),w*sd),P((2.5,.30),w*sd),P((2.5,.52),w*sd),P((e+.02,.52),w*sd)]),col=(.05,.05,.055))
-        for x in (.18,-1.12): van.quad(f([P((x,.55),w*sd),P((x+.02,.55),w*sd),P((x+.02,T-.2),w*sd),P((x,T-.2),w*sd)]),col=(.08,.08,.08))
-        for x in (1.72,e+.95): wheel(P,x,1.0*sd)
-        vg.quad([P((2.585,.74),.88*sd-.16),P((2.585,.74),.88*sd+.16),P((2.45,.96),.88*sd+.16),P((2.45,.96),.88*sd-.16)])
-        van.quad([P((e-.03,.75),.86*sd+.08),P((e-.03,.75),.86*sd-.08),P((e-.03,1.25),.86*sd-.08),P((e-.03,1.25),.86*sd+.08)],col=(.5,.03,.02))
-        vg.quad([P((e-.03,1.3),.46*sd+.34),P((e-.03,1.3),.46*sd-.34),P((e-.03,T-.35),.46*sd-.34),P((e-.03,T-.35),.46*sd+.34)])
-    vg.quad([P((1.60,1.26),-.86),P((1.60,1.26),.86),P((1.0,T-.19),.78),P((1.0,T-.19),-.78)]); van.quad([P((2.60,.32),-.97),P((2.60,.32),.97),P((2.60,.60),.97),P((2.60,.60),-.97)],col=(.06,.06,.065))
-def a_trailer(c,ax,col):
-    h=float(land(*c)); P=side_on(van,c,ax,[(1.9,.45),(2.0,1.0),(1.75,2.2),(1.6,2.3),(-1.9,2.3),(-1.9,.45)],1.0,col,h)
-    for sd in (-1,1): wheel(P,-.15,1.03*sd,.28); wheel(P,-.80,1.03*sd,.28)
-    ax=np.array(ax,float); ax/=np.linalg.norm(ax); van.box([c[0]+ax[0]*2.5,h+.42,c[1]+ax[1]*2.5],ax,1.3,.08,.10,(.4,.4,.42),True)
-WHITE=(.86,.86,.85); COL=[WHITE,(.10,.11,.13),WHITE,(.52,.54,.56),(.10,.16,.34),WHITE,(.50,.05,.04),WHITE]
+cars={}; carfeet=[]
+def vehicle(k,c,ax,colr,sc=1.):      # 0 van, 1 car, 2 pickup, 3 trailer (tools/cars.py)
+    ax=np.array(ax,float); ax/=np.linalg.norm(ax); an=np.arctan2(ax[1],ax[0]); le=[(5.9,2.0,2.6),(4.06,1.8,1.5),(5.3,1.95,1.9),(4.0,2.3,2.4)][k]
+    cars.setdefault(k,[]).append(xf(c[0],c[1],float(land(*c))-.01,an,sc,(*colr,0))); carfeet.append([round(float(v),2) for v in (*c,le[0]*sc,le[1]*sc,le[2]*sc,an)])
+    e=np.array(ax)*le[0]*sc/2; walls.append([round(float(v),2) for v in (*(c-e),*(c+e))]+[2,round(le[1]*sc/2,2)]) if edge_gap(*c)<30 else 0
+def a_van(c,ax,col,long=0.,high=0.): vehicle(0,np.array(c,float),ax,col,1.+high*.12)
+def a_trailer(c,ax,col): vehicle(3,np.array(c,float),ax,col)
+WHITE=(.86,.86,.85); COL=[WHITE,(.03,.032,.04),WHITE,(.30,.31,.33),(.03,.06,.20),WHITE,(.34,.02,.018),WHITE]
 a0,a1=np.array([-51.5,-55.5]),np.array([-17.5,1.5]); dv=(a1-a0)/np.linalg.norm(a1-a0); ov=np.array([-dv[1],dv[0]]); n_=0
 for k in range(14):
     if k in (4,9): continue
     c=a0+(a1-a0)*k/13+ov*R.normal(.6,.25); face_=ov*(1 if R.random()<.7 else -1)+dv*R.normal(.12,.06)
     if edge_gap(*c)<6: continue
     if k%5==2: a_trailer(c,-face_,[(.80,.80,.79),(.10,.10,.11)][k%2])
+    elif k%5==3: vehicle(2,c,face_,[(.42,.02,.02),(.05,.055,.065),(.33,.35,.37)][k%3])
+    elif k%5==0: vehicle(1,c,face_,[(.02,.08,.24),(.38,.39,.40),(.45,.03,.02)][k%3])
     else: a_van(c,face_,COL[k%8],*[(0,0),(.7,.35),(.3,0)][k%3])
     n_+=1
 for k,(x,n) in enumerate([(27,24),(24,18.5),(21,13),(31,33),(37,46),(41,53),(45,60)]): a_van((x,n),(-.866,.5) if k%3 else (.866,-.5),COL[(k*3+1)%8],*[(0,0),(.7,.35)][k%2])
-print('vans',n_)
+for k in range(18):      # A row of cars on the gravel by the shed
+    c=np.array([-19.,-11.])+np.array([-.53,-.85])*k*2.7+ov*(-13+R.normal(0,.25))
+    if R.random()<.82 and edge_gap(*c)>8: vehicle([1,1,2,1,1,0][k%6],c,ov*(1 if k%4 else -1)+dv*R.normal(0,.04),[(.60,.60,.59),(.02,.022,.026),(.03,.10,.28),(.26,.27,.29),(.36,.02,.02),(.42,.40,.34),(.05,.10,.07)][int(R.integers(7))])
+print('vans',n_,sum(map(len,cars.values())))
 cone=Kit('cloth')
 def a_cone(x,n):
     h=float(land(x,n)); cone.box([x,h-.01,n],(1,R.random()),.27,.035,.27,(.05,.05,.05)); t=np.linspace(0,2*np.pi,9)
@@ -360,7 +369,7 @@ for x,n,b,h in tr:
     # Carolina woods: tall pines over broad crowns, and young growth that closes the edge of the wood down to the ground
     k=R.choice([0,1,2,3,4,5,7,6],p=[.13,.13,.13,.06,.17,.16,.16,.06]) if h>11 and not lone else R.choice([4,5,7,8,6])
     if gx[ti]<NEAR:      # Close to the track a real tree stands there, and its picture takes over from 70 m
-        k=int(R.choice([0,1,4],p=[.36,.30,.34]) if h>9 else R.choice([4,7,6],p=[.4,.2,.4])); q=(R.random(),R.uniform(.80,1.16),R.random()); close.setdefault((SHAPE[k][0],int(x//45),int(n//45)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16
+        k=int((4 if lone else R.choice([0,1,4],p=[.36,.30,.34])) if h>9 else R.choice([4,7,6],p=[.4,.2,.4])); q=(R.random(),R.uniform(.80,1.16),R.random()); close.setdefault((SHAPE[k][0],int(x//45),int(n//45)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16
     cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.72,1.18),R.random())))
     if not lone:
         for _ in range(2):
@@ -370,6 +379,43 @@ for x,n,b,h in tr:
 for v in cells.values(): inst('tree',v)
 for (k,_,_),v in close.items(): inst('real%d'%k,v)
 print('real trees',sum(map(len,close.values())))
+# --- scanned things (tools/props.py): what stands about at a kart track
+CAR,BAR,BAR2,JER,JERG,BOX,BLOCK,CHEST,CART,CHAIR,BIN,OLDT,GEN,EXT,PICNIC,GAS,BAG,STOOL,CRATE,TOOLS,AIR,UTIL,BENCH=range(23)
+SZ=[(1.8,4.4,1.4),(.56,.56,.88),(.63,.63,.93),(.27,.34,.32),(.36,.17,.5),(.39,.52,.34),(1.57,.44,1.1),(.69,.41,.65),(1.27,.75,.96),(.64,.63,.88),(.7,.56,.91),(.6,.16,.6),(.82,.56,.58),(.28,.37,.66),(2.24,3.,.75),(.34,.34,.55),(.53,.46,.57),(.53,.55,.44),(.3,.41,.26),(.4,.25,.3),(.8,.37,.93),(.52,.43,1.12),(1.16,.5,.89)]
+P_=np.random.default_rng(77); things={}; feet=[]
+def prop(k,x,n,ang=0,col=(1,1,1),up=0.,sc=1.,room=3.):
+    """ang turns it against the clock seen from above; its front looks south at 0."""
+    if edge_gap(np.array([x]),np.array([n]))[0]<room: return
+    h=float(land(x,n)) if not isinstance(up,tuple) else up[0]
+    things.setdefault(k,[]).append(xf(x,n,h+(up if not isinstance(up,tuple) else 0)-.01,ang,sc,(*col,0)))
+    if up==0.: feet.append([round(float(v),2) for v in (x,n,SZ[k][0]*sc,SZ[k][1]*sc,SZ[k][2]*sc,ang)])
+def tyre_pile(x,n,k,lying=True):
+    for i in range(k): lay(x+P_.normal(0,.03),n+P_.normal(0,.03),.02+i*.165)
+def lay(x,n,y):      # A tyre on its side: turned about the east axis
+    a=P_.random()*6.283; c,t=np.cos(a),np.sin(a); g=float(land(x,n)); things.setdefault(OLDT,[]).append([c,-t,0,x,0,0,1,g+y+.08,-t,-c,0,-n,.62,.62,.64,0]); 
+    if y<.05: feet.append([round(float(x),2),round(float(n),2),.6,.6,.35,0])
+for i,(x0,n0) in enumerate([(17.8,39.2),(22.3,47.2),(26.8,55.2),(9.8,29.2),(4.8,19.2),(31.3,63.7),(35.8,71.2)]):
+    c=np.array([x0,n0]); ax=np.array([.5,.866]); o=np.array([-ax[1],ax[0]]); A=np.arctan2(ax[1],ax[0]); w=lambda u,v:c+ax*u+o*v
+    t=lambda k,u,v,da=0,**q: prop(k,*w(u,v),A+da,**q)
+    t(CHEST,-1.25,-1.35,np.pi/2*0+P_.normal(0,.05)); t(CART,.55+P_.normal(0,.1),-1.45,P_.normal(0,.08)); t(TOOLS,-.3,-.95,P_.random()*6)
+    for j in range(2+i%2): t(CHAIR,-1.9-.75*j*.9,1.1+P_.normal(0,.2),P_.normal(1.2,.5),col=[(1,1,1),(.98,.98,1),(.75,.85,1.)][j%3])
+    t(STOOL,.9,1.35,P_.random()*6); t(JER if i%2 else JERG,1.55,-.7,P_.random()*6,col=(1,.55,.45) if i%2 else (1,1,1)); t(JERG if i%2 else JER,1.6,-.25,P_.random()*6,col=(1,1,1))
+    if i%2==0: t(GEN,2.3,-1.5,P_.normal(.3,.2),col=[(1,1,1),(1,.7,.6)][i//2%2])
+    else: t(GAS,2.3,-1.4,0)
+    q=w(-2.2,-1.5); tyre_pile(*q,3+i%3); q=w(-2.75,-1.25); tyre_pile(*q,2+i%2)
+    t(CRATE,-1.7,-.75,P_.normal(0,.3),col=[(1,.35,.3),(.4,.6,1.2),(1,1,1)][i%3]); t(BOX,1.9,.9,P_.random()*6); 
+    if i%2: t(EXT,1.7,-1.75,0)
+# along the shed by the pits and the garages: barrels, boxes, bins, cool boxes on the walls
+def by_wall(a,b,off,things_):
+    a=np.array(a,float); b=np.array(b,float); d=(b-a)/np.linalg.norm(b-a); o=np.array([d[1],-d[0]]); L_=np.linalg.norm(b-a); face=np.arctan2(d[1],d[0])
+    for f,k,*q in things_: p=a+d*L_*f+o*(off+SZ[k][1]/2); prop(k,*p,face+(P_.normal(0,.05) if k not in(AIR,UTIL) else 0),**(q[0] if q else {}))
+mess=[(.03,UTIL),(.10,BAR),(.115,BAR2),(.127,BAR,dict(col=(.6,.8,1.2))),(.20,AIR),(.27,BIN),(.285,BAG),(.36,BENCH),(.43,AIR),(.50,BOX),(.505,BOX),(.512,CRATE),(.58,BAR2),(.592,BAR2,dict(col=(1.2,.8,.5))),(.66,BENCH),(.72,AIR),(.78,BIN),(.795,BAG),(.806,BAG),(.88,GAS),(.89,GAS),(.95,UTIL)]
+by_wall((2,10),(50,88),-.45,[(f,k,*q) for f,k,*q in mess]) if 0 else by_wall((50,88),(2,10),.1,mess)
+by_wall((0,1),(-48,-77),.1,mess); by_wall((-58,-71),(-11,7),.1,mess)
+by_wall((3,39),(-2,43),.1,[(.2,BIN),(.38,BAG),(.7,BENCH)]); by_wall((-14,26),(-2,43),.1,mess[::2]) ; by_wall((-2,43),(-14,26),.1,[(.1,BIN),(.17,BAG),(.3,BENCH),(.45,BENCH),(.62,AIR),(.8,UTIL)])
+for x,n,a in [(8.5,45,.5),(12.5,49.5,.7),(5.5,49.5,.4),(-17,33,1.0),(-20.5,30,.9)]: prop(PICNIC,x,n,a,room=5)
+for x,n in [(-6,-14),(-3.5,-9.8),(-24,-41)]: prop(CAR,x-9,n+5,.55+P_.normal(0,.05),col=[(1,1,1),(.7,.85,1.1),(1.1,.9,.75)][int(abs(n))%3],room=6)
+for i in range(12): p=np.array([-26.,3.])+np.array([-.53,-.85])*i*1.75+P_.normal(0,.05,2); prop(BLOCK,*p,np.arctan2(-.85,-.53)+P_.normal(0,.03),room=2.2)
 # --- people behind the barriers, marshals at their posts, and tall flags that move in the wind
 W4=np.array([w[:4] for w in walls]); folk={}; flags_=[]; F=np.random.default_rng(21)
 def free(p,lo,hi,room=.8):
@@ -383,12 +429,20 @@ for sm,side,n in [(20,1,26),(60,1,20),(95,-1,12),(LEN-40,1,24),(LEN-80,-1,14)]+[
         for _ in range(12):
             j=(i+int(F.normal(0,9)/LEN*N))%N; o=(L[j] if side>0 else RR[j])+8.5+F.exponential(2.2); p=C[j]+LF[j]*side*o
             if free(p,8.0,22) and all(np.hypot(*(p-q))>.85 for q,_ in stood):
-                near={k for q,k in stood if np.hypot(*(p-q))<9}; pick=[k for k in(0,1,2,3,4,6,7,8,10,11,12,13,14,15) if k not in near] or [int(F.integers(0,4))]; k=int(F.choice(pick)); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); break
+                close_={k for q,k in stood if np.hypot(*(p-q))<9}; pick=[k for k in(0,1,2,3,4,6,7,8,10,11,12,13,14,15) if k not in close_] or [int(F.integers(0,4))]; k=int(F.choice(pick)); stood.append((p,k)); person(p,k,F.uniform(.95,1.04)); break
 for p,inw,H_ in huts: q=p-inw*.15+H_*F.uniform(-.25,.25); person(q,int(F.choice([5,9])),1.0)
 for sm in np.arange(12,LEN,27.):
     for side in (1,-1):
         i=int(sm/LEN*N)%N; p=C[i]+LF[i]*side*((L[i] if side>0 else RR[i])+5.2+F.uniform(0,2))
         if F.random()<.55 and free(p,4.6,9,.5): c=[(.80,.05,.04),(.02,.16,.55),(.90,.62,.03),(.02,.02,.025),(.85,.30,.03),(.04,.40,.20)][F.integers(6)]; flags_.append(xf(p[0],p[1],float(land(*p))-.05,F.uniform(-.25,.25)+.35,F.uniform(.92,1.08),(*c,F.random())))
+for i in range(0,len(stood),9):      # Bins, benches and bags where people stand
+    p=stood[i][0]; q=p+P_.normal(0,1,2)*1.6
+    if free(q,8.,22): prop([BIN,CHAIR,BENCH,CHAIR,BIN,PICNIC][i//9%6],*q,P_.random()*6.283,room=8)
+for p,inw,H_ in huts: q=p+H_*1.35-inw*.2; prop(EXT,*q,np.arctan2(H_[1],H_[0]),room=3.2); q=p-H_*1.45; prop(CHAIR,*q,np.arctan2(H_[1],H_[0])+P_.normal(0,.4),room=3.2)
+for k,v in things.items(): inst('prop%d'%k,v)
+for k,v in cars.items(): inst('car%d'%k,v)
+feet+=carfeet
+print('things',sum(map(len,things.values())))
 for v in folk.values(): inst('folk',v)
 inst('sail',flags_); print('people',sum(map(len,folk.values())),'flags',len(flags_))
 # --- grass that stands up beside the track
@@ -403,10 +457,36 @@ for i in range(N):
             q=C-p; dd=np.einsum('ij,ij->i',q,q).argmin(); la=((p-C[dd])*LF[dd]).sum()
             if -RR[dd]-.05<la<L[dd]+.05: continue
             cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.022,R.random()*6.3,R.uniform(.45,.85)*(1.6 if R.random()<.05 else 1),(R.random(),R.random(),R.uniform(.8,1.15),0))); cnt+=1
+# Long grass where the mower does not reach: along tyres, blocks, fences and posts
+Q=np.random.default_rng(31); long_=0
+def grassy(p):
+    jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4); return 0<=jy<1140 and 0<=ix_<1160 and ground[jy,ix_]==0 and edge_gap(np.array([p[0]]),np.array([p[1]]))[0]>.5
+for x1,n1,x2,n2,k,t in walls:
+    a,b=np.array([x1,n1]),np.array([x2,n2]); w=np.linalg.norm(b-a)+1e-6; o=np.array([-(b-a)[1],(b-a)[0]])/w
+    if k==2 and t<.06 and w>8: continue
+    for _ in range(int(Q.poisson(w*4.5))):
+        p=a+(b-a)*Q.random()+o*(t+abs(Q.normal(0,.10))+.02)*(1 if Q.random()<.5 else -1)
+        if not grassy(p): continue
+        i=int(np.hypot(C[:,0]-p[0],C[:,1]-p[1]).argmin()); 
+        if edge_gap(np.array([p[0]]),np.array([p[1]]))[0]<16: cells.setdefault(i//24,[]).append(xf(*p,float(land(*p))-.03,Q.random()*6.3,Q.uniform(1.0,2.3),(Q.random(),Q.random(),Q.uniform(.8,1.1),0))); long_+=1
 for v in cells.values(): inst('tuft',v)
+# Leaves in drifts, scraps of paper and tear-offs, dandelions and daisies in patches
+leaf={}; bloom={}; TX=tr[(tr[:,3]>3)&(np.abs(edge_gap(tr[:,0],tr[:,1]))<60)]
+for _ in range(330):
+    i=int(Q.integers(N)); sd=Q.choice([-1,1]); w0=(L[i] if sd>0 else RR[i]); c=C[i]+LF[i]*sd*(w0+Q.exponential(3.2)-.5); flower=Q.random()<.34; many=int(Q.integers(6,26)); wide=Q.uniform(.3,1.6)
+    for _ in range(many):
+        p=c+Q.normal(0,1,2)*wide; e=float(edge_gap(np.array([p[0]]),np.array([p[1]]))[0]); h=float(land(*p)); cell=(int(p[0]//45),int(p[1]//45))
+        if flower:
+            if e>.9 and grassy(p): bloom.setdefault(cell,[]).append(xf(*p,h-.02,Q.random()*6,Q.uniform(.09,.19),(*((.85,.55,.02) if many%3 else (.80,.80,.74)),0)))
+        elif e>-1.1: leaf.setdefault(cell,[]).append(xf(*p,h+.004,Q.random()*6.3,Q.uniform(.045,.085),(*[(.24,.11,.03),(.32,.17,.04),(.17,.09,.04),(.36,.26,.06)][int(Q.integers(4))],0)))
+for p0,_ in stood[::2]:
+    for _ in range(int(Q.integers(0,3))): p=p0+Q.normal(0,1.6,2); leaf.setdefault((int(p[0]//45),int(p[1]//45)),[]).append(xf(*p,float(land(*p))+.01,Q.random()*6.3,Q.uniform(.08,.17),(*[(.75,.75,.72),(.62,.08,.05),(.70,.66,.55),(.05,.20,.50)][int(Q.integers(4))],0)))
+for v in leaf.values(): inst('leaf',v)
+for v in bloom.values(): inst('bloom',v)
+print('long grass',long_,'leaves',sum(map(len,leaf.values())),'flowers',sum(map(len,bloom.values())))
 import gzip
 open(D+'/world/world.gz','wb').write(gzip.compress(bytes(blob),9,mtime=0))
-json.dump(dict(meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels),open(D+'/world/world.json','w'))
+json.dump(dict(feet=feet,meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels),open(D+'/world/world.json','w'))
 from collections import Counter
 c=Counter(); 
 for m in meshes: c[m['mat']]+=m['tris']

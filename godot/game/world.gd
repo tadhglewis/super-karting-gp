@@ -2,7 +2,7 @@ class_name World
 extends Node3D
 ## Puts up everything that stands still. The shapes come ready-made from tools/world.py, so this only hands them to the graphics card, a few at a time.
 
-const SUN_FROM := Vector3(-0.52, 0.80, 0.42)   ## Afternoon, from the south-west
+const SUN_FROM := Vector3(-0.52, 0.29, 0.42)   ## Late afternoon, from the south-west, 23 degrees up
 
 var track: Track
 var walls: Array = []        ## [x1, north1, x2, north2, kind, half thickness]. Kinds: 0 tyres, 1 plastic, 2 hard, 3 fence
@@ -45,9 +45,9 @@ func _materials() -> void:
 	mats.cloth = shader("pack", {pack = tex("cloth"), noise = noise, scale = 1.6, rough = 0.9, dirt = 0.2, depth = 0.4}); 
 	mats.steel = plain(Color.WHITE, 0.42, 0.6)
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
-	mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
+	mats.window = shader("window", {noise = noise}); mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
-	mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
+	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = tex("light"), blades = tex("blades"), noise = noise, grass = tex("grass")})
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
@@ -71,19 +71,25 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		var n := MeshInstance3D.new(); n.mesh = mesh; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
-	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft(), folk = _tree(), sail = _sail()}
+	var shapes := {tree = _tree(), tyres = _tyres(), block = _block(), tuft = _tuft(), folk = _tree(), sail = _sail(), leaf = _leaf(), bloom = _bloom()}
 	if not light: _real(shapes)
+	var things: Node = load("res://models/props.scn").instantiate()
+	for m: Node in things.get_children(): shapes["prop" + String(m.name).substr(1)] = m.mesh
+	things.free(); things = load("res://models/cars.scn").instantiate()
+	for m: Node in things.get_children(): shapes["car" + String(m.name).substr(1)] = m.mesh
+	things.free()
 	for m: Dictionary in it.insts:
-		if light and (m.kind == "tuft" or m.kind.begins_with("real")): continue
+		if light and (m.kind in ["tuft", "bloom"] or m.kind.begins_with("real")): continue
 		if m.kind == "folk": _people(cut.call(m.b).to_float32_array())
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = cut.call(m.b).to_float32_array()
-		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.get(m.kind); add_child(n)
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "sail"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.bits if m.kind in ["leaf", "bloom"] else mats.props if m.kind.begins_with("prop") else mats.cars if m.kind.begins_with("car") else mats.get(m.kind); add_child(n)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.kind in ["tyres", "block", "sail"] or m.kind.begins_with("prop") or m.kind.begins_with("car") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if m.kind.begins_with("real"): n.visibility_range_end = REACH + 45.0
+		if m.kind in ["leaf", "bloom"]: n.visibility_range_end = 95.0
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
-	_lights(it)
+	_lights(it); _alive()
 
 func _process(_d: float) -> void:
 	var c := get_viewport().get_camera_3d()
@@ -109,15 +115,15 @@ static func _v2(b: PackedByteArray) -> PackedVector2Array: return b.to_vector2_a
 static func _col(b: PackedByteArray) -> PackedColorArray: return b.to_color_array()
 
 func _sky() -> void:
-	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(SUN_FROM, Vector3.ZERO); sun.light_color = Color(1.0, 0.93, 0.82); sun.light_energy = 1.85; sun.light_angular_distance = 0.6
+	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(SUN_FROM, Vector3.ZERO); sun.light_color = Color(1.0, 0.82, 0.60); sun.light_energy = 2.35; sun.light_angular_distance = 0.6
 	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if light else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 40.0 if light else 80.0; sun.directional_shadow_split_1 = 0.045; sun.directional_shadow_split_2 = 0.14; sun.directional_shadow_split_3 = 0.42; sun.directional_shadow_blend_splits = false; sun.directional_shadow_fade_start = 0.8; sun.shadow_bias = 0.03; sun.shadow_normal_bias = 1.2; sun.shadow_blur = 1.0
 	var big := RenderingServer.get_current_rendering_method() == "forward_plus"
 	env = Environment.new(); var sky := Sky.new(); sky.radiance_size = Sky.RADIANCE_SIZE_64 if light else Sky.RADIANCE_SIZE_256
-	sky.sky_material = shader("sky", {photo = load("res://art/sky.png"), turn = _turn(), gain = 0.62, web = 0.0 if big else 1.0}); env.background_mode = Environment.BG_SKY; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.background_energy_multiplier = 1.0 if big else 1.4142; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	sky.sky_material = shader("sky", {photo = load("res://art/sky.png"), turn = _turn(), gain = 0.62, sun_at = SUN_FROM.normalized(), web = 0.0 if big else 1.0}); env.background_mode = Environment.BG_SKY; env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 3.6; env.background_energy_multiplier = 1.0 if big else 1.4142; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.55; env.tonemap_agx_white = 12.0; env.tonemap_agx_contrast = 1.10
-	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.50, 0.60, 0.76); env.fog_density = 0.22; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
+	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.80, 0.70, 0.58); env.fog_density = 0.30; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.25
 	env.adjustment_enabled = false     # In the web renderer this cuts every highlight off at 1 before the tone curve (test/tone.gd)
 	if big: rich()
 	var lab := CanvasLayer.new(); lab.layer = 1; add_child(lab); grade = ColorRect.new(); grade.set_anchors_preset(Control.PRESET_FULL_RECT); grade.mouse_filter = Control.MOUSE_FILTER_IGNORE; grade.material = shader("grade", {cost = 0.0 if light else 1.0}); lab.add_child(grade)
@@ -131,7 +137,7 @@ func rich() -> void:
 	env.glow_enabled = true; env.glow_intensity = 0.35; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.6
 
 ## The photo's bright patch is at 0.595 across. Turns the sky until it stands where the shadows say it is.
-func _turn() -> float: return 0.595 - (atan2(SUN_FROM.x, -SUN_FROM.z) / TAU + 0.5)
+func _turn() -> float: return 0.607 - (atan2(SUN_FROM.x, -SUN_FROM.z) / TAU + 0.5)
 
 func _tree() -> ArrayMesh: return _from([Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0)], [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)], [0, 2, 1, 0, 3, 2])
 
@@ -197,6 +203,30 @@ func _sail() -> ArrayMesh:
 		for j: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
 			var v := (i + j.y) / 18.0; var u := (k + j.x) / 6.0; var y := 1.0 + 3.2 * v; var wide := 0.78 * (1.0 - pow(v, 5.0)) * (0.72 + 0.28 * smoothstep(0.0, 0.25, v)); var x: float = bow.call(y); st.set_normal(Vector3(0, 0, 1)); st.set_uv(Vector2(u, v)); st.set_uv2(Vector2(u * wide, 0)); st.add_vertex(Vector3(x + u * wide, y - u * 0.10 * (1.0 - v), 0))
 	return st.commit()
+
+func _bit(v: Array, col: Array, ix: Array) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i: int in ix: st.set_color(col[i]); st.add_vertex(v[i])
+	st.generate_normals(); st.index(); return st.commit()
+
+func _leaf() -> ArrayMesh:   # Curled up a little, so that the low sun catches it
+	var o := Color(1, 1, 1, 1)
+	return _bit([Vector3(-0.5, 0.10, 0), Vector3(0, 0.02, -0.30), Vector3(0.5, 0.13, 0.05), Vector3(0.05, 0.16, 0.30), Vector3(0, 0.05, 0)], [o, o, o, o, o], [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4])
+
+func _bloom() -> ArrayMesh:   # A flower on its stalk
+	var v := [Vector3(-0.03, 0, 0), Vector3(0.03, 0, 0), Vector3(0.02, 0.92, 0), Vector3(-0.02, 0.92, 0), Vector3(0, 1.0, 0)]; var g := Color(0.05, 0.10, 0.02, 0.0); var o := Color(1, 1, 1, 1); var col := [g, g, g, g, o]; var ix := [0, 1, 2, 0, 2, 3]
+	for i in 7: v.append(Vector3(cos(i * TAU / 7.0) * 0.17, 1.03, sin(i * TAU / 7.0) * 0.17)); col.append(o); ix.append_array([4, 5 + i, 5 + (i + 1) % 7])
+	return _bit(v, col, ix)
+
+## What moves on its own: birds over the trees, seeds and leaves in the air.
+func _alive() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 5; var o := Color(1, 1, 1); var w := [Vector3(0, 0, 0.13), Vector3(0, 0, -0.08), Vector3(0.24, 0, -0.03), Vector3(0.24, 0, 0.10), Vector3(0.52, 0, -0.08), Vector3(-0.24, 0, -0.03), Vector3(-0.24, 0, 0.10), Vector3(-0.52, 0, -0.08), Vector3(0, 0, 0.24), Vector3(0.05, 0, -0.24), Vector3(-0.05, 0, -0.24)]
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i: int in [0, 1, 2, 0, 2, 3, 3, 2, 4, 0, 5, 1, 0, 6, 5, 6, 7, 5, 8, 2, 5, 1, 9, 10]: st.set_uv(Vector2(absf(w[i].x) * 2.0, 0)); st.add_vertex(w[i])
+	for kind: String in ["birds", "drift"]:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = st.commit() if kind == "birds" else _tree(); mm.instance_count = 22 if kind == "birds" else (70 if light else 190)
+		for i in mm.instance_count: mm.set_instance_transform(i, Transform3D()); mm.set_instance_custom_data(i, Color(rng.randf() if kind == "drift" else rng.randf() * 0.16 + (i % 3) * 0.33, rng.randf() if kind == "drift" else (i % 3) * 0.33 + rng.randf() * 0.10, rng.randf(), rng.randf()))
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = shader(kind, {sun_at = SUN_FROM.normalized()} if kind == "drift" else {}); n.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 400, 1800)); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n)
 
 func _tuft() -> ArrayMesh:   # Three crossed cards with a picture of real grass
 	var v := []; var uv := []; var ix := []

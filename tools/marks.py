@@ -46,12 +46,14 @@ for _ in range(70):      # Cracks, filled with tar
     cv2.polylines(pl,[np.array(q,'i4')],False,float(R.uniform(.16,.3)),1 if R.random()<.7 else 2,cv2.LINE_AA,4)
 out=np.clip(np.dstack([rub,pl,sk]),0,1); out=np.concatenate([out[i*H:(i+1)*H] for i in range(4)],1); Image.fromarray((out*255).astype('u1')).save(D+'/art/marks.png')
 # --- light on the land
-S=7; X0,N0=-215,-80; w,h=290*S,285*S; J=json.load(open(D+'/world/world.json')); sun=np.array([-.52,.80,.42]); sun/=np.linalg.norm(sun); per=-sun/sun[1]     # metres along the ground for each metre of height, in x and south
+S=7; X0,N0=-215,-80; w,h=290*S,285*S; J=json.load(open(D+'/world/world.json')); sun=np.array([-.52,.29,.42]); sun/=np.linalg.norm(sun); per=-sun/sun[1]     # metres along the ground for each metre of height, in x and south
 near=np.fromfile(D+'/data/near.u16','<u2').reshape(570,580)*.001-20; tall=np.zeros((h,w),'f4')      # rows go south to north
 P=lambda a,b:((a-X0)*S,(b-N0)*S)
 for x1,n1,x2,n2,k,t in J['walls']:
     if k==3: continue
     cv2.line(tall,tuple(int(v) for v in P(x1,n1)),tuple(int(v) for v in P(x2,n2)),float({0:.62,1:.56,2:.95 if .06<t<.11 else (4 if t<.06 else 0)}[int(k)]),max(int(t*2*S),1))
+for x,n,a,b,ht,g in J['feet']:
+    c,t=np.cos(g),np.sin(g); q=[(x+c*u*a/2-t*v*b/2,n+t*u*a/2+c*v*b/2) for u,v in ((-1,-1),(1,-1),(1,1),(-1,1))]; cv2.fillPoly(tall,[np.array([P(*e) for e in q]).round().astype('i4')],float(ht))
 raw=np.frombuffer(__import__('gzip').open(D+'/world/world.gz').read(),'u1'); TR=Image.open(D+'/art/trees.png'); al=np.array(TR)[...,3].astype('f4')/255
 sunv=np.ones((h,w),'f4'); cover=np.zeros((h,w),'f4')
 for m in J['insts']:
