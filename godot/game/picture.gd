@@ -3,6 +3,8 @@ extends Node
 ## How the picture is made: four levels, one chosen by itself, and everything the graphics card has to prepare is prepared before you drive.
 ##
 ## Only the resolution may change during a race. Anything else (shadows, edges) makes the graphics card build its programs again, and in a browser that stands still for seconds.
+## Godot's own `scaling_3d_scale` does that too: below 1 the web renderer moves the tone curve to a later step, so every program is built again, and highlights are cut off at 1 on the way.
+## So the race is drawn in a viewport of its own, always at scale 1, and that viewport gets smaller.
 
 const NAMES := ["Low", "Medium", "High", "Ultra"]
 ## Pixels in millions, edge smoothing, shadow map, how far shadows go, splits, how far the grass goes, glow, sharpening
@@ -18,9 +20,20 @@ var ease := 1.0            ## Automatic only: takes the resolution down a little
 var fps := 60.0
 var _times := PackedFloat32Array()
 var _good := 0
+var view := SubViewport.new()
+var _show := TextureRect.new()
+
+func _init() -> void:
+	view.size = Vector2i(320, 180); view.render_target_update_mode = SubViewport.UPDATE_ALWAYS; view.audio_listener_enable_3d = true; view.gui_disable_input = true; view.msaa_3d = Viewport.MSAA_DISABLED; add_child(view)
+	var l := CanvasLayer.new(); l.layer = -10; add_child(l); _show.set_anchors_preset(Control.PRESET_FULL_RECT); _show.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; _show.stretch_mode = TextureRect.STRETCH_SCALE
+	_show.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR; _show.mouse_filter = Control.MOUSE_FILTER_IGNORE; _show.texture = view.get_texture(); l.add_child(_show)
+func _ready() -> void: get_tree().root.disable_3d = true
+
+## Where a place in the world is on the screen.
+static func on_screen(cam: Camera3D, p: Vector3) -> Vector2: return cam.unproject_position(p) / Vector2(cam.get_viewport().size) * cam.get_tree().root.get_visible_rect().size
 
 func use(l: int, by_itself: bool) -> void:
-	level = clampi(l, 0, 3); auto = by_itself; ease = 1.0; var q: Dictionary = LEVELS[level]; var vp := get_viewport(); var sun := world.sun
+	level = clampi(l, 0, 3); auto = by_itself; ease = 1.0; var q: Dictionary = LEVELS[level]; var vp := view; var sun := world.sun
 	vp.msaa_3d = q.msaa; RenderingServer.directional_shadow_atlas_set_size(q.map, q.map <= 2048); sun.shadow_enabled = not world.light
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q.split]; sun.directional_shadow_max_distance = q.far
 	if q.split == 1: sun.directional_shadow_split_1 = 0.16
@@ -30,10 +43,11 @@ func use(l: int, by_itself: bool) -> void:
 
 ## As many pixels as the level allows. A big, fine screen gets a little less than all of them, and the last step sharpens what is left.
 func resize() -> void:
-	var vp := get_viewport(); var s := Vector2(get_window().size); var most := sqrt(LEVELS[level].mp * 1e6 / maxf(s.x * s.y, 1.0)); var k := clampf(minf(most, 1.0) * ease, 0.4, 1.0); vp.scaling_3d_scale = k
+	var s := Vector2(get_window().size); var most := sqrt(LEVELS[level].mp * 1e6 / maxf(s.x * s.y, 1.0)); var k := clampf(minf(most, 1.0) * ease, 0.4, 1.0); var to := Vector2i((s * k).round()).max(Vector2i(64, 64))
+	if view.size != to: view.size = to
 	world.grade.material.set_shader_parameter("sharp", lerpf(LEVELS[level].sharp, 0.9, clampf((1.0 - k) * 1.4, 0.0, 1.0)))
 
-func label() -> String: return "%s, %d × %d" % [NAMES[level], int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale)]
+func label() -> String: return "%s, %d × %d" % [NAMES[level], view.size.x, view.size.y]
 
 ## Called every frame of a race. One long frame says nothing about the graphics card, so it looks at the middle one of many.
 func watch(delta: float) -> void:
@@ -56,7 +70,7 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 	for r in kinds: r.view.visible = true; r.view.update(r.sim, 0.016)
 	if own: kinds[1].sim.puncture[2] = 1.0; kinds[1].sim.wear[3] = 0.9; kinds[1].sim.bumper = 0.6; world.start_lights(5)
 	for f in race.world.panels: f.mat.set_shader_parameter("flag", 3)
-	var spots := 16
+	var spots := 16; view.size = Vector2i(384, 216)      # The programs are the same for a small picture
 	for i in spots:
 		var s := t.length * i / spots; var p := t.place(s, 0.0) + Vector3(0, 1.6, 0); cam.global_position = p; cam.look_at(t.place(s + 14.0, (3.0 if i % 2 else -3.0)) + Vector3(0, 1.0, 0)); cam.fov = 95.0
 		if not own: await step.call(float(i) / spots); continue
@@ -65,7 +79,7 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 		effects.puff(at, Vector3.UP, 0.4, 1.0, 1.0, Color(0.8, 0.8, 0.8, 0.4)); effects.sparks(at, 8.0); effects.shards(at, 8.0, kinds)
 		if i == 2: effects._loose(at, k.sim, Vector3.RIGHT)
 		effects.update(0.016, kinds, p); effects.dots.visible = true; await step.call(float(i) / spots)
-	cam.global_transform = was
+	cam.global_transform = was; resize()
 	if not own: return
 	for f in race.world.panels: f.mat.set_shader_parameter("flag", 0)
 	effects.clear_marks(); effects.dots.visible = false; world.start_lights(0); race.clear()

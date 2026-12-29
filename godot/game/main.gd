@@ -51,12 +51,11 @@ func _ready() -> void:
 		_debug_word = q
 		if q: _tests = true; light = q in ["plain", "blind"] or (light and not "full" in q)
 		if "watch" in q: _show_race = true
-		if q == "blind": get_viewport().disable_3d = true
 	track = Track.new(); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
 	race = Race.new(); add_child(race); race.setup(track, world); effects = Effects.new(); add_child(effects); effects.setup(track, light); effects.dots.visible = false
-	cam = Camera3D.new(); cam.near = 0.06; cam.far = 1000.0; add_child(cam); cam.current = true; picture = Picture.new(); picture.world = world; add_child(picture)
+	cam = Camera3D.new(); cam.near = 0.06; cam.far = 1000.0; picture = Picture.new(); picture.world = world; add_child(picture); world.eye = picture.view; picture.view.disable_3d = _debug_word == "blind"; picture.view.add_child(cam); cam.current = true
 	sound = Sound.new(); sound.race = race; add_child(sound); controls = Controls.new(); add_child(controls)
 	_ui = CanvasLayer.new(); _ui.layer = 4; add_child(_ui); hud = Hud.new(); hud.race = race; hud.controls = controls; hud.visible = false; _ui.add_child(hud)
 	var top := CanvasLayer.new(); top.layer = 8; add_child(top); menu = Menu.new(); menu.main = self; menu.visible = false; top.add_child(menu)
@@ -338,7 +337,7 @@ func _process(delta: float) -> void:
 
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.
 func _debug() -> void:
-	var me := race.me; var it := {state = state, page = menu.page, fps = roundf(picture.fps), look = picture.label(), ease = picture.ease, light = light, device = controls.device, msaa = get_viewport().msaa_3d, scale = get_viewport().scaling_3d_scale, physics = snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1), process = snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}
+	var me := race.me; var it := {state = state, page = menu.page, fps = roundf(picture.fps), look = picture.label(), ease = picture.ease, light = light, device = controls.device, msaa = picture.view.msaa_3d, scale = snappedf(float(picture.view.size.x) / get_window().size.x, 0.01), physics = snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1), process = snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), draws = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}
 	if net.on: it.net = {code = net.code(), host = net.host(), run = net.run, racing = net.racing, here = net.here().size()}
 	if me: it.merge({kmh = roundf(me.sim.speed() * 3.6), steer = snappedf(me.sim.steer, 0.01), gas = me.sim.throttle, brake = snappedf(me.sim.brake, 0.01), s = roundf(me.s), lat = snappedf(me.lat, 0.1), place = me.place, lap = me.lap, phase = race.phase, time = snappedf(race.time, 0.1), pit = me.pit, penalty = me.penalty, camera = opt.camera, all = race.racers.map(func(r: Racer) -> Array: return [r.name, r.who, roundf(r.done), roundf(r.sim.pos.x * 10) / 10, roundf(r.sim.pos.z * 10) / 10, r.finished, r.place])})
 	JavaScriptBridge.eval("window.kw=" + JSON.stringify(it))

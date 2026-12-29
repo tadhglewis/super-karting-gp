@@ -19,9 +19,9 @@ func wait(secs: float) -> void: for i in int(secs * 60): await process_frame
 func _go() -> void:
 	var a := OS.get_cmdline_user_args(); out = a[0]; RenderingServer.render_loop_enabled = false; main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
-	main.light = false; main.world.sun.shadow_enabled = true; root.scaling_3d_scale = 1.0; main.hud.modulate.a = 0.0; await wait(0.3)
+	main.light = false; main.world.sun.shadow_enabled = true; main.hud.modulate.a = 0.0; await wait(0.3)
 	if a[1] == "wear":
-		var cam := Camera3D.new(); root.add_child(cam); cam.near = 0.03; var t: Track = main.track
+		var cam := Camera3D.new(); main.picture.view.add_child(cam); cam.near = 0.03; var t: Track = main.track
 		main.show_kart.visible = false; main.menu.visible = false; var base := t.place(300, 0); var f := t.heading(300); var b := Basis(Vector3.UP, f) if f is float else Basis()
 		var src: Node3D = load("res://models/kart_fast.scn").instantiate(); var rear: MeshInstance3D = src.get_node("wheel_rear"); var i := 0
 		for w: float in [0.0, 0.35, 0.7, 1.0]:

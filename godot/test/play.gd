@@ -16,7 +16,7 @@ func _go() -> void:
 		if patience > 900: print("NEVER LOADED"); quit(1); return
 	if a.size() > 2: main.light = false
 	if a.size() > 3: main.controls._use(Controls.TOUCH)
-	main.world.sun.shadow_enabled = true; root.scaling_3d_scale = 1.0
+	main.world.sun.shadow_enabled = true
 	await wait(0.3)
 	if "menu" in a[1]: await shot("k1"); main._race_page(); await shot("k2"); main._garage_page(); await shot("k3"); main._settings_page(); await shot("k4")
 	if "race" in a[1]:
@@ -45,7 +45,7 @@ func _go() -> void:
 		for back: float in [150.0, 60.0, 14.0]:
 			var at: float = main.race.pits.from - back; me.sim.reset(main.track.place(at, main.track.at(main.track.line, at)), main.track.heading(at)); me.sim.vel = me.sim.forward() * 11.0; me.sim.puncture[2] = 1.0; me.s = fposmod(at, L); await wait(0.5); await shot("q%d" % i); i += 1
 	if "colours" in a[1]:  # All karts on the grid from the front, and cones that fly
-		main.opt.races = 9; main.opt.cars = 11; main.opt.camera = 1; main._solo(); await wait(1.0); var f: Vector3 = -main.race.racers[0].view.global_basis.z; main.set_process(false); var c := Camera3D.new(); c.fov = 38; root.add_child(c); c.make_current()
+		main.opt.races = 9; main.opt.cars = 11; main.opt.camera = 1; main._solo(); await wait(1.0); var f: Vector3 = -main.race.racers[0].view.global_basis.z; main.set_process(false); var c := Camera3D.new(); c.fov = 38; main.picture.view.add_child(c); c.make_current()
 		var p0: Vector3 = main.race.racers[0].view.global_position; c.look_at_from_position(p0 + f * 7.0 + Vector3(0, 3.4, 0) + f.cross(Vector3.UP) * 3.0, p0 - f * 9.0 + f.cross(Vector3.UP) * -1.0); main.hud.hide(); await shot("c1"); c.queue_free(); main.hud.show(); main.set_process(true)
 		var me: Racer = main.race.me; while main.race.phase != Race.GREEN: await process_frame
 		me.sim.bumper = 1.0; me.sim.reset(me.sim.pos, 0.0); var way := me.sim.forward(); var best := 1e9; var near := Vector3.ZERO

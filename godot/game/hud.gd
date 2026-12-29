@@ -110,8 +110,8 @@ func pit_wanted(r: Racer) -> bool:
 ## The way into the pits: a sign that hangs over the entry and says how far, only while you need it.
 func _to_pits(z: Vector2, k: float, me: Racer) -> void:
 	if me.pit != Racer.TRACK or not pit_wanted(me): return
-	var cam := get_viewport().get_camera_3d(); var way := fposmod(race.pits.from - me.s, race.track.length); if way > race.track.length - 25.0: way = 0.0
-	var gate := race.pits.path[mini(race.pits.leaves + 4, race.pits.path.size() - 1)] + Vector3(0, 2.6, 0); var p := cam.unproject_position(gate) / k; var behind := cam.is_position_behind(gate); var here := not behind and Rect2(Vector2(60, 90), z - Vector2(120, 260)).has_point(p)
+	var cam: Camera3D = race.world.eye.get_camera_3d(); var way := fposmod(race.pits.from - me.s, race.track.length); if way > race.track.length - 25.0: way = 0.0
+	var gate := race.pits.path[mini(race.pits.leaves + 4, race.pits.path.size() - 1)] + Vector3(0, 2.6, 0); var p := Picture.on_screen(cam, gate) / k; var behind := cam.is_position_behind(gate); var here := not behind and Rect2(Vector2(60, 90), z - Vector2(120, 260)).has_point(p)
 	var words := "PITS %d m" % (roundi(way / 10.0) * 10) if way > 15.0 else "PITS, NOW"; var w := _bold.get_string_size(words, 0, -1, 24).x + 58.0; var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
 	if not here or way > 160.0: p = Vector2(z.x * 0.5, 132.0 if controls.device != Controls.TOUCH else 176.0)
 	var r := Rect2(p - Vector2(w * 0.5, 40), Vector2(w, 34)); _box(r, Color(PIT.darkened(0.35), 0.92), 6); draw_rect(Rect2(r.position + Vector2(6, 5), Vector2(24, 24)), WHITE); _put(_head, r.position + Vector2(18, 26), "P", 26, PIT.darkened(0.3), 1); _put(_bold, r.position + Vector2(40, 26), words, 24, WHITE)
@@ -121,12 +121,12 @@ func _to_pits(z: Vector2, k: float, me: Racer) -> void:
 ## Who that is in front of you.
 func _tags(k: float, me: Racer) -> void:
 	if race.phase == Race.LIGHTS: return
-	var cam := get_viewport().get_camera_3d(); var list := race.racers.duplicate(); var taken: Array[Rect2] = []; list.sort_custom(func(a: Racer, b: Racer) -> bool: return a.view.global_position.distance_squared_to(cam.global_position) < b.view.global_position.distance_squared_to(cam.global_position))
+	var cam: Camera3D = race.world.eye.get_camera_3d(); var list := race.racers.duplicate(); var taken: Array[Rect2] = []; list.sort_custom(func(a: Racer, b: Racer) -> bool: return a.view.global_position.distance_squared_to(cam.global_position) < b.view.global_position.distance_squared_to(cam.global_position))
 	for r: Racer in list:
 		if r == me: continue
 		var p := r.view.global_position + Vector3(0, 1.02, 0); var d := p.distance_to(cam.global_position)
 		if d < 4.4 or d > 34.0 or cam.is_position_behind(p): continue
-		var a := clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - 4.4) / 1.2, 0.0, 1.0) * 0.92; var at := cam.unproject_position(p) / k; var size_ := int(clampf(19.0 - d * 0.22, 12.0, 18.0)); var n := r.name.get_slice(" ", 0) if r.who == Racer.COMPUTER else r.name; var w := _bold.get_string_size(n, 0, -1, size_).x
+		var a := clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - 4.4) / 1.2, 0.0, 1.0) * 0.92; var at := Picture.on_screen(cam, p) / k; var size_ := int(clampf(19.0 - d * 0.22, 12.0, 18.0)); var n := r.name.get_slice(" ", 0) if r.who == Racer.COMPUTER else r.name; var w := _bold.get_string_size(n, 0, -1, size_).x
 		var box := Rect2(at + Vector2(-w * 0.5 - 13, -size_ - 3), Vector2(w + 20, size_ + 7))
 		if taken.any(func(q: Rect2) -> bool: return q.intersects(box)): continue      # The nearest one is the one that counts
 		taken.append(box); _box(box, Color(GLASS, 0.50 * a), 4); draw_rect(Rect2(at + Vector2(-w * 0.5 - 8, -size_ + 1), Vector2(4, size_ - 1)), Color(_seen(KartView.LIVERIES[r.livery % 12][0]), a)); _put(_bold, at + Vector2(-w * 0.5 + 1, 0), n, size_, Color(WHITE, a))

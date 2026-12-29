@@ -14,6 +14,7 @@ var lamps := []          ## Two to each start light, each with its lens and its 
 var sun: DirectionalLight3D
 var env: Environment
 var grade: ColorRect
+var eye: Viewport         ## Where the race is drawn, when that isn't the window itself
 var light := false           ## The plain look for slow machines
 var mats := {}
 var _crowd: Node3D          ## The people beside the track, one mesh each
@@ -94,7 +95,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 	_lights(it); _alive()
 
 func _process(_d: float) -> void:
-	var c := get_viewport().get_camera_3d()
+	var c := eye.get_camera_3d() if eye else get_viewport().get_camera_3d()
 	if c and mats.has("crowd"): mats.crowd.set_shader_parameter("eye", c.global_position)
 
 func _near() -> float: return 24.0 if light else 48.0
