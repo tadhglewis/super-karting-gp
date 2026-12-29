@@ -355,6 +355,8 @@ var _lift := 0.0
 var _jolt := 0.0          ## A knock throws your head about, for a third of a second
 var _jolt_t := 0.0
 
+const BEHIND := Vector3(0, 0.04, 0.30)     ## Looking back, the view is just behind your own shoulders. From inside the collar you would see loose bits of it
+
 func _camera(delta: float) -> void:
 	var me := race.me; var v := me.view; var s := me.sim; var speed := s.speed(); var cam_kind: int = opt.camera; var shake: float = opt.shake / 5.0
 	if me.finished and _end_cam > 1.2 or race.phase == Race.OVER: cam_kind = 3
@@ -370,7 +372,7 @@ func _camera(delta: float) -> void:
 	var g := Vector3(clampf(s.g_force.x, -2.6, 2.6), clampf(s.g_force.y, -2.0, 2.0), clampf(s.g_force.z, -1.6, 1.6)); _head = _head.lerp(g, 1.0 - exp(-delta * 7.0)); var sway := minf(shake, 1.5)
 	match cam_kind:
 		0:
-			cam.global_basis = calm * Basis(Vector3.UP, _look + (PI if look_back else 0.0)) * Basis(Vector3.RIGHT, -0.10 + (_head.z * 0.012 + road.y * 1.0) * sway) * Basis(Vector3.BACK, (_head.x * 0.022 + road.x * 0.7) * sway * (-1.0 if look_back else 1.0)); cam.position = v.eye() + still + buzz + kart * Vector3(-_head.x * 0.012, 0, _head.z * 0.012) * sway; cam.fov = 80.0 + clampf(speed * 0.30, 0.0, 10.0)
+			cam.global_basis = calm * Basis(Vector3.UP, _look + (PI if look_back else 0.0)) * Basis(Vector3.RIGHT, -0.10 + (_head.z * 0.012 + road.y * 1.0) * sway) * Basis(Vector3.BACK, (_head.x * 0.022 + road.x * 0.7) * sway * (-1.0 if look_back else 1.0)); cam.position = v.eye() + still + buzz + kart * (Vector3(-_head.x * 0.012, 0, _head.z * 0.012) * sway + (BEHIND if look_back else Vector3.ZERO)); cam.fov = 80.0 + clampf(speed * 0.30, 0.0, 10.0)
 		1:
 			var b := Basis.looking_at(Vector3(-_basis.z.x, 0, -_basis.z.z).normalized()); if look_back: b = b * Basis(Vector3.UP, PI)
 			var p := v.position + b * Vector3(0, 1.15, 2.9 + speed * 0.018); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p + still + buzz * 0.8 + b * Vector3(0, 0, -_head.z * 0.10) * sway; cam.look_at(v.position + still + Vector3(0, 0.42, 0) - b.z * 2.0); cam.rotate_object_local(Vector3.BACK, _head.x * 0.010 * sway); cam.fov = 62.0 + clampf(speed * 0.45, 0.0, 16.0)
@@ -473,6 +475,7 @@ func _heard(what: String, more: Dictionary) -> void:
 		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + str(more.why), true)
 		"pit_in": hud.tell("PIT LANE", "Hands off, it steers itself from here", 0, 3.0); sound.say("pit_in")
 		"pit_out": hud.tell("ALL YOURS", "You steer again", 0, 2.0)
+		"cut": hud.tell("NOT THAT WAY", "Back to where you left the track", 1, 3.0); sound.say("rescue")
 		"no_stop": hud.tell("+%d SECONDS" % n, "You never made your pit stop", 1, 5.0); sound.say("no_stop", true)
 		"orange": hud.tell("YOUR KART IS BROKEN", "Follow the blue signs to the pits", 1, 6.0); sound.say("orange", true)
 		"tyre_warn": hud.tell("%s TYRE IS GOING" % ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][more.tyre], "Go easy on it, or get a new one in the pits", 1, 4.0); if _cool("tyre_warn", 12.0): sound.say("tyre_warn")

@@ -22,6 +22,7 @@ var _load := 0.0
 var _hushed := false
 var _flat := {}
 var _near := 1.0
+var _duck := 1.0          ## The engines make room while somebody talks
 
 static func loop(name: String) -> AudioStreamWAV:
 	var w: AudioStreamWAV = load("res://sound/%s.wav" % name); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = int(w.get_length() * w.mix_rate); return w
@@ -58,9 +59,10 @@ func begin() -> void:
 func update(delta: float, inside: bool) -> void:
 	_speak(delta)
 	if _hushed or race.me == null: return
+	_duck = move_toward(_duck, 0.42 if _voice.playing else 1.0, delta * 3.0)
 	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, s.throttle if s.rpm < KartSim.RPM_MAX else 0.3, delta * 9.0); var rpm := s.rpm
 	if s.engine > 0.4: rpm *= 1.0 - 0.06 * s.engine * maxf(0.0, sin(race.time * 31.0) * sin(race.time * 7.3))
-	var fast := clampf(v / 30.0, 0.0, 1.0); var loud := volume * (0.62 if inside else 0.52) * (0.62 + 0.45 * clampf(rpm / KartSim.RPM_MAX, 0.0, 1.0))     # It gets louder as it revs, and everything else as it gets faster
+	var fast := clampf(v / 30.0, 0.0, 1.0); var loud := _duck * volume * (0.62 if inside else 0.52) * (0.62 + 0.45 * clampf(rpm / KartSim.RPM_MAX, 0.0, 1.0))     # It gets louder as it revs, and everything else as it gets faster
 	for i in REV.size():
 		# Two neighbours overlap, each played faster or slower to fit
 		var low: float = REV[i - 1] if i > 0 else 0.0; var high: float = REV[i + 1] if i < REV.size() - 1 else 99999.0; var w := 0.0
@@ -87,7 +89,7 @@ func update(delta: float, inside: bool) -> void:
 	# All the others together stay well below your own engine, however many are around you
 	var sum := 0.0
 	for r: Racer in _others: sum += pow(clampf(3.0 / maxf(r.sim.pos.distance_to(s.pos), 1.5), 0.0, 1.0), 2.0)
-	_near = lerpf(_near, minf(1.0, 0.75 / sqrt(maxf(sum, 0.01))), minf(delta * 6.0, 1.0)); var theirs := volume * 0.30 * _near
+	_near = lerpf(_near, minf(1.0, 0.75 / sqrt(maxf(sum, 0.01))), minf(delta * 6.0, 1.0)); var theirs := _duck * volume * 0.30 * _near
 	for r: Racer in _others:
 		var o: Array = _others[r]; var q := r.sim.rpm; var hi := clampf((q - 6500.0) / 5000.0, 0.0, 1.0); var on := 0.55 + 0.45 * r.sim.throttle
 		o[0].pitch_scale = clampf(q / 6000.0, 0.4, 2.2); o[1].pitch_scale = clampf(q / 13500.0, 0.4, 1.5); o[0].volume_db = db(theirs * sqrt(1.0 - hi) * on); o[1].volume_db = db(theirs * sqrt(hi) * on)
@@ -123,4 +125,4 @@ func _speak(delta: float) -> void:
 	var next: Array = _queue.pop_front(); var l: Array = next[0]
 	if next[1].is_valid() and not next[1].call(): return
 	var clip: AudioStream = load("res://voice/%s.ogg" % l[0]); _wait = clip.get_length() + 0.35; speaking.emit(l[1], clip.get_length() + 0.9)
-	if voice_on: _voice.stream = clip; _voice.volume_db = db(volume * 1.0); _voice.play()
+	if voice_on: _voice.stream = clip; _voice.volume_db = db(volume * 1.25); _voice.play()

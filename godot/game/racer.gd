@@ -48,6 +48,7 @@ var served := false
 var way: PackedVector2Array      ## The line into or out of the box, and how far and how fast along it
 var way_at := 0.0
 var way_v := 0.0
+var astray := 0.0       ## Seconds next to another part of the track than its own
 var way_max := PackedFloat32Array()     ## The speed for each point of the way
 var way_box := 0.0       ## Metres of it that belong to the box
 var wants_pit := false

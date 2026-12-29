@@ -20,7 +20,7 @@ func _go() -> void:
 	for f in 60 * 60 * 9:
 		await physics_frame
 		if race.phase == Race.OVER or me.finished: break
-		me.ai = brain; if race.phase == Race.GREEN and me.pit == Racer.TRACK: race._think(me, 1.0 / 60)
+		me.ai = brain; if race.phase == Race.GREEN and me.pit == Racer.TRACK: race._think(me, 1.0 / 60); brain.skill = float(o[4])
 		brain.drive(1.0 / 60); me.ai = null; var s := me.sim; var ahead := me.s + 2.4 + s.speed() * 0.34; var goal := t.place(ahead, t.at(t.line, ahead) + brain.offset) - s.pos; var gx := goal.dot(s.basis.x); var gz := goal.dot(-s.basis.z); var bend := -2.0 * gx / maxf(gx * gx + gz * gz, 0.5); var full := clampf(bend / minf(0.40, s.bite * 0.93 / maxf(s.speed() * s.speed(), 1.0)), -1.0, 1.0); line.append([full, s.throttle, s.brake]); var w: Array = line[maxi(line.size() - 7, 0)]
 		var d := was; held -= 1.0 / 60; feel = lerpf(feel, c._asked, 0.14)
 		if held <= 0.0:

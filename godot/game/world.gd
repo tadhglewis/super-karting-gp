@@ -61,7 +61,7 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 	var size := 0
 	for m: Dictionary in it.meshes: size = maxi(size, int(m.i[0] + m.i[1]))
 	for m: Dictionary in it.insts: size = maxi(size, int(m.b[0] + m.b[1]))
-	var raw := FileAccess.get_file_as_bytes("res://world/world.gz").decompress(size, FileAccess.COMPRESSION_GZIP)
+	var raw := FileAccess.get_file_as_bytes("res://world/world.zst").decompress(size, FileAccess.COMPRESSION_ZSTD)
 	walls = it.walls; boxes = it.boxes
 	for p: Array in it.pit: pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
 	_sky(); await wait.call()
@@ -198,7 +198,7 @@ func _block() -> ArrayMesh:
 
 ## Trees with a trunk, branches and sprays of leaves (tools/trees.py)
 func _real(shapes: Dictionary) -> void:
-	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/trees.json")); var raw := FileAccess.get_file_as_bytes("res://world/trees.gz").decompress(int(it.size), FileAccess.COMPRESSION_GZIP)
+	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/trees.json")); var raw := FileAccess.get_file_as_bytes("res://world/trees.zst").decompress(int(it.size), FileAccess.COMPRESSION_ZSTD)
 	var strip: Image = (load("res://art/bark.jpg") as Texture2D).get_image(); if strip.is_compressed(): strip.decompress()
 	strip.convert(Image.FORMAT_RGB8); var layers: Array[Image] = []
 	for i in int(it.bark): var q := strip.get_region(Rect2i(0, i * 512, 512, 512)); q.generate_mipmaps(); layers.append(q)

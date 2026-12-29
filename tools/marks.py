@@ -54,7 +54,7 @@ for x1,n1,x2,n2,k,t in J['walls']:
     cv2.line(tall,tuple(int(v) for v in P(x1,n1)),tuple(int(v) for v in P(x2,n2)),float({0:.62,1:.56,2:.95 if .06<t<.11 else (4 if t<.06 else 0)}[int(k)]),max(int(t*2*S),1))
 for x,n,a,b,ht,g in J['feet']:
     c,t=np.cos(g),np.sin(g); q=[(x+c*u*a/2-t*v*b/2,n+t*u*a/2+c*v*b/2) for u,v in ((-1,-1),(1,-1),(1,1),(-1,1))]; cv2.fillPoly(tall,[np.array([P(*e) for e in q]).round().astype('i4')],float(ht))
-raw=np.frombuffer(__import__('gzip').open(D+'/world/world.gz').read(),'u1'); TR=Image.open(D+'/art/trees.png'); al=np.array(TR)[...,3].astype('f4')/255
+raw=np.frombuffer(__import__('zstandard').ZstdDecompressor().decompress(open(D+'/world/world.zst','rb').read()),'u1'); TR=Image.open(D+'/art/trees.png'); al=np.array(TR)[...,3].astype('f4')/255
 sunv=np.ones((h,w),'f4'); cover=np.zeros((h,w),'f4')
 for m in J['insts']:
     if m['kind']!='tree': continue

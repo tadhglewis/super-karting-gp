@@ -46,4 +46,4 @@ for k,n in enumerate(NAMES):
     out.append(e); print(n,'height',round(top,1),'wood',len(wt),'leaf cards',len(lt)//2)
 Image.fromarray((np.clip(A,0,1)*255).astype('u1')).save(D+'/art/sprays.png')
 B=Image.new('RGB',(512,512*len(pics))); [B.paste(Image.open(p).convert('RGB').resize((512,512),Image.LANCZOS),(0,512*i)) for i,p in enumerate(pics)]; B.save(D+'/art/bark.jpg',quality=88)
-g=gzip.compress(bytes(blob),9,mtime=0); open(D+'/world/trees.gz','wb').write(g); json.dump(dict(size=len(blob),bark=len(pics),trees=out),open(D+'/world/trees.json','w')); print('bytes',len(g),len(pics),'barks')
+g=__import__('zstandard').ZstdCompressor(level=22).compress(bytes(blob)); open(D+'/world/trees.zst','wb').write(g); json.dump(dict(size=len(blob),bark=len(pics),trees=out),open(D+'/world/trees.json','w')); print('bytes',len(g),len(pics),'barks')

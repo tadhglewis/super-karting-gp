@@ -628,7 +628,7 @@ for v in leaf.values(): inst('leaf',v)
 for v in bloom.values(): inst('bloom',v)
 print('long grass',long_,'leaves',sum(map(len,leaf.values())),'flowers',sum(map(len,bloom.values())))
 import gzip
-open(D+'/world/world.gz','wb').write(gzip.compress(bytes(blob),9,mtime=0))
+open(D+'/world/world.zst','wb').write(__import__('zstandard').ZstdCompressor(level=22).compress(bytes(blob)))
 json.dump(dict(gate=gate_,feet=feet,meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels),open(D+'/world/world.json','w'))
 from collections import Counter
 c=Counter(); 

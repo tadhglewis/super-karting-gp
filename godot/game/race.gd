@@ -167,8 +167,12 @@ func _where(r: Racer) -> void:
 	var here := track.locate(r.sim.pos, r.sim.at); var s := fposmod(here.x, track.length); var d := s - r.s
 	if d < -track.length * 0.5: d += track.length
 	elif d > track.length * 0.5: d -= track.length
-	if r.who != Racer.REMOTE and d > 45.0 and r.pit == Racer.TRACK:   # Went straight across the grass to a later part
-		if not r.finished and phase == GREEN: _fine(r, 5, "cut")
+	# Another part of the track is nearer than its own: that counts for nothing, and who stays there is put back where they left. Going wide next to one never moves anyone along the lap
+	if r.who != Racer.REMOTE and absf(d) > 45.0 and r.pit == Racer.TRACK and phase == GREEN and not r.finished:
+		r.astray += 1.0 / 60.0
+		if r.astray > (0.9 if r.sim.ground[2] == Track.ASPHALT else 2.5): rescue(r, "cut")
+		return
+	r.astray = 0.0
 	r.lat = here.y; r.s = s
 	if r.who == Racer.REMOTE: return     # They count their own metres
 	r.done += d
@@ -279,11 +283,11 @@ func _tyre_talk(r: Racer) -> void:
 		_tyre_told[i] = now
 
 ## Two marshals lift the kart back on the track, facing the right way.
-func rescue(r: Racer) -> void:
+func rescue(r: Racer, why := "rescue") -> void:
 	if r.pit != Racer.TRACK: return
-	var s := r.sim; var lat := clampf(r.lat, -track.half_r[s.at] + 0.8, track.half_l[s.at] - 0.8); s.reset(track.place(r.s, lat), track.heading(r.s)); r.stuck = 0.0; r.ghost = 2.5; r.spun = false; r.off_for = 0.0
+	var s := r.sim; var i := int(r.s / track.step) % track.half_l.size(); var lat := clampf(r.lat, -track.half_r[i] + 0.8, track.half_l[i] - 0.8); r.astray = 0.0; s.reset(track.place(r.s, lat), track.heading(r.s)); r.stuck = 0.0; r.ghost = 2.5; r.spun = false; r.off_for = 0.0
 	if r.ai: r.ai.offset = lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
-	if r == me: said.emit("rescue", {})
+	if r == me: said.emit(why, {})
 
 func _panels() -> void:
 	var trouble: Array[float] = []
@@ -500,7 +504,7 @@ func _think(r: Racer, delta: float) -> void:
 		var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
 		# Keeps the field together a little, so there is someone to race
 		var pull := 0.0
-		if me and not me.finished and level < 2: pull = clampf((me.done - r.done) / 70.0, -1.0, 1.0) * (0.040 if level == 0 else 0.026)
+		if me and not me.finished and level < 2: var lead := r.done - me.done; pull = clampf(-lead / 70.0, 0.0, 1.0) * (0.040 if level == 0 else 0.026) - clampf(lead / 130.0, 0.0, 1.0) * (0.050 if level == 0 else 0.040) - smoothstep(0.0, 14.0, lead) * (0.024 if level == 0 else 0.016)     # The ones ahead can be caught, one after the other
 		a.skill = [0.865, 0.925, 0.972][level] + 0.018 * sin(r.slot * 2.4) - 0.0015 * r.slot + pull + (0.065 if r.hurry > 0.0 else 0.0) + (0.010 if angry else 0.0) + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
 		var tired := maxf(s.wear[2], s.wear[3])
 		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.55 + 0.25 * a.nerve or r.lap >= laps - 1)) or s.steering > 0.6 or s.bent_axle > 0.7 or (flat and laps - r.lap >= 3)): r.wants_pit = true
