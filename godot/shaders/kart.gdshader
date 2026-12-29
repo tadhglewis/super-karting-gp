@@ -14,8 +14,13 @@ uniform int number = 7;
 uniform float dirt = 0.15;
 uniform float scuff = 0.0;
 uniform float worn = 0.0;
+uniform float twist = 0.0;     // of the front of the frame against the back, radians
+uniform float run = 0.0;       // how far the chain is on its way to the next pair of links
 varying vec4 mat; varying vec3 q; varying flat int kind; varying vec3 tint; varying vec3 qn;
-void vertex() { mat = CUSTOM0; q = CUSTOM1.xyz; kind = int(COLOR.a * 16.0 + 0.5); tint = COLOR.rgb; qn = NORMAL; }
+void vertex() { mat = CUSTOM0; q = CUSTOM1.xyz; kind = int(COLOR.a * 16.0 + 0.5); tint = COLOR.rgb; qn = NORMAL;
+	if (kind == 10) { VERTEX += q * run; q = VERTEX; }
+	else if (distance(VERTEX, q) < 0.002) { float a = twist * clamp((0.447 - q.z) / 1.04, 0.0, 1.25); VERTEX.xy += vec2((q.y - 0.07) * a, -q.x * a); }      // The frame is the only spring a kart has
+}
 // A texture laid on from the three sides, so that nothing needs its own unwrapping
 vec3 around(sampler2D t, vec3 p, vec3 n) { vec3 w = pow(abs(n) + 0.001, vec3(6.0)); w /= w.x + w.y + w.z; return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z; }
 // Yellow plate with a number: at c on the sheet (pixels), w wide, h high
@@ -53,11 +58,11 @@ void fragment() {
 	else if (kind == 7) { vec3 d = around(detail, q * 5.0, nq); float brushed = texture(noise, vec2((q.x + q.y) * 1.1, (q.x - q.y - q.z) * 60.0)).r; c = vec3(0.33, 0.333, 0.34) * (0.62 + 0.62 * brushed); rough = 0.34 + 0.22 * brushed + 0.15 * d.g; metal = 0.75; dusty *= 0.5; }
 	else if (kind == 8) { c = vec3(0.010, 0.012, 0.014); rough = 0.05; spec = 0.6; dusty *= 0.3; }
 	else if (kind == 9) { vec3 d = around(detail, q * 5.0, nq); c = vec3(0.22, 0.225, 0.235) * (0.8 + 0.5 * d.g); rough = 0.28 + 0.3 * d.g; }
-	else if (kind == 10) { float l = step(0.5, fract((q.z + q.y * 0.6) * 62.0)); c = mix(vec3(0.05, 0.045, 0.04), vec3(0.30, 0.27, 0.22), l); rough = 0.4; }
+	else if (kind == 10) { vec3 g = texture(noise, q.zy * 9.0 + q.x * 40.0).rgb; c = mix(vec3(0.20, 0.185, 0.16), vec3(0.42, 0.40, 0.37), g.g); c = mix(c, vec3(0.030, 0.026, 0.022), smoothstep(0.45, 0.75, g.r)); rough = 0.28 + 0.3 * g.b; metal = 0.6; }
 	else if (kind == 11) { vec3 d = around(detail, q * 5.0, nq); float hot = smoothstep(0.30, -0.02, q.z); c = mix(vec3(0.30, 0.285, 0.27), mix(vec3(0.34, 0.20, 0.09), vec3(0.16, 0.15, 0.24), smoothstep(0.35, 0.7, d.g)), hot * 0.7); c = mix(c, vec3(0.15, 0.075, 0.035), smoothstep(0.55, 0.8, d.g + 0.2 * d.r) * 0.75); rough = 0.30 + 0.4 * d.g; metal = 0.85; }
 	else if (kind == 12) { vec3 d = around(detail, q * 7.0, nq); c = vec3(0.50, 0.50, 0.505) * (0.65 + 0.6 * d.g); rough = 0.52 + 0.2 * d.g; metal = 0.45; dusty += 0.1; }
 	else if (kind == 13) { vec3 d = around(detail, q * 4.0, nq); c = vec3(0.62, 0.63, 0.65) * (0.75 + 0.3 * d.g); c = mix(c, c * 1.35, smoothstep(0.4, 0.9, d.r)); rough = 0.26 + 0.3 * d.g; }
-	else if (kind == 14) { vec3 d = around(detail, q * 5.0, nq); c = mix(two, vec3(0.42, 0.43, 0.45), 0.75); c = mix(c, vec3(0.6), smoothstep(0.62, 0.95, d.r) * 0.6); metal = 0.35; rough = 0.2 + 0.25 * d.g; coat = 0.6; }
+	else if (kind == 14) { vec3 d = around(detail, q * 5.0, nq); c = mix(two, vec3(0.42, 0.43, 0.45), 0.94); c = mix(c, vec3(0.6), smoothstep(0.62, 0.95, d.r) * 0.6); metal = 0.35; rough = 0.2 + 0.25 * d.g; coat = 0.6; }
 	else if (kind == 15) { c = mix(vec3(0.62, 0.60, 0.50), vec3(0.50, 0.38, 0.16), smoothstep(0.17, 0.14, q.y) * 0.55); rough = 0.36; dusty += 0.08; }
 	// Oily grit low down and in the corners, dust on what faces up
 	float grit = clamp((smoothstep(0.40, 0.85, n.r * 0.7 + 0.35 * fine.g) + (1.0 - ao) * 0.6) * dusty * (0.25 + 1.0 * low) + dusty * 0.35 * max(nq.y, 0.0) * smoothstep(0.35, 0.75, fine.r), 0.0, 0.75);

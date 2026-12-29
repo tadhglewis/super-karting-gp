@@ -11,9 +11,17 @@ uniform float blister = 0.0;
 uniform float burst = 0.0;     // 1 when it has blown: hanging in rags around the rim
 uniform float dirt = 0.0;
 uniform float spin = 0.0;      // radians per frame
+uniform vec2 down = vec2(-1.0, 0.0);   // the way to the ground, as the wheel sees it (y, z)
+uniform float squash = 0.0;    // how deep it is pressed in, metres
+uniform float push = 0.0;      // how far its foot is dragged sideways, metres
 varying vec3 p; varying vec4 mat; varying float rubber; varying vec3 tint; varying vec3 axis; varying float far;
 float rag(float a) { return 0.5 + 0.28 * sin(a * 5.0 + 1.0) + 0.22 * sin(a * 11.0 + 4.0); }
 void vertex() { p = VERTEX; mat = CUSTOM0; tint = COLOR.rgb; rubber = abs(COLOR.a * 16.0 - 6.0) < 0.5 ? 1.0 : 0.0; axis = (MODELVIEW_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz; far = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	if (rubber > 0.5 && burst < 0.5) {
+		float d = dot(p.yz, down); float rim = radius * 0.55; float wall = smoothstep(rim, radius * 0.98, length(p.yz)); float foot = smoothstep(0.0, radius, d);
+		float over = max(d - (radius - squash) + 0.0004, 0.0); VERTEX.yz -= down * over;
+		float near = smoothstep(radius * 0.45, radius * 0.95, d); VERTEX.x += sign(p.x) * squash * 0.9 * near * (1.0 - smoothstep(0.85, 1.0, wall)) * smoothstep(0.0, 0.3, wall) + push * wall * foot * foot;
+	}
 	if (burst > 0.5 && rubber > 0.5) {     // Fallen flat against the rim, ragged round the edge, with a flap that swings out
 		float d = length(p.yz); float e = rag(atan(p.y, p.z)); float rim = radius * 0.66; float to = d > rim ? rim + (d - rim) * mix(0.34, 0.62, e) : d;
 		VERTEX.yz *= to / max(d, 0.001); VERTEX.x *= 1.0 + 0.16 * smoothstep(rim, radius, d) * e;

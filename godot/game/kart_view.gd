@@ -37,6 +37,11 @@ var _bone: Array[int] = []                       ## Upper arm, forearm, hand and
 var _droop := 0.0
 var _rattle := 0.0
 var _far := false
+var _pedal := Vector2.ZERO    ## Brake and gas, as far as the feet have pressed them
+const COLUMN_FOOT := Vector3(0, 0.1184, -0.5628)          ## Where the plate sits that pulls the track rods
+const COLUMN_WAY := Vector3(0, 0.6672, 0.7449)            ## Up along the steering column
+const LEVER := 0.041
+const SIDEWALL := 60000.0     ## How stiff a tyre is sideways, N/m
 
 func setup(livery: int, style: int, number: int) -> void:
 	if _model == null: _model = load("res://models/kart_fast.scn")
@@ -120,22 +125,24 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	for i in 4:
 		var front := i < 2; var side := -1.0 if i % 2 == 0 else 1.0; var half := (s.width_f if front else s.width_r) * 0.5; var p: Vector3 = spots[i]; p.x = side * half
 		if front: p.y += (s.twist * half - jack) * -side
-		p.y -= s.squash[i] * 0.3 - 0.0
 		var b := Basis(Vector3.UP, s.angle if front else 0.0)
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
 		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)) * (Basis(Vector3.UP, PI) if side < 0.0 else Basis()), p)
+		if distance < 30.0:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
+			var down: Vector3 = wheels[i].basis.inverse() * Vector3.DOWN; var m := tyre_paint[i]; m.set_shader_parameter("down", Vector2(down.y, down.z)); m.set_shader_parameter("squash", s.squash[i]); m.set_shader_parameter("push", clampf(s.g_force.x * s.load[i] / SIDEWALL, -0.02, 0.02) * -side * -1.0)
 	kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
 	blob.position = Vector3(0, -KartSim.height() + 0.022, 0.05); blob.visible = s.pos.y - s.track.land(s.pos.x, s.pos.z) < 0.5
 	_droop = lerpf(_droop, s.bumper, minf(delta * 8.0, 1.0)); var hang := smoothstep(0.35, 1.0, _droop); var buzz := s.shake * 0.010 * sin(_rattle * 2.1)
 	var fair: Node3D = kart.get_node("fairing"); fair.rotation = Vector3(hang * 0.20 + buzz * (1.0 + 6.0 * hang), hang * 0.10 * s.steering_side, hang * 0.05 * s.steering_side); fair.position = Vector3(0, 0.1 - hang * 0.045, -0.8 + hang * 0.05)
+	fair.transform = _bend(s, -0.8) * fair.transform
+	paint.set_shader_parameter("twist", s.twist); paint.set_shader_parameter("run", fposmod(axle_turned / TAU * 39.0, 1.0))
 	paint.set_shader_parameter("scuff", clampf(s.bumper * 0.6 + s.frame * 0.6 + s.steering * 0.3, 0.0, 1.0))
 	if distance > 60.0: _far = true; return
 	_far = false; _driver(s, delta)
 
 func _driver(s: KartSim, delta: float) -> void:
-	kart.get_node("stub_l").rotation.y = s.angle; kart.get_node("stub_r").rotation.y = s.angle
-	var angle := s.angle * LOCK + s.kick * 0.00004; var turn := Basis(COLUMN, angle); (kart.get_node("steering") as Node3D).basis = turn
+	var angle := s.angle * LOCK + s.kick * 0.00004; var turn := Basis(COLUMN, angle); _linkage(s, angle, delta); (kart.get_node("steering") as Node3D).basis = turn
 	# A driver leans out of the corner, gets thrown about by the bumps, and pushes one shoulder forward to turn the wheel
 	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, s.angle * 1.1, minf(delta * 5.0, 1.0))
 	var o := _rest[0].origin; var jolt := s.shake * 0.006 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.UP, angle * 0.13) * Basis(Vector3.BACK, lean.x) * Basis(Vector3.RIGHT, lean.y + jolt), Vector3.ZERO); b.origin = o - b.basis * o
@@ -173,3 +180,21 @@ static func _frame(way: Vector3, across: Vector3) -> Basis:
 
 ## Where the eyes are, in the world. The neck evens out some of the shaking, as a real one does.
 func eye() -> Vector3: return global_transform * (kart.position + rig.get_bone_global_pose(1) * _rest[1].affine_inverse() * EYE)
+
+## How the frame has twisted at a place along the kart. The shader does the same to every point of the frame and the bodywork.
+func _bend(s: KartSim, z: float) -> Transform3D:
+	var b := Basis(Vector3.BACK, -s.twist * clampf((0.447 - z) / 1.04, 0.0, 1.25)); var o := Vector3(0, 0.07, 0); return Transform3D(b, o - b * o)
+
+## Pedals, and the way from the steering wheel to the front wheels: the column turns a plate, the plate pulls the track rods, and they turn the stub axles.
+func _linkage(s: KartSim, angle: float, delta: float) -> void:
+	_pedal = _pedal.lerp(Vector2(s.brake, s.throttle), minf(delta * 22.0, 1.0)); var ends := [Vector3(-0.395, 0.127, -0.593), Vector3(0.395, 0.127, -0.593)]; var plate := Basis(COLUMN_WAY, angle); var front := _bend(s, -0.593)
+	kart.get_node("pitman").transform = front * Transform3D(plate, COLUMN_FOOT); var hang := Vector3(0, -COLUMN_WAY.z, COLUMN_WAY.y) * LEVER
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0; var q := "l" if i == 0 else "r"; var stub: Node3D = kart.get_node("stub_" + q); stub.transform = front * Transform3D(Basis(Vector3.UP, wheel_angle(s, side)), ends[i])
+		var from := COLUMN_FOOT + plate * (Vector3(side * 0.014, 0, 0) + hang - COLUMN_WAY * 0.010); var arm := Vector3(side * -0.020, -0.016, 0.105); var to: Vector3 = ends[i] + stub.basis * arm; from = front * from
+		var tie: Node3D = kart.get_node("tie_" + q); var was: Vector3 = ends[i] + arm - (COLUMN_FOOT + Vector3(side * 0.014, 0, 0) + hang - COLUMN_WAY * 0.010); tie.transform = Transform3D(Basis(Quaternion(was.normalized(), (to - from).normalized())), from)
+		kart.get_node("pedal_" + q).transform = _bend(s, -0.665) * Transform3D(Basis(Vector3.RIGHT, -0.24 * (_pedal.x if i == 0 else _pedal.y)), Vector3(side * 0.115, 0.062, -0.665))
+	suit.set_shader_parameter("feet", _pedal * 0.24)
+
+## A bent track rod turns one wheel more than the other.
+func wheel_angle(s: KartSim, side: float) -> float: return s.angle + (s.steering * 0.25 if s.steering > 0.2 and side == s.steering_side else 0.0)

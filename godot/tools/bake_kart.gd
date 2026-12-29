@@ -2,9 +2,9 @@ extends SceneTree
 ## godot --headless -s tools/bake_kart.gd: melts the many parts of the Blender kart into a few that draw fast. What each bit is made of goes into the points.
 const KINDS := {paint = 1, grip = 3, suede2 = 4, number = 5, rubber = 6, plate7 = 7, glass8 = 8, seat = 9, chain = 10, pipe = 11, cast = 12, alu = 13, frame = 14, trim = 2, tank = 15}
 const ROUGH := {frame = 0.24, alu = 0.30, steel = 0.20, red = 0.42, trim = 0.52, seat = 0.30, tank = 0.42, dark = 0.6, radiator = 0.5, chain = 0.45, boot = 0.62, grip = 0.88, rim = 0.38, rubber = 0.8, cast = 0.5, pipe = 0.36, hose = 0.3, steel_ = 0.2, thread = 0.8, dash = 0.42, glass8 = 0.05, btn = 0.7, plate7 = 0.33}
-const PARTS := {body = ["chassis", "pod_l", "pod_r", "rear_bumper", "number_rear", "tie_rods"], boots = ["brace", "boots"], axle = ["axle"], fairing = ["fairing"], nassau = ["nassau"], steering = ["steering/steering"], stub_l = ["stub_l"], stub_r = ["stub_r"],
-	wheel_front = ["wheel_front"], wheel_rear = ["wheel_rear"], helmet = ["helmet"], screen = ["screen"], driver = ["rig/Skeleton3D/driver"]}
-const OWN := ["axle", "fairing", "steering", "stub_l", "stub_r", "wheel_front", "wheel_rear", "helmet"]   ## Keep their own middle to turn about
+const PARTS := {body = ["chassis", "pod_l", "pod_r", "rear_bumper", "number_rear"], boots = ["brace", "boots"], axle = ["axle"], fairing = ["fairing"], nassau = ["nassau"], steering = ["steering/steering"], stub_l = ["stub_l"], stub_r = ["stub_r"],
+	wheel_front = ["wheel_front"], wheel_rear = ["wheel_rear"], pedal_l = ["pedal_l"], pedal_r = ["pedal_r"], pitman = ["pitman"], tie_l = ["tie_l"], tie_r = ["tie_r"], chain = ["chain"], helmet = ["helmet"], screen = ["screen"], driver = ["rig/Skeleton3D/driver"]}
+const OWN := ["axle", "fairing", "steering", "stub_l", "stub_r", "wheel_front", "wheel_rear", "helmet", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r"]   ## Keep their own middle to turn about
 func _init() -> void:
 	var kart: Node3D = load("res://models/kart.glb").instantiate(); var out := Node3D.new(); out.name = "Kart"
 	var sk: Skeleton3D = kart.get_node("rig/Skeleton3D"); var s2: Skeleton3D
@@ -18,9 +18,10 @@ func _init() -> void:
 			for i in m.mesh.get_surface_count():
 				var a := m.mesh.surface_get_arrays(i); var sm: StandardMaterial3D = m.mesh.surface_get_material(i); var k := v.size(); var kind: int = KINDS.get(sm.resource_name, 0); var av: PackedVector3Array = a[0]; var col := sm.albedo_color.srgb_to_linear()
 				#print(part, " ", sm.resource_name, " ", sm.albedo_color, " r", sm.roughness, " m", sm.metallic, " ", av.size())
+				var next: PackedVector3Array = m.mesh.surface_get_blend_shape_arrays(i)[0][0] if part == "chain" else PackedVector3Array()     # The same chain two links on
 				for j in av.size():
 					var q := x * av[j]; v.append(q); n.append(x.basis * a[1][j]); var ao: float = a[3][j].r if a[3] else 1.0
-					c.append(Color(col.r, col.g, col.b, kind / 16.0)); uv.append(a[4][j] if a[4] else Vector2.ZERO); var r := q + centre; rest.append_array([r.x, r.y, r.z]); mat.append_array([int(ROUGH.get(sm.resource_name, 0.4) * 255), int(sm.metallic * 255), int(clampf(ao, 0, 1) * 255), 0])
+					c.append(Color(col.r, col.g, col.b, kind / 16.0)); uv.append(a[4][j] if a[4] else Vector2.ZERO); var r := q + centre if part != "chain" else x.basis * (next[j] - av[j]); rest.append_array([r.x, r.y, r.z]); mat.append_array([int(ROUGH.get(sm.resource_name, 0.4) * 255), int(sm.metallic * 255), int(clampf(ao, 0, 1) * 255), 0])
 				for j: int in a[12]: ix.append(j + k)
 				if skin: bones.append_array(a[10]); weights.append_array(a[11])
 		var arr := []; arr.resize(13); arr[0] = v; arr[1] = n; arr[3] = c; arr[4] = uv; arr[6] = mat; arr[7] = rest; arr[12] = ix
