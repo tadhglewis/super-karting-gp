@@ -1,5 +1,5 @@
 """Real browsers racing each other, with the delay of a real connection. First: export.sh Local, the rooms server of Devs Listened on port 9400 with build/local, slow.py 9401 60 and slow.py 9402 90 30.
-python3 friends.py <friends|public|merge|link> <out folder> [address]. With an address, everyone opens that instead. TRACK=1 lets the host of the friends story pick another track, that many further in the row, and SKY=2,4 a rainy night."""
+python3 friends.py <friends|public|merge|link|replay> <out folder> [address]. With an address, everyone opens that instead. TRACK=1 lets the host of the friends story pick another track, that many further in the row, and SKY=2,4 a rainy night."""
 import sys, asyncio, time, os
 from playwright.async_api import async_playwright
 H=os.environ.get('HOST_IP','192.0.2.2')
@@ -50,6 +50,13 @@ async def main():
         elif STORY=='link':      # Ada presses SEND THE LINK, and Ben opens what it copied
             a=await person('Ada',AT(0)); await pick(a,2); await name(a,'Ada'); check(await until(a,"kw.net?.code&&kw.page==='room'"),'a room'); await a.wait_for_timeout(700); await pick(a,1); await a.wait_for_selector('#sheet-link',timeout=8000); await a.wait_for_timeout(500); says=await a.inner_text('#sheet button.main'); link=await a.input_value('#sheet-link'); await a.click('#sheet button.main'); check('copied' in await a.inner_text('#sheet button.main'),f'the panel says: {says}, the link is {link}'); await a.screenshot(path=OUT+'/link.png')
             g=await person('Ben',link+'&kw-debug=blind'); await name(g,'Ben'); check(await until(a,"kw.net.here===2"),'Ben opened it and is in the room')
+        elif STORY=='replay':    # A race to the end, and Ben still watches the replay when the host starts the next one. Takes four minutes
+            a=await person('Ada',AT(0)); await pick(a,2); await name(a,'Ada'); check(await until(a,"kw.net?.code&&kw.page==='room'"),'a room'); g=await person('Ben',AT(1)+'&dl-room='+(await kw(a))['net']['code']); await name(g,'Ben'); await until(a,"kw.net.here===2"); await a.wait_for_timeout(500)
+            await a.keyboard.press('Enter',delay=150); check(all(await asyncio.gather(until(a,green),until(g,green))),'racing')
+            for q in (a,g): await q.keyboard.press('Escape',delay=100)      # Their karts drive themselves
+            check(all(await asyncio.gather(*[until(q,"kw.state==='result'&&kw.phase===3",300) for q in (a,g)])),'over'); await g.wait_for_timeout(600); await g.screenshot(path=OUT+'/result.png'); await pick(g,1); check(await until(g,"kw.state==='replay'",5),'Ben watches the replay'); await g.wait_for_timeout(1500); await g.screenshot(path=OUT+'/replay.png')
+            await a.keyboard.press('Enter',delay=150); check(await until(a,"kw.page==='room'&&kw.state==='menu'",5),'Ada is back in the room'); await a.wait_for_timeout(700); await a.keyboard.press('Enter',delay=150)
+            check(all(await asyncio.gather(until(a,green,30),until(g,green,30))),'both are in the next race'); await g.wait_for_timeout(3000); await same([a,g],'both see the same')
         elif STORY=='merge':     # Two people press PUBLIC RACE in the same moment, so both open a room. After that race they are together. Takes four minutes
             a,g=await asyncio.gather(person('Ada',AT(0)),person('Ben',AT(1))); await asyncio.gather(pick(a,4),pick(g,4)); await asyncio.gather(name(a,'Ada'),name(g,'Ben')); check(all(await asyncio.gather(until(a,green),until(g,green))),'racing'); ka,kg=await kw(a),await kw(g); say('rooms',ka['net']['code'],kg['net']['code'])
             for i in range(110):
@@ -64,4 +71,4 @@ async def main():
             for q,n in ((g,'Ben'),(c,'Cat')): await pick(q,4); await name(q,n); check(await until(q,green,8),n+' races at once')
             await c.wait_for_timeout(3000); codes={(await kw(q))['net']['code'] for q in (a,g,c)}; check(len(codes)==1,f'all in one room {codes}'); await same([a,g,c],'all see the same'); await c.screenshot(path=OUT+'/public.png')
         await b.close(); say('DONE',f'with {len(bad)} FAIL' if bad else 'ok')
-asyncio.run(asyncio.wait_for(main(),280 if STORY=='merge' else 115))
+asyncio.run(asyncio.wait_for(main(),{'merge':280,'replay':400}.get(STORY,115)))

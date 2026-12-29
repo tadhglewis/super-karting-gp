@@ -37,8 +37,10 @@ func _many(m: Mesh, n: int, mat: Material) -> MultiMesh:
 	for i in n: mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -50, 0))); mm.set_instance_color(i, Color(0, 0, 0, 0))
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.custom_aabb = AABB(Vector3(-400, -60, -400), Vector3(800, 120, 800)); mi.material_override = mat; add_child(mi); return mm
 
+static var much := 1.0      ## How much smoke and spray there is. A phone makes do with half: it is slow to work out and slow to draw. Picture sets it
 ## A soft puff, or a solid bit when it does not grow.
 func puff(pos: Vector3, vel: Vector3, size: float, grow: float, life: float, c: Color) -> void:
+	if much < 1.0 and grow > 0.0 and randf() > much: return
 	_p[_pk] = {t = 0.0, life = life, pos = pos, vel = vel, size = size, grow = grow, c = c, seed = randf(), solid = grow == 0.0, floor = track.land(pos.x, pos.z)}; _pk = (_pk + 1) % PUFFS
 
 func sparks(pos: Vector3, hard: float, vel := Vector3.ZERO) -> void:
@@ -75,7 +77,7 @@ func update(full: float, racers: Array[Racer], eye: Vector3) -> void:
 		var s := r.sim; var v := s.speed(); var away := s.pos.distance_to(eye); var delta := full
 		if not _kick.has(r): _kick[r] = 0.0; _dirt[r] = [0.0, 0.0, 0.0, 0.0]
 		if away > SEE: _lift(r); continue
-		if away > 26.0:      # Further off, every second picture is enough
+		if away > (26.0 if much == 1.0 else 8.0):      # Further off, every second picture is enough
 			delta = full * 2.0; if (_slow + r.slot) & 1: continue
 		if (_slow + r.slot) % 6 == 0: _tyres(r, delta * 6.0)
 		var up := track.normal(s.pos.x, s.pos.z) if absf(r.lat) < 7.5 else Vector3.UP; var dirt: Array = _dirt[r]
