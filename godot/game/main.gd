@@ -100,7 +100,7 @@ func _page_ready() -> void: await get_tree().process_frame; await get_tree().pro
 
 func _loading() -> void:
 	var c := CanvasLayer.new(); c.layer = 20; add_child(c); _load = ColorRect.new(); _load.color = Hud.YELLOW; _load.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); c.add_child(_load)
-	var l := Label.new(); l.text = "KERB WEIGHT"; l.add_theme_font_override("font", load("res://fonts/BarlowCondensed-ExtraBoldItalic.ttf")); l.add_theme_font_size_override("font_size", int(minf(get_viewport().get_visible_rect().size.x * 0.13, get_viewport().get_visible_rect().size.y * 0.18))); l.add_theme_color_override("font_color", Hud.INK); l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; _load.add_child(l)
+	var z := get_viewport().get_visible_rect().size; var l := TextureRect.new(); l.texture = load("res://art/logo_ink.svg"); l.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; l.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; l.size = Vector2(minf(z.x * 0.72, z.y * 1.1), z.y); l.position.x = (z.x - l.size.x) * 0.5; _load.add_child(l)
 	var b := ColorRect.new(); b.color = Color(0, 0, 0, 0.18); b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); b.offset_top = -18; _load.add_child(b); _bar = ColorRect.new(); _bar.color = Hud.INK; _bar.size = Vector2(0, 18); b.add_child(_bar)
 
 ## On the web the page shows this same picture on top, from the download on, and this only moves its bar.
@@ -207,7 +207,7 @@ func _show_cam(delta: float) -> void:
 func home() -> void:
 	season.leave()
 	state = "menu"; hud.visible = false; controls.driving = false; show_kart.visible = true; world.air.look(0, null); race.clear(); effects.dots.visible = false; sound.hush(true); sound.quiet(); world.start_lights(3)
-	menu.show_page("home", "KERB WEIGHT", _notice if _notice else "Real karts, a real track, and no suspension."); _notice = ""
+	menu.show_page("home", "", _notice); _notice = ""
 	menu.row("RACE", _solo, true); menu.row("CHANGE THE RACE", _race_page); menu.row("PLAY WITH FRIENDS", func() -> void: _name_then(func() -> void: _wait_page("Opening a room…"); net.open(false))); menu.row("JOIN WITH A CODE", _code); menu.row("PUBLIC RACE", func() -> void: _name_then(func() -> void: _wait_page("Looking for a race…"); await use_track(Track.FIRST); net.open(true)))
 	menu.row("TIME TRIAL", _trial_page); menu.row("CAMPAIGN", seasons.campaign); menu.row("YOUR KART", _garage_page); menu.row("SETTINGS", _settings_page); menu.focus()
 
@@ -262,7 +262,7 @@ func _time_trial() -> void: _trial = true; await _start_alone()
 
 func _send_lap() -> void:
 	if not opt.name: _ask({title = "Your name", text = "Your friend sees it over your ghost.", fields = [{name = "name", label = "Name", value = "", max = 16}], ok = "Go on"}, func(a: Dictionary) -> void: opt.name = a.name; save(); _send_lap()); return
-	var l := ghost.best(); l.name = opt.name; ghost.keep(l); JavaScriptBridge.eval("Sheet.challenge(%s,%s)" % [JSON.stringify(Ghost.text(l)), JSON.stringify("%s did %s in Kerb Weight. Beat it." % [opt.name, Hud.clock(l.time)])])
+	var l := ghost.best(); l.name = opt.name; ghost.keep(l); JavaScriptBridge.eval("Sheet.challenge(%s,%s)" % [JSON.stringify(Ghost.text(l)), JSON.stringify("%s did %s in Super Karting GP. Beat it." % [opt.name, Hud.clock(l.time)])])
 
 func _paste_lap() -> void:
 	_ask({title = "Race a friend's lap", text = "Paste the link or the code they sent you.", fields = [{name = "lap", label = "Link or code", max = 12000}], ok = "Race it"}, func(a: Dictionary) -> void:

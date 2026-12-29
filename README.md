@@ -2,7 +2,7 @@
 
 A realistic go-kart racing game that runs in the browser, made with [Godot](https://godotengine.org) 4.8. It has a kart without suspension whose frame bends, tracks from public laser scans of real places, pit stops, rain, a campaign, and races online with up to 20 karts.
 
-It was called Kerb Weight until December 2026, and the old name is still in some files.
+It was called Kerb Weight until December 2026. The folder with your settings and best laps still has the old name, so that nobody lost theirs.
 
 ## Run it
 

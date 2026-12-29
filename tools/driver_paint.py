@@ -69,13 +69,13 @@ def stamp(t,U,V,mask,w,col,f='ExtraBoldItalic',back=None,pad=.18):   # t a word 
     k=(pu>=0)&(pu<=a.shape[1]-1)&(pv>=0)&(pv<=a.shape[0]-1)&(mask>0); v=cv2.remap(cv2.GaussianBlur(a.astype(np.float32),(0,0),max(.4,a.shape[1]/(w*1500)/2.2)),pu.astype(np.float32),pv.astype(np.float32),cv2.INTER_LINEAR); lay(v*k,*col); H+=v*k*.12
 # made-up sponsors, the same as on the banners round the track
 f=tor&(y>.0); b=tor&(y<.0)
-lay(f*band(z,.345,.058)*(ax<.150),0,0,.045); seam(np.abs(z-.345)-.029,x,f&(ax<.15)); stamp('KERB WEIGHT',-x,z-.345,f,.215,(0,0,.93)); stamp('NOVA TYRES',-(x+.058),z-.283,f&(x<.0),.082,(0,0,.04),'Bold',(0,0,.90)); stamp('LOW SUN',-(x-.064),z-.283,f&(x>0),.072,(0,0,.93),'ExtraBoldItalic',(0,0,.05)); stamp('SLIPSTREAM OIL',-x,z-.225,f,.15,(0,0,.93),'ExtraBoldItalic',(0,0,.05)); stamp('GRIPP',-x,z-.150,f,.105,(0,0,.05),'ExtraBoldItalic',(0,0,.90))
+lay(f*band(z,.345,.058)*(ax<.150),0,0,.045); seam(np.abs(z-.345)-.029,x,f&(ax<.15)); stamp('SUPER KARTING GP',-x,z-.345,f,.215,(0,0,.93)); stamp('NOVA TYRES',-(x+.058),z-.283,f&(x<.0),.082,(0,0,.04),'Bold',(0,0,.90)); stamp('LOW SUN',-(x-.064),z-.283,f&(x>0),.072,(0,0,.93),'ExtraBoldItalic',(0,0,.05)); stamp('SLIPSTREAM OIL',-x,z-.225,f,.15,(0,0,.93),'ExtraBoldItalic',(0,0,.05)); stamp('GRIPP',-x,z-.150,f,.105,(0,0,.05),'ExtraBoldItalic',(0,0,.90))
 # What shows above the seat: a dark yoke over the shoulders with white piping, the name across the shoulder blades, stretch panels beside the arms
 bz=z+.16*ax*ax/.17; lay(b*sm(.512,.514,bz)*(ax<.21),0,0,.045); lay(b*band(bz,.510,.006),0,0,.93); lay(b*band(bz,.502,.007),1,0,0); seam(bz-.506,x,b*1.); seam(ax-.139,z,b*(z<.505)*(z>.40)); seam(x,z,b*(z>.512)); stamp('GRIPP',x,z-.32,b,.13,(0,0,.92),'ExtraBoldItalic',(0,0,.05)); stamp('NOVA TYRES',x,z-.255,b,.15,(0,0,.05),'Bold',(0,0,.9))
 rr=.052
 for t,at,w,c,bk in(('GRIPP',.045,.066,(0,0,.92),(0,0,.045)),('NOVA',.078,.050,(0,0,.05),(0,0,.90)),('LOW SUN',.152,.066,(0,0,.92),None),('SLIPSTREAM',.190,.074,(0,0,.92),None)): stamp(t,a1*rr*-side,-(s1-at),up*(np.abs(a1)<1.2),w,c,'ExtraBoldItalic',bk)
-stamp('KERB WEIGHT',s2-.070,a2*.042*side,fore*(np.abs(a2)<1.2)*(x>0),.085,(0,0,.93)); stamp('KERB WEIGHT',-(s2-.070),a2*.042*-side*-1,fore*(np.abs(a2)<1.2)*(x<0),.085,(0,0,.93))
-for sg,t in((1,'NOVA TYRES'),(-1,'KERB WEIGHT')):      # read from in front of the kart, down the thigh
+stamp('SUPER KARTING GP',s2-.070,a2*.042*side,fore*(np.abs(a2)<1.2)*(x>0),.085,(0,0,.93)); stamp('SUPER KARTING GP',-(s2-.070),a2*.042*-side*-1,fore*(np.abs(a2)<1.2)*(x<0),.085,(0,0,.93))
+for sg,t in((1,'NOVA TYRES'),(-1,'SUPER KARTING GP')):      # read from in front of the kart, down the thigh
     m=leg&(np.sign(x)==sg)&(z>-.30)&(y>.03); stamp(t,-(x-sg*.128),z+.19,m,.074,(0,0,.93),'ExtraBoldItalic',(0,0,.05))
 lay(S*(z>.575)*(ax<.12),0,0,.04)      # balaclava
 for s_,sg in(('L',-1),('R',1)):      # what shows past the gauntlet belongs to the glove
@@ -166,7 +166,7 @@ for k in range(4):
     if k==3:    # bright, with rays at the back
         lay(1.,1,0,0); bk=np.arctan2(hz-.0,(math.pi-at)*.135); rad=np.hypot(hz,(math.pi-at)*.135); lay((np.sin(bk*14)>0)*sm(.030,.032,rad)*sm(.125,.115,rad)*(at>1.7),0,1,0); lay(sm(.030,.028,rad),0,0,.93); lay(sm(.024,.022,rad),0,0,.04); lay(sm(.004,-.004,hz+.075-.02*np.cos(at*2)),0,0,.04); lay(band(hz-.02*np.cos(at*2),-.070,.005),0,0,.93)
         lay(sm(.062,.060,np.hypot(hx*1.1,hy-.02))*(hz>.05)*(np.sin(np.arctan2(hx,hy)*10)>0),0,0,.93)
-    c=(0,0,.93) if k!=0 else (0,0,.05); hw('KERB WEIGHT',0,.068,.125,(0,0,.93)); 
+    c=(0,0,.93) if k!=0 else (0,0,.05); hw('SUPER KARTING GP',0,.068,.125,(0,0,.93)); 
     for sg in(-1,1): hw('NOVA',sg*1.95,-.075,.060,c); hw('LOW SUN',sg*1.15,-.095,.060,c); hw('GRIPP',sg*2.35,.028,.070,(0,0,.93) if k!=1 else (1,0,0)) if k!=3 else None
     common(); n=cv2.resize(np.random.RandomState(k).rand(64,128).astype(np.float32),(W_,h_),interpolation=cv2.INTER_CUBIC); R*=1-.05*n; out.append(np.clip(np.stack([R,G,B**(1/2.2)],-1),0,1))
 Image.fromarray((np.concatenate(out)*255).astype(np.uint8)).save(O+'/driver_helmet.png'); print('helmets painted')

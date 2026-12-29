@@ -6,7 +6,7 @@ python3 - <<'E'
 p='build/preview/index.html'; s=open(p).read()
 s=s.replace('<script src="https://devslistened.tadhglewis.com/sdk/v1/multiplayer.js"></script>','').replace(' src="index.png"','')
 s=s.replace('<script src="sheet.js">','<script src="engine-text.js"></script><script src="sheet.js">')
-s=s.replace('<title>Kerb Weight</title>','<title>Kerb Weight</title>\n<meta name="claude:search" content="A realistic 3D go-kart racing game: a sprint, an endurance race with a pit stop, or practice, against computer drivers on a track traced from a laser scan. Tyre wear, damage, flags and penalties. Keyboard, controller or touch.">')
+s=s.replace('<title>Super Karting GP</title>','<title>Super Karting GP</title>\n<meta name="claude:search" content="A realistic 3D go-kart racing game: a sprint, an endurance race with a pit stop, or practice, against computer drivers on a track traced from a laser scan. Tyre wear, damage, flags and penalties. Keyboard, controller or touch.">')
 s=s.replace('</body>',"""<div id="speed" style="position:fixed;left:8px;bottom:8px;font:14px monospace;color:#fff;background:#000a;padding:4px 8px" hidden></div>
 <script>{ const el = document.getElementById('speed'); if (['#speed', '#watch'].includes(location.hash)) setInterval(() => { const k = window.kw; el.hidden = !k; if (k) el.textContent = `${k.fps} fps, physics ${k.physics} ms, frame ${k.process} ms, draws ${k.draws}, size ${k.scale}, ${k.light ? 'plain' : 'full'}` }, 500) }</script>
 	</body>""")
