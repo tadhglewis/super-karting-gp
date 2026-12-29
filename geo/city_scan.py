@@ -1,16 +1,17 @@
 """A city, first step: from the laser scan (geo/ept.py) and the map (Overture, see download.py) to small files the next steps read.
 python3 geo/city_scan.py <scan.npy> <folder with building.json, segment.json> <out folder>. Metres east and north of the middle."""
-import sys,json,numpy as np
+import sys,json,os,numpy as np
 from scipy.stats import binned_statistic_2d as bs
 from scipy.ndimage import distance_transform_edt as edt,gaussian_filter as gf,maximum_filter,median_filter
-from shapely.geometry import Polygon,Point
+from shapely.geometry import Polygon,Point,box
 from shapely import contains_xy
-P=np.load(sys.argv[1]); IN,OUT=sys.argv[2:4]; LON,LAT=json.load(open(OUT+'/place.json'))['middle']; R=400
+P=np.load(sys.argv[1]); IN,OUT=sys.argv[2:4]; LON,LAT=json.load(open(OUT+'/place.json'))['middle']; R=json.load(open(OUT+'/place.json')).get('reach',400)
 kx,ky=np.cos(np.radians(LAT))*111320,110860; f=lambda c:((c[0]-LON)*kx,(c[1]-LAT)*ky)
 def grid(q,v,r,s): n=int(2*R/r); return bs(q[:,1],q[:,0],v,s,[n,n],[[-R,R]]*2)[0]
 fill=lambda a:a[tuple(edt(np.isnan(a),return_distances=False,return_indices=True))]
-g=P[P[:,4]==2]; H=fill(grid(g,g[:,2],1.,'median')); H=median_filter(H,5); H=gf(H,2.0)
-np.savez_compressed(OUT+'/ground.npz',h=np.round(H,2).astype('f4'))
+g=P[P[:,4]==2]; H=fill(grid(g,g[:,2],1.,'median')); H=median_filter(H,5); H=gf(H,2.0); MORE={}
+if os.path.exists(OUT+'/scan.npz'): z=np.load(OUT+'/scan.npz'); H=z['deck'].astype(float); MORE=dict(bare=z['bare'],level=z['level'])      # Worked out before, with bridges: the road over them, and what lies below
+np.savez_compressed(OUT+'/ground.npz',h=np.round(H,2).astype('f4'),**MORE)
 top=grid(P[P[:,4]!=7],P[P[:,4]!=7][:,2],1.,'max'); top=np.nan_to_num(top,nan=0)-H; np.savez_compressed(OUT+'/tops.npz',h=np.round(np.clip(top,0,99),1).astype('f2'))
 hp=P[(P[:,4]!=2)&(P[:,4]!=7)&(abs(P[:,0])<R)&(abs(P[:,1])<R)]; hp=hp.astype('f8'); hp[:,2]-=H[((hp[:,1]+R)).astype(int).clip(0,2*R-1),((hp[:,0]+R)).astype(int).clip(0,2*R-1)]
 order=np.argsort(hp[:,0]); hp=hp[order]
@@ -19,15 +20,17 @@ for b in json.load(open(IN+'/building.json')):
     for c in ([b['g']['coordinates']] if b['g']['type']=='Polygon' else b['g']['coordinates']):
         q=Polygon([f(p) for p in c[0]]).buffer(0)
         if q.geom_type!='Polygon' or q.area<15: continue
+        if R!=400: q=max(getattr(z:=q.intersection(box(2-R,2-R,R-2,R-2)),'geoms',[z]),key=lambda g:g.area)      # Long houses are cut off at the edge
+        if q.geom_type!='Polygon' or q.area<15: continue
         x0,y0,x1,y1=q.bounds
-        if max(abs(v) for v in q.bounds)>R-2: continue
+        if max(abs(v) for v in q.bounds)>R-1.9: continue
         a,e=np.searchsorted(hp[:,0],[x0,x1]); s=hp[a:e]; s=s[(s[:,1]>y0)&(s[:,1]<y1)]; s=s[contains_xy(q.buffer(-.6),s[:,0],s[:,1])]; s=s[s[:,2]>1.5]
         if len(s)<8: continue
         eave,ridge=np.percentile(s[:,2],[25,92]); q=q.simplify(.35); j0,j1,i0,i1=int(y0+R)-1,int(y1+R)+2,int(x0+R)-1,int(x1+R)+2; roofs[j0:j1,i0:i1]|=contains_xy(q.buffer(1.),xx[j0:j1,i0:i1],yy[j0:j1,i0:i1])
         out.append(dict(p=[[round(v,2) for v in p] for p in list(q.exterior.coords)[:-1]],eave=round(float(eave),1),ridge=round(float(ridge),1),most=round(float(s[:,2].max()),1),name=b.get('name')))
 PL=json.load(open(OUT+'/place.json'))
 if PL.get('setback'):      # Tall houses: `eave` is the height of the roof right behind the front on the lap's streets, and whatever stands well above that is a house of its own on top
-    from shapely.geometry import LineString,box
+    from shapely.geometry import LineString
     from shapely.ops import unary_union
     L=LineString(PL['route']+PL['route'][:1]); T=np.nan_to_num(grid(P[P[:,4]!=7],P[P[:,4]!=7][:,2],1.,'max'))-H; T=median_filter(T,3); more=[]
     for b in out:
