@@ -1,8 +1,8 @@
 # Pictures for the page on Devs Listened
 
-The moving cover in `cover/` and nine screenshots. 04, 08 and 09 are drawn by the game at commit 6c06ea3 with the textures of `tools/cover/art`, the other six at df1818a with the plans in `tools/shots`. To put them on the page, run `node --env-file=.env.production <path>/set-pictures.mjs super-karting-gp` with Node 22 or newer in `convex/` of a devslistened checkout.
+The moving cover in `cover/` and thirteen screenshots. 04, 08 and 09 are drawn by the game at commit 6c06ea3 with the textures of `tools/cover/art`, 01 to 03 and 05 to 07 at df1818a with the plans in `tools/shots`. To put them on the page, run `node --env-file=.env.production <path>/set-pictures.mjs super-karting-gp` with Node 22 or newer in `convex/` of a devslistened checkout.
 
-Four more wait in `screenshots-new/` until Tadhg says yes: Melbourne, San Francisco, Pittsburgh and New Castle, drawn by the game at 64d37e9 with the plans of the same names in `tools/shots`. Move them to `screenshots/` to put them on the page.
+The four from 10 on (Melbourne, San Francisco, Pittsburgh and New Castle) are drawn at 64d37e9 with the plans of those places in `tools/shots`.
 
 To make them again, copy `tools/ad.gd` to `godot/test/` and see `tools/run.sh`. Each `.json` is one race and the moments to keep. The old still cover, which the moving one opens on, is 24 pictures of one moment while the karts move on, averaged by `tools/avg.py`, so the wheels and the kerb blur as in a photo.
 
