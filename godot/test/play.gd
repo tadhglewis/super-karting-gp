@@ -33,6 +33,12 @@ func _go() -> void:
 			await process_frame
 			if main.hud.note != was: was = main.hud.note; print("%.1f  %s / %s" % [main.race.time, was, main.hud.note_sub]); if n < 7: await wait(0.3); await shot("f%d" % n); n += 1
 		print(main._story()); await wait(0.5); await shot("f7")
+	if "feel" in a[1]:     # A burst tyre, a crash and a slide
+		main.opt.races = 9; main.opt.cars = 5; main.opt.camera = 1; main._solo(); var me: Racer = main.race.me; main.race._make_ai(me); while main.race.time < 13.0: await process_frame
+		me.sim.puncture[3] = 1.0; await wait(0.12); await shot("e1"); await wait(0.35); await shot("e2"); await wait(0.8); await shot("e3")
+		main.effects.shards(me.sim.pos + me.sim.basis.x * 0.6, 8.0, main.race.racers); main._hit(me.sim.pos + me.sim.basis.x * 0.6, 8.0, 4, true); await wait(0.1); await shot("e4")
+		me.sim.new_tyre(3); me.ai = null; me.sim.hang = 1.0; me.sim.hang_way = 1.0; for i in 50: me.sim.hang = 1.0; me.sim.hang_way = 1.0; me.sim.steer = 0.5; me.sim.throttle = 0.8; me.sim.calm = 0.6; await process_frame
+		await shot("e5"); print(Engine.time_scale)
 	if "screen" in a[1]:
 		main._solo(); await wait(2.0); RenderingServer.render_loop_enabled = true; for i in 4: await process_frame
 		var v: SubViewport = main.race.me.view.find_children("*", "SubViewport", true, false)[0]; v.get_texture().get_image().save_png(out + "/v.png"); await shot("k1"); main.opt.camera = 1; await shot("k2")

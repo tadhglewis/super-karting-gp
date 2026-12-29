@@ -63,6 +63,8 @@ var kick := 0.0           ## What comes back through the steering wheel
 var shake := 0.0          ## How rough it is, for the camera and the sound
 var kerb := 0.0
 var at := 0               ## Nearest point of the track
+var hang := 0.0           ## 0 to 1: the driver throws the back out on purpose, and holds it there with the steering
+var hang_way := 1.0       ## 1 to the left, -1 to the right
 var tow := 0.0            ## 0 to 1, behind another kart
 # Damage, 0 fine to 1 broken
 var bumper := 0.0         ## The front fairing. From 0.5 it hangs down, and that costs 5 seconds
@@ -139,7 +141,7 @@ func advance(delta: float, steps: int) -> void:
 			Track.PAVED: s = 0.88
 			Track.WATER: s = 0.2; pull += 260.0
 			_: s = 0.42; pull += 62.0
-		mu[i] = (1.98 if i < 2 else 2.30) * s * heat_grip(temp[i]) * wear_grip(wear[i]) * _pressure_grip(i)
+		mu[i] = (1.98 if i < 2 else 2.30) * s * heat_grip(temp[i]) * wear_grip(wear[i]) * _pressure_grip(i) * (1.0 if i < 2 else 1.0 - 0.24 * hang)
 	var up := track.normal(pos.x, pos.z)
 	var lock := 0.40 + 0.02 * (caster - 14.0) * 0.0
 	var aim := steer * lock + steering * steering_side * 0.05
@@ -248,7 +250,10 @@ func advance(delta: float, steps: int) -> void:
 		var local := Vector3(turn.dot(right), turn.dot(top), turn.dot(-ahead)) * iv
 		spin += (right * local.x + top * local.y - ahead * local.z) * dt; spin *= 1.0 - 0.25 * dt
 		if calm > 0.0 and v2 > 3.0 and up.y > 0.5:
-			var ask := clampf(tan(angle) / (A + B) * v2 / (1.0 + v2 * v2 * 0.0016), -23.0 / v2, 23.0 / v2); spin.y += clampf((ask - spin.y) * 16.0, -34.0, 34.0) * calm * dt
+			var ask := clampf(tan(angle) / (A + B) * v2 / (1.0 + v2 * v2 * 0.0016), -23.0 / v2, 23.0 / v2); 
+			if hang > 0.0:     # Turns in further, until the back hangs out as far as a good driver can hold it
+				var out := atan2(vel.dot(right), maxf(vel.dot(ahead), 1.0)) * hang_way; ask = lerpf(ask, hang_way * clampf(17.0 / v2 + (0.31 - out) * 4.5, 0.0, 3.6), minf(hang * 1.3, 1.0))
+			spin.y += clampf((ask - spin.y) * 16.0, -34.0, 34.0) * calm * dt
 		if held: vel.x = 0.0; vel.z = 0.0; spin.y = 0.0; axle = minf(axle, 0.0) if false else 0.0
 		pos += vel * dt
 		var w := spin.length()

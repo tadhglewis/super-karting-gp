@@ -59,7 +59,7 @@ func _draw_puffs(delta: float) -> void:
 		_puffs.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * (s if f < 1.0 else 0.0001)), q.pos)); _puffs.set_instance_color(i, c); _puffs.set_instance_custom_data(i, Color(minf(f, 1.0), q.seed, 1.0 if q.solid else 0.0, (q.pos.y - q.floor) / maxf(s, 0.01) + 0.5))
 
 func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
-	_draw_puffs(delta); _slow += 1
+	_draw_puffs(delta); _roll(delta, racers); _slow += 1
 	for r in racers:
 		var s := r.sim; var v := s.speed(); var away := s.pos.distance_to(eye)
 		if not _kick.has(r): _kick[r] = 0.0; _dirt[r] = [0.0, 0.0, 0.0, 0.0]
@@ -112,9 +112,39 @@ func update(delta: float, racers: Array[Racer], eye: Vector3) -> void:
 		if s.engine > 0.35 and randf() < delta * 16.0 * s.engine: puff(s.pos + s.basis * Vector3(0.45, 0.1, 0.45), s.vel * 0.3 + Vector3(0, 0.9, 0), 0.18, 1.1, 1.5, Color(0.30, 0.31, 0.33, 0.40))
 		if s.bumper > 0.55 and v > 9.0 and randf() < delta * 14.0: puff(s.pos + s.basis * Vector3(0.0, -0.2, -0.95), s.vel * 0.5 + Vector3(randfn(0, 0.8), 1.2, randfn(0, 0.8)), 0.03, 0.0, 0.3, Color(1.0, 0.7, 0.3, 1.0))
 
+## Bits of bodywork in the colours of whoever was there, and a slap of dust.
+func shards(where: Vector3, hard: float, racers: Array[Racer]) -> void:
+	for r in racers:
+		if r.sim.pos.distance_to(where) > 2.2: continue
+		var c: Color = KartView.LIVERIES[r.livery % 12][0].srgb_to_linear()
+		for n in mini(int(hard * 1.6), 14): puff(where + Vector3(randfn(0, 0.15), 0.15, randfn(0, 0.15)), r.sim.vel * randf_range(0.3, 0.9) + Vector3(randfn(0, 2.0), randf_range(1.0, 4.5), randfn(0, 2.0)), randf_range(0.02, 0.07), 0.0, randf_range(1.0, 2.6), c * randf_range(0.5, 1.0))
+	for n in 6: puff(where + Vector3(randfn(0, 0.2), 0.08, randfn(0, 0.2)), Vector3(randfn(0, 1.2), 0.6, randfn(0, 1.2)), 0.22, 1.2, randf_range(0.6, 1.1), Color(0.56, 0.52, 0.45, 0.30))
+
+## What is left of a burst tyre goes its own way: it rolls on down the track, bounces off things, wobbles and falls over.
+var _rings: Array = []
+var _ring_mesh: TorusMesh
+func _loose(at: Vector3, s: KartSim, out: Vector3) -> void:
+	if _ring_mesh == null:
+		_ring_mesh = TorusMesh.new(); _ring_mesh.inner_radius = 0.082; _ring_mesh.outer_radius = 0.139; _ring_mesh.rings = 28; _ring_mesh.ring_segments = 10; var m := StandardMaterial3D.new(); m.albedo_color = Color(0.030, 0.030, 0.032); m.roughness = 0.82; _ring_mesh.material = m
+	var n := MeshInstance3D.new(); n.mesh = _ring_mesh; add_child(n); _rings.append({n = n, pos = at + out * 0.22 + Vector3(0, 0.12, 0), vel = s.vel * 1.04 + out * randf_range(0.8, 1.8) + Vector3(0, randf_range(2.6, 3.8), 0), roll = 0.0, lean = 0.0, t = 0.0, bend = randf_range(-0.25, 0.25), hits = 0})
+	if _rings.size() > 4: _rings.pop_front().n.queue_free()
+
+func _roll(delta: float, racers: Array[Racer]) -> void:
+	for i in range(_rings.size() - 1, -1, -1):
+		var q: Dictionary = _rings[i]; q.t += delta; var flat := Vector3(q.vel.x, 0, q.vel.z); var v := flat.length(); var ground := track.land(q.pos.x, q.pos.z); var lying: bool = q.lean > 1.45
+		if q.t > 25.0: q.n.queue_free(); _rings.remove_at(i); continue
+		q.vel.y -= 9.8 * delta; q.pos += q.vel * delta; var rest := ground + lerpf(0.139, 0.035, clampf(q.lean / 1.5, 0, 1))
+		if q.pos.y < rest: q.pos.y = rest; q.vel.y = -q.vel.y * 0.52 if q.vel.y < -0.7 else 0.0; q.vel -= flat * minf(delta * (4.0 if lying else (0.22 if track.surface(q.pos.x, q.pos.z) in [Track.ASPHALT, Track.KERB, Track.PAVED] else 1.1)), 1.0)
+		q.vel = q.vel.rotated(Vector3.UP, q.bend * delta * (1.0 + q.lean * 3.0)); q.roll += v / 0.139 * delta
+		if v < 3.4: q.lean = move_toward(q.lean, 1.5, delta * (0.5 + q.lean * 3.0))
+		for r in racers:      # Karts knock it on
+			var d: Vector3 = q.pos - r.sim.pos; if d.length() < 0.95 and q.t > 0.4 and q.t - float(q.get("hit", 0.0)) > 0.4: q.hit = q.t; q.vel = r.sim.vel * 0.9 + Vector3(d.x, 0, d.z).normalized() * 3.0 + Vector3(0, randf_range(1.5, 3.5), 0); q.lean = 0.0; q.bend = randf_range(-0.5, 0.5)
+		var ahead := flat / v if v > 0.05 else Vector3.FORWARD; var side := ahead.cross(Vector3.UP); var axis := side.rotated(ahead, q.lean + 0.10 * sin(q.t * 9.0) * clampf(1.5 - q.lean, 0, 1)); var up := axis.cross(ahead).rotated(axis, -q.roll)
+		q.n.transform = Transform3D(Basis(axis.cross(up), axis, -up).orthonormalized().scaled_local(Vector3(1, 1.5, 1)), q.pos)
+
 ## The bang: a ball of dust and rags of rubber in all directions.
 func _burst(at: Vector3, s: KartSim, i: int) -> void:
-	var out := s.basis.x * (-1.0 if i % 2 == 0 else 1.0)
+	var out := s.basis.x * (-1.0 if i % 2 == 0 else 1.0); _loose(at, s, out)
 	for n in 12: puff(at + Vector3(randfn(0, 0.06), 0.12, randfn(0, 0.06)), s.vel * randf_range(0.35, 0.7) + out * randf_range(0.2, 3.0) + Vector3(randfn(0, 0.9), randf_range(0.2, 1.6), randfn(0, 0.9)), 0.22, 1.35, randf_range(0.6, 1.3), Color(0.60, 0.59, 0.57, 0.42))
 	for n in 26: puff(at + Vector3(0, 0.12, 0), s.vel * randf_range(0.4, 1.0) + out * randf_range(-0.6, 4.0) + Vector3(randfn(0, 1.6), randf_range(0.8, 5.0), randfn(0, 1.6)), randf_range(0.02, 0.085), 0.0, randf_range(1.2, 3.0), Color(0.014, 0.014, 0.015, 1.0))
 
@@ -140,7 +170,8 @@ func _mark(key: Array, at: Vector3, up: Vector3, dark: float, mud: float, wide: 
 
 func clear_marks() -> void:
 	for i in marks_max: _marks.set_instance_color(i, Color(0, 0, 0, 0))
-	_last.clear(); _mk = 0; _dirt.clear(); _kick.clear(); _flat.clear()
+	for q: Dictionary in _rings: q.n.queue_free()
+	_rings.clear(); _last.clear(); _mk = 0; _dirt.clear(); _kick.clear(); _flat.clear()
 
 ## Shows each tyre's wear, heat, dirt and speed on the tyre itself.
 func _tyres(r: Racer, delta: float) -> void:

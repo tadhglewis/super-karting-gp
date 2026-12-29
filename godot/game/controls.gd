@@ -29,6 +29,9 @@ var _tilt_ready := false
 var _tilt_hear: JavaScriptObject
 var _shape := {}
 var _soft := 0.0
+var _turned := 0.0        ## Seconds the steering has been well over
+var _braked := false
+var _flick := false       ## The brake came after the steering: throw the back out
 
 func _ready() -> void:
 	layer = 5; _view = Control.new(); _view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _view.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_view); _view.draw.connect(_paint); _view.visible = false
@@ -123,7 +126,7 @@ func read(delta: float, s: KartSim) -> void:
 	# Full lock at speed would only slide the front tyres, so the wheel turns no further than the tyres can use
 	var v := s.speed(); var need := atan(1.04 * (23.0 if help == 0 else 21.0) / maxf(v * v, 12.0)) * (1.0 + v * v * 0.0011) + (0.075 if help == 0 else 0.022); var most := clampf(need / 0.40, 0.12, 1.0)
 	if help == 0: most = lerpf(1.0, most, 0.5)
-	want = clampf(want * sense, -1.0, 1.0) * most
+	var asked := clampf(want * sense, -1.0, 1.0); want = asked * most
 	s.calm = [0.0, 0.6, 1.0][help]
 	if help > 0 and v > 4.0:     # Never turns the front wheels further than their tyres can bite: past that a key held down only ploughs, and the back comes round. In a slide this steers against it, as a practised hand would
 		var ahead := maxf(s.vel.dot(-s.basis.z), 2.0); var goes := atan((-s.vel.dot(s.basis.x) + s.spin.y * KartSim.A) / ahead); var bite := 0.150 if help == 1 else 0.135
@@ -134,6 +137,14 @@ func read(delta: float, s: KartSim) -> void:
 	rate *= lerpf(1.0, 0.62, clampf(v / 30.0, 0.0, 1.0)) if digital else 1.0
 	_soft = lerpf(_soft, want, 1.0 - exp(-delta * (40.0 if digital else 22.0))); steer = move_toward(steer, _soft, rate * delta)
 	gas = move_toward(gas, g, delta * (7.0 if digital or device == TOUCH else 30.0)); brake = move_toward(brake, b, delta * (6.0 if digital or device == TOUCH else 30.0))
+	# Turn in, then tap the brake, and the back steps out. Gas and steering hold it, straightening up lets it grip again
+	if help > 0:
+		_turned = _turned + delta if absf(asked) > 0.55 else 0.0; if b < 0.1: _flick = false
+		elif not _braked and _turned > 0.22: _flick = true
+		_braked = b > 0.1; var start := _flick and b > 0.3 and absf(asked) > 0.55 and v > 7.5
+		s.hang = move_toward(s.hang, 1.0 if start else (0.62 if s.hang > 0.25 and asked * s.hang_way > 0.35 and g > 0.4 and v > 6.0 else 0.0), delta * (3.4 if start else 1.9))
+		if start: s.hang_way = signf(asked)
+	else: s.hang = 0.0
 	var out_b := brake
 	if help > 0:    # Eases off before the rear tyres lock or spin
 		var rear := maxf(s.slip[2], s.slip[3])

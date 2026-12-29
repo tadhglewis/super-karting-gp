@@ -287,7 +287,7 @@ func _physics_process(delta: float) -> void:
 	if me.ai == null and state == "race": controls.read(delta, me.sim)
 	elif state == "paused": me.sim.throttle = 0.0; me.sim.brake = 0.4; me.sim.steer = 0.0
 	race.step(delta)
-	if _learn < 5 and not me.finished and state == "race" and Engine.get_physics_frames() % 12 == 0 and hud.note_for < 0.4: _teach()
+	if _learn < 6 and not me.finished and state == "race" and Engine.get_physics_frames() % 12 == 0 and hud.note_for < 0.4: _teach()
 	if me.finished and not _done_once and me.sim.speed() > 0.0 and state == "race": _done_once = true; opt.races += 1; opt.wins += int(me.place == 1 and not race.practice); opt.last = me.place; save()
 	if race.phase == Race.GREEN and not me.finished and not race.practice:
 		if me.place != _place:
@@ -327,6 +327,8 @@ var _hum := 0.0
 var _head := Vector3.ZERO
 var _tip := Vector2.ZERO
 var _lift := 0.0
+var _jolt := 0.0          ## A knock throws your head about, for a third of a second
+var _jolt_t := 0.0
 
 func _camera(delta: float) -> void:
 	var me := race.me; var v := me.view; var s := me.sim; var speed := s.speed(); var cam_kind: int = opt.camera; var shake: float = opt.shake / 5.0
@@ -348,7 +350,9 @@ func _camera(delta: float) -> void:
 			var b := Basis.looking_at(Vector3(-_basis.z.x, 0, -_basis.z.z).normalized()); if look_back: b = b * Basis(Vector3.UP, PI)
 			var p := v.position + b * Vector3(0, 1.15, 2.9 + speed * 0.018); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p + still + buzz * 0.8 + b * Vector3(0, 0, -_head.z * 0.10) * sway; cam.look_at(v.position + still + Vector3(0, 0.42, 0) - b.z * 2.0); cam.rotate_object_local(Vector3.BACK, _head.x * 0.010 * sway); cam.fov = 62.0 + clampf(speed * 0.45, 0.0, 16.0)
 		2: cam.global_basis = calm * Basis(Vector3.UP, _look * 0.6 + (PI if look_back else 0.0)); cam.position = v.position + kart * Vector3(0, 0.30, -0.62 if not look_back else 1.0) + still + buzz; cam.fov = 86.0
-		3: _orbit += delta * 0.35; var p := v.position + Vector3(sin(_orbit) * 4.2, 1.3, cos(_orbit) * 4.2); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p; cam.look_at(v.position + Vector3(0, 0.3, 0)); cam.fov = 52.0
+		3: _jolt = 0.0; _orbit += delta * 0.35; var p := v.position + Vector3(sin(_orbit) * 4.2, 1.3, cos(_orbit) * 4.2); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p; cam.look_at(v.position + Vector3(0, 0.3, 0)); cam.fov = 52.0
+
+	if _jolt > 0.01: _jolt_t += delta; _jolt *= exp(-delta * 8.0); var j := _jolt * minf(shake, 1.6); cam.rotate_object_local(Vector3.BACK, sin(_jolt_t * 41.0) * 0.050 * j); cam.rotate_object_local(Vector3.RIGHT, -absf(sin(_jolt_t * 29.0)) * 0.045 * j)
 
 func _rumble(delta: float) -> void:
 	_slow -= delta
@@ -385,6 +389,7 @@ func _teach() -> void:
 	elif _learn == 3 and s.tow > 0.45 and v > 12.0: _learn = 4; t = "YOU ARE IN THE TOW"; more = "Less wind here. Stay close, then pull out and go past"
 	elif _learn == 4 and me.lap > 1: _learn = 5; t = "USE THE KERBS"; more = "Two wheels on the red and white is quicker"
 	elif _learn == 3 and me.lap > 1: _learn = 4
+	elif _learn == 5 and me.lap > 1 and v > 12.0 and me.s > track.length * 0.45: _learn = 6; t = "HANG THE BACK OUT"; more = "Turn in first, then tap the brake. Gas and steering hold it"
 	if t: hud.tell(t, more, 0, 2.2 if _learn == 2 else 3.6)
 
 func _pressed(what: String) -> void:
@@ -405,7 +410,10 @@ func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 	var near := clampf(1.0 - where.distance_to(cam.position) / 45.0, 0.0, 1.0)
 	if near > 0.0: sound.shot(["hit_soft", "hit_soft", "hit_hard", "hit_hard", "hit_kart"][kind], clampf(hard / 9.0, 0.08, 1.0) * near, randf_range(0.9, 1.15))
 	if hard > 2.5 and near > 0.0: effects.sparks(where, hard)
+	if hard > 3.5 and near > 0.0: effects.shards(where, hard, race.racers)
 	if mine:
+		_jolt = maxf(_jolt, clampf((hard - 1.0) / 8.0, 0.0, 1.0)); _jolt_t = 0.0
+		if hard > 4.5 and not net.on and _cool("stop", 2.5): Engine.time_scale = 0.25; get_tree().create_timer(0.045 + 0.05 * clampf(hard / 12.0, 0.0, 1.0), true, false, true).timeout.connect(func() -> void: Engine.time_scale = 1.0)     # Everything holds its breath for a blink
 		controls.shake(clampf(hard / 6.0, 0.2, 1.0), clampf(hard / 8.0, 0.2, 1.0), 0.25)
 		if hard > 5.0 and _cool("crash", 14.0): sound.say("crash", true)
 
