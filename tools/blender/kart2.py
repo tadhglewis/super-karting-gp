@@ -3,7 +3,8 @@
 import bpy,bmesh,math,sys,json
 from mathutils import Vector,Matrix
 bpy.ops.wm.open_mainfile(filepath=sys.argv[1]); sc=bpy.context.scene; pi=math.pi; YF,YR=.593,-.447
-COL={'paint':(.8,.05,.04),'trim':(.02,.02,.022),'frame':(.55,.56,.58),'steel':(.62,.63,.65),'dark':(.05,.05,.055),'rubber':(.02,.02,.02),'rim':(.36,.36,.365),'seat':(.33,.34,.36),'red':(.6,.04,.03),'tank':(.75,.74,.68),'plate':(.9,.75,.05),'grip':(.03,.03,.03),'screen':(.02,.05,.03),'helmet':(.9,.9,.9),'visor':(.02,.02,.03),'chain':(.25,.2,.12),'alu':(.75,.76,.78),'radiator':(.12,.12,.13),'suit':(.05,.08,.3),'glove':(.05,.05,.05),'boot':(.04,.04,.045),'number':(.9,.9,.9),'cast':(.42,.42,.43),'pipe':(.30,.26,.22),'hose':(.55,.42,.12)}
+ss0=None
+COL={'paint':(.8,.05,.04),'trim':(.02,.02,.022),'frame':(.55,.56,.58),'steel':(.62,.63,.65),'dark':(.05,.05,.055),'rubber':(.02,.02,.02),'rim':(.36,.36,.365),'seat':(.33,.34,.36),'red':(.6,.04,.03),'tank':(.75,.74,.68),'plate':(.9,.75,.05),'grip':(.03,.03,.03),'screen':(.02,.05,.03),'helmet':(.9,.9,.9),'visor':(.02,.02,.03),'chain':(.25,.2,.12),'alu':(.75,.76,.78),'radiator':(.12,.12,.13),'suit':(.05,.08,.3),'glove':(.05,.05,.05),'boot':(.04,.04,.045),'number':(.9,.9,.9),'cast':(.42,.42,.43),'pipe':(.30,.26,.22),'hose':(.55,.42,.12),'suede2':(.05,.05,.05),'thread':(.80,.79,.75),'plate7':(.62,.63,.64),'dash':(.022,.023,.025),'glass8':(.01,.012,.012),'btn':(.09,.09,.095),'number_w':(.85,.85,.85)}
 def mat(n):
     m=bpy.data.materials.get(n) or bpy.data.materials.new(n); m.use_nodes=True; b=m.node_tree.nodes.get('Principled BSDF')
     if b: b.inputs['Base Color'].default_value=(*COL.get(n,(.5,.5,.5)),1); b.inputs['Roughness'].default_value=.35; b.inputs['Metallic'].default_value=1. if n in('frame','steel','alu','rim','chain','cast','pipe') else 0.
@@ -85,17 +86,97 @@ B.append(tube('brakerod',[(-.12,.66,.13),(-.19,.35,.10),(-.24,-.2,.12)],.003,'st
 tilt=math.atan2(.38,.42); W=Vector((0,.120,.515)); ax=Vector((0,.60,-.72)).normalized(); foot=Vector((0,.60,.085))
 B.append(tube('column',[foot,W+ax*.02],.010,'steel',10,0)); B.append(tube('support',[(-.12,.36,.062),(-.05,.37,.25),(0,.375,.345),(.05,.37,.25),(.12,.36,.062)],.008,'frame',8))
 X=Vector((1,0,0)); U=ax.cross(X).normalized(); U=U if U.z>0 else -U; pt=lambda a,r,h=0:W+X*(math.cos(a)*r)+U*(math.sin(a)*r)+ax*h
-R=[pt(2*pi*i/28,.165*(1-.16*max(0,math.sin(2*pi*i/28)-.80)/.2)) for i in range(28)]
-S=[tube('rim',R,.0145,'grip',12,2,True)]
-for a in(-.05,pi+.05,-pi/2): S.append(tube('spoke',[pt(a,.03,.012),pt(a,.10,.010),pt(a,.158,0)],.009,'alu',8,3))
-S.append(lathe('hub',[(-.006,.0),(-.006,.04),(.012,.045),(.03,.028),(.05,.02)],W,(ax,X,U),'trim',24))
-M=Matrix((X,U,-ax)).transposed(); 
-d=add('dash',[W+M@Vector(q) for q in [(-.062,-.036,.018),(.062,-.036,.018),(.062,.036,.018),(-.062,.036,.018),(-.066,-.040,.0),(.066,-.040,0),(.066,.040,0),(-.066,.040,0)]],[(0,1,2,3),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)],'trim'); S.append(sharp(mod(d,bev(.006,3)),.5))
-sr=add('screen',[W+M@Vector(q) for q in [(-.050,-.026,.0186),(.050,-.026,.0186),(.050,.026,.0186),(-.050,.026,.0186)]],[(0,1,2,3)],'screen'); uvl=sr.data.uv_layers.new(name='UVMap')
-for l,q in zip(uvl.data,[(0,0),(1,0),(1,1),(0,1)]): 
-    vi=sr.data.loops[l.id_data and 0].vertex_index if 0 else None
+# The steering wheel, after close-ups of real ones: a suede grip round a lobed rim, sewn on the inside, a laser-cut plate with four slotted arms, a hub with bolts, and a lap timer between the upper arms
+P3=lambda x,u,h=0:W+X*x+U*u+ax*h
+def lobes(a):     # flat at the bottom, a little flat at the top, round where the hands are
+    a=(a+pi)%(2*pi)-pi; a=a if abs(a)<=pi/2 else math.copysign(pi-abs(a),a); T=[(-pi/2,.139),(-1.32,.143),(-1.08,.157),(-.85,.166),(-.5,.1665),(0,.165),(.5,.164),(.85,.160),(1.2,.1545),(pi/2,.152)]
+    k=max(q for q in range(len(T)-1) if T[q][0]<=a+1e-9); t=(a-T[k][0])/(T[k+1][0]-T[k][0]); t=t*t*(3-2*t); return T[k][1]+(T[k+1][1]-T[k][1])*t
+S=[]; N=144; SG=20; v=[];f=[];uvs=[]; ring=[pt(2*pi*i/N,lobes(2*pi*i/N)) for i in range(N)]
+top=lambda a:abs(((a-pi/2+pi)%(2*pi))-pi)<.62
+def fat(a): q=min(abs(((a+pi)%(2*pi))-pi),abs((a%(2*pi))-pi)); return .0142+.0016*ss0(.62,.40,q)-(.0010 if min(abs(abs(((a-pi/2+pi)%(2*pi))-pi)-.62),9)<.012 else 0)
+ss0=lambda a,b,x:(lambda t:t*t*(3-2*t))(max(0,min(1,(x-a)/(b-a))))
+for i in range(N):
+    a=2*pi*i/N; T=(ring[(i+1)%N]-ring[i-1]).normalized(); o=T.cross(ax); o=o if o.dot(ring[i]-W)>0 else -o; r=fat(a); g=ss0(.62,.40,min(abs(((a+pi)%(2*pi))-pi),abs((a%(2*pi))-pi)))
+    for j in range(SG): b=2*pi*j/SG; w=1+.10*g*max(0,-math.cos(b)); v.append(ring[i]+o*math.cos(b)*r*w+ax*math.sin(b)*r*1.04)
+for part in('grip','suede2'):
+    F=[]; 
+    for i in range(N):
+        if top(2*pi*(i+.5)/N)!=(part=='suede2'): continue
+        for j in range(SG): F.append((i*SG+j,i*SG+(j+1)%SG,((i+1)%N)*SG+(j+1)%SG,((i+1)%N)*SG+j))
+    o=add('rim_'+part,v,F,part); uv=o.data.uv_layers.new(name='UVMap'); 
+    for p in o.data.polygons:
+        i0=min(q//SG for q in p.vertices); wrap=any(q//SG==N-1 for q in p.vertices) and i0==0; j0=min(q%SG for q in p.vertices); wj=any(q%SG==SG-1 for q in p.vertices) and j0==0
+        for li in p.loop_indices: q=o.data.loops[li].vertex_index; i,j=q//SG,q%SG; uv.data[li].uv=((i+(N if wrap and i==0 else 0))/N,(j+(SG if wj and j==0 else 0))/SG)
+    bm=bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm,geom=[q for q in bm.verts if not q.link_faces],context='VERTS'); bm.to_mesh(o.data); bm.free(); S.append(o)
+th=[]; n=176      # stitches: a cross of thread over the seam on the inside, towards the driver
+for i in range(n):
+    a=2*pi*(i+.5)/n
+    if min(abs(((a-q+pi)%(2*pi))-pi) for q in(.66,pi-.66,-.70,pi+.70))<.11: continue      # an arm goes in here
+    T=(pt(a+.01,lobes(a+.01))-pt(a-.01,lobes(a-.01))).normalized(); o=T.cross(ax); c=pt(a,lobes(a)); o=o if o.dot(c-W)>0 else -o; r=fat(a)*1.02
+    q=lambda b,t:c+(-o*math.cos(b)-ax*math.sin(b))*(r*1.03)+T*t
+    for d0,d1 in((-.0022,.0022),(.0022,-.0022)) if i%1==0 else (): th.append(tube('t',[q(.36,d0),q(.60,d0*.0),q(.84,d1)],.00042,'thread',4,0,False,False))
+S+=th
+for sg in(-1,1):    # the seam where two colours meet, sewn round
+    a=pi/2+sg*.62; c=pt(a,lobes(a)); T=(pt(a+.01,lobes(a+.01))-pt(a-.01,lobes(a-.01))).normalized(); o=T.cross(ax)
+    for k in range(24): b=2*pi*k/24; S.append(tube('t',[c+(o*math.cos(b)+ax*math.sin(b))*fat(a+.05)*1.03+T*q for q in(-.0024,.0024)],.0004,'thread',4,0,False,False))
+def cut(n,outer,holes,h,th,m):      # sheet metal cut by a laser, edges broken
+    cu=bpy.data.curves.new(n,'CURVE'); cu.dimensions='2D'; cu.fill_mode='BOTH'; cu.extrude=th/2-.0004; cu.bevel_depth=.0004; cu.bevel_resolution=1
+    for P in[outer]+holes:
+        sp=cu.splines.new('POLY'); sp.points.add(len(P)-1); sp.use_cyclic_u=True
+        for q,(x,y) in zip(sp.points,P): q.co=(x,y,0,1)
+    o=bpy.data.objects.new(n,cu); sc.collection.objects.link(o); bpy.context.view_layer.update(); me=bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o)
+    for q in me.vertices: q.co=P3(q.co.x,q.co.y,h-q.co.z)
+    me.materials.clear(); me.materials.append(mat(m)); o=bpy.data.objects.new(n,me); sc.collection.objects.link(o)
+    bm=bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=1e-5); bmesh.ops.recalc_face_normals(bm,faces=bm.faces); bm.to_mesh(me); bm.free()
+    for p in me.polygons: p.use_smooth=True
+    return sharp(o,.4)
+arms=[.66,pi-.66,pi+.70,2*pi-.70]; O=[]; H=[]
+def rnd(P,r,k=5):
+    out=[]; m=len(P)
+    for i in range(m):
+        a,b,c=Vector(P[i-1]),Vector(P[i]),Vector(P[(i+1)%m]); q=min(r,(a-b).length*.45,(c-b).length*.45); p0,p1=b+(a-b).normalized()*q,b+(c-b).normalized()*q
+        for j in range(k): t=j/(k-1); w=p0*(1-t)**2+b*2*t*(1-t)+p1*t*t; out.append((w.x,w.y))
+    return out
+for i,a in enumerate(arms):
+    d=Vector((math.cos(a),math.sin(a))); s_=Vector((-d.y,d.x)); R1=lobes(a)
+    for r,w in((.050,-.0165),(.105,-.0165),(R1-.004,-.026),(R1-.004,.026),(.105,.0165),(.050,.0165)): O.append(tuple(d*r+s_*w))
+    b=arms[(i+1)%4]+(2*pi if i==3 else 0); m=(a+b)/2; O.append((math.cos(m)*.036,math.sin(m)*.036))
+    for w in(-.0072,.0072): H.append(rnd([tuple(d*r+s_*(w+e+(r-.06)*.10*(1 if w>0 else -1))) for r,e in((.062,-.0036),(.134,-.0042),(.134,.0042),(.062,.0036))],.0036))
+    H.append([tuple(d*.045+s_*0+Vector((math.cos(q),math.sin(q)))*.0032) for q in[-2*pi*z/14 for z in range(14)]])
+S.append(cut('plate',rnd(O,.010),H,.000,.0036,'plate7'))
+for i,a in enumerate(arms):      # the leather runs a little way down each arm and ends in a sewn collar
+    d=X*math.cos(a)+U*math.sin(a); s_=-X*math.sin(a)+U*math.cos(a); R1=lobes(a); sec=[]
+    for r,w,h in((R1-.004,.0285,.0085),(R1-.014,.0265,.0066),(R1-.024,.0225,.0050),(R1-.032,.0205,.0042),(R1-.0325,.0190,.0030)): sec.append([W+d*r+s_*(w*math.copysign(abs(math.cos(q))**.6,math.cos(q)))+ax*(h*math.copysign(abs(math.sin(q))**.7,math.sin(q))) for q in[2*pi*z/20 for z in range(20)]])
+    S.append(sharp(loft('collar',sec,'suede2' if i<2 else 'grip',True,False,1),1.2)); 
+    for z in range(-6,7): S.append(tube('t',[W+d*(R1-.029+q)+s_*(z*.0030)-ax*.0052 for q in(-.0016,.0016)],.0004,'thread',4,0,False,False))
+S.append(lathe('hub',[(.0018,.0),(.0018,.031),(.006,.033),(.014,.033),(.018,.024),(.045,.0165),(.050,.0165)],W,(ax,X,U),'trim',40)); S.append(lathe('hubring',[(-.0018,.020),(-.0034,.0215),(-.0034,.0275),(-.0018,.029)],W,(ax,X,U),'alu',40,.4)); S.append(lathe('hubnut',[(-.0018,.0095),(-.0095,.0095),(-.0110,.0080),(-.0110,.0050),(-.0060,.0048),(-.0060,.0)],W,(ax,X,U),'steel',6,.3))
+def allen(p,r=.0048): return [lathe('al',[(-.0016,r),(-.0044,r),(-.0052,r*.86),(-.0052,r*.50),(-.0024,r*.48),(-.0024,0)],p,(ax,X,U),'steel',18,.5)]
+for k in range(3): a=pi/2+2*pi*k/3; S+=allen(P3(math.cos(a)*.0245,math.sin(a)*.0245,-.0016))
+for a in arms: S+=allen(P3(math.cos(a)*.045,math.sin(a)*.045),.0042)
+# the lap timer: housing with a raised bezel, buttons, shift lights, a name, its bracket and wire
+DU=.066; DH=-.0215; DP=lambda x,u,h=0:P3(x,DU+u,DH+h)
+def slabr(n,w,h,r,zs,m,k=7):      # a rounded box from (depth, how much smaller) pairs
+    sec=[]
+    for z,e in zs: sec.append([DP(x,u,z) for x,u in rnd([(-w+e,-h+e),(w-e,-h+e),(w-e*1.0,h-e),(-w+e*1.0,h-e)],max(r-e*.6,.001),k)])
+    return sharp(loft(n,sec,m,True,True,0),.6)
+S+=[slabr('case',.0660,.0395,.0140,[(.0170,.0040),(.0150,.0005),(.0040,0),(.0010,.0006),(-.0010,.0026)],'dash'),slabr('bezel',.0520,.0300,.0050,[(-.0008,0),(-.0024,.0004),(-.0030,.0012)],'dash')]
+S+=[slabr('glassrim',.0490,.0262,.0030,[(-.0029,0),(-.0031,.0004)],'glass8')]
+for k in range(4): S.append(lathe('btn',[(-.0008,.0052),(-.0018,.0052),(-.0020,.0040),(-.0034,.0038),(-.0038,.0030),(-.0036,0)],DP(.0590,-.021+k*.0130),(ax,X,U),'btn' if k else 'red',18,.6))
+for k in range(4): S.append(lathe('scr',[(-.0006,.0021),(-.0016,.0020),(-.0017,.0012),(-.0008,0)],DP((-1 if k%2 else 1)*.0600,(-1 if k<2 else 1)*.0335),(ax,X,U),'steel',10,.5))
+def text(t,size,x,u,h,m):
+    cu=bpy.data.curves.new('tx','FONT'); cu.body=t; cu.size=size; cu.align_x='CENTER'; cu.align_y='CENTER'; cu.extrude=.0002; cu.resolution_u=2; cu.font=bpy.data.fonts.load('/root/kart/godot/fonts/BarlowCondensed-ExtraBoldItalic.ttf',check_existing=True)
+    o=bpy.data.objects.new('tx',cu); sc.collection.objects.link(o); bpy.context.view_layer.update(); me=bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o)
+    for q in me.vertices: q.co=DP(x+q.co.x,u+q.co.y,h-q.co.z)
+    me.materials.clear(); me.materials.append(mat(m)); o=bpy.data.objects.new('tx',me); sc.collection.objects.link(o); return o
+S.append(text('LAPWISE 6',.0085,0,-.0345,-.0011,'number_w')); S.append(text('MENU',.0036,.0590,-.0285,-.0011,'number_w'))
+S+=[tube('bracket',[DP(sx*.030,-.030,.017),DP(sx*.030,-.048,.0195)],.0045,'alu',8,0) for sx in(-1,1)]
+S.append(tube('dashwire',[DP(-.02,-.036,.012),DP(-.03,-.052,.028),P3(-.022,.004,.034),P3(-.004,-.018,.060),P3(.004,.0,.11)],.0021,'trim',8,6))
+# what lights up: the glass, and six lights over it
+SR=[]; sq=[(-.0480,-.0252),(.0480,-.0252),(.0480,.0252),(-.0480,.0252)]
+sr=add('screen',[DP(x,u,-.00318) for x,u in sq]+[DP(-.030+k*.012+math.cos(q)*.0024,.0345+math.sin(q)*.0024,-.0016) for k in range(6) for q in[2*pi*z/10 for z in range(10)]],[(0,1,2,3)]+[tuple(4+k*10+z for z in range(10)) for k in range(6)],'screen',False); uvl=sr.data.uv_layers.new(name='UVMap')
 for p in sr.data.polygons:
-    for li in p.loop_indices: uvl.data[li].uv=[(0,1),(1,1),(1,0),(0,0)][sr.data.loops[li].vertex_index]
+    for li in p.loop_indices:
+        q=sr.data.loops[li].vertex_index; uvl.data[li].uv=[(0,0),(1,0),(1,.875),(0,.875)][q] if q<4 else (((q-4)//10+.5)/6,.94)
 steer=origin(join('steering_wheel',S),W)
 # ---- seat, tank
 sec=[]
@@ -194,10 +275,10 @@ def fairing():
     o=panel('fairing',S,UV); return o
 fairing=origin(fairing(),(0,.80,.10))
 def nassau():
-    C=curve([(0,.425,.640),(0,.470,.615),(0,.585,.500),(0,.690,.392),(0,.800,.292),(0,.880,.228),(0,.940,.196)],4); W=[(0,.058),(.018,.098),(.05,.126),(.12,.143),(.26,.146),(.40,.138),(.54,.120),(.70,.102),(.86,.092),(1,.098)]; d=arc(C); L=d[-1]; S=[];UV=[]
+    C=curve([(0,.338,.706),(0,.372,.690),(0,.475,.592),(0,.590,.468),(0,.705,.360),(0,.815,.275),(0,.900,.222),(0,.958,.192)],5); W=[(0,.070),(.015,.108),(.04,.134),(.10,.150),(.24,.152),(.38,.143),(.52,.124),(.68,.108),(.86,.108),(1,.126)]; d=arc(C); L=d[-1]; S=[];UV=[]
     for i,c in enumerate(C):
         t=d[i]/L; j=max(k for k in range(len(W)-1) if W[k][0]<=t+1e-9); w=W[j][1]+(W[j+1][1]-W[j][1])*ss(W[j][0],W[j+1][0],t); T=(C[min(i+1,len(C)-1)]-C[max(i-1,0)]).normalized(); n=T.cross(Vector((-1,0,0))).normalized(); n=n if n.z>0 else -n; e=.044+.010*t
-        r=.012*ss(.42,.62,t); P=[(-w,-e),(-w+.004,-.012),(-w*.84,0),(-w*.50,.003+r),(0,.006+r),(w*.50,.003+r),(w*.84,0),(w-.004,-.012),(w,-e)]; q=round_path([Vector((a,0,0))+c+n*b for a,b in P],[0,.006,.008,.01,.2,.01,.008,.006,0],4); S.append(q)
+        r=.016*ss(.36,.62,t); P=[(-w,-e),(-w+.006,-.020),(-w*.80,-.004),(-w*.46,.008+r),(0,.014+r),(w*.46,.008+r),(w*.80,-.004),(w-.006,-.020),(w,-e)]; q=round_path([Vector((a,0,0))+c+n*b for a,b in P],[0,.014,.030,.020,.2,.020,.030,.014,0],4); S.append(q)
         UV.append([(max(4,min(556,280-(p.x)*1700)),1124+t*916) for p in q])
     return panel('nassau',S,UV,thick=.004,cap=False)
 nas=nassau()
@@ -291,7 +372,7 @@ place=[(wf,(-.5,YF,.127)),(wr,(-.5925,YR,.1395))]; copies=[]
 for o,p in place:
     o.location=p; c=o.copy(); sc.collection.objects.link(c); c.location=(-p[0],p[1],p[2]); copies.append(c)
 g=add('ground',[(-3,-3,0),(3,-3,0),(3,3,0),(-3,3,0)],[(0,1,2,3)],'dark',False)
-sc.render.engine='CYCLES'; sc.cycles.samples=32; w=bpy.data.worlds.new('w'); sc.world=w; w.light_settings.distance=.35
+sc.render.engine='CYCLES'; sc.cycles.samples=128; w=bpy.data.worlds.new('w'); sc.world=w; w.light_settings.distance=.35
 for o in ALL:
     me=o.data; a=me.color_attributes.get('Col') or me.color_attributes.new('Col','BYTE_COLOR','CORNER'); me.color_attributes.active_color=a
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.bake(type='AO',target='VERTEX_COLORS')

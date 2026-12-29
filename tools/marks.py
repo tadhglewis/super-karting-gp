@@ -60,7 +60,7 @@ for m in J['insts']:
     for r in b:
         tx,tn,ht=r[3],-r[11],r[5]; k=int(r[12]+.5)
         if not(-240<tx<100 and -110<tn<230): continue
-        c=al[k//4*512:k//4*512+512,k%4*512:k%4*512+512]; c=cv2.resize(c,(96,96),interpolation=cv2.INTER_AREA)[::-1]   # from the ground up
+        c=al[k//4*640:k//4*640+640,k%4*640:k%4*640+640]; c=cv2.resize(c,(96,96),interpolation=cv2.INTER_AREA)[::-1]   # from the ground up
         q=np.array([-sun[2],sun[0]]); q=np.array([sun[2],sun[0]]); q/=np.linalg.norm(q); q=q*r[13]     # across the light: east, north
         o=np.array(P(tx,tn)); up=np.array([per[0],-per[2]])*ht*S; sd=q*ht*S*.5
         src=np.float32([[0,0],[96,0],[0,96]]); dst=np.float32([o-sd,o+sd,o-sd+up]); lo=np.floor(np.min([o-sd,o+sd,o-sd+up,o+sd+up],0)).astype(int)-1; hi=np.ceil(np.max([o-sd,o+sd,o-sd+up,o+sd+up],0)).astype(int)+2

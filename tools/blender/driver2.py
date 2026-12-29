@@ -114,6 +114,8 @@ for i,d in enumerate(gw):
     for k,w in d.items(): out.vertex_groups[k].add([i],w/t,'REPLACE')
 used=sorted({i for f in faces for i in f}); at=me.attributes.new('tp','FLOAT_VECTOR','POINT')
 for q,i in zip(at.data,used): q.vector=V[i]
+fa=me.attributes.new('fin','FLOAT','POINT')
+for q,v in zip(fa.data,ob.data.vertices): q.value=min(1,sum(g.weight for g in v.groups if re.match(r'finger[2-5]-[123]',names[g.group])))
 import bmesh; bm=bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
 bmesh.ops.delete(bm,geom=[v for v in bm.verts if (hw[v.index]>.97 and V[used[v.index]][2]>.66*1.055) or feet[v.index]>.45],context='VERTS'); 
 bm.to_mesh(me); bm.free()
@@ -134,13 +136,14 @@ co=[v.co.copy() for v in me.vertices]
 for it in range(10):       # muscles and other small shapes do not show through a suit
     co=[c0.lerp(sum((co[j] for j in a),Vector())/len(a),.6*(1-hand[i])) if len(a)>2 else c0 for i,(c0,a) in enumerate(zip(co,adj))]
 tp=[Vector(q.vector) for q in me.attributes['tp'].data]
+fing=[q.value for q in me.attributes['fin'].data]
 def loose(i):
     z=tp[i].z; ax=abs(tp[i].x)
     y=tp[i].y
     if ax>.2*1.055 and z>.25: k=min(1,max(0,(ax-.22)/.40)); return .031*(1-k)+.013*k     # arms: shoulder to wrist
     if z>.10: return .036 if ax<.2 else .034                                              # chest and shoulders
     return .013 if z<-.05 else .018
-for i,v in enumerate(me.vertices): v.co=co[i]+nr[i]*(loose(i)*(1-hand[i])+.0055*hand[i]+.004*(.05<hand[i]<.8))
+for i,v in enumerate(me.vertices): v.co=co[i]+nr[i]*(loose(i)*(1-hand[i])+(.0055+.0028*fing[i])*hand[i]+.004*(.05<hand[i]<.8))
 # split: gloves stay as they are, cloth moves
 cl=out.copy(); cl.data=me.copy(); cl.name='cloth'; sc.collection.objects.link(cl); bpy.context.view_layer.objects.active=cl
 sb=cl.modifiers.new('s','SUBSURF'); sb.levels=1; bpy.ops.object.select_all(action='DESELECT'); cl.select_set(True); bpy.ops.object.modifier_apply(modifier='s')

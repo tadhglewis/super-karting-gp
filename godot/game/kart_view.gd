@@ -29,6 +29,8 @@ var look := 0.0
 var bare_head := false        ## Seen through the helmet: do not draw it
 var display: Label
 var revs: Array[ColorRect] = []
+var lights: Array[ColorRect] = []   ## Over the screen: when to brake for the rev limit
+var small: Array[Label] = []         ## Revs, water, lap
 var blob: MeshInstance3D
 var _rest: Array[Transform3D] = []
 var _bone: Array[int] = []                       ## Upper arm, forearm, hand and the two bones that twist the forearm, left and then right
@@ -41,7 +43,7 @@ func setup(livery: int, style: int, number: int) -> void:
 	kart = _model.instantiate(); add_child(kart); kart.position.y = -KartSim.height()
 	for old: String in ["rig", "helmet", "boots"]:
 		if kart.has_node(old): kart.get_node(old).free()
-	var scr: Node3D = kart.get_node("screen"); scr.owner = null; kart.remove_child(scr); kart.get_node("steering").add_child(scr); scr.position = -WHEEL + COLUMN * 0.006
+	var scr: Node3D = kart.get_node("screen"); scr.owner = null; kart.remove_child(scr); kart.get_node("steering").add_child(scr); scr.position = -WHEEL
 	paint = material(); colour(livery, style, number)
 	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).material_override = paint; (n as MeshInstance3D).lod_bias = 0.7
 	driver_setup(livery, style, number)
@@ -92,16 +94,24 @@ func _blob() -> void:
 ## A small screen on the steering wheel that works: revs, last lap, speed.
 func with_screen() -> void:
 	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).lod_bias = 8.0
-	var v := SubViewport.new(); v.size = Vector2i(300, 100); v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(v)
-	var back := ColorRect.new(); back.color = Color(0.55, 0.66, 0.60); back.size = Vector2(300, 100); v.add_child(back)
-	for i in 10:
-		var c := ColorRect.new(); c.position = Vector2(8 + i * 28.6, 6); c.size = Vector2(26, 14); v.add_child(c); revs.append(c)
-	display = Label.new(); display.add_theme_font_override("font", load("res://fonts/BarlowCondensed-Bold.ttf")); display.add_theme_font_size_override("font_size", 62); display.add_theme_color_override("font_color", Color(0.03, 0.05, 0.05)); display.size = Vector2(300, 84); display.position = Vector2(0, 18); display.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; display.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; v.add_child(display)
-	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_texture = v.get_texture(); m.uv1_scale = Vector3(1, -1, 1); m.uv1_offset = Vector3(0, 1, 0); m.cull_mode = BaseMaterial3D.CULL_DISABLED; kart.get_node("steering/screen").material_override = m
+	# A yellow screen with black digits; the top strip is not seen, its colours go to the six lights over the screen
+	var v := SubViewport.new(); v.size = Vector2i(428, 256); v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(v); var ink := Color(0.05, 0.045, 0.02)
+	var box := func(at: Rect2, c: Color) -> ColorRect: var r := ColorRect.new(); r.color = c; r.position = at.position; r.size = at.size; v.add_child(r); return r
+	var say := func(at: Rect2, size: int, side: int, t: String) -> Label:
+		var l := Label.new(); l.add_theme_font_override("font", load("res://fonts/BarlowCondensed-Bold.ttf")); l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", ink); l.position = at.position; l.size = at.size; l.horizontal_alignment = side; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.text = t; v.add_child(l); return l
+	box.call(Rect2(0, 0, 428, 32), Color.BLACK); box.call(Rect2(0, 32, 428, 224), Color(0.80, 0.70, 0.16))
+	for i in 6: lights.append(box.call(Rect2(i * 71.4, 0, 71, 30), Color.BLACK))
+	for i in 24: revs.append(box.call(Rect2(12 + i * 17.0, 66 - 22.0 * pow(i / 23.0, 1.6), 13, 14 + 22.0 * pow(i / 23.0, 1.6)), ink))
+	for i in 5: say.call(Rect2(4 + i * 98, 80, 30, 18), 17, HORIZONTAL_ALIGNMENT_CENTER, str([0, 4, 8, 12, 16][i]))
+	box.call(Rect2(8, 102, 412, 3), ink); box.call(Rect2(8, 206, 412, 3), ink); box.call(Rect2(142, 208, 3, 46), ink); box.call(Rect2(286, 208, 3, 46), ink)
+	display = say.call(Rect2(0, 102, 428, 106), 104, HORIZONTAL_ALIGNMENT_CENTER, "")
+	say.call(Rect2(14, 210, 40, 44), 18, HORIZONTAL_ALIGNMENT_LEFT, "RPM"); small.append(say.call(Rect2(46, 210, 92, 44), 38, HORIZONTAL_ALIGNMENT_RIGHT, "0")); say.call(Rect2(152, 210, 50, 44), 18, HORIZONTAL_ALIGNMENT_LEFT, "H2O"); small.append(say.call(Rect2(190, 210, 90, 44), 38, HORIZONTAL_ALIGNMENT_RIGHT, "52°")); say.call(Rect2(296, 210, 50, 44), 18, HORIZONTAL_ALIGNMENT_LEFT, "LAP"); small.append(say.call(Rect2(330, 210, 88, 44), 38, HORIZONTAL_ALIGNMENT_RIGHT, "1"))
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_texture = v.get_texture(); m.albedo_color = Color(0.85, 0.85, 0.85); m.cull_mode = BaseMaterial3D.CULL_DISABLED; kart.get_node("steering/screen").material_override = m
 
 func set_revs(rpm: float) -> void:
-	for i in revs.size():
-		var on := rpm > 7000.0 + i * 900.0; revs[i].color = (Color(0.05, 0.8, 0.1) if i < 5 else (Color(0.95, 0.6, 0.0) if i < 8 else Color(0.95, 0.05, 0.02))) if on else Color(0.40, 0.48, 0.44)
+	for i in revs.size(): revs[i].color.a = 1.0 if rpm > i * 16000.0 / 24.0 else 0.10
+	for i in lights.size(): lights[i].color = Color(0.02, 0.02, 0.02) if rpm < 11500.0 + i * 550.0 else (Color(0.1, 1.0, 0.2) if i < 2 else (Color(1.0, 0.75, 0.05) if i < 4 else Color(1.0, 0.08, 0.05)))
+	if not small.is_empty() and Engine.get_process_frames() % 6 == 0: small[0].text = str(int(rpm / 100.0) * 100)
 
 func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	transform = Transform3D(s.basis, s.pos)
@@ -114,7 +124,7 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 		var b := Basis(Vector3.UP, s.angle if front else 0.0)
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
-		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)), p)
+		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)) * (Basis(Vector3.UP, PI) if side < 0.0 else Basis()), p)
 	kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
 	blob.position = Vector3(0, -KartSim.height() + 0.022, 0.05); blob.visible = s.pos.y - s.track.land(s.pos.x, s.pos.z) < 0.5
 	_droop = lerpf(_droop, s.bumper, minf(delta * 8.0, 1.0)); var hang := smoothstep(0.35, 1.0, _droop); var buzz := s.shake * 0.010 * sin(_rattle * 2.1)

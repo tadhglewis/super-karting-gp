@@ -283,7 +283,7 @@ func _process(delta: float) -> void:
 		for r in race.racers:
 			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
 		_camera(delta); effects.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
-		hud.inside = opt.camera == 0 and me.ai == null; me.view.set_revs(me.sim.rpm); if race._frame % 6 == 0 and me.view.display: me.view.display.text = "%d" % int(me.sim.speed() * 3.6) if race.time - me.lap_from > 4.0 or me.last_lap == 0.0 else "%.2f" % me.last_lap
+		hud.inside = opt.camera == 0 and me.ai == null; me.view.set_revs(me.sim.rpm); if race._frame % 30 == 0 and me.view.small.size() > 2: me.view.small[2].text = str(maxi(me.lap, 1)); if race._frame % 6 == 0 and me.view.display: me.view.display.text = "%d" % int(me.sim.speed() * 3.6) if race.time - me.lap_from > 4.0 or me.last_lap == 0.0 else "%.2f" % me.last_lap
 	sound.update(delta, opt.camera == 0); _rumble(delta); _watch_speed(delta)
 
 ## With ?kw-debug in the address, tests can read what goes on, and pick the graphics.

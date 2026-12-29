@@ -334,20 +334,27 @@ if len(ii):
     mesh('water',[[x0,lev+.05,n0],[x0,lev+.05,n1],[x1,lev+.05,n1],[x1,lev+.05,n0]],[[0,1,0]]*4,[(0,0)]*4,[(0,1,2),(0,2,3)])
 # --- trees
 tr=np.array(json.load(open(D+'/data/trees.json'))['trees']); tr=tr[tr[:,3]>2.5]; keep=[]
-gx=edge_gap(tr[:,0],tr[:,1]); tr=tr[gx>2.5]
+FIT=json.load(open(D+'/data/trees_fit.json')); gx=edge_gap(tr[:,0],tr[:,1]); tr=tr[gx>2.5]
 ang=R.random(900)*6.283; rad=R.uniform(385,470,900); ring=np.stack([-70+rad*np.cos(ang),60+rad*np.sin(ang),0*ang,R.uniform(14,24,900)],1); ring[:,2]=land(ring[:,0],ring[:,1])
 tr=np.concatenate([tr,ring]); cells={}
 for x,n,b,h in tr:
     lone=(np.hypot(tr[:,0]-x,tr[:,1]-n)<9).sum()<3
-    k=R.choice([0,1,2,3,4],p=[.17,.17,.17,.14,.35]) if h>9 and not lone else R.choice([4,5,7]); cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h*1.04,(k,R.uniform(.86,1.12),R.uniform(.75,1.15),R.random())))
+    # Carolina woods: tall pines over broad crowns, and young growth that closes the edge of the wood down to the ground
+    k=R.choice([0,1,2,3,4,5,7,6],p=[.13,.13,.13,.06,.17,.16,.16,.06]) if h>11 and not lone else R.choice([4,5,7,8,6])
+    cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x,n,b-.15,0,h/FIT[k][1],(k,R.uniform(.92,1.10),R.uniform(.72,1.18),R.random())))
+    if not lone:
+        for _ in range(2):
+            a=R.random()*6.283; r_=R.uniform(1.5,5.5); x2,n2=x+r_*np.cos(a),n+r_*np.sin(a)
+            if edge_gap(np.array([x2]),np.array([n2]))[0]<4: continue
+            k=int(R.choice([9,10])); h2=R.uniform(2.6,6.0); cells.setdefault((int(x//90),int(n//90)),[]).append(xf(x2,n2,float(land(x2,n2))-.25,0,h2/FIT[k][1],(k,R.uniform(.95,1.3),R.uniform(.62,1.0),R.random())))
 for v in cells.values(): inst('tree',v)
 # --- grass that stands up beside the track
 cells={}; cnt=0
 for i in range(N):
     for side in (1,-1):
         w=(L[i] if side>0 else RR[i])+(1.0 if (KL if side>0 else KR)[i]>.4 else .05)
-        for _ in range(30):
-            o=w+R.exponential(2.0)+.10; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
+        for _ in range(52):
+            o=w+R.exponential(2.6)+.06; p=C[i]+LF[i]*side*o+H[i]*R.uniform(-.5,.5); 
             jy,ix_=int((p[1]+80)*4),int((p[0]+215)*4)
             if not(0<=jy<1140 and 0<=ix_<1160) or ground[jy,ix_]!=0: continue
             q=C-p; dd=np.einsum('ij,ij->i',q,q).argmin(); la=((p-C[dd])*LF[dd]).sum()

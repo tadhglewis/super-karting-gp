@@ -9,6 +9,11 @@ adj=[[] for _ in hm.vertices]
 for e in hm.edges: a,b=e.vertices; adj[a].append(b); adj[b].append(a)
 C=[Vector(c) for c in co]
 for it in range(1): C=[c.lerp(sum((C[j] for j in a),Vector())/len(a),.45) if len(a)>2 else c for c,a in zip(C,adj)]     # the threads of the sheet itself do not show
+for sd in 'LR':     # the inside of a bent elbow folds into itself, and shows when the arm stretches: iron it
+    e=Vector(I['elbow'+sd]); near=[(i,min(1,max(0,(.085-(c-e).length)/.03))) for i,c in enumerate(C) if (c-e).length<.085]
+    for it in range(40):
+        new=[(i,C[i].lerp(sum((C[j] for j in adj[i]),Vector())/len(adj[i]),.55*w)) for i,w in near]
+        for i,c in new: C[i]=c
 hm.vertices.foreach_set('co',np.array(C).ravel()); hm.update()
 for v in me.vertices: v.co=C[v.index]
 GROUPS=['body','head']+[a+b for a in('upperarm_','forearm_','hand_') for b in 'LR']

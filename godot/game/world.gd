@@ -91,9 +91,9 @@ func _sky() -> void:
 	env = Environment.new(); var sky := Sky.new(); sky.radiance_size = Sky.RADIANCE_SIZE_64 if light else Sky.RADIANCE_SIZE_256
 	sky.sky_material = shader("sky", {photo = load("res://art/sky.png"), turn = _turn(), gain = 0.62, web = 0.0 if big else 1.0}); env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.background_energy_multiplier = 1.0 if big else 1.4142; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.5; env.tonemap_agx_white = 8.0; env.tonemap_agx_contrast = 1.14
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.95; env.tonemap_agx_white = 9.0; env.tonemap_agx_contrast = 1.16
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.50, 0.60, 0.76); env.fog_density = 0.22; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
-	env.adjustment_enabled = not light; env.adjustment_brightness = 1.0; env.adjustment_contrast = 1.02; env.adjustment_saturation = 1.0
+	env.adjustment_enabled = false     # In the web renderer this cuts every highlight off at 1 before the tone curve (test/tone.gd)
 	if big: rich()
 	var w := WorldEnvironment.new(); w.environment = env; add_child(w)
 

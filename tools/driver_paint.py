@@ -27,7 +27,7 @@ sidep=tor&(ax>.115+.05*np.abs(z-.12)); lay(sidep*1.,0,0,.045)
 lay(tor*sm(.405,.407,z+.10*ax-.0)*1.,0,1,0); lay(tor*band(z+.10*ax,.398,.008),0,0,.9)
 lay(up*1.,0,1,0); sw=np.sin(a1*1.0+s1*9); lay(up*sm(.0,.01,s1-.115-.02*np.cos(a1))*1.,1,0,0); lay(up*band(s1-.02*np.cos(a1),.110,.009),0,0,.9)
 lay(fore*1.,1,0,0); lay(fore*sm(.0,.004,s2-.135+.03*np.cos(a2)),0,0,.82); lay(fore*band(s2+.03*np.cos(a2),.128,.007),0,0,.05)
-ek=sm(-.06,.06,s2); inv=np.where(arm,cv2.GaussianBlur((np.cos(a1)*(1-ek)+np.cos(a2)*ek).astype(np.float32),(0,0),1.5),1.); inner=inv<-.62; lay((arm&inner)*1.,0,0,.05)
+ek=sm(-.06,.06,s2); inv=np.where(arm,cv2.GaussianBlur((np.cos(a1)*(1-ek)+np.cos(a2)*ek).astype(np.float32),(0,0),1.5),1.); crook=arm*sm(.075,.045,np.abs(s2)); inner=(inv<-.62)&(crook<.5); lay((arm&inner)*1.,0,0,.05)
 lay(leg*1.,1,0,0); ca=np.where(z>-.369,np.cos(a3),np.cos(a4)); lay(leg*sm(.62,.64,ca),0,0,.82); lay(leg*sm(.80,.815,ca),0,1,0); lay(leg*sm(-.35,-.38,ca),0,0,.045); lay(leg*sm(-.475,-.479,z+.03*ca),0,0,.05)
 lay((tor&(z<.075)&(z>.045))*1.,0,0,.05)
 # sewing: a groove with a row of stitches at each side
@@ -83,8 +83,12 @@ for s,sg in(('L',-1),('R',1)):
 # boots
 t=reg==2; lay(t*1.,0,0,.04)
 for s,sg in(('L',-1),('R',1)):
-    an=np.array(I['ankle'+s]); d=np.array([sg*.03,.70,.71]); d/=np.linalg.norm(d); sn=np.array([0,.71,-.70]); v=(pos-an)@d; h=(pos-an)@sn; w=px-an[0]; m=t&(px*sg>0); lay(m*sm(.012,.0,h-.04-.25*v)*sm(.03,.035,v),1,0,0); lay(m*band(h-.25*v,.058,.007),0,0,.88); lay(m*band(v,.060,.026)*sm(.062,.058,h),0,0,.07); seam(np.abs(v-.060)-.013,w,m); H+=m*band(v,.060,.026)*1.2; seam(h-.052-.25*v,v,m); seam(v-.125,w,m)
-    for k in range(5): H+=m*(np.abs(w)<.017)*1.6*np.exp(-((v+.004-k*.010)/.0025)**2); B=np.maximum(B,m*(np.abs(w)<.017)*.5*np.exp(-((v+.004-k*.010)/.0022)**2))
+    an=np.array(I['ankle'+s]); d=np.array([sg*.03,.70,.71]); d/=np.linalg.norm(d); sn=np.array([0,.71,-.70]); v=(pos-an)@d; h=(pos-an)@sn; w=px-an[0]; m=t&(px*sg>0); aw=np.abs(w); tong=m*sm(.021,.018,aw)*sm(-.045,-.040,v)*sm(.098,.093,v)*sm(.060,.055,h); sidep=m*sm(.021,.024,aw)*sm(-.02,-.016,v+.3*(h-.03))*sm(.108,.104,v+.25*(h-.03)); toe=m*sm(.128,.131,v-.012*np.cos(aw*50))
+    lay(sidep,0,0,.86); sl=np.sin((v*.8+h)*2*math.pi/.075); lay(sidep*sm(.15,.25,sl),1,0,0); lay(sidep*band(sl,.20,.10,.03),0,0,.05); lay(toe,0,0,.10); lay(m*sm(.060,.063,h)*sm(-.05,-.045,v),0,0,.80); lay(tong,0,0,.055)     # Suede and leather panels, a tongue, a pale edge along the sole
+    seam(aw-.022,v,m*(v>-.04)*(v<.10)*(h<.06)); seam(v-.129+.012*np.cos(aw*50),w,m); seam(h-.058,v,m); H+=toe*.5+sidep*.7
+    for sx in(-1,1):       # crossed laces and their eyelets
+        e=np.abs(((v-sx*w*.42)/.0135+.5)%1-.5)*.0135; lc=tong*sm(.0024,.0017,e)*(np.abs(v-.03)<.062); lay(lc,0,0,.93); H+=lc*2.2
+    ey=m*sm(.0032,.0026,np.hypot(aw-.0235,(((v)/.0135+.5)%1-.5)*.0135))*(np.abs(v-.03)<.062); lay(ey,0,0,.35)
 s=reg==5; lay(s*1.,0,0,.03); H+=s*1.5*np.sign(np.sin(py*2*math.pi/.010))
 br=reg==3; lay(br*1.,0,0,.04); a=np.arctan2(py-I['head'][1],px); H+=br*(nz(500,.6)); lay(br*(np.abs(np.sin(a*7))>.985),0,0,.12)
 # dust and wear
@@ -99,7 +103,7 @@ Image.fromarray(spread(im,ok).astype(np.uint8)).save(O+'/driver_paint.png')
 nm=np.asarray(Image.open(D+'/b_nrm.png').convert('RGB')).astype(np.float32)/127.5-1; bad=(nm[...,2]<.25)|(reg<0); nm[bad]=(0,0,1); ao=cv2.bilateralFilter(np.asarray(Image.open(D+'/b_ao.png').convert('L').resize((N,N),Image.BICUBIC)).astype(np.float32)/255,9,.25,3)
 gx=np.stack([cv2.Sobel(pos[...,i],cv2.CV_32F,1,0,ksize=1,scale=.5) for i in range(3)],-1); m=np.linalg.norm(gx,axis=-1); m=np.clip(cv2.medianBlur(m.astype(np.float32),5),.0002,.004)
 H=np.where(ok>0,H,0).astype(np.float32); H=cv2.GaussianBlur(H,(0,0),.6); dx=cv2.Sobel(H,cv2.CV_32F,1,0,ksize=1,scale=.5)/1000/m; dy=cv2.Sobel(H,cv2.CV_32F,0,1,ksize=1,scale=.5)/1000/m; er=cv2.erode(ok,np.ones((5,5),np.uint8)); dx=np.clip(dx,-1.2,1.2)*er; dy=np.clip(dy,-1.2,1.2)*er
-fx=nm[...,0]/nm[...,2]; fy=nm[...,1]/nm[...,2]; nx=fx*1.15-dx; ny=fy*1.15+dy; q_=np.sqrt(nx*nx+ny*ny)+1e-6; q_=np.minimum(1,.85*np.tanh(q_/.85)/q_); nx=nx*q_; ny=ny*q_; l=np.sqrt(nx*nx+ny*ny+1); shade=np.clip(np.where(S,.45+.55*ao,ao)*(1-.35*np.clip(-cv2.GaussianBlur(H,(0,0),1.2),0,1)),0,1)
+fx=nm[...,0]/nm[...,2]; fy=nm[...,1]/nm[...,2]; nx=fx*1.15-dx; ny=fy*1.15+dy; nx=nx*(1-.85*crook); ny=ny*(1-.85*crook); ao=ao*(1-.8*crook)+.8*crook; q_=np.sqrt(nx*nx+ny*ny)+1e-6; q_=np.minimum(1,.85*np.tanh(q_/.85)/q_); nx=nx*q_; ny=ny*q_; l=np.sqrt(nx*nx+ny*ny+1); shade=np.clip(np.where(S,.45+.55*ao,ao)*(1-.35*np.clip(-cv2.GaussianBlur(H,(0,0),1.2),0,1)),0,1)
 Image.fromarray(spread(np.stack([(nx/l*.5+.5)*255,(ny/l*.5+.5)*255,shade*255],-1),ok).astype(np.uint8)).save(O+'/driver_relief.png'); print('suit painted')
 # ---- helmets
 W_,h_=1024,512; U,V=np.meshgrid((np.arange(W_)+.5)/W_,1-(np.arange(h_)+.5)/h_); th=(U-.5)*2*math.pi; hz=V*.282-.150; at=np.abs(th); out=[]
