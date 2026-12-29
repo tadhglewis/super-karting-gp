@@ -1,0 +1,278 @@
+"""Builds everything that stands in a city. python3 tools/city.py <geo/place> <godot/tracks/place>, after geo/city_scan.py and geo/city.py.
+The road, its kerbs, the start and the paint in the pits come from the same lines as at Mooresville: `part` runs those pieces of tools/world.py. Houses are the real ones: their outlines from the map, their heights from the scan. Writes world/ and art/light.png."""
+import sys,json,os,numpy as np,cv2
+from PIL import Image
+from scipy.interpolate import splprep,splev
+from scipy.spatial import cKDTree,Delaunay
+from shapely.geometry import Polygon,LineString,Point,MultiPolygon,box as rect
+from shapely.ops import unary_union
+from shapely import contains_xy,STRtree
+IN,OUT=sys.argv[1:3]; HERE=os.path.dirname(os.path.abspath(__file__)); D=OUT; R=np.random.default_rng(4); W=json.load(open(IN+'/place.json')); SRC=open(HERE+'/world.py').read()
+def part(a,b): i=SRC.index(a); exec(compile(SRC[i:SRC.index(b,i)],'world.py '+a[:30],'exec'),globals())
+T=json.load(open(D+'/data/track.json')); N=T['n']; LEN=T['length']; road=np.load(IN+'/road.npz'); near,far,ground=road['near'],road['far'],road['ground']; x0,x1,y0,y1=[int(v) for v in T['near'][:4]]
+part('def bil(','HILLS=')
+def land(x,n):
+    x=np.asarray(x,float); n=np.asarray(n,float); a=bil(near,x-x0-.5,n-y0-.5); b=bil(far,(x+400)/4-.5,(n+400)/4-.5); return np.where((x>x0+.5)&(x<x1-.5)&(n>y0+.5)&(n<y1-.5),a,b)
+part('C=np.array(T','def edge_gap')
+LANE=np.array(T['lane']); RT=cKDTree(C)
+def edge_gap(x,n):
+    p=np.stack([np.ravel(x),np.ravel(n)],1).astype(float); dd,i=RT.query(p); lat=((p-C[i])*LF[i]).sum(1); return np.where(dd>12,dd-5,np.where(lat>0,lat-L[i],-lat-RR[i])).reshape(np.shape(x))
+lane=LANE; a0=np.array(T['grid'][:2]); ax=np.array(T['grid'][2:])
+def shift(px,pn,lx,ln): return (ax[0]*(a0[1]-pn)-ax[1]*(a0[0]-px))/(ax[0]*ln-ax[1]*lx)
+part('meshes=[]; insts=[]','# --- the pits'); part('PJ=json.load','TENTS=')
+part('M=N*2; s=np.arange','# --- helpers for things'); part('SOLID=[]','B={1:'); TRACK_TRIS=len(meshes)
+bn=Kit('banner'); st=Kit('steel')
+# --- where the barriers stand: round everything a kart may drive on, road and pits together
+off=lambda k:np.where(k>.3,1.28,.69)
+ring=lambda A:Polygon(A).buffer(0)
+outer,inner=ring(C-LF*(RR+off(KR))[:,None]),ring(C+LF*(L+off(KL))[:,None])
+if outer.area<inner.area: outer,inner=inner,outer
+yard=Polygon(np.vstack([pit[yard0-3:yard1+4]-op[yard0-3:yard1+4]*2,(pit[yard0-3:yard1+4]+op[yard0-3:yard1+4]*8)[::-1]])).buffer(1.5)
+lanes=unary_union([LineString(pit).buffer(HW+.75),LineString(pit2).buffer(HW+.75),yard]); drive=outer.difference(inner).union(lanes).buffer(-.05).buffer(.05); drive=max(drive.geoms,key=lambda g:g.area) if drive.geom_type!='Polygon' else drive
+KK=np.array(T['curv']); bends=[(c[0],c[1],c[3],c[4]) for c in T['corners']]
+def is_tyres(p):      # Old tyres on the outside of the corners, from the turn-in on
+    i=int(RT.query(p)[1]); lat=float((p-C[i])@LF[i])
+    for ap,sg,a,b in bends:
+        d=(i-ap+N//2)%N-N//2
+        if -9<d<26 and lat*sg<0 and near_pit(p)>4.6: return True
+    return False
+rows={'tyres':[],'block':[]}; BAR=[]
+isles=[g for q in drive.interiors for z in [Polygon(q).buffer(-W.get('tips',0)).buffer(W.get('tips',0))] for g in (z.geoms if hasattr(z,'geoms') else [z]) if g.area>3]      # `tips`: how much to blunt a corner between road and pits that sticks out
+for r in [drive.exterior]+[g.exterior for g in isles]:
+    q=np.array(r.coords); q=along(q,1.02); ty=[is_tyres((q[i]+q[i+1])/2) for i in range(len(q)-1)]
+    for i in range(len(q)-1):
+        a,b=q[i],q[i+1]; m=(a+b)/2; d=b-a; an=np.arctan2(d[1],d[0]); BAR.append(m); walls.append([round(float(v),2) for v in (*a,*b)]+[0 if ty[i] else 1,.31 if ty[i] else .24])
+        if ty[i]:
+            for f in (.25,.75): m2=a+d*f; rows['tyres'].append((m2,xf(*(m2+R.normal(0,.012,2)),float(land(*m2))-.02,R.random()*6.3,1,(1 if (i//5)%2 else 0,(i//2)%2,.8+.3*R.random(),R.random()))))
+        else: rows['block'].append((m,xf(*m,float(land(*m))-.01,an,1,(0,i%2,.85+.25*R.random(),R.random()))))
+for k,v in rows.items():
+    c={}
+    for m,row in v: c.setdefault((int(m[0]//60),int(m[1]//60)),[]).append(row)
+    for z in c.values(): inst(k,z)
+BAR=np.array(BAR); BT=cKDTree(BAR); print('barriers',{k:len(v) for k,v in rows.items()},'gaps in the drive area',len(drive.interiors))
+# --- houses, cut back where they would stand on the road
+B=json.load(open(IN+'/buildings.json')); clearing=drive.buffer(.42); line=LineString(np.vstack([C,C[:1]])); houses=[]
+for b in B:
+    p=Polygon(b['p']).buffer(0); near_=p.distance(line)
+    if near_<20: p=p.difference(clearing)
+    for g in (p.geoms if hasattr(p,'geoms') else [p]):
+        if g.area<12 or g.geom_type!='Polygon': continue
+        g=g.simplify(.12 if near_<20 else .8); h=max(b['eave'],b['ridge']-3.2,3.); houses.append(dict(p=g,h=float(h),top=float(max(b['ridge'],h)),near=near_,name=b['name'],most=b['most']))
+print('houses',len(houses)); TREE=STRtree([h['p'] for h in houses]); ALL=[h['p'] for h in houses]
+HUE=[(.80,.62,.42),(.74,.45,.34),(.86,.80,.68),(.52,.62,.60),(.80,.70,.46),(.63,.36,.28),(.70,.72,.66),(.86,.74,.66),(.50,.56,.66),(.78,.52,.44),(.88,.84,.76),(.58,.64,.50),(.55,.30,.24),(.55,.28,.22)]      # Stucco in the colours of the Quarter, and brick
+def floors(h): n=max(1,int(round((h-.6-4.1)/3.7))+1); k=(h-.6)/(4.1+3.7*(n-1)); return n,k
+kits={}
+def kit(mat,p): return kits.setdefault((mat,int(p[0]//110),int(p[1]//110)),Kit(mat))
+GAL=[]; stand=[]; CW=[]
+HUE=W.get('hues',HUE); KNOWN=W.get('known',{})      # Houses with a look of their own, by a part of their name: colour, seed of the windows, gallery or not, towers
+def known(name): return next((v for k,v in KNOWN.items() if k in (name or '')),{})
+def lace(k,a,b,y,hi,v0=0.): w=np.hypot(*(b-a)); k.quad([[a[0],y,a[1]],[b[0],y,b[1]],[b[0],y+hi,b[1]],[a[0],y+hi,a[1]]],[(0,v0),(w,v0),(w,v0+1),(0,v0+1)])
+def wall_face(k,a,b,base,h,col,seed,uvh=None):
+    w=np.hypot(*(b-a)); q=k.k; k.quad([[a[0],base,a[1]],[b[0],base,b[1]],[b[0],base+h,b[1]],[a[0],base+h,a[1]]],[(0,0),(w,0),(w,h),(0,h)],col); k.w=getattr(k,'w',[]); k.w+=[(w,h)]*4
+    for i in range(4): k.c[q+i]=(*col,seed)
+def gallery(a,b,d,o,base,h,seed,g):
+    """A gallery of cast iron over the pavement, on posts where there is room for them, else a balcony."""
+    w=np.hypot(*(b-a)); nf,k=floors(h)
+    if nf<2 or w<4: return
+    m=(a+b)/2; deep=min(g-1.05,2.3); posts=deep>1.05; deep=deep if posts else min(max(g-.35,.8),1.0); lc=kit('lace',m); s=kit('steel',m); con=kit('concrete',m); iron=[(.03,.05,.045),(.025,.025,.03),(.05,.09,.075)][int(seed*97)%3]; e0,e1=a+d*.12,b-d*.12; ww=w-.24
+    for f in range(1,nf):
+        y=base+(4.1+3.7*(f-1))*k+.25; c=(e0+e1)/2+o*deep/2; con.box([c[0],y-.14,c[1]],d,ww,.14,deep,(.42,.40,.37),True); A,B_=e0+o*(deep-.05),e1+o*(deep-.05); lace(lc,A,B_,y,1.02); lace(lc,e0,A,y,1.02); lace(lc,B_,e1,y,1.02)
+        if posts: lace(lc,A,B_,y-.62,.48,2.)
+        else:
+            for u in np.arange(.5,ww,2.4): p=e0+d*u+o*deep*.45; s.box([p[0],y-.55,p[1]],o,deep*.85,.05,.05,iron,True)
+        GAL.append((c,y,d,ww,deep,o))
+    if posts:
+        top=base+(4.1+3.7*(nf-2))*k+.25+3.1; n=max(int(round(ww/2.7)),1)
+        for i in range(n+1): p=e0+d*ww*i/n+o*(deep-.05); s.box([p[0],base-.05,p[1]],d,.075,top-base+.05,.075,iron); stand.append((p[0],p[1]))
+        c=(e0+e1)/2+o*deep/2; r=kit('roof',m); A,B_=e0+o*(deep+.15),e1+o*(deep+.15); r.quad([[A[0],top,A[1]],[B_[0],top,B_[1]],[e1[0],top+.5,e1[1]],[e0[0],top+.5,e0[1]]],col=(.30,.30,.31)); con.box([c[0],top-.06,c[1]],d,ww+.1,.05,deep+.1,(.55,.54,.50),True); lace(lc,e0+o*(deep-.05),e1+o*(deep-.05),top-.62,.56,2.)
+def roof_on(p,z,top,k,col):
+    rise=min(max(top-z,0.),4.5); q=p.exterior; n=max(int(q.length/2.5),4); e=np.array([q.interpolate(i/n,True).coords[0] for i in range(n)]); e=np.vstack([e,np.array(q.coords)[:-1]]); bx=p.bounds; gx,gy=np.meshgrid(np.arange(bx[0]+1,bx[2],2.2),np.arange(bx[1]+1,bx[3],2.2)); g=np.c_[gx.ravel(),gy.ravel()]
+    g=g[contains_xy(p.buffer(-.8),g[:,0],g[:,1])] if len(g) else g; v=np.unique(np.round(np.vstack([e,g]),2),axis=0)
+    if len(v)<4: return
+    t=Delaunay(v).simplices; m=v[t].mean(1); t=t[contains_xy(p,m[:,0],m[:,1])]; ex=p.exterior; hh=np.array([min(ex.distance(Point(q_))*.62,rise) for q_ in v]); X=np.c_[v[:,0],z+hh,v[:,1]]
+    A,B_,C_=X[t[:,0]],X[t[:,1]],X[t[:,2]]; nn=-np.cross(B_-A,C_-A); f=nn[:,1]<0; t[f]=t[f][:,[0,2,1]]; A,B_,C_=X[t[:,0]],X[t[:,1]],X[t[:,2]]; nn=-np.cross(B_-A,C_-A); nn/=np.linalg.norm(nn,axis=1)[:,None]+1e-9
+    P=np.stack([A,B_,C_],1).reshape(-1,3); q0=k.k; k.v+=list(P); k.n+=list(np.repeat(nn,3,0)); k.t+=[np.array([1.,0,0])]*len(P); k.u+=[(u_[0]*.7,u_[2]*.7) for u_ in P]; k.c+=[(*col,1)]*len(P); k.i+=[(q0+3*i,q0+3*i+2,q0+3*i+1) for i in range(len(t))]; k.k+=len(P)      # Seen from above
+fronts=0
+for hi,H_ in enumerate(houses):
+    p=H_['p']; q=np.array(p.exterior.coords)[:-1]
+    if Polygon(q).exterior.is_ccw is False: q=q[::-1]
+    base=float(min(land(q[:,0],q[:,1])))-.15; h=H_['h']; rg=np.random.default_rng(int(abs(q[0,0]*37+q[0,1]*91))); col=HUE[int(rg.integers(len(HUE)))]; col=tuple(np.array(col)*rg.uniform(.85,1.05)); kn=known(H_['name']); church='towers' in kn; seed=float(np.clip(rg.random(),.01,.99))
+    col=tuple(kn.get('col',col)); seed=kn.get('seed',seed)
+    c=q.mean(0); fk=kit('facade',c)
+    for i in range(len(q)):
+        a,b=q[i],q[(i+1)%len(q)]; w=np.hypot(*(b-a))
+        if w<.05: continue
+        d=(b-a)/w; o=np.array([d[1],-d[0]]); wall_face(fk,a,b,base,h+.15,col,seed); m=(a+b)/2
+        if H_['near']<22 and w>3:
+            g=float(edge_gap(*m)); i_=int(RT.query(m)[1]); to=C[i_]-m; to/=np.hypot(*to)+1e-9
+            if g<17 and to@o>.75:
+                mid=m+o*1.2; hit=[j for j in TREE.query(Point(mid)) if ALL[j].contains(Point(mid))]
+                if hit: continue
+                room=min(float(edge_gap(*z)) for z in (a+d*.3,m,b-d*.3)); room=min(room,near_pit(m)-HW-.3)
+                fronts+=1
+                for u,col2 in ((.0,.9),): kit('concrete',m).box([m[0]+o[0]*.09,base+h-.28,m[1]+o[1]*.09],d,w+.1,.34,.22,tuple(np.array(col)*.9+.06),True)
+                if not church and (rg.random()<kn.get('gallery',W.get('gallery',.78))): gallery(a,b,d,o,base+.15,h,seed,room)
+    roof_on(p,base+h+.13,base+H_['top'],kit('roof',c),[(.20,.20,.21),(.26,.22,.20),(.17,.18,.20),(.24,.17,.14)][int(rg.integers(4))]) if H_['near']<120 else roof_on(p.simplify(1.5),base+h+.13,base+h+.5,kit('roof',c),(.2,.2,.21))
+print('street fronts',fronts,'galleries',len(GAL))
+# --- churches: towers along the front, with spires of slate, as high as the scan has them. Each tower: side of the front (-1 to 1), width, then its walls and its tip as parts of the full height (walls 0: just above the eaves)
+for H_ in houses:
+    kn=known(H_['name']); tc=tuple(kn.get('tower',(.80,.76,.66)))
+    if 'towers' not in kn: continue
+    q=np.array(H_['p'].exterior.coords)[:-1]; e=kn['front']; e=np.array(e)/np.hypot(*e); s_=q@e; f=s_.max(); t=np.array([-e[1],e[0]]); fr=q[s_>f-4]; u=fr@t; mid=(u.min()+u.max())/2; wide=u.max()-u.min(); base=float(land(*(e*f+t*mid)))-.1; k=kit('facade',e*f+t*mid); sl=kit('roof',e*f+t*mid); cc=kit('concrete',e*f+t*mid); print(H_['name'],'front',round(wide,1),'high',H_['most'])
+    for x,w,hi_,sp in [(q_[0]*(wide/2-2.7),q_[1],H_['most']*q_[2] if q_[2] else H_['h']+3.5,H_['most']*q_[3]) for q_ in kn['towers']]:
+        c=e*(f-w/2+.35)+t*(mid+x); P=[c+e*i*w/2+t*j*w/2 for i,j in ((1,-1),(1,1),(-1,1),(-1,-1))]
+        if ((P[1]-P[0])[0]*(P[2]-P[1])[1]-(P[1]-P[0])[1]*(P[2]-P[1])[0])<0: P=P[::-1]
+        for i in range(4): wall_face(k,P[i],P[(i+1)%4],base,hi_,tc,.31)
+        for y in (hi_-.4,H_['h']+.6): cc.box([c[0],base+y,c[1]],e,w+.5,.45,w+.5,(.74,.70,.62),True)
+        n8=8; rr=w*.50; an=np.arange(n8)*np.pi/4+np.arctan2(e[1],e[0])+np.pi/8; y=base+hi_
+        for i in range(n8):
+            g=lambda j,r_,y_:[c[0]+r_*np.cos(an[j%n8]),y_,c[1]+r_*np.sin(an[j%n8])]; j=i+1
+            wall_face(k,np.array(g(i,rr*.86,0))[[0,2]],np.array(g(j,rr*.86,0))[[0,2]],y,2.6,tc,.31); sl.quad([g(i,rr,y+2.6),g(j,rr,y+2.6),g(j,.05,base+sp),g(i,.05,base+sp)],col=(.17,.19,.22))
+        st.box([c[0],base+sp-.2,c[1]],e,.07,1.9,.07,(.6,.5,.25)); st.box([c[0],base+sp+1.0,c[1]],t,.8,.07,.07,(.6,.5,.25),True)
+# --- the land, fine beside the road and coarse behind the houses
+ON=np.array([1.,0]); solid_=unary_union([h['p'].buffer(-.3) for h in houses if h['near']<200])
+for X0 in range(x0,x1,60):
+    for Y0 in range(y0,y1,60):
+        V_,NN_,U_,I_=[],[],[],[]; k=0
+        for a in range(X0,min(X0+60,x1),10):
+            for b in range(Y0,min(Y0+60,y1),10):
+                c=(a+5,b+5); d=min(float(edge_gap(*c)),near_pit(c)-3)
+                if d>14 and solid_.contains(rect(a,b,a+10,b+10)): continue
+                sz=1 if d<12 else 5; gx,gy=np.meshgrid(np.arange(a,a+10.1,sz),np.arange(b,b+10.1,sz)); g=edge_gap(gx,gy); z=land(gx,gy)-.045*(1-np.clip((g-.3)/.9,0,1))-np.where(g<-1.2,.25,0)-(.01 if sz>1 else 0)
+                n_=gx.shape[0]; q=np.stack([g[:-1,:-1],g[1:,:-1],g[1:,1:],g[:-1,1:]],-1).max(-1)>-1.6; ix=grid_ix(n_,n_,q); V_.append(np.stack([gx,z,gy],-1).reshape(-1,3)); NN_.append(normals(gx.astype(float),gy.astype(float)).reshape(-1,3)); U_.append(np.stack([gx,gy],-1).reshape(-1,2)); I_.append(ix+k); k+=n_*n_
+        if k: v=np.vstack(V_); mesh('ground',v,np.vstack(NN_),np.vstack(U_),np.vstack(I_),uv2=np.tile([30.,0],(len(v),1)))
+gx,gy=np.meshgrid(np.arange(-400,401,10.),np.arange(-400,401,10.)); inn=(gx>x0)&(gx<x1)&(gy>y0)&(gy<y1); z=land(gx,gy)-np.where(inn,1.,.05); q=np.stack([inn[:-1,:-1],inn[1:,:-1],inn[1:,1:],inn[:-1,1:]],-1).all(-1); mesh('ground',np.stack([gx,z,gy],-1),normals(gx,gy),np.stack([gx,gy],-1).reshape(-1,2),grid_ix(81,81,~q),uv2=np.tile([30.,0],(81*81,1)))
+g_=np.array([-3200,-400,400,3200.]); gx,gy=np.meshgrid(g_,g_); mesh('ground',np.stack([gx,0*gx+float(np.median(far))-.6,gy],-1),np.tile([0,1.,0],(16,1)),np.stack([gx,gy],-1).reshape(-1,2),grid_ix(4,4,~np.eye(3,dtype=bool)[1][None]*~np.eye(3,dtype=bool)[1][:,None] if 0 else np.array([[1,1,1],[1,0,1],[1,1,1]],bool)),uv2=np.tile([30.,0],(16,1)))
+# --- pavements: raised, from the barriers to the houses, along every street the race runs through
+pave=drive.buffer(4.6).difference(drive.buffer(.30)); pave=pave.difference(unary_union([ALL[j] for j in TREE.query(pave)]).buffer(-.1))
+for q in W['grass']: pave=pave.difference(Polygon(q))
+for name_ in W.get('open',[]): pave=pave.difference(Polygon(name_))
+con=Kit('concrete'); nrm_=0
+for g in (pave.geoms if hasattr(pave,'geoms') else [pave]):
+    if g.area<2: continue
+    for cx in range(int(g.bounds[0]//30)*30,int(g.bounds[2])+1,30):
+        for cy in range(int(g.bounds[1]//30)*30,int(g.bounds[3])+1,30):
+            z=g.intersection(rect(cx,cy,cx+30,cy+30))
+            for p in (z.geoms if hasattr(z,'geoms') else [z]):
+                if p.geom_type!='Polygon' or p.area<.5: continue
+                e=np.vstack([np.array(r.segmentize(3.).coords)[:-1] for r in [p.exterior,*p.interiors]]); e=np.unique(np.round(e,2),axis=0)
+                if len(e)<3: continue
+                t=Delaunay(e).simplices; m=e[t].mean(1); t=t[contains_xy(p,m[:,0],m[:,1])]
+                for tri in t:
+                    a,b,c=e[tri]; 
+                    if (b-a)[0]*(c-a)[1]-(b-a)[1]*(c-a)[0]<0: b,c=c,b
+                    con.quad([[v[0],float(land(*v))+.13,v[1]] for v in (a,b,c,c)],[tuple(v*.5) for v in (a,b,c,c)],(.62,.60,.56)); 
+    for r in [g.exterior,*g.interiors]:
+        q=np.array(r.segmentize(3.).coords); q=q if Polygon(q).exterior.is_ccw==(r is g.exterior) else q[::-1]
+        for a,b in zip(q[:-1],q[1:]):
+            if np.hypot(*(b-a))>.05: ha,hb=float(land(*a)),float(land(*b)); con.quad([[a[0],ha-.1,a[1]],[b[0],hb-.1,b[1]],[b[0],hb+.13,b[1]],[a[0],ha+.13,a[1]]],col=(.50,.49,.47))
+# --- the square: lawns behind an iron fence, and the lamps of the Quarter
+lc=Kit('lace'); lamp_=Kit('steel'); gl=Kit('lampglass')
+for qi,q in enumerate(W['grass']):
+    if qi not in W.get('fences',range(99)): continue
+    P=np.array(q,float); 
+    for a,b in zip(P,np.roll(P,-1,0)):
+        s_=along([a,b],3.)
+        for u,v in zip(s_[:-1],s_[1:]):
+            m=(u+v)/2
+            if float(edge_gap(*m))<1.2: continue
+            h=float(land(*m)); lace(lc,u,v,h-.05,1.75,1.); st.box([u[0],h-.05,u[1]],(1,0),.09,1.95,.09,(.03,.035,.035))
+def lantern(p):
+    g=float(land(*p)); G=(.025,.05,.042)
+    for hi_,w in ((.0,.42),(.35,.26),(.9,.16)): lamp_.box([p[0],g+hi_,p[1]],(1,0),w,.9 if hi_>.5 else .55,w,G)
+    lamp_.box([p[0],g+1.7,p[1]],(1,0),.09,2.0,.09,G); lamp_.box([p[0],g+3.55,p[1]],(1,0),.8,.06,.06,G,True); lamp_.box([p[0],g+3.55,p[1]],(0,1),.8,.06,.06,G,True)
+    for dx,dy,y in ((.4,0,3.6),(-.4,0,3.6),(0,.4,3.6),(0,-.4,3.6)): gl.box([p[0]+dx,g+y,p[1]+dy],(1,0),.17,.34,.17,(1,1,1)); lamp_.box([p[0]+dx,g+y+.34,p[1]+dy],(1,0),.21,.07,.21,G)
+    stand.append((float(p[0]),float(p[1])))
+LAMPS=[]
+for sm in np.arange(10,LEN,24.):
+    i=int(sm/LEN*N)%N; k=int(sm//24)%2; 
+    for sd in (1,-1) if k else (-1,1):
+        p=C[i]+LF[i]*sd*((L if sd>0 else RR)[i]+1.45); 
+        if near_pit(p)<4.2 or float(edge_gap(*p))<1.2: continue
+        if any(ALL[j].distance(Point(p))<.45 for j in TREE.query(Point(p).buffer(1.))) or min([np.hypot(p[0]-a,p[1]-b) for a,b in stand[-400:]]+[9])<.6: continue
+        lantern(p); LAMPS.append(p); break
+print('lanterns',len(LAMPS))
+# --- paint in the pit lane, the start, and panels that show the flags
+part('pn=Kit(\'paint\')','# --- start lights'); part('def spot(sm','panels=[]')
+panels=[]
+for sm in range(35,int(LEN)-10,100):
+    for ds,side in ((0,1),(0,-1),(8,1),(-8,-1),(16,1),(-16,-1)):
+        p,h,_=spot(sm+ds,side,1.12); i=int(((sm+ds)%LEN)/LEN*N)%N
+        if near_pit(p)<4.2 or (KL if side>0 else KR)[i]>.1 or float(edge_gap(*p))<.9: continue
+        g=float(land(*p)); st.box([p[0],g-.1,p[1]],h,.08,1.75,.08,(.3,.3,.32)); st.box([p[0]+h[0]*.05,g+1.55,p[1]+h[1]*.05],h,.10,.95,1.05,(.05,.05,.06),True); panels.append([float(p[0]-h[0]*.01),g+2.02,float(p[1]-h[1]*.01),float(h[0]),float(h[1]),float((sm+ds)%LEN)]); break
+# --- boards of made-up sponsors, on the barriers
+for j,sm in enumerate(np.arange(20,LEN,31.)):
+    i=int(sm/LEN*N)%N; sd=1 if j%2 else -1; h=H[i]; o=LF[i]*sd; half=(L if sd>0 else RR)[i]
+    if max(abs(K[(i+np.arange(-6,7))%N]))>1/60: continue
+    p=C[i]+o*(half+.98)
+    if near_pit(p)<5: continue
+    a,b=(p-h*2,p+h*2); g=float(land(*p)); 
+    if np.dot([-(b-a)[1],(b-a)[0]],o)<0: a,b=b,a
+    v0=(j*3%8)/8; bn.quad([[a[0],g+.62,a[1]],[b[0],g+.62,b[1]],[b[0],g+1.42,b[1]],[a[0],g+1.42,a[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)]); a,b=a+o*.03,b+o*.03; bn.quad([[b[0],g+.62,b[1]],[a[0],g+.62,a[1]],[a[0],g+1.42,a[1]],[b[0],g+1.42,b[1]]],[(0,v0+1/8),(1,v0+1/8),(1,v0),(0,v0)])
+    for u in (-1.8,0,1.8): z=p+h*u+o*.05; st.box([z[0],g-.05,z[1]],h,.05,1.5,.05,(.5,.5,.52))
+# --- trees where the scan has them
+FIT=json.load(open(HERE+'/../godot/data/trees_fit.json')); SHAPE={0:0,1:1,4:2,7:3,6:4}; cells={}; close={}; cover=[]; tr=json.load(open(IN+'/trees.json'))
+for x,n,h in tr:
+    p=Point(x,n); g=min(float(edge_gap(x,n)),near_pit((x,n))-HW)
+    if g<1.6 or drive.buffer(1.1).contains(p) or any(ALL[j].distance(p)<.6 for j in TREE.query(p.buffer(1.))): continue
+    k=int(R.choice([4,4,1,0])) if h>8 else int(R.choice([4,7,6])); b=float(land(x,n)); h=min(h,W.get('tall',15.))
+    if g<80: q=(R.random(),R.uniform(.80,1.16),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16; walls.append([x-.05,n,x+.05,n,2,.2]) if g<14 else 0; cover.append((x,n,h))
+    cells.setdefault((int(x//130),int(n//130)),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.80,1.12),R.random())))
+for v in cells.values(): inst('tree',v)
+for (k,_,_),v in close.items(): inst('real%d'%k,v)
+print('trees',sum(map(len,cells.values())),'of them real',sum(map(len,close.values())))
+# --- people on the pavements and up on the galleries
+F=np.random.default_rng(21); folk={}; stood=[]
+def person(p,h,k): folk.setdefault((int(p[0]//70),int(p[1]//70)),[]).append(xf(p[0],p[1],h-.02,0,F.uniform(.94,1.05),(k,F.uniform(.92,1.08),F.uniform(.85,1.1),F.random()))); stood.append(p)
+def free(p,r=.62): return not stood or min(np.hypot(p[0]-q[0],p[1]-q[1]) for q in stood[-260:])>r
+kinds=[0,1,2,3,4,6,7,8,10,11,12,13,14,15]; up=0
+for c,y,d,w,deep,o in GAL:
+    if F.random()<.45 or float(edge_gap(*c))>9: continue
+    for _ in range(int(F.integers(1,max(2,min(int(w/1.6),6)+1)))): p=c+d*F.uniform(-w/2+.4,w/2-.4)+o*(deep/2-.35); (person(p,y,int(F.choice(kinds))),globals().__setitem__('up',up+1)) if free(p) else 0
+for _ in range(2600):
+    if len(stood)-up>520: break
+    s_=F.uniform(0,LEN) if F.random()<.6 else F.choice([F.normal(LEN-10,45),*[c[0]+F.normal(0,22) for c in T['corners']]]); i=int((s_%LEN)/LEN*N)%N; sd=F.choice([-1,1]); p=C[i]+LF[i]*sd*((L if sd>0 else RR)[i]+1.75+F.exponential(1.1))
+    if float(edge_gap(*p))<1.65 or near_pit(p)<4.3 or not free(p) or drive.distance(Point(p))<.65 or any(ALL[j].distance(Point(p))<.35 for j in TREE.query(Point(p).buffer(1.))) or min(np.hypot(p[0]-a,p[1]-b) for a,b in stand)<.4: continue
+    person(p,float(land(*p))+.13,int(F.choice(kinds)))
+for v in folk.values(): inst('folk',v)
+print('people',len(stood),'on galleries',up)
+# --- the rest of the town, as shapes in the haze
+z0=float(np.median(far)); fk=Kit('facade'); rk=Kit('roof')
+def shape(x,n,w,l,h,an,col):
+    d=np.array([np.cos(an),np.sin(an)]); o=np.array([-d[1],d[0]]); P=[np.array([x,n])+d*i*w/2+o*j*l/2 for i,j in ((-1,-1),(1,-1),(1,1),(-1,1))]
+    for i in range(4): wall_face(fk,P[i],P[(i+1)%4],z0-1,h,col,float(R.uniform(.01,.3)))
+    rk.quad([[p[0],z0-1+h,p[1]] for p in P],col=(.2,.2,.2))
+an0=np.arctan2(*W['pits']['along'][1][::-1])
+for _ in range(620):
+    a=R.random()*6.283; r=430+R.random()**1.6*900; x,n=r*np.cos(a),r*np.sin(a)
+    if 'river' in W and np.array([x,n])@np.array(W['river']['to'])>W['river']['from']: continue
+    shape(x,n,R.uniform(10,24),R.uniform(10,30),R.uniform(7,16),an0+R.normal(0,.05),HUE[int(R.integers(len(HUE)))])
+for x,n,w,l,h in W.get('skyline',[]): shape(x,n,w,l,h,an0,(.52,.54,.56))
+if 'river' in W: q=np.array(W['river']['to'],float); f0=W['river']['from']; t=np.array([-q[1],q[0]]); P=[q*f0-t*3000,q*(f0+700)-t*3000,q*(f0+700)+t*3000,q*f0+t*3000]; mesh('water',[[p[0],z0-.35,p[1]] for p in P],[[0,1,0]]*4,[(0,0)]*4,[(0,1,2),(0,2,3)] if (P[1]-P[0])[0]*(P[2]-P[0])[1]-(P[1]-P[0])[1]*(P[2]-P[0])[0]<0 else [(0,2,1),(0,3,2)])
+# --- out with it
+def finish(k):
+    if not k.k: return
+    mesh(k.mat,k.v,k.n,k.u,k.i,k.t,uv2=np.array(k.w) if hasattr(k,'w') else None,col=np.array(k.c),shadow=k.mat in('facade','roof','steel','concrete','lace'))
+for k in [*kits.values(),bn,st,con,lc,lamp_,gl,fk,rk]: finish(k)
+for w in walls: w[:4]=[round(float(v),2) for v in w[:4]]
+lane_=[w for w in walls if near_pit(((w[0]+w[2])/2,(w[1]+w[3])/2))<HW+w[5]-.05 or float(edge_gap((w[0]+w[2])/2,(w[1]+w[3])/2))<w[5]-.05]; print('IN THE WAY',len(lane_),lane_[:4])
+import zstandard; open(D+'/world/world.zst','wb').write(zstandard.ZstdCompressor(level=19).compress(bytes(blob)))
+json.dump(dict(gate=gate_,feet=[],meshes=meshes,insts=insts,walls=walls,boxes=boxes,pit=[[round(float(a),2),round(float(b),2)] for a,b in pit],lamps=lamps,lamps_dir=[float(-h0[0]),float(-h0[1])],panels=panels,size=len(blob)),open(D+'/world/world.json','w'),separators=(',',':'))
+from collections import Counter
+c=Counter()
+for m in meshes: c[m['mat']]+=m['tris']
+print(dict(c)); c=Counter()
+for m in insts: c[m['kind']]+=m['count']
+print(dict(c),'walls',len(walls),'meshes',len(meshes),'raw',len(blob)//1024,'KB, packed',os.path.getsize(D+'/world/world.zst')//1024,'KB')
+# --- light on the land: which part of it the sun reaches past the houses, and how much sky it sees
+S=2; w,h=(x1-x0)*S,(y1-y0)*S; tall=np.zeros((h,w),'f4'); Q=lambda p:((np.asarray(p,float)-[x0,y0])*S*16).round().astype('i4').reshape(-1,1,2)
+for H_ in sorted(houses,key=lambda q:q['h']): cv2.fillPoly(tall,[Q(H_['p'].exterior.coords)],float(H_['top']*.7+H_['h']*.3),shift=4)
+for c_,y,d,ww,deep,o in GAL: cv2.fillPoly(gal:=np.zeros((1,1),'f4'),[Q([(0,0),(1,0),(1,1)])],0.) if 0 else None
+sun=np.array([-.52,.29,.42]); to=np.array([sun[0],-sun[2]]); el=sun[1]/np.hypot(*to); to/=np.hypot(*to); lit=np.ones((h,w),'f4')
+for dist in np.arange(.5,75,.5):
+    M_=np.float32([[1,0,-to[0]*dist*S],[0,1,-to[1]*dist*S]]); mv=cv2.warpAffine(tall,M_,(w,h)); lit=np.minimum(lit,np.clip(1-(mv-dist*el)/(.25+dist*.018),0,1))
+trees=np.zeros((h,w),'f4')
+for x,n,ht in cover: cv2.circle(trees,tuple(int(v) for v in ((np.array([x,n])-to*ht*.6/el-[x0,y0])*S)),max(int(ht*.33*S),1),.7,-1)
+lit*=1-cv2.GaussianBlur(trees,(0,0),2.2); occ=np.zeros((h,w),'f4')
+for rad,wt in ((1.5,.2),(4,.3),(9,.35)): occ+=wt*np.clip(cv2.GaussianBlur(tall,(0,0),rad*S)/(rad*1.6),0,1)
+sky=np.clip(1-.45*occ,.66,1); Image.fromarray((np.dstack([cv2.GaussianBlur(lit,(0,0),.7),sky,0*sky])*255).astype('u1')).save(D+'/art/light.png'); m=ground==1; m=cv2.resize(m.astype('u1'),(w,h),interpolation=0)>0; print('road in the sun',lit[m].mean().round(2),'sky',sky[m].mean().round(2))

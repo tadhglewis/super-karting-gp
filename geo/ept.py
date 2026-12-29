@@ -1,3 +1,4 @@
+# Metres north are true ones (110860 to a degree, as the map steps use), not those of a globe, which are 0.4% too long
 # ept.py name url lon lat halfsize(m) : downloads EPT laz tiles over a box, saves npz (x,y local metres, z, i, class, returns)
 import sys,json,urllib.request,io,numpy as np,laspy,math
 from pyproj import Transformer
@@ -25,7 +26,7 @@ def one(k1):
         except Exception as e: err=e
     else: raise err
     x,y=np.array(L.x),np.array(L.y); o=(x>q[0])&(x<q[2])&(y>q[1])&(y<q[3])
-    return np.stack([(x[o]-cx)/k,(y[o]-cy)/k,np.array(L.z)[o],np.array(L.intensity)[o],np.array(L.classification)[o],np.array(L.return_number)[o],np.array(L.number_of_returns)[o]],1).astype('f4')
+    return np.stack([(x[o]-cx)/k,(y[o]-cy)/k*110860/111319.5,np.array(L.z)[o],np.array(L.intensity)[o],np.array(L.classification)[o],np.array(L.return_number)[o],np.array(L.number_of_returns)[o]],1).astype('f4')
 with ThreadPoolExecutor(16) as e: P=np.concatenate(list(e.map(one,keys)))
 np.save(name+'.npy',P); print(P.shape,P.min(0),P.max(0))
 from scipy.stats import binned_statistic_2d as bs

@@ -45,6 +45,7 @@ for _ in range(70):      # Cracks, filled with tar
     for i in range(int(R.uniform(12,60))): q.append((int(c0*16),int(y*16))); y+=R.uniform(4,9); c0+=g*5+R.normal(0,2.2)
     cv2.polylines(pl,[np.array(q,'i4')],False,float(R.uniform(.16,.3)),1 if R.random()<.7 else 2,cv2.LINE_AA,4)
 out=np.clip(np.dstack([rub,pl,sk]),0,1); out=np.concatenate([out[i*H:(i+1)*H] for i in range(4)],1); Image.fromarray((out*255).astype('u1')).save(D+'/art/marks.png')
+if len(sys.argv)>2: sys.exit()      # A city works its light out itself (tools/city.py)
 # --- light on the land
 S=7; X0,N0=-215,-80; w,h=290*S,285*S; J=json.load(open(D+'/world/world.json')); sun=np.array([-.52,.29,.42]); sun/=np.linalg.norm(sun); per=-sun/sun[1]     # metres along the ground for each metre of height, in x and south
 near=np.fromfile(D+'/data/near.u16','<u2').reshape(570,580)*.001-20; tall=np.zeros((h,w),'f4')      # rows go south to north
