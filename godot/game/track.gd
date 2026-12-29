@@ -16,6 +16,7 @@ static func kerb_height(over: float) -> float:
 ## Every track there is. The first is at the root of the project, the others each in a folder of their own in tracks/, laid out the same.
 const ALL := {mooresville = "Mooresville", new_orleans = "New Orleans"}
 const FIRST := "mooresville"
+const STREET := ["new_orleans"]      ## Raced between houses
 var id := FIRST
 var n := 0
 var length := 0.0
@@ -67,10 +68,11 @@ func _on_line(i: int) -> Vector2: i = posmod(i, n); var p := points[i] + lefts[i
 static func file(which: String, path: String) -> String: return "res://" + path if which == FIRST else "res://tracks/%s/%s" % [which, path]
 ## Is it on this device? A track may come in a pack of its own.
 static func here(which: String) -> bool: return ALL.has(which) and FileAccess.file_exists(file(which, "data/track.json"))
+var city := false
 func path(p: String) -> String: return file(id, p)
 
 func _init(which := FIRST) -> void:
-	id = which if ALL.has(which) else FIRST; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path("data/track.json")))
+	id = which if ALL.has(which) else FIRST; city = id in STREET; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path("data/track.json")))
 	var b: Array = it.near; _x0 = b[0]; _y0 = b[2]; window = Vector4(b[0], b[2], b[1] - b[0], b[3] - b[2]); _fine = 1.0 / b[4]
 	_nw = roundi(window.z * _fine); _nh = roundi(window.w * _fine); _gw = roundi(window.z * 4.0); _gh = roundi(window.w * 4.0)
 	n = int(it.n); length = it.length; step = length / n

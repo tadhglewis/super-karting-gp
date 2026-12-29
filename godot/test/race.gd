@@ -7,7 +7,7 @@ func _init() -> void:
 	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(t, w)
 	print("pit from s=%.0f to s=%.0f  leaves %d joins %d of %d" % [r.pits.from, r.pits.to, r.pits.leaves, r.pits.joins, r.pits.path.size()], " boxes ", r.pits.box_at)
 	r.gears = OS.get_environment("GEARS") == "1"; r.laps = int(o[0]); r.long = o[1] == "1"; r.level = int(o[2])
-	for i in int(o[3]): r.add(Racer.COMPUTER, Race.NAMES[i], i + 3, i, i)
+	for i in int(o[3]): r.add(Racer.COMPUTER, Race.NAMES[i % Race.NAMES.size()], i + 3, i, i)
 	r.me = r.racers[3]; var hits := [0, 0.0]
 	r.said.connect(func(k: String, m: Dictionary) -> void: print("  %.1f  %s %s" % [r.time, k, m]))
 	r.hit.connect(func(p: Vector3, h: float, k: int, _m: bool) -> void:

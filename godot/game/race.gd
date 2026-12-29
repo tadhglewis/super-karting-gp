@@ -60,7 +60,7 @@ var _contacts_felt := 0.0      ## m/s my kart got from other karts, for tests
 var temper := Temper.new(self)
 
 func setup(t: Track, w: World) -> void:
-	track = t; world = w; pits = PitLane.new(t, w.pit, w.boxes); w.pit_signs(pits); flags.resize(w.panels.size())
+	track = t; world = w; _grid.clear(); flags.clear(); pits = PitLane.new(t, w.pit, w.boxes); w.pit_signs(pits); flags.resize(w.panels.size())
 	for b in pits.boxes:      # The signal, the wheels and the fuel beside every box
 		for o: Array in [[1.50, -1.92, 0.24], [1.47, 1.02, 0.17], [1.47, -1.22, 0.16]]: var at := b * Vector3(o[0], 0, o[1]); w.walls.append([at.x - 0.05, -at.z, at.x + 0.05, -at.z, 2, o[2]])
 	for k in w.walls.size():

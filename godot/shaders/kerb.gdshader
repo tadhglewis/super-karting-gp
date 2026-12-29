@@ -15,5 +15,6 @@ void fragment() {   // UV: 0 to 1 across from the track, metres along
 	c = mix(c, vec3(0.22, 0.17, 0.11), smoothstep(0.80, 1.0, UV.x + (f1.r - 0.5) * 0.35) * 0.75);
 	float joint = smoothstep(0.012, 0.004, abs(fract(UV.y) - 0.5) - 0.0); c *= 1.0 - 0.55 * joint;
 	vec2 bk = baked_at(w); sun = bk.r; AO = bk.g; ALBEDO = c; ROUGHNESS = mix(0.52, 0.85, chip); NORMAL_MAP = vec3(a.r, a.g + 0.14 * sin(UV.y * 25.13), 1.0); NORMAL_MAP_DEPTH = 0.8;
+	EMISSION = ALBEDO * bounce * (1.0 - sun);
 }
 #include "res://shaders/lit.gdshaderinc"
