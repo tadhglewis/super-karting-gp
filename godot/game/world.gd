@@ -39,8 +39,8 @@ var _tufts: Array[MultiMeshInstance3D] = []
 static var kept := {}
 static func keep(path: String) -> Resource: var r := load(path); kept[r] = true; return r
 
-static func tex(name: String) -> Texture2D: return keep("res://art/%s.png" % name)
-func own(name: String) -> Texture2D: return load(track.path("art/%s.png" % name))     # A picture of this track
+static func tex(name: String) -> Texture2D: var t := Packed.picture("res://art/%s.png" % name); kept[t] = true; return t
+func own(name: String) -> Texture2D: return Packed.picture(track.path("art/%s.png" % name))     # A picture of this track
 
 func shader(name: String, set := {}) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = keep("res://shaders/%s.gdshader" % name)
@@ -89,24 +89,14 @@ func look_from(p: Vector3) -> void:
 
 func build(t: Track, simple: bool, wait: Callable) -> void:
 	track = t; light = simple; _materials()
-	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json")))
-	var size := int(it.get("size", 0))
-	for m: Dictionary in it.meshes: size = maxi(size, int(m.i[0] + m.i[1]))
-	for m: Dictionary in it.insts: size = maxi(size, int(m.b[0] + m.b[1]))
-	var raw := FileAccess.get_file_as_bytes(t.path("world/world.zst")).decompress(size, FileAccess.COMPRESSION_ZSTD)
+	var from := Packed.open(Packed.AT + t.path("world/world.shapes").trim_prefix("res://")); var it: Dictionary = from.note if from else raw(t)
 	walls = it.walls; boxes = it.boxes
 	for p: Array in it.pit: pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
 	_sky(); await wait.call()
-	var cut := func(r: Array) -> PackedByteArray: return raw.slice(int(r[0]), int(r[0] + r[1]))
-	var count := 0
+	var count := 0; street.assign(it.street)
 	for m: Dictionary in it.meshes:
-		var a := []; a.resize(Mesh.ARRAY_MAX)
-		a[Mesh.ARRAY_VERTEX] = _v3(cut.call(m.v)); a[Mesh.ARRAY_NORMAL] = _v3(cut.call(m.n)); a[Mesh.ARRAY_TANGENT] = cut.call(m.t).to_float32_array()
-		if m.mat == "lampglass": _street_lamps(a[Mesh.ARRAY_VERTEX])
-		a[Mesh.ARRAY_TEX_UV] = _v2(cut.call(m.uv)); a[Mesh.ARRAY_INDEX] = cut.call(m.i).to_int32_array()
-		if m.has("uv2"): a[Mesh.ARRAY_TEX_UV2] = _v2(cut.call(m.uv2))
-		if m.has("col"): a[Mesh.ARRAY_COLOR] = _col(cut.call(m.col))
-		var mesh := ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); mesh.surface_set_material(0, mats[m.mat])
+		var mesh: ArrayMesh = m.get("mesh"); if from: mesh = ArrayMesh.new(); from.fill(mesh, m.shape)
+		mesh.surface_set_material(0, mats[m.mat])
 		var n := MeshInstance3D.new(); n.mesh = mesh; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if m.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n); _pieces.append(n)
 		if m.has("far"): n.visibility_range_end = float(m.far) * (1.0 if light else 1.7)      # Too small to see from further away
 		count += 1
@@ -115,17 +105,18 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 	var plainer := {tyres = _tyres(true), block = _block(true)}; var tiny := _tyres(true, true)
 	if light: mats.tree.set_shader_parameter("reach", 0.0)
 	else: _real(shapes)
-	var things: Node = load("res://models/props.scn").instantiate()
+	var things: Node = Packed.model("props").instantiate()
 	for m: Node in things.get_children(): shapes["prop" + String(m.name).substr(1)] = m.mesh
-	things.free(); things = load("res://models/cars.scn").instantiate()
+	things.free(); things = Packed.model("cars").instantiate()
 	for m: Node in things.get_children(): shapes["car" + String(m.name).substr(1)] = m.mesh
 	things.free()
 	kit = {cart = shapes.prop8, fuel = shapes.prop3}
 	for m: Dictionary in it.insts:
 		_pieces.append(null)
 		if light and (m.kind in ["tuft", "bloom"] or m.kind.begins_with("real")): continue
-		if m.kind == "folk": _people(cut.call(m.b).to_float32_array())
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = _grass(cut.call(m.b), int(m.count), m.o) if m.has("o") else cut.call(m.b).to_float32_array()
+		var rows: PackedByteArray = from.cut(m.b) if from else m.b
+		if m.kind == "folk": _people(rows.to_float32_array())
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = _grass(rows, int(m.count), m.o) if m.has("o") else rows.to_float32_array()
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.bits if m.kind in ["leaf", "bloom"] else mats.cone if m.kind == "cone" else mats.props if m.kind.begins_with("prop") else mats.cars if m.kind.begins_with("car") else mats.get(m.kind); add_child(n)
 		if plainer.has(m.kind):      # Most of what a lap is lined with: round and grooved close by, with few corners farther off and in the shadows
 			var few := MultiMesh.new(); few.transform_format = MultiMesh.TRANSFORM_3D; few.use_custom_data = true; few.mesh = plainer[m.kind]; few.instance_count = mm.instance_count; few.buffer = mm.buffer; var out := mm.get_aabb().size.length() * 0.5 + CLOSE
@@ -150,17 +141,33 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		if m.kind == "tuft": n.visibility_range_end = 46.0; _tufts.append(n)
 		count += 1
 		if count % 12 == 0: await wait.call()
-	if it.has("see"): for r: String in it.see.at: _see.append(r.hex_decode())
+	if it.has("see"): _see.assign(it.see.at)
 	_see_step = int(it.get("see", {}).get("step", 1)); _see_pits = it.get("see", {}).get("pits", []).map(func(v: float) -> int: return int(v))
 	_lights(it); _alive(); air = Air.new(); add_child(air); air.setup(self, it.get("masts", []))
 
-## Where the lamps of a street hang: in the middle of each piece of glass.
-var street: Array[Vector3] = []
-func _street_lamps(v: PackedVector3Array) -> void:
-	for p in v:
-		var known := false
-		for q in street: if q.distance_squared_to(p) < 1.5: known = true; break
-		if not known: street.append(p)
+var street: Array[Vector3] = []      ## Where the lamps of a street hang
+
+## The shapes and things of a track as the tools wrote them: a list in world.json, the numbers in world.zst. Players get the same from tools/small.gd, ready for the graphics card.
+static func raw(t: Track) -> Dictionary:
+	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json"))); var size := int(it.get("size", 0)); it.street = []
+	for m: Dictionary in it.meshes: size = maxi(size, int(m.i[0] + m.i[1]))
+	for m: Dictionary in it.insts: size = maxi(size, int(m.b[0] + m.b[1]))
+	var all := FileAccess.get_file_as_bytes(t.path("world/world.zst")).decompress(size, FileAccess.COMPRESSION_ZSTD)
+	for m: Dictionary in it.meshes:
+		m.mesh = _shape(all, m)
+		if m.mat == "lampglass":      # In the middle of each piece of glass
+			for p: Vector3 in all.slice(int(m.v[0]), int(m.v[0] + m.v[1])).to_vector3_array(): if not it.street.any(func(q: Vector3) -> bool: return q.distance_squared_to(p) < 1.5): it.street.append(p)
+	for m: Dictionary in it.insts: m.b = all.slice(int(m.b[0]), int(m.b[0] + m.b[1]))
+	if it.has("see"): it.see.at = it.see.at.map(func(r: String) -> PackedByteArray: return r.hex_decode())
+	return it
+
+static func _shape(all: PackedByteArray, m: Dictionary) -> ArrayMesh:
+	var cut := func(r: Array) -> PackedByteArray: return all.slice(int(r[0]), int(r[0] + r[1]))
+	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = cut.call(m.v).to_vector3_array(); a[Mesh.ARRAY_NORMAL] = cut.call(m.n).to_vector3_array(); a[Mesh.ARRAY_TEX_UV] = cut.call(m.uv).to_vector2_array(); a[Mesh.ARRAY_INDEX] = cut.call(m.i).to_int32_array()
+	if m.has("t"): a[Mesh.ARRAY_TANGENT] = cut.call(m.t).to_float32_array()
+	if m.has("uv2"): a[Mesh.ARRAY_TEX_UV2] = cut.call(m.uv2).to_vector2_array()
+	if m.has("col"): a[Mesh.ARRAY_COLOR] = cut.call(m.col).to_color_array()
+	var mesh := ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); return mesh
 
 ## Something the people nearby should have seen: 1 a pass or a finish, 2 a crash.
 func react(at: Vector3, what: int) -> void:
@@ -182,7 +189,7 @@ func _by_pits(p: Vector3) -> bool:
 
 ## The same people in 3D for those close to you, facing the track. The flat ones take over far away.
 func _people(b: PackedFloat32Array) -> void:
-	if not _crowd: _crowd = load("res://models/crowd.scn").instantiate()
+	if not _crowd: _crowd = Packed.model("crowd").instantiate()
 	var kinds := {}
 	for i in range(0, b.size(), 16):
 		var k := int(b[i + 12] + 0.5); if not kinds.has(k): kinds[k] = PackedFloat32Array()
@@ -197,9 +204,6 @@ func _people(b: PackedFloat32Array) -> void:
 		mm.custom_aabb = b_.grow(1.0).expand(b_.end + Vector3.UP * 2.0)
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.crowd; n.visibility_range_end = _near() + mm.custom_aabb.size.length() * 0.5; _mobs.append(n); add_child(n)      # Godot measures to the middle of the group; nobody in it is close by from farther than this
 
-static func _v3(b: PackedByteArray) -> PackedVector3Array: return b.to_vector3_array()
-static func _v2(b: PackedByteArray) -> PackedVector2Array: return b.to_vector2_array()
-static func _col(b: PackedByteArray) -> PackedColorArray: return b.to_color_array()
 
 func _sky() -> void:
 	sun = DirectionalLight3D.new(); add_child(sun); sun.look_at_from_position(SUN_FROM, Vector3.ZERO); sun.light_color = Color(1.0, 0.82, 0.60); sun.light_energy = 2.35; sun.light_angular_distance = 0.6
@@ -207,7 +211,7 @@ func _sky() -> void:
 	sun.directional_shadow_max_distance = 40.0 if light else 80.0; sun.directional_shadow_split_1 = 0.045; sun.directional_shadow_split_2 = 0.14; sun.directional_shadow_split_3 = 0.42; sun.directional_shadow_blend_splits = false; sun.directional_shadow_fade_start = 0.8; sun.shadow_bias = 0.03; sun.shadow_normal_bias = 1.2; sun.shadow_blur = 1.0
 	var big := RenderingServer.get_current_rendering_method() == "forward_plus"
 	env = Environment.new(); var sky := Sky.new(); sky.radiance_size = Sky.RADIANCE_SIZE_64 if light else Sky.RADIANCE_SIZE_256
-	sky.sky_material = shader("sky", {photo = load("res://art/sky.png"), turn = _turn(), gain = 0.62, sun_at = SUN_FROM.normalized(), web = 0.0 if big else 1.0}); env.background_mode = Environment.BG_SKY; env.sky = sky
+	sky.sky_material = shader("sky", {photo = Packed.picture("res://art/sky.png"), turn = _turn(), gain = 0.62, sun_at = SUN_FROM.normalized(), web = 0.0 if big else 1.0}); env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 3.6; env.background_energy_multiplier = 1.0 if big else 1.4142; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.55; env.tonemap_agx_white = 12.0; env.tonemap_agx_contrast = 1.10
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_begin = 60.0; env.fog_depth_end = 900.0; env.fog_depth_curve = 1.0; env.fog_light_color = Color(0.80, 0.70, 0.58); env.fog_density = 0.30; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.25
@@ -300,18 +304,19 @@ func _block(far := false) -> ArrayMesh:
 	st.generate_normals(); return st.commit()
 
 ## Trees with a trunk, branches and sprays of leaves (tools/trees.py)
+static func raw_trees() -> Dictionary:
+	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/trees.json")); var all := FileAccess.get_file_as_bytes("res://world/trees.zst").decompress(int(it.size), FileAccess.COMPRESSION_ZSTD)
+	it.trees = it.trees.map(func(m: Dictionary) -> Array: return [_shape(all, m.wood), _shape(all, m.leaf)]); return it
+
 func _real(shapes: Dictionary) -> void:
-	var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/trees.json")); var raw := FileAccess.get_file_as_bytes("res://world/trees.zst").decompress(int(it.size), FileAccess.COMPRESSION_ZSTD)
-	var strip: Image = (load("res://art/bark.jpg") as Texture2D).get_image(); if strip.is_compressed(): strip.decompress()
+	var from := Packed.open(Packed.AT + "world/trees.shapes"); var it: Dictionary = from.note if from else raw_trees(); var strip := Packed.image("res://art/bark.jpg")
 	strip.convert(Image.FORMAT_RGB8); var layers: Array[Image] = []
 	for i in int(it.bark): var q := strip.get_region(Rect2i(0, i * 512, 512, 512)); q.generate_mipmaps(); layers.append(q)
 	var bark := Texture2DArray.new(); bark.create_from_images(layers); var kinds := {wood = shader("bark", {bark = bark, baked = own("light"), window = track.window}), leaf = shader("leaves", {sprays = tex("sprays")})}; _trees.assign([kinds.wood, kinds.leaf, mats.tree])
-	var cut := func(r: Array) -> PackedByteArray: return raw.slice(int(r[0]), int(r[0] + r[1]))
 	for k in it.trees.size():
-		var mesh := ArrayMesh.new()
-		for part: String in kinds:
-			var m: Dictionary = it.trees[k][part]; var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = _v3(cut.call(m.v)); a[Mesh.ARRAY_NORMAL] = _v3(cut.call(m.n)); a[Mesh.ARRAY_TEX_UV] = _v2(cut.call(m.uv)); a[Mesh.ARRAY_TEX_UV2] = _v2(cut.call(m.uv2)); a[Mesh.ARRAY_INDEX] = cut.call(m.i).to_int32_array()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); mesh.surface_set_material(mesh.get_surface_count() - 1, kinds[part])
+		var mesh := ArrayMesh.new(); if from: from.fill(mesh, it.trees[k][0] + it.trees[k][1])
+		else: for part: ArrayMesh in it.trees[k]: mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part.surface_get_arrays(0))
+		mesh.surface_set_material(0, kinds.wood); mesh.surface_set_material(1, kinds.leaf)
 		shapes["real%d" % k] = mesh
 
 ## A tall flag on a bent pole, as organisers put beside a track. UV2.x: how loose the cloth is there, 0 on the pole

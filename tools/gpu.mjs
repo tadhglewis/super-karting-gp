@@ -1,5 +1,5 @@
 // How long the graphics chip works on a picture, in the races of the speed test: node tools/gpu.mjs <folder with a Web build> [another to compare] [--level=0]
-// Runs without a window or sound, on a screen as fine as a phone's, and doesn't wait for the screen, so that what gets quicker shows. CHROME can hold the path of the browser. A computer without a graphics card gives no numbers worth reading.
+// Runs without a window or sound, on a screen as fine as a phone's, and doesn't wait for the screen, so that what gets quicker shows. CHROME can hold the path of the browser. Races differ a little each time, so give the folders more than once, in turns: old new new old.
 import { spawn } from 'node:child_process'; import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'; import { createServer } from 'node:http'; import os from 'node:os'; import path from 'node:path';
 
 const args = process.argv.slice(2), folders = args.filter((a) => !a.startsWith('--')).map((f) => path.resolve(f)), said = (n, or) => args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? or;
@@ -7,17 +7,12 @@ const chrome = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/Ma
 if (!folders.length || !chrome) throw new Error('node tools/gpu.mjs <folder> [folder], and a Chrome');
 const TYPES = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm' };
 
-// Measures whole pictures, and counts what they are made of
+// After each picture the page waits until the chip is done with it. What it still had to do then is the number that counts: the timer that browsers have for this says 0 on a Mac.
 const WATCH = `(() => {
-  const t = window.gpu = {}, get = HTMLCanvasElement.prototype.getContext; let gl, ext, now = null, wait = [];
-  HTMLCanvasElement.prototype.getContext = function (k, o) { const c = get.call(this, k, o); if (k === 'webgl2' && c && !gl) { gl = c; ext = c.getExtension('EXT_disjoint_timer_query_webgl2'); window.gpuName = (() => { const e = c.getExtension('WEBGL_debug_renderer_info'); return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : '' })() } return c };
-  const raf = requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (cb) => raf((at) => {
-    const race = window.kwDrives;
-    if (gl && ext) { wait = wait.filter((w) => { if (!gl.getQueryParameter(w.q, gl.QUERY_RESULT_AVAILABLE)) return true; if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) (t[w.race] ??= []).push(gl.getQueryParameter(w.q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(w.q); return false }) }
-    const q = race && gl && ext && wait.length < 8 ? gl.createQuery() : null; if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
-    cb(at); if (q) { gl.endQuery(ext.TIME_ELAPSED_EXT); wait.push({ q, race }) }
-  });
+  const t = window.gpu = {}, get = HTMLCanvasElement.prototype.getContext, one = new Uint8Array(4); let gl;
+  HTMLCanvasElement.prototype.getContext = function (k, o) { const c = get.call(this, k, o); if (k === 'webgl2' && c && !gl) { gl = c; window.gpuName = (() => { const e = c.getExtension('WEBGL_debug_renderer_info'); return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : '' })() } return c };
+  const raf = requestAnimationFrame.bind(window), sync = () => { const was = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was) };
+  window.requestAnimationFrame = (cb) => raf((at) => { const race = gl && window.kwDrives, a = performance.now(); cb(at); if (race) { const b = performance.now(); sync(); (t[race] ??= []).push([b - a, performance.now() - b]) } });
 })()`;
 
 async function measure(folder) {
@@ -37,7 +32,7 @@ async function measure(folder) {
     while (Date.now() < until && !(await see('!!window.kwSpeed'))) await new Promise((ok) => setTimeout(ok, 1000));
     const mid = (a) => a.sort((x, y) => x - y)[a.length >> 1], gpu = JSON.parse(await see('JSON.stringify(window.gpu)')), races = JSON.parse((await see('JSON.stringify(window.kwSpeed??[])')));
     console.log(`${folder}  ${await see('window.gpuName')}`);
-    for (const r of races) { const g = Object.entries(gpu).find(([k]) => k.endsWith(r.says) && (k.startsWith('new_orleans') === (r.track === 'New Orleans')))?.[1] ?? []; console.log(`${r.track}, ${r.says}: graphics ${g.length ? mid(g).toFixed(2) : '?'} ms (${g.length} pictures), ${r.fps.toFixed(0)} a second, slow ${r.slow.toFixed(0)}, longest ${r.worst.toFixed(0)} ms, scripts ${r.step.toFixed(2)} + ${r.scripts.toFixed(2)} + ${r.drawing.toFixed(2)}, ${r.draws} draws, ${(r.triangles / 1000).toFixed(0)} thousand triangles, ${r.pictures.toFixed(0)} + ${r.shapes.toFixed(0)} MB, ${r.look}, opened in ${r.start.toFixed(2)} s`) }
+    for (const r of races) { const g = Object.entries(gpu).find(([k]) => k.endsWith(r.says) && (k.startsWith('new_orleans') === (r.track === 'New Orleans')))?.[1] ?? []; console.log(`${r.track}, ${r.says}: graphics ${g.length ? mid(g.map((v) => v[1])).toFixed(2) : '?'} ms, everything ${g.length ? mid(g.map((v) => v[0] + v[1])).toFixed(2) : '?'} ms (${g.length} pictures), ${r.fps.toFixed(0)} a second, slow ${r.slow.toFixed(0)}, longest ${r.worst.toFixed(0)} ms, scripts ${r.step.toFixed(2)} + ${r.scripts.toFixed(2)} + ${r.drawing.toFixed(2)}, ${r.draws} draws, ${(r.triangles / 1000).toFixed(0)} thousand triangles, ${r.pictures.toFixed(0)} + ${r.shapes.toFixed(0)} MB, ${r.look}, opened in ${r.start.toFixed(2)} s`) }
     if (!races.length) console.log('the test did not end');
   } finally { const gone = new Promise((ok) => p.on('exit', ok)); p.kill(); await gone; server.close(); server.closeAllConnections(); rmSync(home, { recursive: true, force: true, maxRetries: 5 }) }
 }

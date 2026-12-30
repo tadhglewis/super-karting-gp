@@ -70,7 +70,7 @@ const SIDEWALL := 60000.0     ## How stiff a tyre is sideways, N/m
 func whole(k: int) -> Mesh: return _whole[k]
 
 func setup(livery: int, style: int, number: int) -> void:
-	if _model == null: _model = load("res://models/kart_fast.scn")
+	if _model == null: _model = Packed.model("kart_fast")
 	kart = _model.instantiate(); add_child(kart); kart.position.y = -KartSim.height()
 	for old: String in ["rig", "helmet", "boots"]:
 		if kart.has_node(old): kart.get_node(old).free()
@@ -84,7 +84,7 @@ func setup(livery: int, style: int, number: int) -> void:
 	_whole = [(f as MeshInstance3D).mesh, (r as MeshInstance3D).mesh]; f.free(); r.free()
 	for q: String in PIECES: var n: MeshInstance3D = kart.get_node(q); _made[q] = n.mesh; n.free()
 	_made.piece_nose = (kart.get_node("fairing") as MeshInstance3D).mesh
-	if _light == null: _light = load("res://models/kart_far.scn")
+	if _light == null: _light = Packed.model("kart_far")
 	var l: Node3D = _light.instantiate(); _joined = l.get_node("frame"); _rolling = l.get_node("rolling")
 	for n: MeshInstance3D in [_joined, _rolling]: n.owner = null; l.remove_child(n); kart.add_child(n); n.material_override = paint; n.visible = false
 	l.free()
@@ -95,7 +95,7 @@ func setup(livery: int, style: int, number: int) -> void:
 
 ## The driver is a model of its own: folded suit, gloves, boots and helmet, with bones for body, head and arms.
 func driver_setup(livery: int, style: int, number: int) -> void:
-	if not _made.has("driver"): _made.driver = load("res://models/driver.scn")
+	if not _made.has("driver"): _made.driver = Packed.model("driver")
 	var d: Node3D = _made.driver.instantiate(); rig = d.get_node("rig"); var helmet: MeshInstance3D = d.get_node("helmet")
 	suit = ShaderMaterial.new(); suit.shader = load("res://shaders/driver.gdshader"); suit.set_shader_parameter("paint", World.tex("driver_paint")); suit.set_shader_parameter("relief", World.tex("driver_relief")); suit.set_shader_parameter("cloth", World.tex("cloth")); suit.set_shader_parameter("word", World.tex("back_word"))
 	shell = ShaderMaterial.new(); shell.shader = load("res://shaders/helmet.gdshader"); shell.set_shader_parameter("paint", World.tex("driver_helmet")); shell.set_shader_parameter("noise", World.tex("noise"))
