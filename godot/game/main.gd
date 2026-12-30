@@ -196,10 +196,10 @@ func use_track(id: String) -> bool:
 	if not Track.here(id): return false
 	var was := state; state = "moving"; _loading(); for i in 2: await get_tree().process_frame
 	if not await packs.fetch(id, func(f: float) -> void: _progress(0.1 * f)): _load.get_parent().queue_free(); state = was; return false
-	sound.hush(true); sound.quiet(); sound.forget(); race.clear(); effects.clear_marks(); hud.visible = false; cam.reparent(self); world.queue_free(); await get_tree().process_frame
+	sound.hush(true); sound.quiet(); sound.forget(); race.clear(); effects.clear_marks(); hud.visible = false; cam.reparent(self); var same := World.kept; World.kept = {}; world.queue_free(); await get_tree().process_frame
 	track = Track.new(id); _progress(0.12); await get_tree().process_frame; var steps := [0]
 	world = World.new(); add_child(world); world.eye = picture.view; await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.5 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
-	race.setup(track, world); effects.track = track; world.sunny.append(effects.haze); net.track = ""; ghost.setup(track); picture.world = world; cam.reparent(picture.view); cam.current = true; _stand(); _quality(); await _prepare(0.65)
+	race.setup(track, world); effects.track = track; world.sunny.append(effects.haze); net.track = ""; ghost.setup(track); picture.world = world; cam.reparent(picture.view); cam.current = true; _stand(); _quality(); await _prepare(0.65); same.clear()
 	_load.get_parent().queue_free(); world.start_lights(3); state = was; net.loaded(id); return true
 
 ## Back to the menu, because the track that was asked for can't be had.

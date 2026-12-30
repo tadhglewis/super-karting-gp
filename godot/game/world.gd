@@ -35,16 +35,20 @@ var _bits: Array[MultiMeshInstance3D] = []   ## Things and cars that stand about
 var _stacks := []        ## Tyres and blocks: [where they are, whole, plain]
 var _tufts: Array[MultiMeshInstance3D] = []
 
-static func tex(name: String) -> Texture2D: return load("res://art/%s.png" % name)
+## Pictures, programs and models that every track uses. main.gd holds on to them from one track to the next, so that a phone doesn't unpack them all again.
+static var kept := {}
+static func keep(path: String) -> Resource: var r := load(path); kept[r] = true; return r
+
+static func tex(name: String) -> Texture2D: return keep("res://art/%s.png" % name)
 func own(name: String) -> Texture2D: return load(track.path("art/%s.png" % name))     # A picture of this track
 
 func shader(name: String, set := {}) -> ShaderMaterial:
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % name)
+	var m := ShaderMaterial.new(); m.shader = keep("res://shaders/%s.gdshader" % name)
 	for k: String in set: m.set_shader_parameter(k, set[k])
 	return m
 
 static func plain(c: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = rough; m.metallic = metal; m.vertex_color_use_as_albedo = true; return m
+	var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = rough; m.metallic = metal; m.vertex_color_use_as_albedo = true; kept[m] = true; return m
 
 func _materials() -> void:
 	noise = tex("noise"); var land := own("land"); var asphalt := tex("asphalt")
@@ -59,12 +63,12 @@ func _materials() -> void:
 	mats.concrete = shader("pack", {pack = tex("concrete"), noise = noise, scale = 0.5, colour = Color(0.72, 0.71, 0.68), rough = 0.85, dirt = 0.5})
 	mats.cone = shader("cone")
 	if track.city: for k: String in ["track", "ground", "far", "kerb"]: mats[k].set_shader_parameter("bounce", Color(0.75, 0.63, 0.50))
-	if track.city: mats.facade = shader("facade", {noise = noise}); var sg := StandardMaterial3D.new(); sg.albedo_texture = tex("shops"); sg.roughness = 0.6; mats.shops = sg; mats.plant = shader("plant", {sheet = tex("plants")}); mats.palm = shader("plant", {sheet = tex("palm")}); mats.hedge = shader("plant", {sheet = tex("hedge"), solid = true}); mats.home = shader("home", {noise = noise, plaster = tex("concrete")}); mats.tower = shader("tower", {noise = noise}); mats.lace = shader("lace"); mats.lampglass = shader("lampglass"); mats.roof = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.9, colour = Color(1.0, 1.0, 1.0), rough = 0.8, dirt = 0.4})
+	if track.city: mats.facade = shader("facade", {noise = noise}); var sg := StandardMaterial3D.new(); sg.albedo_texture = tex("shops"); sg.roughness = 0.6; mats.shops = sg; kept[sg] = true; mats.plant = shader("plant", {sheet = tex("plants")}); mats.palm = shader("plant", {sheet = tex("palm")}); mats.hedge = shader("plant", {sheet = tex("hedge"), solid = true}); mats.home = shader("home", {noise = noise, plaster = tex("concrete")}); mats.tower = shader("tower", {noise = noise}); mats.lace = shader("lace"); mats.lampglass = shader("lampglass"); mats.roof = shader("pack", {pack = tex("shutter"), noise = noise, scale = 0.9, colour = Color(1.0, 1.0, 1.0), rough = 0.8, dirt = 0.4})
 	mats.cloth = shader("tent", {cloth = tex("cloth"), noise = noise}); 
 	mats.steel = plain(Color.WHITE, 0.42, 0.6)
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
 	mats.window = shader("window", {noise = noise}); mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
-	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b
+	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b; kept[b] = true
 	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = own("light"), window = track.window, blades = tex("blades"), noise = noise, grass = tex("grass")})
 
 var _pieces: Array[GeometryInstance3D] = []      ## All that world.json lists, in its order
