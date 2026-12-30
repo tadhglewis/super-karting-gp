@@ -93,12 +93,6 @@ func _before() -> Dictionary:
 func _each(all: Array, which: int) -> void: for a: Array in all: a[which].call()
 func _paint(mats: Array[ShaderMaterial], s: Shader) -> void:
 	for m in mats: m.shader = s
-	if mats[0] == main.world.mats.track:      # The version of before wants the puddles in another form
-		if s.resource_path: mats[0].set_shader_parameter("pools", _pools); return
-		_pools = mats[0].get_shader_parameter("pools"); var was := _pools.duplicate()
-		for i in was.size(): was[i] = Vector4(was[i].x, was[i].y, 1.0 / sqrt(maxf(was[i].z, 0.0001)), 1.0)
-		mats[0].set_shader_parameter("pools", was)
-var _pools := PackedVector4Array()
 func _karts(fine: bool) -> void:
 	for r: Racer in main.race.racers:
 		var v := r.view; var far := v.detail != KartView.WHOLE

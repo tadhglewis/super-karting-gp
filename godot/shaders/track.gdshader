@@ -79,8 +79,8 @@ void fragment() {
 		float still = max(film * 0.72, pool); NORMAL_MAP_DEPTH *= 1.0 - 0.94 * still;
 		if (sky_wet.z > 0.02 && d < 22.0) { vec2 r = (rings(p * 5.0, 0.0) + rings(p.yx * 7.3 + 3.1, 9.0).yx) * smoothstep(22.0, 7.0, d) * smoothstep(0.15, 0.6, max(film, pool)); NORMAL_MAP = vec3(mix(NORMAL_MAP.rg, vec2(0.5), still) + r * 0.32, 1.0); NORMAL_MAP_DEPTH = max(NORMAL_MAP_DEPTH, 0.55 * still); }
 		if (sky_day.y > 0.5) {      // Floodlights draw long streaks on a wet road
-			vec3 to = (w - CAMERA_POSITION_WORLD) / d; vec3 n = normalize(vec3((tiny.r - 0.5) * 0.10 + (fine.g - 0.5) * 0.05, 1.0, (tiny.b - 0.5) * 0.10 + (fine.r - 0.5) * 0.05) * vec3(1.0 - 0.7 * pool, 1.0, 1.0 - 0.7 * pool)); vec3 back = reflect(to, n); float shine = 0.0; float blur = mix(900.0, 3500.0, pool); float tall = mix(9.0, 90.0, pool); float edge_ = pow(1.0 - clamp(-to.y, 0.0, 1.0), 4.0);
-			for (int i = 0; i < 12; i++) { vec3 l = heads[i].xyz - w; vec2 flat_ = normalize(l.xz); float along = dot(back.xz, flat_); float side = back.x * flat_.y - back.z * flat_.x; float far2 = dot(l, l); float up_ = back.y - l.y * inversesqrt(far2); shine += heads[i].w * step(0.0, along) * exp(-side * side * blur - up_ * up_ * tall) / (1.0 + far2 * 0.0008); }
+			vec3 to = (w - CAMERA_POSITION_WORLD) / d; vec3 n = normalize(vec3((tiny.r - 0.5) * 0.10 + (fine.g - 0.5) * 0.05, 1.0, (tiny.b - 0.5) * 0.10 + (fine.r - 0.5) * 0.05) * vec3(1.0 - 0.7 * pool, 1.0, 1.0 - 0.7 * pool)); vec3 back = reflect(to, n); float shine = 0.0; float edge_ = pow(1.0 - clamp(-to.y, 0.0, 1.0), 4.0);
+			for (int i = 0; i < 12; i++) { vec3 l = heads[i].xyz - w; float far_ = length(l); l /= far_; vec2 flat_ = normalize(l.xz); vec2 off = back.xz - flat_ * dot(back.xz, flat_); float up_ = back.y - l.y; float ahead = step(0.0, dot(back.xz, flat_)); shine += heads[i].w * ahead * exp(-dot(off, off) * mix(900.0, 3500.0, pool)) * exp(-up_ * up_ * mix(9.0, 90.0, pool)) / (1.0 + far_ * far_ * 0.0008); }
 			EMISSION += lamp_tone * shine * (0.05 + 0.95 * edge_) * mix(0.10, 0.55, max(pool, film)) * damp;
 		}
 	}

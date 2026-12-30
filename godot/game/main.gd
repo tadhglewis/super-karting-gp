@@ -64,7 +64,7 @@ var _fetching := false
 var _test_speed := false
 var _show_race := false     # #watch in the address: a computer drives my kart, to see and measure a race without touching anything
 func _ready() -> void:
-	_read(); _loading(); await get_tree().process_frame; await get_tree().process_frame
+	Picture.look_once(); _read(); _loading(); await get_tree().process_frame; await get_tree().process_frame
 	light = _is_slow()
 	if OS.has_feature("web"):
 		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??({'#speed':'1','#watch':'watch','#tracks':'tracks'}[location.hash]??'')"))
