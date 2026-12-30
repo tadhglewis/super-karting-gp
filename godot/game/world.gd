@@ -34,6 +34,7 @@ var _groves: Array[MultiMeshInstance3D] = []
 var _bits: Array[MultiMeshInstance3D] = []   ## Things and cars that stand about
 var _stacks := []        ## Tyres and blocks: [where they are, whole, plain]
 var _tufts: Array[MultiMeshInstance3D] = []
+var _sod := []           ## Grass as it was packed, until a graphics setting shows it: unpacked it takes 20 MB, and Low has none
 
 ## Pictures, programs and models that every track uses. main.gd holds on to them from one track to the next, so that a phone doesn't unpack them all again.
 static var kept := {}
@@ -116,7 +117,9 @@ func build(t: Track, simple: bool, wait: Callable) -> void:
 		if light and (m.kind in ["tuft", "bloom"] or m.kind.begins_with("real")): continue
 		var rows: PackedByteArray = from.cut(m.b) if from else m.b
 		if m.kind == "folk": _people(rows.to_float32_array())
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; mm.instance_count = int(m.count); mm.buffer = _grass(rows, int(m.count), m.o) if m.has("o") else rows.to_float32_array()
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[m.kind]; 
+		if m.has("o"): _sod.append([mm, rows, int(m.count), m.o])
+		else: mm.instance_count = int(m.count); mm.buffer = rows.to_float32_array()
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mats.bits if m.kind in ["leaf", "bloom"] else mats.cone if m.kind == "cone" else mats.props if m.kind.begins_with("prop") else mats.cars if m.kind.begins_with("car") else mats.get(m.kind); add_child(n)
 		if plainer.has(m.kind):      # Most of what a lap is lined with: round and grooved close by, with few corners farther off and in the shadows
 			var few := MultiMesh.new(); few.transform_format = MultiMesh.TRANSFORM_3D; few.use_custom_data = true; few.mesh = plainer[m.kind]; few.instance_count = mm.instance_count; few.buffer = mm.buffer; var out := mm.get_aabb().size.length() * 0.5 + CLOSE
@@ -240,6 +243,9 @@ func _from(v: Array, uv: Array, ix: Array) -> ArrayMesh:
 ## How much there is to draw at a graphics setting, 0 to 3. Phones have a tenth of the time for it that a computer has.
 var _shades: Array[GeometryInstance3D] = []
 func detail(level: int, grass: float) -> void:
+	if grass > 0.0:
+		for t: Array in _sod: t[0].instance_count = t[2]; t[0].buffer = _grass(t[1], t[2], t[3])
+		_sod.clear()
 	for t in _tufts: t.visible = grass > 0.0; t.visibility_range_end = maxf(grass, 1.0)
 	for t in _groves:      # Up to Medium every tree is on its own, so only the few that are close are worked out at all. Above, whole groups are fewer calls
 		t.visibility_range_end = REACH[level] + 45.0; t.multimesh.visible_instance_count = 0 if level < 2 else -1

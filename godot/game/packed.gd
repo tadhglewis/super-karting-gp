@@ -14,7 +14,7 @@ static func picture(path: String) -> Texture2D:
 
 static func image(path: String) -> Image:
 	var from := AT + path.trim_prefix("res://") + ".pic"
-	if not FileAccess.file_exists(from): var was: Image = load(path).get_image(); if was.is_compressed(): was.decompress(); return was
+	if not FileAccess.file_exists(from): return (load(path) as Texture2D).get_image()
 	var f := FileAccess.open(from, FileAccess.READ); var how := f.get_8(); var i := Image.new(); i.load_webp_from_buffer(f.get_buffer(f.get_length() - 1))
 	if how & 2: i.convert(Image.FORMAT_L8)
 	if how & 1: i.generate_mipmaps()      # The smaller copies for far away aren't in the file
