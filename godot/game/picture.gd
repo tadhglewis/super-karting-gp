@@ -11,7 +11,7 @@ const NAMES := ["Low", "Medium", "High", "Ultra"]
 const LEVELS := [
 	{mp = 0.95, msaa = Viewport.MSAA_DISABLED, map = 1024, far = 36.0, split = 0, grass = 0.0, glow = 0.0, sharp = 0.35},
 	{mp = 1.9, msaa = Viewport.MSAA_2X, map = 2048, far = 55.0, split = 1, grass = 32.0, glow = 1.0, sharp = 0.45},
-	{mp = 3.7, msaa = Viewport.MSAA_4X, map = 4096, far = 80.0, split = 2, grass = 48.0, glow = 1.0, sharp = 0.38},
+	{mp = 3.7, msaa = Viewport.MSAA_4X, map = 4096, far = 80.0, split = 1, grass = 48.0, glow = 1.0, sharp = 0.38},
 	{mp = 99.0, msaa = Viewport.MSAA_4X, map = 8192, far = 130.0, split = 2, grass = 75.0, glow = 1.0, sharp = 0.25}]
 var world: World
 var level := 2
@@ -57,8 +57,8 @@ func use(l: int, by_itself: bool) -> void:
 	level = clampi(l, 0, 3); auto = by_itself; ease = 1.0; tired = 0; var q: Dictionary = LEVELS[level]; var vp := view; var sun := world.sun
 	_plain.set_shader_parameter("smooth_edges", 1.0 if q.msaa == Viewport.MSAA_DISABLED else 0.0); _put(); vp.msaa_3d = q.msaa; RenderingServer.directional_shadow_atlas_set_size(q.map, q.map <= 2048); sun.shadow_enabled = not world.light
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q.split]; sun.directional_shadow_max_distance = q.far
-	if q.split == 1: sun.directional_shadow_split_1 = 0.16
-	else: sun.directional_shadow_split_1 = 0.045 * 80.0 / q.far
+	sun.directional_shadow_split_1 = 9.6 / q.far if level == 2 else 0.16 if q.split == 1 else 3.6 / q.far      # Every step more is five more looks at the shadow map for each pixel, on all levels: Godot keeps one answer and throws the others away
+	sun.directional_shadow_pancake_size = 150.0 if level > 1 else 20.0      # How far towards the sun something can stand and still throw a shadow on what is close by: a tall building, with the sun low
 	world.detail(level, q.grass); Effects.much = [0.5, 0.7, 1.0, 1.0][level]; KartView.plain_shadows = level == 0
 	_shapes(); for m: ShaderMaterial in [_final, world.grade.material]: m.set_shader_parameter("cost", q.glow)
 	resize()
