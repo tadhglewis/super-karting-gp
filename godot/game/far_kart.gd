@@ -6,6 +6,9 @@ extends RefCounted
 const SIZE := 24
 const FAR := 0.60            ## Seconds. Older than this is no longer a guess but a wish, so a computer driver takes the wheel for the picture, and nobody can touch it
 const SLIDE := 9.0           ## How fast a wrong guess is put right, per second
+const SETTLE := 35.0         ## How fast the tyres stop a kart that was knocked round, per second. test/net/after.gd measures these three
+const HOLD := 23.0           ## The most the tyres can pull it sideways, m/s²
+const GRIP := 5.0            ## How fast a kart that slides goes where its nose points again, per second
 const TOP := 50.0            ## m/s. Nobody is this fast, even downhill in the tow
 var r: Racer
 var track: Track
@@ -57,13 +60,27 @@ func believe(n: Array, now: float, race: Race) -> bool:
 	_spare = minf(_spare - over, 9.0); return true
 
 ## Where it is now, without the picture's sliding: [place, turn, speed, turning].
+## A kart that was just hit turns fast, but its tyres stop that within a moment. So the turning goes back to between what it was, as far as the tyres can hold that, and what the front wheels ask for; and a kart that slides sideways comes back to where its nose points.
 func _guess(now: float) -> Array:
-	var a := minf(age(now), FAR); var p := _pos; var v := _vel; var h0 := _pos.y - track.land(_pos.x, _pos.z); var n := int(a / 0.034) + 1; var h := a / n; var speed := v.length()
+	var a := minf(age(now), FAR); var p := _pos; var v := _vel; var h0 := _pos.y - track.land(_pos.x, _pos.z); var n := int(a / 0.02) + 1; var h := a / n; var speed := v.length(); var w := _spin; var yaw := 0.0; var nose := -_turn.z; nose.y = 0.0; nose = nose.normalized(); var from := now - a * 1000.0; var wheel := tan(k[12] / 100.0 * 0.40) / (KartSim.A + KartSim.B); var fade := exp(-h * SETTLE); var got := PackedByteArray(); got.resize(_nudges.size())
 	for i in n:
-		if speed > 0.1: var to := clampf(speed + _pull * h, 0.0, TOP); v = v.rotated(Vector3.UP, _spin * h * 0.5) * (to / speed); p += v * h; v = v.rotated(Vector3.UP, _spin * h * 0.5); speed = to; if speed < 0.1: break
-	var b := Basis(Vector3.UP, _spin * a) * _turn; var w := _spin
-	for q: Array in _nudges: var since := clampf((now - q[0]) / 1000.0, 0.0, 0.5); p += q[1] * since; v += q[1]; b = Basis(Vector3.UP, q[2] * since) * b; w += q[2]
-	p.y = track.land(p.x, p.z) + h0; return [p, b, v, w]
+		for q in _nudges.size():
+			if got[q] == 0 and _nudges[q][0] <= from + h * 1000.0 * (i + 1): got[q] = 1; v += _nudges[q][1]; w += _nudges[q][2]; speed = v.length()
+		var most := HOLD / maxf(speed, 3.0); var ask := clampf(wheel * speed / (1.0 + speed * speed * 0.0016), -most, most) * 0.5 + clampf(_spin, -most, most) * 0.5; w = ask + (w - ask) * fade; yaw += w * h
+		if speed > 0.1:
+			var slide := v.signed_angle_to(nose.rotated(Vector3.UP, yaw), Vector3.UP); if absf(slide) > PI * 0.5: slide = 0.0
+			var way := clampf(ask + slide * GRIP, -most, most); var to := clampf(speed + _pull * h, 0.0, TOP); v = v.rotated(Vector3.UP, way * h * 0.5) * (to / speed); p += v * h; v = v.rotated(Vector3.UP, way * h * 0.5); speed = to
+	p.y = track.land(p.x, p.z) + h0; return [p, Basis(Vector3.UP, yaw) * _turn, v, w]
+
+## Where the last we heard would have led, at another moment.
+func _guess_at(when: float) -> Array: return _guess(maxf(when, t))
+
+## What it now says about its speed can have the hit in it already, as its own browser felt the same one. Then ours no longer counts, or it would be hit twice in our picture.
+func _forget_felt(without: Vector3) -> void:
+	var all := Vector3.ZERO; for q: Array in _nudges: if q[0] <= t: all += q[1]
+	if all.length() < 0.05: return
+	var left := 1.0 - clampf((_vel - without).dot(all) / all.length_squared(), 0.0, 1.0)
+	for q: Array in _nudges: if q[0] <= t: q[1] *= left; q[2] *= left
 
 func place_at(when: float) -> Vector3: return r.sim.pos - r.sim.vel * ((heard_at - when) / 1000.0)
 var heard_at := 0.0          ## The time of the last step
@@ -95,7 +112,9 @@ var _doubted: Variant = null
 func _hear(n: Array, now: float, then: float, race: Race) -> void:
 	var s := r.sim; var first := k.is_empty(); var before := Transform3D(s.basis, s.pos)
 	if not _alone and not first: var g := _guess(then); before = Transform3D(Basis(_err_turn) * (g[1] as Basis), g[0] + _err)
-	_take(n, now); heard = now; trip = lerpf(trip, clampf(now - t, 0.0, 1000.0), 0.1); _alone = null
+	var kept := _nudges; _nudges = []; var own := _guess_at(_stamp(n[0], now)) if not first else []; _nudges = kept
+	_take(n, now); if own and _nudges: _forget_felt(own[2])
+	heard = now; trip = lerpf(trip, clampf(now - t, 0.0, 1000.0), 0.1); _alone = null
 	_nudges = _nudges.filter(func(q: Array) -> bool: return q[0] + trip + 60.0 > t)
 	var g2 := _guess(then); _err = before.origin - (g2[0] as Vector3); _err_turn = (before.basis.orthonormalized() * (g2[1] as Basis).orthonormalized().inverse()).get_rotation_quaternion()
 	if first or _err.length() > 14.0: _err = Vector3.ZERO; _err_turn = Quaternion.IDENTITY

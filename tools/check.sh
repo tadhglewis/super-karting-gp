@@ -6,6 +6,6 @@ one() { n=$1; shift; timeout 170 "$G" --headless -s "$@" > "$o/$n" 2>&1 || echo 
 one addon test/addon.gd &
 one race test/race.gd -- 3 0 2 8 &
 for k in friends host drop many; do one "room-$k" test/net/rooms.gd -- $k & done; wait
-for k in public sleep alone cheat; do one "room-$k" test/net/rooms.gd -- $k & done; one bump test/net/bump.gd -- behind & wait
+for k in public sleep alone cheat; do one "room-$k" test/net/rooms.gd -- $k & done; one bump test/net/bump.gd -- behind & one after test/net/after.gd -- 55 18 8 0.5 side & wait
 grep -q "cost" "$o/race" || echo "FAIL  the race did not end" >> "$o/race"; if grep -H "FAIL\|SCRIPT ERROR\|Parse Error" "$o"/*; then echo "Everything they said is in $o"; exit 1; fi
 grep -ho "cost .*" "$o/race"; echo "all fine"
