@@ -68,7 +68,9 @@ BARE=PL.get('bare')      # A circuit with no walls round it but those in place.j
 for ap,sg,ang,a,b in T['corners'] if not BARE else []:
     sd=-1 if sg>0 else 1; idx=np.arange(ap-6,ap-6+max(16,int(((b-ap)%N)*.8)+16)); far_out=PL.get('runoff',9.5); o=np.array([min(far_out,other(i%N,sd)) for i in idx]); o=g1(minimum_filter1d(o,9),4); o=np.maximum(o,1.6)
     P=np.array([C[i%N]+LF[i%N]*sd*((L[i%N] if sd>0 else RR[i%N])+w) for i,w in zip(idx,o)]); barrier(P,True,n_%2,board=o.mean()>4); n_+=1
-lap_=lambda q:[C[i%N]+LF[i%N]*q['side']*((L[i%N] if q['side']>0 else RR[i%N])+q.get('out',4.)) for i in range(q['from'],q['to']+1,2)] if isinstance(q,dict) and 'from' in q else q['p'] if isinstance(q,dict) else q      # Along the lap, so many metres off its edge, or point by point
+def by_pits(q):      # Along the way through the pits: from which point to which, on which side, how far from the middle of the lane, and then on to other points
+    d=np.gradient(pit[:,:2],axis=0); d/=np.linalg.norm(d,axis=1)[:,None]; o=np.stack([-d[:,1],d[:,0]],1)*q['side']; return [*(pit[i,:2]+o[i]*q.get('out',4.6) for i in range(q['pit'][0],q['pit'][1]+1,2)),*(np.array(p) for p in q.get('then',[]))]
+lap_=lambda q:by_pits(q) if isinstance(q,dict) and 'pit' in q else [C[i%N]+LF[i%N]*q['side']*((L[i%N] if q['side']>0 else RR[i%N])+q.get('out',4.)) for i in range(q['from'],q['to']+1,2)] if isinstance(q,dict) and 'from' in q else q['p'] if isinstance(q,dict) else q      # Along the lap, so many metres off its edge, or point by point
 for P in PL.get('blocks',[]): barrier(lap_(P),False,board=isinstance(P,dict) and P.get('boards',False),tones=P.get('tones') if isinstance(P,dict) else None)
 for P in PL.get('tyres',[]): barrier(lap_(P),True,0 if isinstance(P,dict) else 1,board=P.get('boards',False) if isinstance(P,dict) else True)
 FIRST=cKDTree(taken+[np.array([1e6,1e6])])
@@ -141,14 +143,16 @@ if PL.get('paved'):      # Tarmac outside the window, as the scan sees it: other
         while k>=0: q=q.difference(rings[k]) if rings[k].area>40 else q; k=hr[0][k][0]
         mine_.append(q.simplify(.7).buffer(0).difference(own))
     pv=Kit('concrete')
-    for q in mine_:
-        for a in np.arange(np.floor(q.bounds[0]/25)*25,q.bounds[2],25.) if not q.is_empty else []:
-            for b in np.arange(np.floor(q.bounds[1]/25)*25,q.bounds[3],25.):
-                p=q.intersection(shapely.box(a,b,a+25,b+25))
+    mine_=[q.difference(LineString(pit).buffer(HW+.5)).difference(LineString(pit2).buffer(HW+.5)) for q in mine_]
+    by_=LineString(pit).buffer(8)      # Beside the lane it follows the ground closely: karts drive there
+    for q,S_,up_ in [(q.difference(by_),25.,.13) for q in mine_]+[(q.intersection(by_),2.,.02) for q in mine_]:
+        for a in np.arange(np.floor(q.bounds[0]/S_)*S_,q.bounds[2],S_) if not q.is_empty else []:
+            for b in np.arange(np.floor(q.bounds[1]/S_)*S_,q.bounds[3],S_):
+                p=q.intersection(shapely.box(a,b,a+S_,b+S_))
                 for g_ in getattr(p,'geoms',[p]):
-                    if g_.geom_type!='Polygon' or g_.area<.5: continue
+                    if g_.geom_type!='Polygon' or g_.area<.5*S_/25: continue
                     for t in shapely.constrained_delaunay_triangles(g_).geoms:
-                        c=np.array(t.exterior.coords)[:3]; c=c if Polygon(c).exterior.is_ccw else c[::-1]; k=pv.k; pv.v+=[[u,float(land(u,v))+.13,v] for u,v in c]; pv.n+=[[0,1,0]]*3; pv.t+=[[1,0,0]]*3; pv.u+=[(u,v) for u,v in c]; pv.c+=[(*(.19*TAR[k_] for k_ in range(3)),1)]*3; pv.i.append((k,k+2,k+1)); pv.k+=3
+                        c=np.array(t.exterior.coords)[:3]; c=c if Polygon(c).exterior.is_ccw else c[::-1]; k=pv.k; pv.v+=[[u,float(land(u,v))+up_,v] for u,v in c]; pv.n+=[[0,1,0]]*3; pv.t+=[[1,0,0]]*3; pv.u+=[(u,v) for u,v in c]; pv.c+=[(*(.19*TAR[k_] for k_ in range(3)),1)]*3; pv.i.append((k,k+2,k+1)); pv.k+=3
     print('paved',pv.k//3,'triangles'); pv.done(False)
 if PL.get('tower'):      # A water tower: a stem that opens into a wide, flat bowl
     t_=PL['tower']; c_=t_['at']; g_=float(land(*c_)); H_,w_,s_=t_['high'],t_['wide'],t_['stem']; prof=[(s_,0),(s_,H_*.05),(s_,H_*.585),(s_*1.03,H_*.587),(s_*1.03,H_*.605),(w_*.985,H_*.735),(w_,H_*.745),(w_,H_*.972),(w_*.98,H_*.982),(w_*.5,H_*.995),(.4,H_)]; k_=40; p_=np.array(prof,float); d_=np.gradient(p_,axis=0); d_/=np.hypot(*d_.T)[:,None]; tk=Kit('iron')
