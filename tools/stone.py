@@ -122,9 +122,9 @@ def globes(k,g,c,y,h,col,r=.24,arms=3):
         if i<arms:
             for (r0,y0),(r1,y1) in (((.08,h*.72),(.36,h*.78)),((.36,h*.78),(.52,h*.85))): u=A([np.cos(t),np.sin(t)]); v=A([-u[1],u[0]])*.035; a,b=A(c)+u*r0,A(c)+u*r1; [put(k,[[(a-v*s)[0],y+y0,(a-v*s)[1]],[(b-v*s)[0],y+y1,(b-v*s)[1]],[(b+v*s)[0],y+y1+.05,(b+v*s)[1]]],col,'iron',[(0,0)]*3,(v[0]*s,.3,v[1]*s)) or put(k,[[(a-v*s)[0],y+y0,(a-v*s)[1]],[(b+v*s)[0],y+y1+.05,(b+v*s)[1]],[(a+v*s)[0],y+y0+.07,(a+v*s)[1]]],col,'iron',[(0,0)]*3,(v[0]*s,.3,v[1]*s)) for s in (1,-1)]
         lathe(k,q,[(.10,z-.06),(.13,z+.03)],6,col,'iron'); lathe(g,q,[(.10,z),(r*.8,z+r*.35),(r,z+r*.95),(r*.75,z+r*1.6),(.02,z+r*2)],8,(1.,.94,.80),'iron'); lathe(k,q,[(.09,z+r*1.95),(.03,z+r*2.6)],5,col,'iron')
-def palm(k,g,c,y,h,r_,R=4.6,n=34):
+def palm(k,g,c,y,h,r_,R=4.6,n=34,thick=1.):
     """A date palm: g takes the trunk, k the leaves (art/palm.png), which stand up in the middle and hang at the sides."""
-    lathe(g,c,[(.62,y-.3),(.50,y+.5),(.44,y+h*.8),(.62,y+h*.93),(.80,y+h),(.45,y+h+.5)],9,(.105,.080,.055),'tile'); k.w=getattr(k,'w',[])
+    lathe(g,c,[(a_*thick,b_) for a_,b_ in [(.62,y-.3),(.50,y+.5),(.44,y+h*.8),(.62,y+h*.93),(.80,y+h),(.45,y+h+.5)]],9,(.105,.080,.055),'tile'); k.w=getattr(k,'w',[])
     for i in range(n):
         f=(i+.5)/n; t=i*2.39996+r_.uniform(-.2,.2); el=1.30-1.75*f+r_.uniform(-.1,.1); L=R*r_.uniform(.88,1.1)*(.8+.3*f); u=A([np.cos(t),np.sin(t)]); v=A([-u[1],u[0]]); p=A([0.,y+h+.2]); wd=.60*r_.uniform(.9,1.1); N=5; P=[]
         for j in range(N+1): P.append(p.copy()); p=p+A([np.cos(el),np.sin(el)])*L/N; el-=.30+.10*j*(1-f*.5)
