@@ -4,7 +4,8 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 
 ## Check a change quickly
 
-- `npm run build` takes under a minute after the first time. It uses the Godot in `.engine`, makes `dist`, and stops at a script that doesn't work.
+- `npm run build` takes under a minute after the first time, and half a minute more for each track that changed. It uses the Godot in `.engine`, makes `dist`, and stops at a script that doesn't work.
+- Players don't get the files in `art/`, `models/` and `world/`, but smaller ones that `tools/small.gd` makes of them during the build. `game/packed.gd` reads those, or the originals where there are none, as in the tests. Load a picture with `World.tex` and a model with `Packed.model`, never with `load`.
 - `npm test` takes one to three minutes: a whole race, hits between players, and what can happen in an online room. Run it once, at the end.
 - Before that, run only what your change touches. Every test says at its top how to run it. `G` is the file in `.engine`, or your own Godot:
 

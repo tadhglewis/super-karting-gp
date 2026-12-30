@@ -75,7 +75,7 @@ kits={}; HOMES=bool(W.get('homes')); from homes import front as home_front,offic
 def near_kit(mat,p):      # What nobody sees from further away
     k=kits.setdefault((mat,'near',int(p[0]//50),int(p[1]//50)),Kit(mat)); k.far=80; return k
 BIG=W.get('cells',110)      # cells: how large the pieces of light materials are. Larger ones mean fewer draws for a phone
-def kit(mat,p): z=BIG if mat in('roof','facade','tower','steel') else 110; return kits.setdefault((mat,int(p[0]//z),int(p[1]//z)),Kit(mat))
+def kit(mat,p): z=BIG if mat in('roof','facade','tower','steel','south') else 110; return kits.setdefault((mat,int(p[0]//z),int(p[1]//z)),Kit(mat))
 def tower_(x,n,h):
     """Which of the colours in `high` a tower gets. Most of the tallest ones are glass."""
     k=int(abs(x)*3+abs(n)*7); return W['high'].index('glass') if h>75 and k%5<2 and 'glass' in W['high'] else k%len(W['high'])
@@ -324,6 +324,14 @@ for H_ in houses:
         st.box([c[0],base+sp-.2,c[1]],e,.07,1.9,.07,(.6,.5,.25)); st.box([c[0],base+sp+1.0,c[1]],t,.8,.07,.07,(.6,.5,.25),True)
 LEVEL=float(W.get('level',np.median(far))); MOUND=W.get('mounds',[])      # mounds: hills further out than the map, each [east, north, how wide, how high]
 def rise(x,n): return LEVEL+sum(h_*np.exp(-((x-a)**2+(n-b)**2)/(2*r_*r_)) for a,b,r_,h_ in MOUND)
+def card(p,g,w,h,u,v,a,c,n,lean=0.,light=(.3,1.)):
+    """One card from art/south.png: u and v say which of its four pictures, a which way it faces."""
+    k=kit('south',p); k.w=getattr(k,'w',[]); d=np.array([np.cos(a),np.sin(a)])*w/2; o=np.array([-d[1],d[0]])*lean; q=k.k; A_,B_=np.array(p)-d,np.array(p)+d; k.quad([[A_[0],g,A_[1]],[B_[0],g,B_[1]],[B_[0]+o[0],g+h,B_[1]+o[1]],[A_[0]+o[0],g+h,A_[1]+o[1]]],[(u+.004,v+.496),(u+.496,v+.496),(u+.496,v+.004),(u+.004,v+.004)],c); k.w+=[(0,light[0])]*2+[(0,light[1])]*2; k.n[q:q+4]=[tuple(n)]*4
+def hang(p,top,w,h,r_): t_=r_.uniform(.52,.85); a=r_.uniform(0,np.pi); card(p,top-h,w,h,int(r_.integers(2))*.5,0.,a,(t_,t_*.98,t_*.93),(-np.sin(a)*.9,.45,np.cos(a)*.9),0.,(.8,.6))
+def bed(p,size,bloom,r_,cards=3):
+    """A clump of ferns, or an azalea in bloom."""
+    a=r_.uniform(0,np.pi); t_=r_.uniform(.8,1.2)
+    for i in range(cards): card(np.array(p)+r_.uniform(-.1,.1,2),float(land(*p))-.06,size*(1.15 if bloom else 1.3),size*(.85 if bloom else .9),.5*bloom,.5,a+np.pi*i/cards,(t_,t_*r_.uniform(.92,1.05),t_*.95),(0,1,0),r_.uniform(-.25,.25))
 # --- for landmarks.py: towers out of blocks
 def block(c,ax,w,l,y0,y1,front,col,seed=.3,cut=0.,roof_=(.20,.21,.22)):
     """A tower or a part of one: its middle, the way its first side runs, how long both sides are, from which height up to which. cut: corners cut off."""
@@ -507,13 +515,9 @@ for x,n,h in tr:
     k=int(R.choice(W.get('oaks',[4,4,1,0]))) if h>8 else int(R.choice([4,7,6])); k=KINDS.get((x,n),k); b=float(land(x,n)); h=min(h,W.get('tall',15.))
     if g<80: q=(R.random(),R.uniform(.80,1.16)*W.get('leaf',1.),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16; walls.append([x-.05,n,x+.05,n,2,.2]) if g<14 else 0; cover.append((x,n,h))
     if W.get('moss') and h>7.5 and g<45 and R2_.random()<W['moss']:      # moss: which share of the big trees has Spanish moss hanging from it
-        mk=near_kit('home',(x,n))
-        for _ in range(int(h*2.3)):      # A clump: a few thin strands of different lengths, seen from both sides
-            t_=R2_.uniform(0,6.283); f__=np.sqrt(R2_.uniform(.08,1)); r__=h*.40*f__; mx_,mn_=x+r__*np.cos(t_),n+r__*np.sin(t_); hy=b+h*(R2_.uniform(.50,.68)-.10*f__*f__); u__=R2_.uniform(0,np.pi); q_=np.array([np.cos(u__),np.sin(u__)]); col_=np.array((.135,.15,.11))*R2_.uniform(.8,1.25)
-            for s__ in range(6):
-                L__=R2_.uniform(.5,2.0)*(1-.09*abs(s__-2.5)); a__=(s__-2.5)*.085+R2_.uniform(-.03,.03); z__=R2_.uniform(-.12,.12); v_=np.array([mx_,mn_])+q_*a__+np.array([-q_[1],q_[0]])*z__; w__=q_*R2_.uniform(.04,.075); sg=1 if s__%2 else -1; e_=v_+q_*R2_.uniform(-.1,.1)
-                if hy-L__<b+2.6: continue
-                put_(mk,[(v_[0]-w__[0]*sg,hy,v_[1]-w__[1]*sg),(v_[0]+w__[0]*sg,hy-.1,v_[1]+w__[1]*sg),(e_[0],hy-L__,e_[1])],tuple(col_),'roof',[(0,0),(1,0),(.5,2)],(-q_[1]*sg,-.25,q_[0]*sg))
+        for _ in range(int(h*2.6)):      # Each curtain is a card from art/south.png that hangs from the crown
+            t_=R2_.uniform(0,6.283); f__=np.sqrt(R2_.uniform(.03,1)); r__=h*.37*f__; hy=b+h*(R2_.uniform(.50,.74)-.12*f__*f__); hi_=min(R2_.uniform(1.4,3.4),hy-b-2.7)
+            if hi_>.8: hang((x+r__*np.cos(t_),n+r__*np.sin(t_)),hy,hi_*R2_.uniform(.6,1.0),hi_,R2_)
     cells.setdefault((int(x//(130 if BIG<=110 else BIG)),int(n//(130 if BIG<=110 else BIG))),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.80,1.12)*W.get('leaf',1.),R.random())))
 for x,n,h in BUSH:      # A bush is a small tree with its trunk in the ground
     k=int(R.choice([7,6])); b=float(land(x,n))-.42*h; q=(R.random(),R.uniform(.9,1.2),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b,R.random()*6.283,h,(0,*q)))

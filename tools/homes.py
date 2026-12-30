@@ -321,6 +321,13 @@ def town(k,a,b,d,o,low,top,ground,lk,st,rg,seed,room=9.):
         for e in (-1,1): p.box(x+e*.72-.13,x+e*.72+.13,y0,y0+dh+.5,0,.24,trim,'trim','lr')
         p.box(x-1.0,x+1.0,y0+dh+.5,y0+dh+.78,0,.42,trim,'trim','lrud')
         if rg.random()<.5: p.quad([p.at(x-1.05,.40,y0+dh+.78),p.at(x+1.05,.40,y0+dh+.78),p.at(x+.02,.40,y0+dh+1.3),p.at(x-.02,.40,y0+dh+1.3)],trim,'trim')
+        if D>1.2 and rg.random()<.5 and fh>3.1:      # A porch: two columns on the landing that carry a small balcony
+            from stone import column
+            yt=y0+dh+.55
+            for e in (-1,1): column(p,x+e*.78,D-.20,y0,yt,.13,trim,8); p.fine.box(x+e*.78-.18,x+e*.78+.18,y0,y0+.12,D-.38,D-.02,trim,'trim','lru')
+            p.box(x-1.08,x+1.08,yt,yt+.34,0,D+.06,trim,'trim','lrd'); p.box(x-1.2,x+1.2,yt+.34,yt+.48,0,D+.18,trim,'trim','lrud')
+            for e in (-1,1): p.fine.box(x+e*1.08-.07,x+e*1.08+.07,yt+.48,yt+1.2,D-.08,D+.06,trim,'trim','lru')
+            p.fine.box(x-1.08,x+1.08,yt+1.12,yt+1.22,D-.06,D+.04,trim,'trim','ud'); [p.fine.face(x+u-.03,x+u+.03,yt+.48,yt+1.12,D,trim,'trim') for u in np.arange(-.9,.95,.2)]
         if D>.95:      # The landing before the door, and stairs down along the wall
             sc=(.36,.33,.29) if rg.random()<.6 else (.25,.15,.115); e=1 if x<w/2 else -1; r=max(2,int(round(up/.185))); ru=.29; end=x+e*(.85+r*ru)
             if end<.1 or end>w-.1: e=-e

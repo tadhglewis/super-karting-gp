@@ -38,7 +38,7 @@ func _time() -> float:
 	return _mid(t)
 func _mid(t: PackedFloat32Array) -> float: t.sort(); return snappedf(t[t.size() / 2], 0.01)
 
-const GROUPS := {ground = ["ground", "far"], road = ["track", "kerb"], trees = ["tree", "trees close by", "palm", "plant", "hedge"], people = ["crowd", "folk"], grass = ["tuft"], "barriers and things" = ["tyres", "block", "props", "cars", "cone", "sail", "banner", "bits", "cloth", "fence"]}
+const GROUPS := {ground = ["ground", "far"], road = ["track", "kerb"], trees = ["tree", "trees close by", "palm", "south", "plant", "hedge"], people = ["crowd", "folk"], grass = ["tuft"], "barriers and things" = ["tyres", "block", "props", "cars", "cone", "sail", "banner", "bits", "cloth", "fence"]}
 
 func _seen(list: Array, on: bool) -> void: for n: Node3D in list: n.visible = on
 
