@@ -13,7 +13,8 @@ func _init(m: Node) -> void: main = m
 func run() -> void:
 	if OS.has_feature("web"): var given: Variant = JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(window.kwOld??{})"))); if given is Dictionary: old = given
 	var out := []
-	for c: Array in CASES:
+	var word: String = main._debug_word; var only := int(word.substr(word.find("case") + 4, 1)) if "case" in word else -1      # One of the races, with the buildings taken apart by what they are made of
+	for c: Array in CASES if only < 0 else [CASES[only]]:
 		main.opt.merge({track = c[0], cars = c[1], sky = c[2], hour = c[3], laps = 5, kind = 0, level = 1, camera = 0, quali = 0}, true); await main._solo()
 		if main.state != "race": break
 		main.race._make_ai(main.race.me); while main.race.phase != Race.GREEN or main.race.time < 9.0: await get_tree().process_frame
@@ -51,7 +52,7 @@ func _parts() -> Dictionary:
 		if not n.visible: continue
 		var m := n.material_override; if m == null and n is MeshInstance3D and n.mesh and n.mesh.get_surface_count(): m = n.mesh.surface_get_material(0)
 		var which: Variant = w.mats.find_key(m); if which == null: which = "trees close by" if m is ShaderMaterial and m in w._trees else "other"
-		var group := "buildings and the rest"; for g: String in GROUPS: if which in GROUPS[g]: group = g
+		var group: String = "buildings and the rest" if not "case" in main._debug_word else "%s (%s)" % [which, m.shader.resource_path.get_file().get_basename() if m is ShaderMaterial and m.shader else "plain"]; for g: String in GROUPS: if which in GROUPS[g]: group = g
 		which = group
 		if not by.has(which): by[which] = []
 		by[which].append(n)
@@ -60,6 +61,12 @@ func _parts() -> Dictionary:
 	var out := {}; var all := []; for k: String in by: all += by[k]; out[k] = [_seen.bind(by[k], false), _seen.bind(by[k], true)]
 	out["all of these"] = [_seen.bind(all, false), _seen.bind(all, true)]
 	out.shadows = [w.sun.set_shadow.bind(false), w.sun.set_shadow.bind(true)]
+	out["what throws shadows"] = [w.sun.set.bind("shadow_caster_mask", 0), w.sun.set.bind("shadow_caster_mask", w.sun.shadow_caster_mask)]
+	var map: int = Picture.LEVELS[p.level].map; var short: bool = map <= 2048
+	out["half the shadow map"] = [RenderingServer.directional_shadow_atlas_set_size.bind(map / 2, short), RenderingServer.directional_shadow_atlas_set_size.bind(map, short)]
+	if not short: out["half the bits of the shadow map"] = [RenderingServer.directional_shadow_atlas_set_size.bind(map, true), RenderingServer.directional_shadow_atlas_set_size.bind(map, false)]
+	if w.sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: out["two of the shadow steps"] = [w.sun.set_shadow_mode.bind(DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS), w.sun.set_shadow_mode.bind(DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)]
+	out["soft shadow edges"] = [RenderingServer.directional_soft_shadow_filter_set_quality.bind(RenderingServer.SHADOW_QUALITY_HARD), RenderingServer.directional_soft_shadow_filter_set_quality.bind(RenderingServer.SHADOW_QUALITY_SOFT_LOW)]
 	out["smooth edges"] = [v.set_msaa_3d.bind(Viewport.MSAA_DISABLED), v.set_msaa_3d.bind(v.msaa_3d)]
 	if v.msaa_3d > Viewport.MSAA_2X: out["half the smooth edges"] = [v.set_msaa_3d.bind(Viewport.MSAA_2X), v.set_msaa_3d.bind(v.msaa_3d)]
 	out["half the pixels"] = [p._size.bind(Vector2i(Vector2(v.size) * 0.7071)), p._size.bind(v.size)]
@@ -84,7 +91,14 @@ func _before() -> Dictionary:
 	out["all of these"] = [_each.bind(all, 0), _each.bind(all, 1)]
 	return out
 func _each(all: Array, which: int) -> void: for a: Array in all: a[which].call()
-func _paint(mats: Array[ShaderMaterial], s: Shader) -> void: for m in mats: m.shader = s
+func _paint(mats: Array[ShaderMaterial], s: Shader) -> void:
+	for m in mats: m.shader = s
+	if mats[0] == main.world.mats.track:      # The version of before wants the puddles in another form
+		if s.resource_path: mats[0].set_shader_parameter("pools", _pools); return
+		_pools = mats[0].get_shader_parameter("pools"); var was := _pools.duplicate()
+		for i in was.size(): was[i] = Vector4(was[i].x, was[i].y, 1.0 / sqrt(maxf(was[i].z, 0.0001)), 1.0)
+		mats[0].set_shader_parameter("pools", was)
+var _pools := PackedVector4Array()
 func _karts(fine: bool) -> void:
 	for r: Racer in main.race.racers:
 		var v := r.view; var far := v.detail != KartView.WHOLE
