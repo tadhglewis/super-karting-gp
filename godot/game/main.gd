@@ -26,6 +26,7 @@ var backfire: Backfire
 var net: Net
 var cam: Camera3D
 var show_kart: KartView
+var lineup := Lineup.new()
 var show_sim: KartSim
 var state := "loading"       ## loading, menu, race, paused, result, replay
 var light := false
@@ -216,16 +217,21 @@ func _stand() -> void:
 	show_sim = KartSim.new(); show_sim.track = track; show_sim.gears = opt.gears == 1; var s := track.length - 12.0; show_sim.reset(track.place(s, track.at(track.lane, s)), track.heading(s)); show_sim.held = true; for i in 40: show_sim.advance(1.0 / 60, 4)
 
 func _showroom() -> void:
-	_stand(); show_kart = KartView.new(); add_child(show_kart); show_kart.setup(opt.livery, opt.style, opt.number); show_kart.fine(); show_kart.trophies(opt.helmet, opt.plate); show_kart.update(show_sim, 0.016); world.start_lights(3)
+	lineup.main = self; add_child(lineup); _stand(); show_kart = KartView.new(); add_child(show_kart); show_kart.setup(opt.livery, opt.style, opt.number); show_kart.fine(); show_kart.trophies(opt.helmet, opt.plate); show_kart.update(show_sim, 0.016); world.start_lights(3)
 
 func _show_cam(delta: float) -> void:
-	world.look_from(cam.global_position)
+	world.look_from(cam.global_position); var room: bool = net.on and menu.page == "room"
+	if room: lineup.stand(delta)
+	else: lineup.clear()
 	_orbit += delta * 0.10; var a := 0.9 + 0.55 * sin(_orbit); var p := show_sim.pos; var seen := get_viewport().get_visible_rect().size; var up := seen.y > seen.x; var near: bool = menu.page == "garage"; var d := (3.6 if not near else 3.1) * (1.0 if not up else clampf(1.05 * seen.y / seen.x, 1.2, 2.0))
-	cam.fov = 42.0; var at := p + show_sim.basis * Vector3(sin(a) * d, 0.62 + 0.18 * sin(_orbit * 1.7), -cos(a) * d); cam.position = at; cam.look_at(p + Vector3(0, 0.12, 0))
+	if room:
+		a = 0.10 * sin(_orbit) - (0.0 if up else atan(tan(deg_to_rad(21.0)) * seen.x / seen.y * menu.covers() * 0.86))      # From straight ahead, although the karts are not in the middle of the screen
+		d = d * (1.15 if up else clampf(0.95 / ((1.0 - menu.covers()) * seen.x / seen.y), 1.0, 1.4)) + lineup.out(); p += lineup.middle()
+	cam.fov = 42.0; var at := p + show_sim.basis * Vector3(sin(a) * d, 0.62 + 0.18 * sin(_orbit * 1.7) + (lineup.high() if room else 0.0), -cos(a) * d); cam.position = at; cam.look_at(p + Vector3(0, 0.12, 0))
 	# The kart stands in the room that the page leaves: to the right of it, or on an upright screen below it, and above it where you change the kart
-	var half := d * tan(deg_to_rad(21.0)); cam.h_offset = 0.0 if up else -half * seen.x / seen.y * menu.covers() * 0.86; cam.v_offset = 0.95 if up and not near else 0.0
-	if up and near: cam.rotate_object_local(Vector3.RIGHT, -0.145)
-	show_sim.steer = 0.5 * sin(_orbit * 3.0); show_sim.angle = show_sim.steer * 0.4; show_kart.update(show_sim, delta)
+	var half := d * tan(deg_to_rad(21.0)); cam.h_offset = 0.0 if up else -half * seen.x / seen.y * menu.covers() * 0.86; cam.v_offset = 0.95 if up and not near and not room else (-half * 0.24 if room and not up else 0.0)
+	if up and (near or room): cam.rotate_object_local(Vector3.RIGHT, -0.145 if near else -0.17)
+	show_sim.steer = 0.5 * sin(_orbit * 3.0); show_sim.angle = show_sim.steer * 0.4; show_kart.update(show_sim, delta); if room: lineup.names()
 
 # --- menus
 
@@ -360,12 +366,11 @@ func _room_says() -> String:
 const GRIDS := [0, 4, 6, 8, 12, 16, 20]
 func _room_page() -> void:
 	var mine: bool = net.host() and not net.open_to_all and not net.lined_up(); var c := net.cfg.duplicate(); var kind := 1 if c.long else 0; var full := int(c.cars)
-	menu.show_page("room", "PUBLIC RACE" if net.open_to_all else "ROOM  " + net.code(), _room_says())
+	menu.slim = not mine; menu.show_page("room", "PUBLIC RACE" if net.open_to_all else "ROOM  " + net.code(), _room_says())
 	if mine and not net.busy(): menu.act("START THE RACE", func() -> void: net.start(); _room_track(), true)
 	elif not net.open_to_all and not net.busy() and not net.lined_up(): menu.words("Waiting for the host to start.", Hud.YELLOW, 18.0)
 	menu.act("SEND THE LINK", func() -> void: JavaScriptBridge.eval("Sheet.share(%s,%s)" % [JSON.stringify(net.code()), JSON.stringify(DevsListened.link)]))
-	var names := net.here().map(func(p: Dictionary) -> String: return str(p.name) + (" (you)" if p.isMe else (" (away)" if p.get("away", false) else (" (host)" if p.isHost and not net.open_to_all else ""))))
-	menu.words("%s %s" % ["Just you so far:" if names.size() < 2 else "%d here:" % names.size(), ", ".join(names)], Hud.WHITE, 18.0)
+	lineup.cards(menu)
 	if mine:
 		var ids := Track.ALL.keys().filter(Track.here); if ids.size() > 1: menu.maps(ids.map(func(id: String) -> String: return Track.ALL[id]), ids, maxi(ids.find(c.track), 0), func(k: int) -> void: c.track = ids[k]; net.set_cfg(c); _room_track_soon())
 		menu.option("Computer karts", ["None"] + GRIDS.slice(1).map(func(n: int) -> String: return "Fill up to %d" % n), maxi(GRIDS.find(full), 0), func(k: int) -> void: c.cars = GRIDS[k]; net.set_cfg(c)); menu.option("They are", LEVELS, int(c.level), func(k: int) -> void: c.level = k; net.set_cfg(c))
@@ -521,7 +526,7 @@ func _net_race(grid: Array, late: bool) -> void:
 
 func _begin(late: bool) -> void:
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.Sheet&&Sheet.close()")
-	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; picture.fresh(); _end_cam = 0.0; replay.begin(); ghost.forget(); ghost.show_lap(null if not race.practice or opt.ghost == 0 else (rival if rival else ghost.best())); race.line_up(); world.air.look(race.hour, race.weather); effects.clear_marks(); backfire.clear(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
+	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; lineup.clear(); hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; picture.fresh(); _end_cam = 0.0; replay.begin(); ghost.forget(); ghost.show_lap(null if not race.practice or opt.ghost == 0 else (rival if rival else ghost.best())); race.line_up(); world.air.look(race.hour, race.weather); effects.clear_marks(); backfire.clear(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
 	race.me.view.trophies(opt.helmet, opt.plate); var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; cam.v_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
 	if not _by_myself: net.begin(late); _basis = s.basis; _place = race.me.place; _began_at = _place if late else _began_at
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)

@@ -38,9 +38,10 @@ func _go() -> void:
 					else: main.seasons.table(s)
 				"wait": main._wait_page("Opening a room…")
 				"room":
-					main.menu.show_page("room", "ROOM  QK7TD", "Friends open your link, or pick JOIN WITH A CODE and type QK7TD."); main.menu.act("START THE RACE", func() -> void: pass, true); main.menu.act("SEND THE LINK", func() -> void: pass); main.menu.words("2 here: Sam (you), Alex (host)", Hud.WHITE, 18.0)
-					for q: Array in [["Computer karts", "Fill up to 8"], ["They are", "Club"], ["Kind", "Sprint"], ["Laps", 3], ["Damage", "On"]]: main.menu.option(q[0], [q[1]], 0, func(_i: int) -> void: pass)
-					main.menu.act("LEAVE", func() -> void: pass); main.menu.focus()
+					# ROOM=<how many people>, HOST=0 for a guest's page. The room is made up: the add-on does nothing outside a browser
+					var many := int(OS.get_environment("ROOM")) if OS.has_environment("ROOM") else 5; var dl: Node = main.net.dl; dl.players = []
+					for i in many: dl.players.append({id = "p%d" % i, name = ["Sam", "Alex", "Grandpa Joe", "Maximilian Longname", "Bo", "Kim"][i % 6] + ("" if i < 6 else str(i)), isMe = i == 0, isHost = i == (0 if OS.get_environment("HOST") != "0" else 1), away = i == 4, t = main.track.id if i != 3 else "", v = Net.VERSION, look = {number = 7 + i * 11, livery = i * 2 % 12 if i != 2 else 0, style = i}})
+					dl.me = dl.players[0]; dl.is_host = dl.me.isHost; dl.code = "QK7TD"; dl.shared = {cfg = main.net.cfg}; main.net.on = true; main.net.open_to_all = false; main.state = "menu"; main._room_page(); await wait(3.0)
 				"start": main.opt.cars = 7; main.opt.laps = 3; main.opt.kind = 0; main.opt.camera = 0; main.opt.sky = int(OS.get_environment("SKY")); seed(4); main._solo(); await wait(2.4)
 				"drive":
 					if main.state != "race": seed(4); main._solo()

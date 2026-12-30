@@ -7,7 +7,8 @@ extends Control
 
 signal picked(what: String, value: Variant)
 enum { KEYS, MOUSE, FINGER }
-const WIDE := {home = 470.0, race = 500.0, cup = 500.0, settings = 500.0, room = 500.0, garage = 400.0, result = 580.0, help = 560.0, speed = 560.0, season = 540.0, trial = 440.0, pause = 320.0}      ## The most a page is wide, and otherwise 400
+const WIDE := {home = 470.0, race = 500.0, cup = 500.0, settings = 500.0, room = 430.0, garage = 400.0, result = 580.0, help = 560.0, speed = 560.0, season = 540.0, trial = 440.0, pause = 320.0}      ## The most a page is wide, and otherwise 400
+const ABOVE := {garage = 0.45, room = 0.40}      ## On an upright screen the karts are above the list on these, so that you see what you change and who is there
 const GAP := 6.0
 const PAD := 14.0
 const SLOP := 9.0          ## How far a finger moves before it is no longer a tap
@@ -19,7 +20,7 @@ const GROUND := Color(0.02, 0.022, 0.026)
 ## Something on a page.
 class Item extends RefCounted:
 	var menu: Menu
-	var kind := ""             ## button, words, head, space, entry, or one with a value: toggle, choice, slide, steps, paint, maps
+	var kind := ""             ## button, words, head, space, entry, lineup, or one with a value: toggle, choice, slide, steps, paint, maps
 	var text := "":
 		set(t): if t != text: text = t; if menu: menu._dirty = true
 	var visible := true:
@@ -106,6 +107,7 @@ func show_page(what: String, title: String, sub := "") -> void:
 	_old = _items if same else ([] as Array[Item]); _items = [_sub]; _dock = []; _dirty = true
 
 var _old: Array[Item] = []
+var slim := false            ## The page of a room is narrower for those who have nothing to choose there
 func _add(kind: String, text: String) -> Item:
 	var i := Item.new(); i.kind = kind; i.text = text; i.menu = self; _items.append(i); _dirty = true; return i
 
@@ -136,6 +138,9 @@ func space(h := 6.0) -> void: _add("space", "").size = h
 
 ## One line of a table.
 func entry(place: int, who: String, t: String, mine: bool) -> void: var i := _add("entry", who); i.place = place; i.more = t; i.main_one = mine
+
+## The people in the room: the number and colours of their kart, their name, and what they are doing. people is what Lineup makes.
+func lineup(people: Array) -> void: var i := _add("lineup", ""); i.ids = people; i.values = people.map(func(e: Dictionary) -> String: return e.name)
 
 ## Results.
 func table(race: Race) -> void:
@@ -199,7 +204,7 @@ func fit() -> void:
 func _lay() -> void:
 	_dirty = false; var z := size; if z.x < 1.0 or z.y < 1.0: return
 	var touch: bool = main.controls != null and main.controls.device == Controls.TOUCH; var e := Hud.safe; var m := (16.0 if touch else 26.0) * _u; _up = z.y > z.x
-	var l := e.x + m; var r := z.x - e.z - m; var low := z.y - maxf(e.w, m if not touch else 12.0 * _u); var most: float = WIDE.get(page, 400.0) * _u; var w := r - l; var side := 0.0
+	var l := e.x + m; var r := z.x - e.z - m; var low := z.y - maxf(e.w, m if not touch else 12.0 * _u); var most: float = (340.0 if slim and page == "room" else WIDE.get(page, 400.0)) * _u; var w := r - l; var side := 0.0
 	var top := e.y + (62.0 * Hud.pt if touch else m) if _up else e.y + (10.0 if touch else 22.0) * _u      # Upright, the button of Devs Listened and the camera are above
 	if _up: w = minf(w, 600.0 * _u); l = (z.x + e.x - e.z - w) * 0.5
 	else:
@@ -222,7 +227,7 @@ func _lay() -> void:
 		for i: Item in rest: var h := 46.0 * _u; y -= h; i.rect = Rect2(r - side, y, side, h); y -= GAP * _u
 	if _up and _dock: end = (y if rest else y + GAP * _u) - 8.0 * _u
 	# The list
-	var from := _head.end.y; if _up and page == "garage": from = maxf(from, z.y * 0.45)      # The kart is above, so you see what you change
+	var from := _head.end.y; if _up and page in ABOVE: from = maxf(from, z.y * ABOVE[page])
 	_view = Rect2(l, from, w, maxf(end - from, 1.0)); y = 2.0 * _u; var line: Array[Item] = []; var sum := 0.0; var seen := _items.filter(func(i: Item) -> bool: return i.visible); var k := 0
 	while k < seen.size():
 		var i: Item = seen[k]
@@ -275,6 +280,10 @@ func _high(i: Item, w: float) -> float:
 			var many := maxi(floori((w - pad) / (46.0 * u)), 1); var each := (w - pad) / many
 			for k in i.values.size(): i.parts.append(Rect2(pad * 0.5 + (k % many) * each, 34.0 * u + (k / many) * 46.0 * u, each, 46.0 * u))
 			return 38.0 * u + ceilf(float(i.values.size()) / many) * 46.0 * u
+		"lineup":
+			var many := clampi(floori((w + GAP * u) / (148.0 * u)), 1, 4); var each := (w + GAP * u) / many
+			for k in i.ids.size(): i.parts.append(Rect2((k % many) * each, (k / many) * 38.0 * u, each - GAP * u, 34.0 * u))
+			return ceilf(float(i.ids.size()) / many) * 38.0 * u
 		"maps":
 			# As wide as leaves half a card at the edge, which says that there are more
 			var c := CARD * u; var n := i.values.size(); c.x = maxf((w + GAP * u) / n, c.x + GAP * u) - GAP * u if n * (c.x + GAP * u) <= w + GAP * u else w / (maxf(floorf(w / (c.x + GAP * u) - 0.5), 1.0) + 0.5) - GAP * u
@@ -543,9 +552,9 @@ func _lit(i: Item) -> int:
 
 func _draw() -> void:
 	_pen = self; var z := size; var g := _shade
-	if _up: g.fill_to = Vector2(0, 1); var far := _view.position.y + _tall - _pos + 110.0 * _u; draw_texture_rect(g, Rect2(0, 0, z.x, clampf(far, z.y * 0.35, z.y * 1.8) if page != "garage" else z.y * 0.3), false)
+	if _up: g.fill_to = Vector2(0, 1); var far := _view.position.y + _tall - _pos + 110.0 * _u; draw_texture_rect(g, Rect2(0, 0, z.x, clampf(far, z.y * 0.35, z.y * 1.8) if page not in ABOVE else z.y * (0.3 if page == "garage" else 0.2)), false)
 	else: g.fill_to = Vector2(1, 0); draw_texture_rect(g, Rect2(0, 0, _view.end.x * 1.34, z.y), false)
-	if _up and page == "garage": _box(Rect2(0, _view.position.y - 8.0 * _u, z.x, z.y), Color(GROUND, 0.88), 14.0)
+	if _up and page in ABOVE: _box(Rect2(0, _view.position.y - 8.0 * _u, z.x, z.y), Color(GROUND, 0.88), 14.0)
 	if _up and _dock and _tall > _view.size.y: draw_rect(Rect2(0, _view.end.y, z.x, z.y - _view.end.y), Color(GROUND, 0.55))
 	if _logo_at.has_area(): draw_texture_rect(_logo, _logo_at, false)
 	else:
@@ -571,6 +580,7 @@ func _draw_list() -> void:
 				var ink := Hud.INK if i.main_one else Hud.WHITE; _box(r, Hud.YELLOW if i.main_one else Color(0.13, 0.15, 0.17, 0.92), 4.0); var y := r.get_center().y; var t := _wide_(_text, i.more, 16.0)
 				_put(_big, r.position.x + 20.0 * u, y, str(i.place), 19.0, ink, 1); _put(_text, r.position.x + 40.0 * u, y, i.text, 17.0, ink, 0, r.size.x - t - 58.0 * u); _put(_text, r.end.x - 10.0 * u, y, i.more, 16.0, ink, 2)
 			"maps": _cards(i)
+			"lineup": _people(i)
 			"space": pass
 			_: _valued(i)
 	_list.draw_set_transform(Vector2.ZERO); _pen = self
@@ -614,6 +624,14 @@ func _valued(i: Item) -> void:
 				_list.draw_circle(c, 15.5 * u, two[0], true, -1.0, true); var half := PackedVector2Array(); for q in 17: half.append(c + Vector2.from_angle(-PI * 0.25 + PI * q / 16.0) * 15.5 * u)
 				_list.draw_colored_polygon(half, two[1]); _list.draw_arc(c, 15.5 * u, 0, TAU, 32, Color(1, 1, 1, 0.35), 1.0 * u, true)
 	if _by == KEYS and _on == i: _ring(r.grow(1.0 * u), Hud.YELLOW)
+
+func _people(i: Item) -> void:
+	var u := _u
+	for k in i.parts.size():
+		var r := Rect2(i.rect.position + i.parts[k].position, i.parts[k].size); var e: Dictionary = i.ids[k]; var c: Array = KartView.LIVERIES[e.livery]; var plate := Rect2(r.position + Vector2(5, 5) * u, Vector2(28, 24) * u); var x := plate.end.x + 8.0 * u; var y := r.get_center().y
+		_box(r, Color(1, 1, 1, 0.20) if e.me else FILL, 6.0); _box(plate, c[0], 4.0); _box(Rect2(plate.position + Vector2(0, 20) * u, Vector2(28, 4) * u), c[1], 1.5); _put(_big, plate.get_center().x, plate.position.y + 10.5 * u, str(e.number), 16.0, Hud.INK if c[0].get_luminance() > 0.42 else Hud.WHITE, 1, 26.0 * u)
+		var said: float = _wide_(_text, e.said, 12.5) + 8.0 * u if e.said else 0.0; if said: _put(_text, r.end.x - 8.0 * u, y, e.said, 12.5, Color(Hud.WHITE, 0.66), 2)
+		_put(_bold, x, y, e.name, 16.0, Hud.YELLOW if e.me else Hud.WHITE, 0, r.end.x - 8.0 * u - x - said)
 
 func _cards(i: Item) -> void:
 	var u := _u; var o := i.rect.position; var lit := _lit(i); var over: int = _part(i, _at_mouse) if lit == 1 else (_down.part if lit == 2 else -1); var end := _end_at(i, _inside(i, _at_mouse).x) if lit else 0
