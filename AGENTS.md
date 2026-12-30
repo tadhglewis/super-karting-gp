@@ -18,7 +18,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | Qualifying: `qualifying.gd` | `$G --headless --fixed-fps 60 -s test/quali.gd -- 8 1` |
 | Menus: `menu.gd` and the pages in `main.gd`, `season_pages.gd` | `$G --headless --fixed-fps 60 -s test/menu.gd -- phone,upright,desk,hands`. The test's top lists the other screens |
 | Who is in a room, on its page and behind it: `lineup.gd` | `$G --headless --fixed-fps 60 -s test/lineup.gd`. Pictures: `ROOM=5 $G --fixed-fps 60 -s test/phones.gd -- <folder> desk,big,big_up room` |
-| Playing online: `net.gd`, `far_kart.gd` | `$G --headless -s test/net/rooms.gd -- friends`, and `late`, `drop`, `host`, `public`. `test/net/after.gd` shows how others look after a hit |
+| Playing online: `net.gd`, `far_kart.gd` | `$G --headless -s test/net/rooms.gd -- friends`, and `late`, `drop`, `finish`, `away`, `host`, `public`, `cheat`, `late_cheat`. `test/net/after.gd` shows how others look after a hit |
 
 ## Rules
 

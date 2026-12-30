@@ -30,6 +30,8 @@ var _alone: AiDriver
 var _claims: Array = []
 var _spare := 9.0            ## Metres that a kart may be ahead of what is possible, for a push or a bad moment. It fills up again by driving like a kart
 
+var own: Array = []          ## They were gone and a computer kept their seat: the last they said themselves, from keep(). What they did meanwhile is measured from there
+
 func _init(who: Racer, tr: Track, first: Array, now: float) -> void:
 	r = who; track = tr; heard = now; t = now
 	if first.size() == SIZE: _take(first, now)
@@ -52,12 +54,26 @@ func believe(n: Array, now: float, race: Race) -> bool:
 	var done: float = n[16] / 10.0; var i := track.nearest(p.x, p.z); var along := track.locate(p, i).x
 	if int(n[20]) == Racer.TRACK and absf(fposmod(along - done + track.length * 0.5, track.length) - track.length * 0.5) > 60.0: return false
 	if race.session and (n[19] > 0 and n[19] / 1000.0 < 40.0 * track.lap or n[18] > 0 and n[18] / 1000.0 < race.until - 1.0): return false
-	if n[18] > 0 and (not race.session and done < race.laps * track.length - 6.0 or absf(n[18] / 1000.0 - (race.time - maxf(now - at, 0.0) / 1000.0)) > 2.5) and not r.finished: return false
+	if n[18] > 0 and (not r.finished or own and race.phase == Race.GREEN):
+		if not race.session and done < race.laps * track.length - 6.0: return false
+		if absf(n[18] / 1000.0 - (race.time - maxf(now - at, 0.0) / 1000.0)) > 2.5 and not _while_gone(n[18] / 1000.0, now, race): return false
 	if k.is_empty() or race.phase != Race.GREEN: return true
+	if own and n[17] >= own[3] and maxf(p.distance_to(own[1]), done - own[2]) < _most((at - own[0]) / 1000.0): return true
 	var secs := maxf((at - t) / 1000.0, 0.0)
 	var over := maxf(p.distance_to(_pos), done - k[16] / 10.0 - 3.0) - TOP * secs
 	if over > _spare or n[17] < k[17]: return false
 	_spare = minf(_spare - over, 9.0); return true
+
+## The last they said: [when, place, metres into the race, penalty]. Who said nothing yet stood on the grid.
+func keep(now: float, race: Race) -> Array: return [t, _pos, k[16] / 10.0, k[17]] if k else [now - race.time * 1000.0, _pos, 0.0, 0]
+
+## The most metres in a time without a word. Nobody does a lap in less than 40 s times the length of the track's lap, and a long straight is a bit faster than that
+func _most(secs: float) -> float: return minf(TOP * secs + 9.0, track.length / (40.0 * track.lap) * secs + 120.0)
+
+## They crossed the line while we couldn't hear them, so we hear of it late. True if that was after their last word, and they could be there by then.
+func _while_gone(finish: float, now: float, race: Race) -> bool:
+	var last := own if own else keep(now, race); var from: float = race.time - (now - last[0]) / 1000.0
+	return finish > from - 0.5 and finish < race.time + 0.5 and (race.session > 0 or last[2] + _most(finish - from + 0.5) > race.laps * track.length)
 
 ## Where it is now, without the picture's sliding: [place, turn, speed, turning].
 ## A kart that was just hit turns fast, but its tyres stop that within a moment. So the turning goes back to between what it was, as far as the tyres can hold that, and what the front wheels ask for; and a kart that slides sideways comes back to where its nose points.
@@ -122,6 +138,8 @@ func _hear(n: Array, now: float, then: float, race: Race) -> void:
 	s.wets = int(k[23]) & 64 != 0; r.box = (int(k[23]) >> 7 & 31) - 1; s.gear = clampi(int(k[23]) >> 21 & 7, 1, 6)
 	for i in 4: s.puncture[i] = 1.0 if int(k[23]) & (4 << i) else 0.0
 	_loose(s)
+	if own and race.phase == Race.GREEN: r.finished = false; r.penalty = int(k[17])      # What the computer did meanwhile isn't theirs: they drove on themselves
+	own = []
 	if int(k[18]) > 0 and not r.finished: r.finished = true; r.time = k[18] / 1000.0; if race.closing < 0.0: race.closing = race.patience()
 
 ## What others see and hear of it: the wheel, the pedals, the engine, the tyres.

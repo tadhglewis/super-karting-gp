@@ -20,6 +20,7 @@ const COMPANY := 8                   ## Karts in a public race while there are f
 const KARTS := 20                    ## On the grid, with the computer drivers
 const SEND := 0.05                   ## Seconds between two times that we tell where we are
 const CROWD := 8                     ## With more people than this, everyone tells it half as often. The room server passes each word on to all others, so 20 people are 6 times the work of 8
+const BACK := 10000.0                 ## The result waits this many ms for someone who lost their connection, as they may have finished themselves
 const SILENT := 3000.0               ## A computer takes over a kart after this many ms without a word
 const BREAK := 14000.0               ## Between two public races
 const TO_GRID := 9000.0              ## Between the qualifying and its race, in ms
@@ -60,6 +61,7 @@ var _ping_in := 0.0
 var _duty_in := 0.0
 var _merge_in := 0.0
 var _last := 0.0
+var _own := {}                       ## Player whose seat a computer has to the last they said themselves
 var _liars := {}                     ## Player to how much they said that can't be true
 var _asleep := false                 ## The page stood still for so long that a computer has my kart
 var _still := 0.0
@@ -219,7 +221,7 @@ func _shared() -> void:
 	if n > 0 and s.get("grid") is Array:
 		if (n != run or not racing) and busy() and _over != n:
 			if _slot(s.grid, dl.me.id) >= 0 and track == str(cfg.track):
-				run = n; part = int(s.get("part", 0)); _go = s.go; _lights = s.lights; seed_ = int(_go) % 1000000; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _out.clear(); _where.clear()
+				run = n; part = int(s.get("part", 0)); _go = s.go; _lights = s.lights; seed_ = int(_go) % 1000000; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _own.clear(); _out.clear(); _where.clear()
 				var e: Dictionary = s.grid[_slot(s.grid, dl.me.id)]; late_car = e.get("car", {}); race_on.emit(s.grid.duplicate(true), now() > _lights + 1500.0)
 		elif n == run and racing: _regrid(s.grid)
 		if int(s.get("over", 0)) == run and racing and _over != run: _over = run; _ends(s.get("ends")); race.finish_now(); race_over.emit()
@@ -240,6 +242,7 @@ func _regrid(grid: Array) -> void:
 		if g.get("gone", false): race.retire(r)
 		if r.id == str(g.id): continue
 		var was := r.id; var was_name := r.name; r.id = str(g.id)
+		if _is_computer(r.id) and not _is_computer(was) and _far.has(r): _own[was] = _far[r].keep(now(), race)
 		if r == race.me:     # I was away and a computer kept my seat, or I have it back
 			if r.id == dl.me.id and _asleep: _asleep = false; _wake(g.get("car", {}))
 			continue
@@ -249,6 +252,8 @@ func _regrid(grid: Array) -> void:
 			if not _is_computer(was) and not r.out: news.emit("%s DROPPED OUT" % was_name.to_upper(), "A computer drives on")
 		else:
 			r.who = Racer.REMOTE; r.ai = null; r.way.clear(); _far[r] = FarKart.new(r, race.track, pack(r, now()), now())
+			if g.has("back") and _own.has(r.id): _far[r].own = _own[r.id]
+			_own.erase(r.id)
 			news.emit("%s IS %s" % [r.name.to_upper(), "BACK" if g.has("back") else "IN THE RACE"], "" if g.has("back") else "In %s's kart" % was_name)
 
 ## This device drives a kart from where it is now.
@@ -408,7 +413,7 @@ func tick(delta: float) -> void:
 		else: _forward(maxf(gap / 1000.0 - STEPS / 60.0, 0.0))      # The next frame makes up for the rest itself
 	if not _rolled and t >= _go: _rolled = true; if race.phase == Race.WAITING: race.go()
 	if race.phase == Race.LIGHTS and t >= _lights: race.lights_out()
-	_safe()
+	_safe(); race.missing = here().any(func(p: Dictionary) -> bool: return _own.has(p.id) and t - _own[p.id][0] < BACK)
 	if race.phase == Race.GREEN: var off := (t - _lights) / 1000.0 - race.time; race.time += off if absf(off) > 0.5 else off * 0.05
 	var by := {}; var bots: Dictionary = {}
 	for p: Dictionary in here():
