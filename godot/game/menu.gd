@@ -38,6 +38,7 @@ class Item extends RefCounted:
 	var parts: Array[Rect2] = []      ## Where each value is, from the item's own corner
 	var over := false          ## The name stands above the values, for want of room
 	var slid := 0.0            ## How far the maps are pushed to the left
+	var goal := NAN            ## Where an arrow, a wheel or your choice wants them
 	var place := 0
 	var more := ""
 	func valued() -> bool: return kind in ["toggle", "choice", "slide", "steps", "paint", "maps"]
@@ -88,6 +89,8 @@ func _ready() -> void:
 	_shade.gradient.colors = PackedColorArray([Color(GROUND, 0.88), Color(GROUND, 0.78), Color(GROUND, 0.30), Color(GROUND, 0.0)])
 	_list = Control.new(); _list.mouse_filter = Control.MOUSE_FILTER_IGNORE; _list.clip_contents = true; add_child(_list); _list.draw.connect(_draw_list)
 	if _maps.is_empty() and FileAccess.file_exists("res://data/outlines.json"): _maps = JSON.parse_string(FileAccess.get_file_as_string("res://data/outlines.json"))
+	if OS.has_feature("web"):
+		_wheel_hear = JavaScriptBridge.create_callback(func(a: Array) -> void: wheel(Vector2(float(a[0]), float(a[1])))); JavaScriptBridge.get_interface("window").kartWheel = _wheel_hear; JavaScriptBridge.eval(WHEEL)
 	resized.connect(fit)
 	for i: Item in [_title, _sub]: i.menu = self
 	_sub.kind = "words"; _sub.colour = Color(0.86, 0.86, 0.84); _sub.size = 16.0
@@ -152,13 +155,13 @@ func covers() -> float: return clampf(_view.end.x / maxf(size.x, 1.0), 0.0, 1.0)
 func tell() -> Dictionary:
 	var it := func(i: Item) -> Dictionary:
 		var r := i.rect; if not (i.docked or i == _back): r.position += _view.position - Vector2(0, _pos)
-		return {text = i.text, kind = i.kind, value = i.values[i.at] if i.values else "", x = roundf(r.position.x / Hud.pt), y = roundf(r.position.y / Hud.pt), w = roundf(r.size.x / Hud.pt), h = roundf(r.size.y / Hud.pt)}
+		return {text = i.text, kind = i.kind, value = i.values[i.at] if i.values else "", slid = roundf(i.slid / Hud.pt), x = roundf(r.position.x / Hud.pt), y = roundf(r.position.y / Hud.pt), w = roundf(r.size.x / Hud.pt), h = roundf(r.size.y / Hud.pt)}
 	return {title = _title.text, focus = _on.text if _on else "", by = _by, hot = _hot.text if _hot else "", pos = roundf(_pos / Hud.pt), most = roundf(_most() / Hud.pt), view = [_view.position.x / Hud.pt, _view.position.y / Hud.pt, _view.size.x / Hud.pt, _view.size.y / Hud.pt], items = _all().map(it)}
 
 ## The page is complete. Keys start at `at`, or at what you most likely want.
 func focus(at: Item = null) -> void:
 	for i in _items:      # The same page again: the maps stay where they were pushed to
-		if i.kind == "maps": for o in _old: if o.kind == "maps" and o.at == i.at: i.slid = o.slid
+		if i.kind == "maps": for o in _old: if o.kind == "maps" and o.at == i.at: i.slid = o.slid; i.goal = o.goal
 	_old = []
 	if at: _on = at
 	elif _on: var all := _all(); var same := all.filter(func(i: Item) -> bool: return i.text == _on.text and i.kind == _on.kind); _on = same[0] if same else null
@@ -299,12 +302,11 @@ func _input(e: InputEvent) -> void:
 			_by = MOUSE; if _down.is_empty(): _hover(e.position)
 			elif _down.id == -1: _drag(e.position)
 		elif e is InputEventMouseButton:
-			_by = MOUSE; var wheel: float = {MOUSE_BUTTON_WHEEL_UP: -1.0, MOUSE_BUTTON_WHEEL_DOWN: 1.0}.get(e.button_index, 0.0); var across: float = {MOUSE_BUTTON_WHEEL_LEFT: -1.0, MOUSE_BUTTON_WHEEL_RIGHT: 1.0}.get(e.button_index, 0.0); var much: float = e.factor if e.factor > 0.0 else 1.0
+			_by = MOUSE; var push: Vector2 = {MOUSE_BUTTON_WHEEL_UP: Vector2.UP, MOUSE_BUTTON_WHEEL_DOWN: Vector2.DOWN, MOUSE_BUTTON_WHEEL_LEFT: Vector2.LEFT, MOUSE_BUTTON_WHEEL_RIGHT: Vector2.RIGHT}.get(e.button_index, Vector2.ZERO)
 			if e.button_index == MOUSE_BUTTON_LEFT:
 				if e.pressed and _down.is_empty(): _begin(e.position, -1)
 				elif not e.pressed and _down.get("id") == -1: _end(e.position, false); _hover(e.position)
-			elif wheel and e.pressed: _goal = clampf((_pos if is_nan(_goal) else _goal) + wheel * much * 80.0 * _u, 0.0, _most())
-			elif across and e.pressed and _hot and _hot.kind == "maps": _hot.slid = clampf(_hot.slid + across * much * 60.0 * _u, 0.0, maxf(_hot.parts[-1].end.x - _hot.rect.size.x, 0.0))
+			elif push and e.pressed and _wheel_hear == null: _at_mouse = e.position; wheel(push * (e.factor if e.factor > 0.0 else 1.0) * 100.0)
 		_paint()
 	elif e is InputEventKey or e is InputEventJoypadButton:
 		var pad := e is InputEventJoypadButton; if pad: main.controls.pad = e.device
@@ -350,6 +352,50 @@ func _what(p: Vector2) -> Item:
 
 func _hover(p: Vector2) -> void: _hot = _what(p); _at_mouse = p; if _hot: _on = _hot      # Keys go on from there
 var _at_mouse := Vector2.ZERO
+
+## Godot's web export turns a sideways wheel round, and forgets it as soon as there is any up or down in it, which a trackpad always has. So the page tells the menu itself, in points.
+const WHEEL := "addEventListener('wheel',(e)=>{if(e.ctrlKey||e.target.tagName!=='CANVAS')return;e.preventDefault();const k=[1,33,innerHeight][e.deltaMode];let x=e.deltaX*k,y=e.deltaY*k;if(e.shiftKey&&!x){x=y;y=0}window.kartWheel(x,y)},{capture:true,passive:false})"
+var _wheel_hear: JavaScriptObject
+var _wheel := {last = -9.0, sum = Vector2.ZERO, way = "", turns = 0}
+
+## A wheel, or two fingers on a trackpad. One push goes one way, sideways over the maps or up and down, until it ends or clearly turns, because fingers never go quite straight.
+func wheel(d: Vector2) -> void:
+	if not visible or main.state in ["loading", "moving"] or not _down.is_empty() or d == Vector2.ZERO: return
+	if _dirty: _lay()
+	_by = MOUSE; _speed = 0.0; var i := _what(_at_mouse); var maps: bool = i != null and i.kind == "maps"
+	if _now() - _wheel.last > 0.15: _wheel.sum = Vector2.ZERO; _wheel.way = ""; _wheel.turns = 0
+	_wheel.last = _now()
+	if _wheel.way == "":
+		_wheel.sum += d; d = _wheel.sum; if d.length() < 6.0: return
+		_wheel.way = "across" if maps and absf(d.x) > absf(d.y) else "down"
+	else:
+		var other: float = absf(d.y) - 2.0 * absf(d.x) if _wheel.way == "across" else absf(d.x) - 2.0 * absf(d.y); _wheel.turns = _wheel.turns + 1 if other > 2.0 else 0
+		if _wheel.turns > 3: _wheel.turns = 0; _wheel.way = "across" if _wheel.way == "down" and maps else "down"
+	# A trackpad moves things at once, the big steps of a wheel are smoothed
+	if _wheel.way == "across":
+		if not maps: return
+		var x := d.x * Hud.pt
+		if absf(d.x) >= 60.0 or not is_nan(i.goal): i.goal = clampf((i.slid if is_nan(i.goal) else i.goal) + x, 0.0, _far(i))
+		else: i.slid = clampf(i.slid + x, 0.0, _far(i))
+	else:
+		var y := d.y * Hud.pt
+		if absf(d.y) >= 60.0 or not is_nan(_goal): _goal = clampf((_pos if is_nan(_goal) else _goal) + y, 0.0, _most())
+		else: _pos = clampf(_pos + y, 0.0, _most())
+	_hot = _what(_at_mouse); _paint()
+
+## How far the maps can be pushed.
+func _far(i: Item) -> float: return maxf(i.parts[-1].end.x - i.rect.size.x, 0.0)
+## The arrow at the left (-1) or right (1) end of the maps that is at x, 0 for none. Only for a mouse, and only where there are more.
+func _end_at(i: Item, x: float) -> int:
+	if i.kind != "maps" or main.controls.device == Controls.TOUCH: return 0
+	var to := i.slid if is_nan(i.goal) else i.goal; var wide := 38.0 * _u
+	if x < wide and to > 1.0: return -1
+	return 1 if x > i.rect.size.x - wide and to < _far(i) - 1.0 else 0
+## Pushes the maps on by as many as can be seen whole.
+func _push(i: Item, way: int) -> void:
+	var each := i.parts[0].size.x + GAP * _u; var step := maxf(floorf((i.rect.size.x + GAP * _u) / each), 1.0); var now := i.slid if is_nan(i.goal) else i.goal
+	i.goal = clampf((roundf(now / each) + way * step) * each, 0.0, _far(i)); main.sound.shot("click", 0.35, 1.2); _paint()
+
 ## A place on the screen, from the corner of an item.
 func _inside(i: Item, p: Vector2) -> Vector2: return p - i.rect.position - (Vector2.ZERO if i.docked or i == _back else _view.position - Vector2(0, _pos))
 ## Which of its values is there, -1 for none.
@@ -360,8 +406,9 @@ func _part(i: Item, p: Vector2) -> int:
 
 func _begin(p: Vector2, id: int) -> void:
 	if id >= 0 and _now() - _born < 0.2: return      # The second half of a double tap was meant for the page before
-	var rolling := absf(_speed) > 60.0 * _u; _speed = 0.0; _goal = NAN; var i := _what(p); if rolling and not (i and (i.docked or i == _back)): i = null      # A finger that stops a rolling page presses nothing
-	_down = {item = i, from = p, last = p, since = _now(), moved = "", id = id, part = _part(i, p) if i and i.valued() else -1}; _trail = [Vector2(_now(), p.y)]; _repeat = 0.0
+	var rolling := absf(_speed) > 60.0 * _u; _speed = 0.0; _goal = NAN; var i := _what(p); if i and i.kind == "maps": i.goal = NAN
+	if rolling and not (i and (i.docked or i == _back)): i = null      # A finger that stops a rolling page presses nothing
+	_down = {item = i, from = p, last = p, since = _now(), moved = "", id = id, part = _part(i, p) if i and i.valued() else -1, end = _end_at(i, _inside(i, p).x) if i and id < 0 else 0}; _trail = [Vector2(_now(), p.y)]; _repeat = 0.0
 	if id < 0 and i and i.kind == "slide" and _down.part == 0: _down.moved = "value"; _slide(i, p)      # A mouse takes hold of a slider at once
 	_paint()
 
@@ -375,7 +422,7 @@ func _drag(p: Vector2) -> void:
 		if _down.moved: step = Vector2.ZERO      # Starts here, so that nothing jumps
 	match _down.moved:
 		"value": _slide(i, p)
-		"maps": i.slid = clampf(i.slid - step.x, 0.0, maxf(i.parts[-1].end.x - i.rect.size.x, 0.0)); _trail.append(Vector2(_now(), p.x))
+		"maps": i.slid = clampf(i.slid - step.x, 0.0, _far(i)); _trail.append(Vector2(_now(), p.x))
 		"scroll": var out := _pos < 0.0 or _pos > _most() or _most() == 0.0; _pos -= step.y * (0.35 if out else 1.0); _trail.append(Vector2(_now(), p.y))
 	while _trail.size() > 2 and _now() - _trail[0].x > 0.09: _trail.pop_front()
 	_paint()
@@ -387,6 +434,9 @@ func _end(p: Vector2, cancelled: bool) -> void:
 	if cancelled or d.moved != "" or i == null or _repeat > 0.0 or (d.id < 0 and _what(p) != i): return      # A finger has not moved. What lies under it may have: the first touch on a computer makes everything as big as a finger needs
 	_on = i
 	if i.kind == "button": press(i); return
+	if d.end:
+		if _end_at(i, _inside(i, p).x) == d.end: _push(i, d.end)
+		return
 	var k := _part(i, p) if d.id < 0 else d.part as int; if k != d.part and i.kind != "toggle": return
 	match i.kind:
 		"toggle": press(i)
@@ -403,7 +453,7 @@ func _change(i: Item, to: int) -> void:
 
 ## Pushes the maps until the one you picked is all there.
 func _bring(i: Item) -> void:
-	if i.kind == "maps" and i.parts: var c := i.parts[i.at]; var edge := 30.0 * _u; i.slid = clampf(clampf(i.slid, c.end.x + edge - i.rect.size.x, c.position.x - edge), 0.0, maxf(i.parts[-1].end.x - i.rect.size.x, 0.0))
+	if i.kind == "maps" and i.parts: var c := i.parts[i.at]; var edge := 30.0 * _u; var now := i.slid if is_nan(i.goal) else i.goal; i.goal = clampf(clampf(now, c.end.x + edge - i.rect.size.x, c.position.x - edge), 0.0, _far(i))
 
 ## Scrolls until this one can be seen.
 func _show(i: Item) -> void:
@@ -466,6 +516,9 @@ func _process(delta: float) -> void:
 		_pos += _speed * delta; _speed *= exp(-delta * 2.6)
 		if absf(_speed) < 12.0 * _u: _speed = 0.0
 		if _pos < 0.0 or _pos > _most(): _speed *= exp(-delta * 22.0); var edge := clampf(_pos, 0.0, _most()); _pos = lerpf(_pos, edge, 1.0 - exp(-delta * 13.0)); if absf(_pos - edge) < 0.5: _pos = edge
+	for i in _items: if i.kind == "maps" and not is_nan(i.goal) and i.parts:
+		i.goal = minf(i.goal, _far(i)); i.slid = lerpf(i.slid, i.goal, 1.0 - exp(-delta * 16.0)); _paint()
+		if absf(i.slid - i.goal) < 0.5: i.slid = i.goal; i.goal = NAN
 	if _shown < 1.0: _shown = minf(_shown + delta * 7.0, 1.0); _paint()
 	if _pos != was: if _by == MOUSE: _hot = _what(_at_mouse)
 	if _pos != was or _speed != 0.0: _paint()
@@ -562,7 +615,8 @@ func _valued(i: Item) -> void:
 	if _by == KEYS and _on == i: _ring(r.grow(1.0 * u), Hud.YELLOW)
 
 func _cards(i: Item) -> void:
-	var u := _u; var o := i.rect.position; var lit := _lit(i); var over: int = _part(i, _at_mouse) if lit == 1 else (_down.part if lit == 2 else -1)
+	var u := _u; var o := i.rect.position; var lit := _lit(i); var over: int = _part(i, _at_mouse) if lit == 1 else (_down.part if lit == 2 else -1); var end := _end_at(i, _inside(i, _at_mouse).x) if lit else 0
+	if end: over = -1
 	for k in i.parts.size():
 		var p := i.parts[k]; p.position += o - Vector2(i.slid, 0); if p.end.x < 0.0 or p.position.x > i.rect.size.x: continue
 		var on := k == i.at; _box(p, Color(1, 1, 1, 0.20 if on else ([0.085, 0.16, 0.30][lit] if k == over else 0.085))); var room := Rect2(p.position + Vector2(12, 9) * u, p.size - Vector2(24, 40) * u); var it: Dictionary = _maps.get(i.ids[k], {})
@@ -573,3 +627,7 @@ func _cards(i: Item) -> void:
 		_put(_bold, p.get_center().x, p.end.y - 16.0 * u, i.values[k], 16.0, Hud.WHITE if on else Color(Hud.WHITE, 0.86), 1, p.size.x - 12.0 * u)
 		if on: _ring(p, Hud.YELLOW)
 		if on and _by == KEYS and _on == i: _ring(p.grow(-4.0 * u), Hud.WHITE, 4.0)
+	if main.controls.device == Controls.TOUCH: return
+	for way: int in [-1, 1]:      # Arrows for a mouse, where there are more
+		var x := 19.0 * u if way < 0 else i.rect.size.x - 19.0 * u; if _end_at(i, x) != way: continue
+		var c := o + Vector2(x, i.rect.size.y * 0.5); _list.draw_circle(c, 16.0 * u, Color(GROUND, 0.9), true, -1.0, true); _list.draw_circle(c, 16.0 * u, Color(1, 1, 1, [0.16, 0.34, 0.5][lit] if end == way else 0.16), true, -1.0, true); _arrow(c, way, Hud.WHITE)

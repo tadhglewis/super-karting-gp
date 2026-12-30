@@ -52,7 +52,7 @@ func _go() -> void:
 			for p: String in pages: where = "%s %s%s" % [n, p, " with big letters" if big > 1.0 else ""]; pages[p].call(); await wait(12); _fits(finger); if finger: await _swipes(pages[p])
 	if only and "hands" not in only: _done(); return
 	where = "taps"; root.set_meta("words", 1.0); root.size = Vector2i(932, 430); root.set_meta("edges", SIZES.phone[2]); main.controls.device = Controls.TOUCH; await wait(2); main._window(); await _taps()
-	where = "mouse"; root.size = Vector2i(1280, 720); root.set_meta("edges", Vector4.ZERO); main.controls.device = Controls.KEYS; await wait(2); main._window(); await _mouse()
+	where = "mouse"; root.size = Vector2i(1280, 720); root.set_meta("edges", Vector4.ZERO); main.controls.device = Controls.KEYS; await wait(2); main._window(); await _mouse(); await _wheel()
 	where = "keys"; await _keys()
 	_done()
 func _done() -> void: DirAccess.remove_absolute(Season.file); print("%d checks, %s" % [count, "all fine" if bad == 0 else "FAIL %d" % bad]); quit(int(bad > 0))
@@ -106,6 +106,22 @@ func _mouse() -> void:
 	main._race_page(); await wait(12); var o: Dictionary = main.opt; o.laps = 3; main._race_page(); await wait(3); await mouse(at(menu.find("Laps"))); check(menu._hot == menu.find("Laps") and menu._by == Menu.MOUSE, "the mouse lights it up"); await mouse(menu.size - Vector2(5, 300)); check(menu._hot == null, "and no longer when it has gone")
 	await mouse(at(menu.find("Laps"), 1)); await click(at(menu.find("Laps"), 1)); check(o.laps == 5, "a click"); await click(menu._view.get_center(), MOUSE_BUTTON_WHEEL_DOWN); await wait(20); check(menu._pos > 20.0 or menu._most() < 20.0, "the wheel"); menu._pos = 0.0
 	await rest(); await tap(at(menu.find("Laps"), 0)); check(o.laps == 3 and menu._hot == null and menu._by == Menu.FINGER, "a finger on the same computer leaves nothing lit: %s" % [[o.laps, menu._hot, menu._by]]); main.controls.device = Controls.KEYS; main._window()
+
+## Two fingers on a trackpad: many small steps that never go quite straight
+func push(d: Vector2, steps := 12) -> void:
+	for k in steps: menu.wheel(d + Vector2(0, [0, 1, -1][k % 3]) if absf(d.x) > absf(d.y) else d + Vector2([0, 1, -1][k % 3], 0)); await process_frame
+func _wheel() -> void:
+	main._race_page(); await wait(12); await real(0.3); var i := menu.find("Track"); var v := i.values[i.at] as String; var laps: int = main.opt.laps; menu._pos = 0.0; await wait(2); var over := Vector2(menu._view.position.x + i.rect.size.x * 0.4, at(i).y); await mouse(over); i.slid = 0.0; i.goal = NAN; var far := menu._far(i)
+	check(far > 200.0 and menu._most() > 40.0, "there is something to push: %s" % [[far, menu._most()]]); await push(Vector2(8, 3)); check(i.slid > 60.0 * Hud.pt and menu._pos == 0.0, "right shows the maps at the right, and the page stays: %s" % [[i.slid, menu._pos]])
+	await push(Vector2(-20, 6)); check(i.slid == 0.0 and menu._pos == 0.0, "left goes back, and further left changes nothing"); await push(Vector2(6, 5)); check(i.slid > 40.0 and menu._pos == 0.0, "nearly diagonal, still only the maps"); var was := i.slid
+	await real(0.2); await push(Vector2(1, 6)); check(menu._pos > 30.0 and i.slid == was, "down scrolls the page, not the maps: %s" % [[menu._pos, i.slid, was]]); await push(Vector2(1, -9)); await push(Vector2(1, -9)); check(menu._pos == 0.0, "and up again")
+	await mouse(over); await push(Vector2(-9, 1), 30); check(i.slid == 0.0, "turning in the middle of a push works too"); await real(0.2); await mouse(at(menu.find("Laps"))); await push(Vector2(9, 1)); check(i.slid == 0.0 and menu._pos < 20.0, "sideways elsewhere does nothing"); menu._pos = 0.0; await wait(2)
+	await real(0.2); await mouse(over); await click(over, MOUSE_BUTTON_WHEEL_RIGHT); await wait(30); check(i.slid > 50.0, "a wheel to the right"); await real(0.2); await click(over, MOUSE_BUTTON_WHEEL_LEFT); await wait(30); check(i.slid == 0.0, "and to the left"); await real(0.2); await click(over, MOUSE_BUTTON_WHEEL_DOWN); await wait(30); check(menu._pos > 20.0 and i.slid == 0.0, "a wheel down is for the page"); menu._pos = 0.0; await wait(3)
+	var right := Vector2(menu._view.position.x + i.rect.size.x - 18.0 * menu._u, at(i).y); var left := Vector2(menu._view.position.x + 18.0 * menu._u, at(i).y); await mouse(left); await rest(); var n := 0
+	while i.slid < far - 1.0 and n < 12: await click(right); await wait(40); n += 1
+	check(n > 0 and n < 8 and absf(i.slid - far) < 1.0, "the arrow gets to the last map: %d" % n); while i.slid > 1.0 and n < 24: await click(left); await wait(40); n += 1
+	await real(0.2); await mouse(right); await click(right); menu.wheel(Vector2(0, 100)); await wait(30); check(menu._pos > 20.0, "a wheel right after the arrow"); await real(0.2); menu.wheel(Vector2(0, -200)); await wait(30); await mouse(left); while i.slid > 1.0 and n < 24: await click(left); await wait(40); n += 1
+	check(i.slid < 1.0 and i.values[i.at] == v and main.opt.laps == laps, "and back, and picked nothing"); await click(left); await wait(20); check(i.values[i.at] == i.values[0], "without an arrow a click there picks the map")
 
 func _keys() -> void:
 	for p: Callable in [main.home, main._race_page, main._garage_page, main._settings_page, main.seasons.campaign, main.seasons.cup]:      # Down alone gets to every line, and around
