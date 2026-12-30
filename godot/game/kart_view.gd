@@ -70,13 +70,13 @@ const SIDEWALL := 60000.0     ## How stiff a tyre is sideways, N/m
 func whole(k: int) -> Mesh: return _whole[k]
 
 func setup(livery: int, style: int, number: int) -> void:
-	if _model == null: _model = load("res://models/kart_fast.scn")
+	if _model == null: _model = Packed.model("kart_fast")
 	kart = _model.instantiate(); add_child(kart); kart.position.y = -KartSim.height()
 	for old: String in ["rig", "helmet", "boots"]:
 		if kart.has_node(old): kart.get_node(old).free()
 	var scr: Node3D = kart.get_node("screen"); scr.owner = null; kart.remove_child(scr); kart.get_node("steering").add_child(scr); scr.position = -WHEEL
 	paint = material(); colour(livery, style, number)
-	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).material_override = paint; (n as MeshInstance3D).lod_bias = 1.6
+	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).material_override = paint; (n as MeshInstance3D).lod_bias = 0.6
 	driver_setup(livery, style, number)
 	var f: Node3D = kart.get_node("wheel_front"); var r: Node3D = kart.get_node("wheel_rear")
 	for i in 4:
@@ -84,23 +84,26 @@ func setup(livery: int, style: int, number: int) -> void:
 	_whole = [(f as MeshInstance3D).mesh, (r as MeshInstance3D).mesh]; f.free(); r.free()
 	for q: String in PIECES: var n: MeshInstance3D = kart.get_node(q); _made[q] = n.mesh; n.free()
 	_made.piece_nose = (kart.get_node("fairing") as MeshInstance3D).mesh
-	if _light == null: _light = load("res://models/kart_far.scn")
+	if _light == null: _light = Packed.model("kart_far")
 	var l: Node3D = _light.instantiate(); _joined = l.get_node("frame"); _rolling = l.get_node("rolling")
-	for n: MeshInstance3D in [_joined, _rolling]: n.owner = null; l.remove_child(n); kart.add_child(n); n.material_override = paint; n.visible = false
+	for n: MeshInstance3D in [_joined, _rolling]: n.owner = null; l.remove_child(n); kart.add_child(n); n.material_override = paint; n.visible = false; n.lod_bias = 0.6
 	l.free()
 	for q: String in ["body", "axle", "fairing", "nassau", "stub_l", "stub_r", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r", "chain"]: _parts.append(kart.get_node(q))
 	for q: String in ["stub_l", "stub_r", "pedal_l", "pedal_r", "pitman", "tie_l", "tie_r", "chain"]: (kart.get_node(q) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # They lie within the shadow of the frame
 	kart.get_node("steering/screen").material_override = World.plain(Color(0.02, 0.03, 0.025), 0.2); _blob()
-	_shade()
+	if airy: return
+	for q: String in THICK: if kart.has_node(q): _thick(kart.get_node(q), q)
+	for i in 4: _thick(wheels[i], "wheel_front" if i < 2 else "wheel_rear")
+	_shade(plain_shadows)
 
 ## The driver is a model of its own: folded suit, gloves, boots and helmet, with bones for body, head and arms.
 func driver_setup(livery: int, style: int, number: int) -> void:
-	if not _made.has("driver"): _made.driver = load("res://models/driver.scn")
+	if not _made.has("driver"): _made.driver = Packed.model("driver")
 	var d: Node3D = _made.driver.instantiate(); rig = d.get_node("rig"); var helmet: MeshInstance3D = d.get_node("helmet")
 	suit = ShaderMaterial.new(); suit.shader = load("res://shaders/driver.gdshader"); suit.set_shader_parameter("paint", World.tex("driver_paint")); suit.set_shader_parameter("relief", World.tex("driver_relief")); suit.set_shader_parameter("cloth", World.tex("cloth")); suit.set_shader_parameter("word", World.tex("back_word"))
 	shell = ShaderMaterial.new(); shell.shader = load("res://shaders/helmet.gdshader"); shell.set_shader_parameter("paint", World.tex("driver_helmet")); shell.set_shader_parameter("noise", World.tex("noise"))
 	for n: Node in [rig, helmet]: n.owner = null; d.remove_child(n); kart.add_child(n)
-	var body: MeshInstance3D = rig.get_node("driver"); body.owner = null; body.material_override = suit; helmet.material_override = shell; body.lod_bias = 5.0; helmet.lod_bias = 3.0; d.free()
+	var body: MeshInstance3D = rig.get_node("driver"); body.owner = null; body.material_override = suit; helmet.material_override = shell; body.lod_bias = 1.2; helmet.lod_bias = 1.0; d.free()
 	for b in rig.get_bone_count(): _rest.append(rig.get_bone_global_rest(b))
 	for q in ["L", "R"]: for n in ["upperarm_", "forearm_", "hand_", "twist1_", "twist2_"]: _bone.append(rig.find_bone(n + q))
 	_chest = rig.find_bone("chest"); _learn_hand()
@@ -127,19 +130,36 @@ func colour(livery: int, style: int, number: int) -> void:
 	var c: Array = LIVERIES[livery % LIVERIES.size()]
 	paint.set_shader_parameter("one", c[0]); paint.set_shader_parameter("two", c[1]); paint.set_shader_parameter("three", c[2]); paint.set_shader_parameter("style", style % 5); paint.set_shader_parameter("kit", World.tex("kart_kit%d" % (style % 3))); paint.set_shader_parameter("number", number % 100); paint.set_shader_parameter("flake", float(livery >= FREE)); _dress(livery, style, number)
 
-## On Low one simple shape throws the shadow of a whole kart. The real parts would all be drawn twice, which is most of what a phone has to do with twenty karts.
+## One simple shape throws the shadow of a whole kart: of every kart on Low, and of those more than a few metres away on the other levels. The real parts would all be drawn again for it, up to three times.
 static var plain_shadows := false
+var airy := false             ## Throws no shadow at all: a ghost. Set it before setup
 var _plain := false
 var _caster: MeshInstance3D
-func _shade() -> void:
-	if _plain == plain_shadows: return
-	_plain = plain_shadows
+var _thins: Array[MeshInstance3D] = []      ## What throws the shadows of the parts in THICK
+const THICK := {body = 3, axle = 2, steering = 3, fairing = 2, nassau = 3, wheel_front = 2, wheel_rear = 2}      ## Parts with very many corners, and which of their coarser shapes is good enough for a shadow
+func _shade(plain: bool) -> void:
+	if airy or _plain == plain: return
+	_plain = plain
 	if _caster == null: _caster = MeshInstance3D.new(); _caster.mesh = _shape(); _caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; kart.add_child(_caster)
 	_caster.visible = _plain
+	for c in _thins: c.visible = not _plain
 	for n: Node in kart.find_children("*", "MeshInstance3D", true, false):
-		if n == _caster: continue
+		if n == _caster or n in _thins: continue
 		if _plain: n.set_meta("shadow", n.cast_shadow); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif n.has_meta("shadow"): n.cast_shadow = n.get_meta("shadow")
+
+## Nobody sees in a shadow what the finest shape of a part has more than the next ones.
+func _thick(n: MeshInstance3D, what: String) -> void:
+	var c := MeshInstance3D.new(); c.mesh = _thin(what, n.mesh); c.material_override = n.material_override; c.lod_bias = 0.6; c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(c); _thins.append(c)
+
+## The same part, starting at one of its coarser shapes. Godot would pick the finest one for the kart you sit in, because the camera is inside it.
+static func _thin(name_: String, m: Mesh) -> Mesh:
+	var key := "thin_" + name_
+	if not _made.has(key):
+		var d := RenderingServer.mesh_get_surface(m.get_rid(), 0); var lods: Array = d.get("lods", []); var k: int = mini(THICK[name_], lods.size()) - 1; if k < 0: _made[key] = m; return m
+		d.index_data = lods[k].index_data; d.index_count = d.index_data.size() / (2 if d.vertex_count <= 65536 else 4); d.lods = lods.slice(k + 1); d.erase("material")
+		var thin := ArrayMesh.new(); RenderingServer.mesh_add_surface(thin.get_rid(), d); _made[key] = thin
+	return _made[key]
 
 ## A kart and its driver in boxes and a few round things, everywhere a bit inside the real ones, so that they never put a shadow on themselves.
 static func _shape() -> Mesh:
@@ -166,9 +186,12 @@ func _blob() -> void:
 		im.generate_mipmaps(); _made.blob = ImageTexture.create_from_image(im)
 	m.albedo_texture = _made.blob; m.render_priority = -1; blob.material_override = m; blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(blob)
 
+## Every part as fine as it was made: the kart you sit in, and the one in the garage.
+func fine() -> void: for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).lod_bias = 8.0
+
 ## A small screen on the steering wheel that works: revs, last lap, speed.
 func with_screen() -> void:
-	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).lod_bias = 8.0
+	fine()
 	# A yellow screen with black digits; the top strip is not seen, its colours go to the six lights over the screen
 	var v := SubViewport.new(); v.size = Vector2i(428, 256); v.render_target_update_mode = SubViewport.UPDATE_DISABLED; _dash = v; add_child(v); var ink := Color(0.05, 0.045, 0.02)
 	var box := func(at: Rect2, c: Color) -> ColorRect: var r := ColorRect.new(); r.color = c; r.position = at.position; r.size = at.size; v.add_child(r); return r
@@ -293,8 +316,8 @@ func _choose(s: KartSim, distance: float) -> void:
 	for w in wheels: w.visible = to != STILL
 
 func update(s: KartSim, delta: float, distance := 0.0) -> void:
-	if _plain != plain_shadows: _shade()
 	if _joined: _choose(s, distance)
+	if _plain != (plain_shadows or detail != WHOLE): _shade(plain_shadows or detail != WHOLE)
 	settle(s.angle, delta); _flap(s, delta, distance); _lean(s, delta)
 	transform = Transform3D(s.basis, s.pos)
 	if s.gears or _kit: _gears(s, delta)

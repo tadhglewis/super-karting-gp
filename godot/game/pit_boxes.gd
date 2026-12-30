@@ -29,7 +29,7 @@ func _words(size: int, metres: float) -> Label3D:
 ## Everything of a box that belongs to its kart. `b` is where the kart stands, its nose to -z.
 func _build() -> void:
 	for n in get_children(): n.queue_free()
-	if _made.is_empty(): var it: Node = load("res://models/signal.scn").instantiate(); for w: String in ["signal", "frame", "bed", "arm"]: _made[w] = (it.get_node(w) as MeshInstance3D).mesh
+	if _made.is_empty(): var it: Node = Packed.model("signal").instantiate(); for w: String in ["signal", "frame", "bed", "arm"]: _made[w] = (it.get_node(w) as MeshInstance3D).mesh
 	_teams.clear(); var far := 38.0 if light else 75.0; var T := race.track; var rear: Mesh = null
 	for r in race.racers:
 		if r.slot >= race.pits.boxes.size(): continue

@@ -33,9 +33,9 @@ func _go() -> void:
 			await process_frame
 			if main.hud.note != was: was = main.hud.note; print("%.1f  %s / %s" % [main.race.time, was, main.hud.note_sub]); if n < 7: await wait(0.3); await shot("f%d" % n); n += 1
 		print(main._story()); await wait(0.5); await shot("f7")
-	if "rain" in a[1]:     # Env SKY, HOUR, SEED, and AT: when to look, in seconds of the race
+	if "rain" in a[1]:     # Env TRACK, SKY, HOUR, SEED, and AT: when to look, in seconds of the race
 		var env := func(k: String, d: String) -> String: return OS.get_environment(k) if OS.has_environment(k) else d
-		main.opt.races = 9; main.opt.cars = 7; main.opt.laps = 5; main.opt.sky = int(env.call("SKY", "2")); main.opt.hour = int(env.call("HOUR", "0")); main.opt.camera = 1; seed(int(env.call("SEED", "1"))); main._solo(); main.race.seed_ = int(env.call("SEED", "1")); main.race.begin_weather(); main.world.air.look(main.race.hour, main.race.weather); var me: Racer = main.race.me; main.race._make_ai(me); var n := 0
+		main.opt.track = env.call("TRACK", Track.FIRST); main.opt.races = 9; main.opt.cars = 7; main.opt.laps = 5; main.opt.sky = int(env.call("SKY", "2")); main.opt.hour = int(env.call("HOUR", "0")); main.opt.camera = 1; seed(int(env.call("SEED", "1"))); await main._solo(); main.race.seed_ = int(env.call("SEED", "1")); main.race.begin_weather(); main.world.air.look(main.race.hour, main.race.weather); var me: Racer = main.race.me; main.race._make_ai(me); var n := 0
 		for t: String in env.call("AT", "9,20").split(","):
 			while main.race.time < float(t): await process_frame
 			n += 1; main.opt.camera = 1; await wait(0.3); await shot("r%d" % n); main.opt.camera = 0; await wait(0.3); await shot("r%d_in" % n); var w: Weather = main.race.weather; print("%.0f rain %.2f film %.2f line %.2f cloud %.2f wets %s" % [main.race.time, w.rain, w.film, w.line, w.cloud, me.sim.wets])

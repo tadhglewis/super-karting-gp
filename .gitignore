@@ -15,3 +15,4 @@ geo/melbourne/road.npz
 /dist/
 .engine/
 node_modules/
+godot/packed/

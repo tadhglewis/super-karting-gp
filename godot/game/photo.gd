@@ -50,11 +50,11 @@ func _looks(on_: Node) -> void:
 
 func open(alone := false) -> void:
 	on = true; only = alone; if long == 0: times = 16 if replay.main.light else 40
-	replay.grab(); replay.play(false); _wait = 0.0; _key = 0; _one.texture = _view().get_texture(); _show.visible = false; replay.bar.fill()
+	replay.main.picture.layers = true; replay.grab(); replay.play(false); _wait = 0.0; _key = 0; _one.texture = _view().get_texture(); _show.visible = false; replay.bar.fill()
 
 func close() -> void:
 	if not on: return
-	on = false; busy = false; _n = 0; _show.visible = false; _top.visible = false; _all.render_target_update_mode = SubViewport.UPDATE_DISABLED; _resize(Vector2i.ZERO); replay.bar.fill(); replay._still = false
+	on = false; busy = false; _n = 0; replay.main.picture.layers = false; _show.visible = false; _top.visible = false; _all.render_target_update_mode = SubViewport.UPDATE_DISABLED; _resize(Vector2i.ZERO); replay.bar.fill(); replay._still = false
 
 func _view() -> SubViewport: return replay.main.picture.view
 func _screen() -> Vector2: return get_viewport().get_visible_rect().size

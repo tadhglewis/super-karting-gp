@@ -24,12 +24,30 @@ var _good := 0
 var _first := 0.0         ## How long a frame took before the resolution went down
 var _helps := true        ## Fewer pixels make it quicker. When the karts or the calls are what takes long, they only make it blurry
 var view := SubViewport.new()
+var _smooth := SubViewport.new()      ## The same picture with soft edges, where the graphics card doesn't make them itself
+var _shine := SubViewport.new()       ## The glow round bright spots, a quarter of the screen each way
 var _show := TextureRect.new()
+var _final: ShaderMaterial
+var _plain: ShaderMaterial
+var layers := false:         ## Other pictures lie between the race and its look (Photo), so the look comes as a step of its own over all of them. That costs a phone a third of its time
+	set(on): layers = on; if world: _put(); _shapes()
 
 func _init() -> void:
-	view.size = Vector2i(320, 180); view.render_target_update_mode = SubViewport.UPDATE_ALWAYS; view.audio_listener_enable_3d = true; view.gui_disable_input = true; view.msaa_3d = Viewport.MSAA_DISABLED; add_child(view)
+	view.size = Vector2i(320, 180); view.render_target_update_mode = SubViewport.UPDATE_ALWAYS; view.audio_listener_enable_3d = true; view.gui_disable_input = true; view.msaa_3d = Viewport.MSAA_DISABLED
+	# A viewport inside another is drawn before it, so each of these gets the picture of this very frame
+	for v: SubViewport in [_smooth, _shine]: v.disable_3d = true; v.gui_disable_input = true; v.size = view.size; v.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_shine); _shine.add_child(_smooth); _smooth.add_child(view); var soft := _sheet(_smooth, "show"); soft.set_shader_parameter("smooth_edges", 1.0); _sheet(_shine, "less"); var c := ColorRect.new(); c.set_anchors_preset(Control.PRESET_FULL_RECT); c.material = _shader("shine"); _shine.add_child(c)
+	_final = _shader("final"); _final.set_shader_parameter("shine", _shine.get_texture()); _plain = _shader("show")
 	var l := CanvasLayer.new(); l.layer = -10; add_child(l); _show.set_anchors_preset(Control.PRESET_FULL_RECT); _show.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; _show.stretch_mode = TextureRect.STRETCH_SCALE
-	_show.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR; _show.mouse_filter = Control.MOUSE_FILTER_IGNORE; _show.texture = view.get_texture(); var m := ShaderMaterial.new(); m.shader = load("res://shaders/show.gdshader"); _show.material = m; l.add_child(_show)
+	_show.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR; _show.mouse_filter = Control.MOUSE_FILTER_IGNORE; _show.texture = view.get_texture(); _show.material = _final; l.add_child(_show)
+static func _shader(name_: String) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % name_); return m
+func _sheet(on: Node, name_: String) -> ShaderMaterial:
+	var t := TextureRect.new(); t.set_anchors_preset(Control.PRESET_FULL_RECT); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_SCALE; t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR; t.texture = view.get_texture(); t.material = _shader(name_); on.add_child(t); return t.material
+
+## How the race gets to the screen: in one go, or as a plain picture with the look as another step over it.
+func _put() -> void:
+	var soft: bool = LEVELS[level].msaa == Viewport.MSAA_DISABLED; world.grade.visible = layers; _show.material = _plain if layers else _final; _show.texture = _smooth.get_texture() if soft and not layers else view.get_texture()
+	_smooth.render_target_update_mode = SubViewport.UPDATE_ALWAYS if soft and not layers else SubViewport.UPDATE_DISABLED; _shine.render_target_update_mode = SubViewport.UPDATE_ALWAYS if LEVELS[level].glow > 0.0 and not layers else SubViewport.UPDATE_DISABLED
 func _ready() -> void: get_tree().root.disable_3d = true
 
 ## Where a place in the world is on the screen.
@@ -37,35 +55,45 @@ static func on_screen(cam: Camera3D, p: Vector3) -> Vector2: return cam.unprojec
 
 func use(l: int, by_itself: bool) -> void:
 	level = clampi(l, 0, 3); auto = by_itself; ease = 1.0; tired = 0; var q: Dictionary = LEVELS[level]; var vp := view; var sun := world.sun
-	_show.material.set_shader_parameter("smooth_edges", 1.0 if q.msaa == Viewport.MSAA_DISABLED else 0.0); vp.msaa_3d = q.msaa; RenderingServer.directional_shadow_atlas_set_size(q.map, q.map <= 2048); sun.shadow_enabled = not world.light
+	_plain.set_shader_parameter("smooth_edges", 1.0 if q.msaa == Viewport.MSAA_DISABLED else 0.0); _put(); vp.msaa_3d = q.msaa; RenderingServer.directional_shadow_atlas_set_size(q.map, q.map <= 2048); sun.shadow_enabled = not world.light
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q.split]; sun.directional_shadow_max_distance = q.far
 	if q.split == 1: sun.directional_shadow_split_1 = 0.16
 	else: sun.directional_shadow_split_1 = 0.045 * 80.0 / q.far
 	world.detail(level, q.grass); Effects.much = [0.5, 0.7, 1.0, 1.0][level]; KartView.plain_shadows = level == 0
-	vp.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.6][level]; world.grade.material.set_shader_parameter("cost", q.glow); resize()
+	_shapes(); for m: ShaderMaterial in [_final, world.grade.material]: m.set_shader_parameter("cost", q.glow)
+	resize()
+
+## How fine shapes are. A photo is looked at for longer than a race.
+func _shapes() -> void: view.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.6][level] * (0.35 if layers else 1.0)
 
 ## As many pixels as the level allows. A big, fine screen gets a little less than all of them, and the last step sharpens what is left.
 func resize() -> void:
 	var s := Vector2(get_window().size); var most := sqrt(LEVELS[level].mp * 1e6 / maxf(s.x * s.y, 1.0)); var k := clampf(minf(most, 1.0) * ease, 0.4, 1.0); var to := Vector2i((s * k).round()).max(Vector2i(64, 64))
+	_size(to); var few := Vector2i((s * 0.25).ceil()).max(Vector2i(16, 16)); if _shine.size != few: _shine.size = few
+	for m: ShaderMaterial in [_final, world.grade.material]: m.set_shader_parameter("sharp", lerpf(LEVELS[level].sharp, 0.55 if level > 0 else 0.4, clampf((1.0 - k) * 1.4, 0.0, 1.0)))
+func _size(to: Vector2i) -> void:
 	if view.size != to: view.size = to
-	world.grade.material.set_shader_parameter("sharp", lerpf(LEVELS[level].sharp, 0.55 if level > 0 else 0.4, clampf((1.0 - k) * 1.4, 0.0, 1.0)))
+	if _smooth.render_target_update_mode == SubViewport.UPDATE_DISABLED: to = Vector2i(64, 64)      # Not used on this level, so it takes no memory
+	if _smooth.size != to: _smooth.size = to
 
 func label() -> String: return "%s, %d × %d" % [NAMES[level], view.size.x, view.size.y]
 
-## A new race can be a lighter one, so it gets another chance to look sharp.
-func fresh() -> void: _times.clear(); _good = 0; _helps = true; ease = 1.0; resize()
+## A race starts with a little more than what the last one could hold, because it can be a lighter one. From the full size it would stutter through the first half minute every time.
+func fresh() -> void: _times.clear(); _good = 0; _helps = true; ease = minf(ease * 1.08, 1.0); _first = 0.0; resize()
 
-## Called every frame of a race. One long frame says nothing about the graphics card, so it looks at the middle one of many.
+## Called every frame of a race. One long frame says nothing about the graphics card, so it looks at the middle one of many. When it is far too slow it doesn't wait for that many.
 func watch(delta: float) -> void:
 	_times.append(delta)
-	if _times.size() < 90: return
-	_times.sort(); var mid := _times[45]; var late := _times[75]; _times.clear(); fps = 1.0 / maxf(mid, 0.0001)
+	if _times.size() < 90 and (_times.size() != 24 or not auto or not _helps or ease <= 0.56): return
+	var all := _times.duplicate(); all.sort(); var mid := all[all.size() / 2]; var late := all[all.size() * 5 / 6]
+	if all.size() < 90 and mid < 1.0 / 42.0: return
+	_times.clear(); fps = 1.0 / maxf(mid, 0.0001)
 	if not auto: return
 	if mid > 1.0 / 50.0 and not _helps: tired += 1
-	elif mid > 1.0 / 50.0 and ease < 0.72 and mid > _first * 0.92: _helps = false; ease = 0.9; _good = 0; resize()
+	elif mid > 1.0 / 50.0 and ease < 0.72 and _first > 0.0 and mid > _first * 0.92: _helps = false; ease = 0.9; _good = 0; resize()
 	elif mid > 1.0 / 50.0:
-		if ease == 1.0: _first = mid
-		tired += int(ease <= 0.56); ease = maxf(ease * clampf(sqrt(1.0 / 56.0 / mid), 0.82, 0.96), 0.55); _good = 0; resize()
+		if _first == 0.0: _first = mid
+		tired += int(ease <= 0.56); ease = maxf(ease * clampf(sqrt(1.0 / 56.0 / mid), 0.76, 0.96), 0.55); _good = 0; resize()
 	elif late < 1.0 / 56.0 and ease < 1.0:
 		_good += 1
 		if _good >= 8: _good = 0; ease = minf(ease * 1.05, 1.0); resize()
@@ -86,7 +114,7 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 	if own: kinds[1].sim.puncture[2] = 1.0; kinds[1].sim.wear[3] = 0.9; kinds[1].sim.bumper = 0.6; world.start_lights(5)
 	for f in race.world.panels: f.mat.set_shader_parameter("flag", 3)
 	world.air.warm(true)
-	world.look_from(Vector3(0, 500, 0)); var spots := 16; view.size = Vector2i(384, 216)      # The programs are the same for a small picture
+	world.look_from(Vector3(0, 500, 0)); var spots := 16; _size(Vector2i(384, 216))      # The programs are the same for a small picture
 	for i in spots:
 		var s := t.length * i / spots; var p := t.place(s, 0.0) + Vector3(0, 1.6, 0); cam.global_position = p; cam.look_at(t.place(s + 14.0, (3.0 if i % 2 else -3.0)) + Vector3(0, 1.0, 0)); cam.fov = 95.0
 		if not own: await step.call(float(i) / spots); continue
@@ -95,8 +123,8 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 		if guide: guide.transform = Transform3D(k.sim.basis, t.place(s + 7.0, -1.2))
 		effects.puff(at, Vector3.UP, 0.4, 1.0, 1.0, Color(0.8, 0.8, 0.8, 0.4)); effects.sparks(at, 8.0); effects.shards(at, 8.0, kinds)
 		if i == 2: effects._burst(at, k.sim, 1)
-		effects.update(0.016, kinds, p); effects.dots.visible = true; await step.call(float(i) / spots)
-	cam.global_transform = was; world.air.warm(false); resize()
+		effects.update(0.016, kinds, p); effects.dots.visible = true; layers = i == 3; await step.call(float(i) / spots)
+	layers = false; cam.global_transform = was; world.air.warm(false); resize()
 	if not own: return
 	for f in race.world.panels: f.mat.set_shader_parameter("flag", 0)
 	effects.clear_marks(); effects.dots.visible = false; world.start_lights(0); race.clear()

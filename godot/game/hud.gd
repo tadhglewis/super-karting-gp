@@ -52,7 +52,7 @@ var _odd := false
 func _process(delta: float) -> void:
 	note_for -= delta; said_for -= delta; big_for -= delta
 	_odd = not _odd
-	if visible and (_odd or controls.device != Controls.TOUCH): queue_redraw()      # On a phone every other picture is enough
+	if visible and _odd: queue_redraw()      # Every other picture is enough, and it is a third of what the game itself has to do for one
 
 static func clock(t: float) -> String:
 	if t <= 0.0: return "–:––.–––"

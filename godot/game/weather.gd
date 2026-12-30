@@ -27,6 +27,7 @@ func dry() -> bool: return kind == DRY
 
 ## `secs`: about how long the race takes.
 func begin(t: Track, what: int, number: int, secs: float) -> void:
+	if track != t: _speeds.clear(); pools.clear()      # Another track has other corners and other puddles
 	track = t; kind = clampi(what, DRY, WET); seed_ = number; rain = 0.0; film = 0.0; line = 0.0; cloud = 0.0; _cloud.clear(); _rain.clear(); _film.clear(); _line.clear()
 	if kind == DRY: return
 	if _speeds.is_empty(): _speeds_for_wet(); _find_pools()
