@@ -11,7 +11,7 @@ boot_splash/show_image=false
 boot_splash/bg_color=Color(0.96, 0.73, 0.05, 1)
 
 [compression]
-formats/zstd/compression_level=22
+formats/zstd/compression_level=19
 
 [display]
 window/size/viewport_width=1280
