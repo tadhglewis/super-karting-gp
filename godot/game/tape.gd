@@ -17,7 +17,7 @@ var moments: Array[Dictionary] = []   ## What is worth seeing again: at, kind, t
 var hits: Array[Dictionary] = []      ## at, where, hard, kind, vel
 var lamps: Array = [[0, 0]]           ## Moment and how many red lights are on
 var flags: Array = []                 ## Moment and what the flag panels show
-var loose := {}                       ## A cone, or another thing that was hit: [moments, where it was]
+var loose := {}                       ## A cone, or another thing that was hit, by its group and number: [moments, where it was, the thing]. Not by the thing itself, because Godot goes by what is in it, and that changes as it flies
 var _since := 0.0
 var _place := 0
 var _held := 0
@@ -50,9 +50,9 @@ func take(race: Race, delta: float) -> void:
 		_write(k.parts[p], count % PART * SIZE, r); _dent(k, r)
 	if flags.is_empty() or flags[-1][1] != race.flags: flags.append([count, race.flags.duplicate()])
 	for it: Dictionary in race.world.loose._awake:
-		if not loose.has(it): loose[it] = [PackedInt32Array([-1]), [it.home]]
-		if loose[it][0][-1] < count - 1: loose[it][0].append(count - 1); loose[it][1].append(loose[it][1][-1])      # It stood still until now
-		loose[it][0].append(count); loose[it][1].append(it.t)
+		var which := [it.mm, it.i]; if not loose.has(which): loose[which] = [PackedInt32Array([-1]), [it.home], it]
+		var kept: Array = loose[which]; if kept[0][-1] < count - 1: kept[0].append(count - 1); kept[1].append(kept[1][-1])      # It stood still until now
+		kept[0].append(count); kept[1].append(it.t)
 	_watch(race); count += 1
 	if count % PART == 0 and karts.size() * (count - first) * SIZE > MOST: _forget()
 
@@ -143,7 +143,7 @@ static func last(list: Array, t: float) -> Variant:
 
 func put_loose(t: float) -> void:
 	var f := t * RATE
-	for it: Dictionary in loose:
-		var at: PackedInt32Array = loose[it][0]; var i := maxi(at.bsearch(int(f), false) - 1, 0); var a: Transform3D = loose[it][1][i]; var j := mini(i + 1, at.size() - 1)
-		if at[j] == at[i] + 1: a = a.interpolate_with(loose[it][1][j], clampf(f - at[i], 0.0, 1.0))
+	for kept: Array in loose.values():
+		var at: PackedInt32Array = kept[0]; var it: Dictionary = kept[2]; var i := maxi(at.bsearch(int(f), false) - 1, 0); var a: Transform3D = kept[1][i]; var j := mini(i + 1, at.size() - 1)
+		if at[j] == at[i] + 1: a = a.interpolate_with(kept[1][j], clampf(f - at[i], 0.0, 1.0))
 		it.mm.set_instance_transform(it.i, a)

@@ -84,7 +84,7 @@ func close() -> void:
 	if not on: return
 	var there: bool = _kept.all(func(k: Array) -> bool: return k[0] in main.race.racers); _let_go(); if there: main.race.me = _me
 	main.race.weather.at(main.race.time); main.race.world.air.update(0.0, main.cam); main.race.world.start_lights(0); for i in main.race.flags.size(): main.race.world.panels[i].mat.set_shader_parameter("flag", main.race.flags[i])
-	for it: Dictionary in tape.loose: it.mm.set_instance_transform(it.i, it.t)
+	for kept: Array in tape.loose.values(): kept[2].mm.set_instance_transform(kept[2].i, kept[2].t)
 	main.effects.clear_marks(); main.backfire.clear(); main.ghost.visible = _ghost_seen
 	for r: Racer in main.race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.bare_head = r == _me and main.opt.camera == 0 and _from == "pause"; r.view.update(r.sim, 0.016)
 	main.cam.fov = 60.0; main.menu.visible = true; main.sound.begin(); main.sound.hush(true); main.state = "paused" if _from == "pause" else "result"
