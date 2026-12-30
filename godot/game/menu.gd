@@ -64,7 +64,7 @@ var _tall := 0.0                ## How high the whole list is
 var _pos := 0.0                 ## How far it is scrolled
 var _goal := NAN                ## Where keys or a wheel want it
 var _speed := 0.0
-var _down := {}                 ## The finger or the button of the mouse: item, from, last, since, moved ("", scroll, value, maps, none), id
+var _down := {}                 ## The finger or the button of the mouse: item, from, last, since, moved ("", scroll, value, maps, none), id, finger
 var _trail: Array[Vector2] = [] ## Where the finger was lately: seconds, and how far along
 var _repeat := 0.0
 var _born := 0.0                ## When this page came
@@ -290,22 +290,22 @@ func _input(e: InputEvent) -> void:
 	if _dirty: _lay()
 	if e is InputEventScreenTouch:
 		_by = FINGER; _hot = null
-		if e.pressed and _down.is_empty(): _begin(e.position, e.index)
-		elif not e.pressed and _down.get("id") == e.index: _end(e.position, e.canceled)
+		if e.pressed and _down.is_empty(): _begin(e.position, e.index, true)
+		elif not e.pressed and _down.get("finger", false) and _down.id == e.index: _end(e.position, e.canceled)
 	elif e is InputEventScreenDrag:
-		if _down.get("id") == e.index: _drag(e.position)
+		if _down.get("finger", false) and _down.id == e.index: _drag(e.position)
 	elif e is InputEventMouse:
 		get_viewport().set_input_as_handled()
 		if e.device == InputEvent.DEVICE_ID_EMULATION: return      # That was the finger again
 		if e is InputEventMouseMotion:
 			if e.relative == Vector2.ZERO: return
 			_by = MOUSE; if _down.is_empty(): _hover(e.position)
-			elif _down.id == -1: _drag(e.position)
+			elif not _down.finger: _drag(e.position)
 		elif e is InputEventMouseButton:
 			_by = MOUSE; var push: Vector2 = {MOUSE_BUTTON_WHEEL_UP: Vector2.UP, MOUSE_BUTTON_WHEEL_DOWN: Vector2.DOWN, MOUSE_BUTTON_WHEEL_LEFT: Vector2.LEFT, MOUSE_BUTTON_WHEEL_RIGHT: Vector2.RIGHT}.get(e.button_index, Vector2.ZERO)
 			if e.button_index == MOUSE_BUTTON_LEFT:
-				if e.pressed and _down.is_empty(): _begin(e.position, -1)
-				elif not e.pressed and _down.get("id") == -1: _end(e.position, false); _hover(e.position)
+				if e.pressed and _down.is_empty(): _begin(e.position, 0, false)
+				elif not e.pressed and not _down.get("finger", true): _end(e.position, false); _hover(e.position)
 			elif push and e.pressed and _wheel_hear == null: _at_mouse = e.position; wheel(push * (e.factor if e.factor > 0.0 else 1.0) * 100.0)
 		_paint()
 	elif e is InputEventKey or e is InputEventJoypadButton:
@@ -404,12 +404,13 @@ func _part(i: Item, p: Vector2) -> int:
 	for k in i.parts.size(): if i.parts[k].grow_individual(0, 6.0 * _u, 0, 6.0 * _u).has_point(q): return k
 	return -1
 
-func _begin(p: Vector2, id: int) -> void:
-	if id >= 0 and _now() - _born < 0.2: return      # The second half of a double tap was meant for the page before
+## `id` tells fingers apart and can be any number: an iPhone also counts below zero.
+func _begin(p: Vector2, id: int, finger: bool) -> void:
+	if finger and _now() - _born < 0.2: return      # The second half of a double tap was meant for the page before
 	var rolling := absf(_speed) > 60.0 * _u; _speed = 0.0; _goal = NAN; var i := _what(p); if i and i.kind == "maps": i.goal = NAN
 	if rolling and not (i and (i.docked or i == _back)): i = null      # A finger that stops a rolling page presses nothing
-	_down = {item = i, from = p, last = p, since = _now(), moved = "", id = id, part = _part(i, p) if i and i.valued() else -1, end = _end_at(i, _inside(i, p).x) if i and id < 0 else 0}; _trail = [Vector2(_now(), p.y)]; _repeat = 0.0
-	if id < 0 and i and i.kind == "slide" and _down.part == 0: _down.moved = "value"; _slide(i, p)      # A mouse takes hold of a slider at once
+	_down = {item = i, from = p, last = p, since = _now(), moved = "", id = id, finger = finger, part = _part(i, p) if i and i.valued() else -1, end = _end_at(i, _inside(i, p).x) if i and not finger else 0}; _trail = [Vector2(_now(), p.y)]; _repeat = 0.0
+	if not finger and i and i.kind == "slide" and _down.part == 0: _down.moved = "value"; _slide(i, p)      # A mouse takes hold of a slider at once
 	_paint()
 
 func _drag(p: Vector2) -> void:
@@ -418,7 +419,7 @@ func _drag(p: Vector2) -> void:
 		var across := absf(way.x) > absf(way.y)
 		if across and i and i.kind == "slide" and _down.part == 0: _down.moved = "value"
 		elif across and i and i.kind == "maps": _down.moved = "maps"
-		elif _down.id >= 0: _down.moved = "scroll" if not across and _view.has_point(_down.from) else "none"
+		elif _down.finger: _down.moved = "scroll" if not across and _view.has_point(_down.from) else "none"
 		if _down.moved: step = Vector2.ZERO      # Starts here, so that nothing jumps
 	match _down.moved:
 		"value": _slide(i, p)
@@ -431,13 +432,13 @@ func _end(p: Vector2, cancelled: bool) -> void:
 	var d := _down; var i: Item = d.item; _down = {}
 	if d.moved == "scroll" and not cancelled and _trail.size() > 1 and _now() - _trail[-1].x < 0.06: _speed = clampf(-(_trail[-1].y - _trail[0].y) / maxf(_trail[-1].x - _trail[0].x, 0.008), -3600.0 * _u, 3600.0 * _u); if _most() == 0.0: _speed = 0.0
 	_trail.clear(); _paint()
-	if cancelled or d.moved != "" or i == null or _repeat > 0.0 or (d.id < 0 and _what(p) != i): return      # A finger has not moved. What lies under it may have: the first touch on a computer makes everything as big as a finger needs
+	if cancelled or d.moved != "" or i == null or _repeat > 0.0 or (not d.finger and _what(p) != i): return      # A finger has not moved. What lies under it may have: the first touch on a computer makes everything as big as a finger needs
 	_on = i
 	if i.kind == "button": press(i); return
 	if d.end:
 		if _end_at(i, _inside(i, p).x) == d.end: _push(i, d.end)
 		return
-	var k := _part(i, p) if d.id < 0 else d.part as int; if k != d.part and i.kind != "toggle": return
+	var k := _part(i, p) if not d.finger else d.part as int; if k != d.part and i.kind != "toggle": return
 	match i.kind:
 		"toggle": press(i)
 		"steps": if k >= 0: _change(i, posmod(i.at + (1 if k == 1 else -1), i.values.size()))
@@ -537,7 +538,7 @@ func _arrow(p: Vector2, d: float, c: Color, s := 6.0) -> void: _pen.draw_polylin
 
 ## How much something is lit: 1 for the mouse, 2 for a finger or a button that is down.
 func _lit(i: Item) -> int:
-	if _down.get("item") == i and _down.moved == "" and (_down.id < 0 or _now() - _down.since > 0.07): return 2
+	if _down.get("item") == i and _down.moved == "" and (not _down.finger or _now() - _down.since > 0.07): return 2
 	return 1 if _by == MOUSE and _hot == i else 0
 
 func _draw() -> void:

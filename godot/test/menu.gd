@@ -11,9 +11,12 @@ func check(ok: bool, what: String) -> void:
 func wait(n: int) -> void: for i in n: await process_frame
 func real(secs: float) -> void: var until := Time.get_ticks_usec() + int(secs * 1e6); while Time.get_ticks_usec() < until: await process_frame      # The menu counts taps by the real clock, and --fixed-fps runs ahead of it
 func rest() -> void: await real(0.25)
+const IDS := [0, -1500000000, -1, 1842013]      ## What browsers call a finger. An iPhone takes any number, also below zero
+var turn := 0
 func touch(p: Vector2, down: bool, id := 0, cancelled := false) -> void:
-	var e := InputEventScreenTouch.new(); e.index = id; e.position = p; e.pressed = down; e.canceled = cancelled; Input.parse_input_event(e); Input.flush_buffered_events(); await process_frame
-func drag(p: Vector2, by: Vector2, id := 0) -> void: var e := InputEventScreenDrag.new(); e.index = id; e.position = p; e.relative = by; Input.parse_input_event(e); Input.flush_buffered_events(); await process_frame
+	if down and id == 0: turn += 1
+	var e := InputEventScreenTouch.new(); e.index = IDS[turn % IDS.size()] + id; e.position = p; e.pressed = down; e.canceled = cancelled; Input.parse_input_event(e); Input.flush_buffered_events(); await process_frame
+func drag(p: Vector2, by: Vector2, id := 0) -> void: var e := InputEventScreenDrag.new(); e.index = IDS[turn % IDS.size()] + id; e.position = p; e.relative = by; Input.parse_input_event(e); Input.flush_buffered_events(); await process_frame
 func to_window(p: Vector2) -> Vector2: return root.get_final_transform() * p
 func tap(p: Vector2) -> void: p = to_window(p); await touch(p, true); await wait(3); await touch(p, false)
 func swipe(a: Vector2, b: Vector2, steps := 8) -> void:
@@ -42,7 +45,7 @@ func _go() -> void:
 	Season.file = "user://test_season_m.json"; DirAccess.remove_absolute(Season.file); RenderingServer.render_loop_enabled = false; main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
 	menu = main.menu; main.season.career.best = 2; main.opt.races = 9
-	var pages := {home = main.home, race = main._race_page, garage = main._garage_page, settings = main._settings_page, help = main._help_page, trial = main._trial_page, campaign = main.seasons.campaign, cup = main.seasons.cup}
+	var pages := {home = main.home, race = main._race_page, garage = main._garage_page, settings = main._settings_page, help = main._help_page, trial = main._trial_page, campaign = main.seasons.campaign, cup = main.seasons.cup, table = _table, room = _room}
 	var a := OS.get_cmdline_user_args(); var only := a[0].split(",") if a else PackedStringArray()
 	for n: String in SIZES:
 		if only and n not in only: continue
@@ -55,6 +58,12 @@ func _go() -> void:
 	where = "mouse"; root.size = Vector2i(1280, 720); root.set_meta("edges", Vector4.ZERO); main.controls.device = Controls.KEYS; await wait(2); main._window(); await _mouse(); await _wheel()
 	where = "keys"; await _keys()
 	_done()
+func _table() -> void:
+	main.season.start_stage(0); var s: Dictionary = main.season.career.series; s.results.append({order = s.field + [""], fast = ""}); s.harm = {steering = 0.3, bumper = 0.4}; main.seasons.table(s)
+func _room() -> void:
+	menu.show_page("room", "ROOM  QK7TD", "Friends open your link, or pick JOIN WITH A CODE and type QK7TD."); menu.act("START THE RACE", func() -> void: pass, true); menu.act("SEND THE LINK", func() -> void: pass); menu.act("LEAVE", func() -> void: pass)
+	for k in 7: menu.option("Choice %d" % k, ["a", "b", "c"], 0, func(_i: int) -> void: pass)
+	menu.focus()
 func _done() -> void: DirAccess.remove_absolute(Season.file); print("%d checks, %s" % [count, "all fine" if bad == 0 else "FAIL %d" % bad]); quit(int(bad > 0))
 
 ## Everything is on the screen, big enough for a thumb, and nothing lies over something else.
@@ -77,6 +86,8 @@ func _swipes(again: Callable) -> void:
 		for way: float in [-1.0, 1.0]: for steps: int in [3, 9]: await swipe(at(i), at(i) + Vector2(6, way * 120.0 * Hud.pt), steps); check(menu.page == page and menu._title.text == title and values() == before and str(main.opt) == opt and main.state == "menu", "a swipe from %s pressed something" % i.text)
 		if menu.page != page or main.state != "menu": main._out(); again.call(); await wait(5); return
 		await still()
+		if menu._most() > 60.0 * Hud.pt:      # Wherever a finger lands, on a slider or a button too, the page goes with it
+			var up: bool = menu._pos < menu._most() * 0.5; var was := menu._pos; var p := at(i); if v.grow(-4.0).has_point(p): await swipe(p, p + Vector2(4, (-50.0 if up else 50.0) * Hud.pt), 6); check((menu._pos - was) * (1.0 if up else -1.0) > 25.0 * Hud.pt, "a finger on %s moves the page only %d" % [i.text, absf(menu._pos - was) / Hud.pt]); await still()
 	if menu._most() > 60.0 * Hud.pt:      # It moves as far as the finger, and rolls on
 		menu._pos = 0.0; var c := v.get_center(); await swipe(c + Vector2(0, 40) * Hud.pt, c - Vector2(0, 40) * Hud.pt, 3); check(menu._pos > 45.0 * Hud.pt, "a swipe moved the page only %d" % (menu._pos / Hud.pt)); await still()
 		check(menu._pos >= 0.0 and menu._pos <= menu._most() + 0.5, "it rests in between"); menu._pos = menu._most(); await swipe(c, c - Vector2(0, 90) * Hud.pt, 4); await still(); check(absf(menu._pos - menu._most()) < 1.0, "it springs back at the end %s" % [[menu._pos, menu._most(), menu._speed, menu._goal]])
@@ -100,7 +111,7 @@ func _taps() -> void:
 	# A room is built again while a finger is on it
 	var built := [0]; var build := func() -> void: menu.show_page("room", "ROOM  X"); built[0] += 1; for i in 12: menu.option("Row %d" % i, ["a", "b"], 0, func(_k: int) -> void: pass)
 	build.call(); menu.focus(); await rest(); await wait(10); await touch(to_window(menu._view.get_center()), true); check(menu.busy(func() -> void: build.call(); menu.focus()) and built[0] == 1, "it waits for the finger"); await drag(to_window(menu._view.get_center() - Vector2(0, 70) * Hud.pt), Vector2(0, -70)); await touch(to_window(menu._view.get_center() - Vector2(0, 70) * Hud.pt), false); await still(); await wait(3); check(built[0] == 2 and menu._pos > 30.0 * Hud.pt, "and stays where it was: %d %d" % [built[0], menu._pos])
-	main.home(); await rest(); await wait(10); o.cars = 3; await tap(at(menu.find("RACE"))); await wait(5); check(main.state == "race", "a race"); main._pressed("pause"); await rest(); await wait(12); check(menu._on.text == "CARRY ON", "pause starts at CARRY ON"); await tap(at(menu.find("SETTINGS"))); check(menu.page == "settings", "settings in a race"); await rest(); await tap(at(menu._back)); check(menu.page == "pause", "and back"); await rest(); await tap(at(menu.find("CARRY ON"))); check(main.state == "race" and not menu.visible, "carry on"); main._out()
+	main.home(); await rest(); await wait(10); o.cars = 3; await tap(at(menu.find("RACE"))); await wait(5); check(main.state == "race", "a race"); main._pressed("pause"); await rest(); await wait(12); check(menu._on.text == "CARRY ON", "pause starts at CARRY ON"); await tap(at(menu.find("SETTINGS"))); check(menu.page == "settings", "settings in a race"); await rest(); await swipe(at(menu.find("Steering")), at(menu.find("Steering")) - Vector2(0, 80) * Hud.pt); check(menu._pos > 30.0 * Hud.pt, "and they scroll there too"); await still(); await tap(at(menu._back)); check(menu.page == "pause", "and back"); await rest(); await tap(at(menu.find("CARRY ON"))); check(main.state == "race" and not menu.visible, "carry on"); main._out()
 
 func _mouse() -> void:
 	main._race_page(); await wait(12); var o: Dictionary = main.opt; o.laps = 3; main._race_page(); await wait(3); await mouse(at(menu.find("Laps"))); check(menu._hot == menu.find("Laps") and menu._by == Menu.MOUSE, "the mouse lights it up"); await mouse(menu.size - Vector2(5, 300)); check(menu._hot == null, "and no longer when it has gone")
