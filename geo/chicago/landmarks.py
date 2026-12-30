@@ -4,13 +4,13 @@ import shapely
 from shapely import box as B4
 def home(p): k=kit('home',p); k.fine=near_kit('home',p); return k
 def pen(a,b): a,b=np.array(a,float),np.array(b,float); w=float(np.hypot(*(b-a))); d=(b-a)/w; return Pen(home((a+b)/2),a,d,np.array([d[1],-d[0]])),w      # a is on the left for who stands in front of it
-LIME=(.47,.43,.365); PALE=(.55,.51,.44); SHADE=(.40,.365,.31); DARK=(.03,.032,.035); BRONZE=(.10,.17,.135); METAL=(.33,.37,.38)
+LIME=(.445,.43,.395); PALE=(.56,.545,.51); SHADE=(.335,.32,.29); DARK=(.03,.032,.035); BRONZE=(.10,.17,.135); METAL=(.33,.37,.38)
 Y=float(land(163,-5))-.1; TOP=Y+17.6
 # ---- The Art Institute: long blank walls with an arcade, a gable over three arches, two lions
 def arcade(p,w,n,windows=True):
     """One wing: windows between rough stones below, blind arches between pilasters above, names in the frieze, a deep cornice."""
     s=w/n; H=[hole(s*(i+.5),Y+8.2,s*.62,3.4,True) for i in range(n)]
-    flat(p,B4(0,Y-1.5,w,Y+7.),0,SHADE,'stone'); flat(p,B4(0,Y+7.,w,TOP),-.32,SHADE,'stone'); slab(p,B4(0,Y+7.9,w,TOP-1.2).difference(shapely.union_all(H)),-.32,0,LIME,'stone')
+    flat(p,B4(0,Y-1.5,w,Y+7.),0,SHADE,'stone'); flat(p,B4(0,Y+7.,w,TOP),-.45,SHADE,'stone'); slab(p,B4(0,Y+7.9,w,TOP-1.2).difference(shapely.union_all(H)),-.45,0,LIME,'stone')
     for y in np.arange(Y+.9,Y+6.6,1.15): p.box(0,w,y,y+.10,0,.05,PALE,'stone','ud')
     p.run(0,w,[(0,Y+6.6),(.22,Y+6.7),(.35,Y+7.),(.35,Y+7.35),(.12,Y+7.5),(.12,Y+7.9),(0,Y+7.95)],PALE)
     for i in range(n):
@@ -50,40 +50,42 @@ for x0,s_ in ((-.6,-1),(w+.6,1)):
     A_,B_,C_,D_=[np.array(p.at(*v)) for v in ((x0,1.,TOP),(x0,-26.,TOP),(m,-26.,TOP+7.4),(m,1.,TOP+7.4))]; nn=np.array([p.d[0]*s_*7.4,w/2,p.d[1]*s_*7.4]); put(k,[A_,B_,C_],METAL,'trim',[(0,0),(27,0),(27,L_)],nn); put(k,[A_,C_,D_],METAL,'trim',[(0,0),(27,L_),(0,L_)],nn)
 for a,b in (((165.4,9.7),(161.2,9.7)),((161.4,-18.9),(165.7,-18.8))): r,wr=pen(a,b); flat(r,B4(0,Y-1.5,wr,TOP),0,LIME,'stone'); crown(r,wr)
 for i in range(8): p.box(m-7.2,m+7.2,Y-.3+.2*i,Y-.1+.2*i,0,4.4-.5*i,PALE,'stone','lru')      # The steps
-for x in (m-8.6,m+8.6): p.box(x-1.3,x+1.3,Y-.3,Y+2.,-.1,4.6,LIME,'stone','lru'); p.box(x-1.45,x+1.45,Y+2.,Y+2.25,-.1,4.75,PALE,'stone','lru')
+for x in (m-8.6,m+8.6): p.box(x-1.5,x+1.5,Y-.3,Y+2.,-.1,7.6,LIME,'stone','lru'); p.box(x-1.65,x+1.65,Y+2.,Y+2.25,-.1,7.75,PALE,'stone','lru')
 for i,x in enumerate((-6.9,-2.3,2.3,6.9)):      # Flags on slanted poles, without any country's colours
-    a_=p.at(m+x,.6,Y+7.6); b_=p.at(m+x,3.6,Y+10.4); beam(p.k,a_,b_,.09,(.55,.55,.52)); q0,q1=np.array(p.at(m+x,1.9,Y+8.75)),np.array(p.at(m+x,3.5,Y+10.25)); q2,q3=q1-[0,2.3,0],q0-[0,2.,0]; col=((.55,.06,.05),(.60,.60,.57),(.08,.16,.34),(.30,.45,.60))[i]
+    a_=p.at(m+x,.6,Y+7.6); b_=p.at(m+x,5.0,Y+12.3); beam(p.k,a_,b_,.12,(.62,.62,.60)); q0,q1=np.array(p.at(m+x,2.2,Y+9.3)),np.array(p.at(m+x,4.9,Y+12.2)); q2,q3=q1-[0,3.4,0],q0-[0,2.9,0]; col=((.55,.06,.05),(.60,.60,.57),(.08,.16,.34),(.30,.45,.60))[i]
     for sg in (1,-1): put(p.k,[q0+p_ for p_ in (0,)]+[q1,q2],col,'awning',[(0,1),(1,1),(1,0)],(0,0,sg)); put(p.k,[q0,q2,q3],col,'awning',[(0,1),(1,0),(0,0)],(0,0,sg))
-def blob(k,c,r,col,d=(1,0),n=9,m_=6):
-    """A stretched ball: how far it goes along d, up, and across."""
-    d=np.array(d,float); o=np.array([-d[1],d[0]]); P=[[(lambda a,u,s:(c[0]+d[0]*a+o[0]*s,c[1]+u,c[2]+d[1]*a+o[1]*s))(r[0]*np.sin(f)*np.cos(t),r[1]*np.cos(f),r[2]*np.sin(f)*np.sin(t)) for t in np.linspace(0,2*np.pi,n+1)] for f in np.linspace(0,np.pi,m_+1)]
-    for i in range(m_):
-        for j in range(n):
-            q=[np.array(P[a][b]) for a,b in ((i,j),(i,j+1),(i+1,j+1),(i+1,j))]; N=lambda v: tuple((v-np.array(c))/np.array([r[0]**2,r[1]**2,r[0]**2])); 
-            if i: put(k,q[:3],col,'iron',[(0,0),(1,0),(1,1)],np.array([N(v) for v in q[:3]]))
-            if i<m_-1: put(k,[q[0],q[2],q[3]],col,'iron',[(0,0),(1,1),(0,1)],np.array([N(v) for v in (q[0],q[2],q[3])]))
 def lion(x,z,y,turn):
-    """A green bronze lion that stands and looks at the street."""
-    at=lambda f,u,s: (lambda q:(q[0],q[1],q[2]))(p.at(x+s,z+f,y+u)); k=p.k; o_=p.o; B_=lambda f,u,s,r: blob(k,at(f,u,s),r,BRONZE,o_)
+    """A green bronze lion that stands and looks at the street, half again as large as life."""
+    S_=1.45; at=lambda f,u,s: (lambda q:(q[0],q[1],q[2]))(p.at(x+s*S_,z+f*S_,y+u*S_)); k=p.k; o_=p.o; B_=lambda f,u,s,r: blob(k,at(f,u,s),tuple(v*S_ for v in r),BRONZE,o_)
     B_(-.1,1.45,0,(1.35,.52,.46)); B_(1.0,1.75,0,(.62,.78,.60)); B_(1.45,2.35,0,(.46,.46,.40)); B_(1.88,2.25,0,(.26,.22,.22)); B_(-1.1,1.45,0,(.5,.55,.48))
-    for f,s in ((1.05,.3),(1.25,-.3),(-1.15,.3),(-1.35,-.3)): a_,b_=at(f,1.3,s),at(f+.05,.05,s); beam(k,a_,b_,.30,BRONZE); B_(f+.18,.12,s,(.26,.13,.17))
+    for f,s in ((1.05,.3),(1.25,-.3),(-1.15,.3),(-1.35,-.3)): a_,b_=at(f,1.3,s),at(f+.05,.05,s); beam(k,a_,b_,.30*S_,BRONZE); B_(f+.18,.12,s,(.26,.13,.17))
     beam(k,at(-1.5,1.6,0),at(-1.95,.6,0),.10,BRONZE); B_(-1.98,.5,0,(.14,.2,.14))
-lion(m-8.6,2.4,Y+2.25,1); lion(m+8.6,2.4,Y+2.25,-1)
+lion(m-8.6,4.3,Y+2.25,1); lion(m+8.6,4.3,Y+2.25,-1)
 # ---- A silver train that waits at the platform
-def train(line,s0,cars,y=5.9+1.35):
-    q=along(smooth(np.array(line,float)) if len(line)>3 else np.array(line,float),1.); hd=np.gradient(q,axis=0); hd/=np.linalg.norm(hd,axis=1)[:,None]; SIL=(.46,.47,.475); GLA=(.05,.06,.07)
+def train(line,s0,cars,y=5.9+1.35,track=1.65):
+    q=along(smooth(np.array(line,float)) if len(line)>3 else np.array(line,float),1.); hd=np.gradient(q,axis=0); hd/=np.linalg.norm(hd,axis=1)[:,None]; SIL=(.27,.28,.29); GLA=(.05,.06,.07)
     for c_ in range(cars):
-        i=int(s0+c_*15.2+7.3); d=hd[i]; o=np.array([-d[1],d[0]]); c=q[i]+o*1.65; g=float(land(*q[i]))+y; L=14.6; W_=2.8; k=home(c)
+        i=int(s0+c_*15.2+7.3); d=hd[i]; o=np.array([-d[1],d[0]]); c=q[i]+o*track; g=float(land(*q[i]))+y; L=14.6; W_=2.8; k=home(c)
         for sd in (1,-1):
-            n_=o*sd; dd=np.array([-n_[1],n_[0]]); r=Pen(k,c+n_*W_/2-dd*L/2,dd,n_); flat(r,B4(0,g+.75,L,g+3.3),0,SIL,'trim'); [r.fine.box(.2,L-.2,g+u,g+u+.05,0,.03,(.36,.37,.375),'trim','ud') for u in (.95,1.12,1.29,1.46)]
+            n_=o*sd; dd=np.array([-n_[1],n_[0]]); r=Pen(k,c+n_*W_/2-dd*L/2,dd,n_); flat(r,B4(0,g+.75,L,g+3.3),0,SIL,'trim'); [r.fine.box(.2,L-.2,g+u,g+u+.05,0,.03,(.17,.18,.19),'trim','ud') for u in (.95,1.12,1.29,1.46)]
             for x in (1.7,5.0,8.1,9.6,12.9): flat(r,B4(x-.75,g+1.8,x+.75,g+2.75),.02,GLA,'trim')
-            for x in (3.3,11.3): flat(r,B4(x-.62,g+.85,x+.62,g+2.95),.015,(.38,.39,.395),'trim'); flat(r,B4(x-.48,g+1.75,x-.06,g+2.8),.03,GLA,'trim'); flat(r,B4(x+.06,g+1.75,x+.48,g+2.8),.03,GLA,'trim')
-            e=d*sd; r=Pen(k,c+e*L/2-np.array([-e[1],e[0]])*W_/2,np.array([-e[1],e[0]]),e); flat(r,B4(0,g+.75,W_,g+3.3),0,(.55,.56,.56),'trim'); flat(r,B4(.25,g+1.75,.95,g+2.8),.02,GLA,'trim'); flat(r,B4(1.05,g+.9,1.75,g+2.85),.02,(.30,.31,.32),'trim'); flat(r,B4(1.85,g+1.75,2.55,g+2.8),.02,GLA,'trim'); flat(r,B4(.7,g+2.95,2.1,g+3.2),.03,(.03,.22,.09),'trim')
+            for x in (3.3,11.3): flat(r,B4(x-.62,g+.85,x+.62,g+2.95),.015,(.21,.22,.23),'trim'); flat(r,B4(x-.48,g+1.75,x-.06,g+2.8),.03,GLA,'trim'); flat(r,B4(x+.06,g+1.75,x+.48,g+2.8),.03,GLA,'trim')
+            e=d*sd; r=Pen(k,c+e*L/2-np.array([-e[1],e[0]])*W_/2,np.array([-e[1],e[0]]),e); flat(r,B4(0,g+.75,W_,g+3.3),0,(.34,.35,.36),'trim'); flat(r,B4(.25,g+1.75,.95,g+2.8),.02,GLA,'trim'); flat(r,B4(1.05,g+.9,1.75,g+2.85),.02,(.30,.31,.32),'trim'); flat(r,B4(1.85,g+1.75,2.55,g+2.8),.02,GLA,'trim'); flat(r,B4(.7,g+2.95,2.1,g+3.2),.03,(.03,.22,.09),'trim')
             for x in (-.62,.62): pass
         for a,b,z0,z1 in ((-1.4,-.95,3.3,3.55),(-.95,.95,3.55,3.66),(.95,1.4,3.55,3.3)):
             P=[c+o*a-d*L/2,c+o*a+d*L/2,c+o*b+d*L/2,c+o*b-d*L/2]; V=[(v[0],g+z,v[1]) for v,z in zip(P,(z0,z0,z1,z1))]; put(k,V[:3],(.42,.43,.435),'trim',[(0,0),(1,0),(1,1)],(0,1,0)); put(k,[V[0],V[2],V[3]],(.42,.43,.435),'trim',[(0,0),(1,1),(0,1)],(0,1,0))
         s_=kit('steel',c); s_.box([c[0],g+.05,c[1]],d,L*.8,.7,2.1,(.06,.06,.062),True)
-train(W['rail'][0],398-60,4)
+train(W['rail'][0],398-60,4); train(W['rail'][0],398-178,4,track=-1.65)
+# Pale paving before the Art Institute and along the park, with beds of box and flowers in stone kerbs
+pv=B4(138,-134,163,122).union(B4(138,150,161,262)).difference(drive.buffer(4.4)).difference(shapely.unary_union([Polygon(g) for g in W['grass']])); pv=pv.difference(shapely.unary_union([ALL[j] for j in TREE.query(pv)])); lay(kit,land,pv,12.,.05,(.30,.292,.275),'stone')
+for a_ in (139.,152.):      # Zebra crossings over the streets that end at the park
+    for n0_,n1_ in ((125.,147.),(-154.,-137.)):
+        z_=shapely.unary_union([B4(a_,n_,a_+3.4,n_+.6) for n_ in np.arange(n0_,n1_,1.25)]).difference(drive.buffer(4.4)); lay(kit,land,z_,12.,.05,(.50,.50,.48),'trim') if not z_.is_empty else None
+for n_ in [*range(-126,-60,13),*range(66,120,13),*range(158,258,13)]:
+    q_=B4(154.4,n_,158.4,n_+8.); k=home((156,n_+4)); y=float(land(156,n_+4))
+    if not pv.contains(q_): continue
+    p_=Pen(k,(154.4,n_+8.),(0,-1.),(-1.,0)); p_.box(0,8,y-.2,y+.55,-4.,0,(.42,.41,.385),'stone','lru'); r_=Pen(k,(158.4,n_),(0,1.),(1.,0)); r_.face(0,8,y-.2,y+.55,0,(.42,.41,.385),'stone')
+    p_.box(.35,7.65,y+.5,y+1.25,-3.65,-.35,(.055,.095,.035),'tile','lru'); r_.face(.35,7.65,y+.5,y+1.25,-.35,(.055,.095,.035),'tile'); [blob(k,p_.at(.8+.8*i,-.75,y+1.2),(.34,.24,.34),((.50,.13,.04),(.50,.30,.05),(.42,.05,.12))[i%3],(1,0),6,3) for i in range(9)]
 # ---- The skyline: the towers that end the streets, with their real tops
 G=(1.,-.017); y0=float(land(0,390))-1; at_=lambda c,x,y:(c[0]+x,c[1]+y)
 c1=(-38,1028); BL='#7fa3b8'; block(c1,G,62,44,y0,y0+62,'glass',BL,.6,6.); block(c1,G,54,40,y0+62,y0+110,'glass',BL,.6,9.); block(c1,G,46,37,y0+110,y0+200,'glass',BL,.6,10.); block(c1,G,40,34,y0+200,y0+341,'glass',BL,.6,11.); block(c1,G,24,20,y0+341,y0+357,'bands','#8d9ea8',.3,5.); mast(c1,y0+357,y0+362,2.4,((0,y0+423),))
@@ -98,3 +100,7 @@ c4=(150,585); WH=(.66,.66,.64); block(c4,G,40,40,y0,y0+128,'bands','#d6d5cf',.3)
 a,b,c_,d_=[np.array([c4[0]+x*20.2,y0+128,c4[1]+y*20.2]) for x,y in ((-1,-1),(1,-1),(1,1),(-1,1))]; up=np.array([0,50.,0]); e0,e1=a.copy(),c_.copy(); hi=d_+up
 for V,N in (((a,b,hi),(0,.6,-1)),((b,c_,hi),(1,.6,-.2)),((a,d_,hi),(-1,0,0)),((d_,c_,hi),(0,0,1))): put(k,V,WH if N[1] else (.5,.5,.49),'trim',[(0,0),(40,0),(20,60)],N)
 for f in np.linspace(.08,.9,12): v0,v1,v2=a+(hi-a)*f,b+(hi-b)*f,c_+(hi-c_)*f; beam(k,v0,v1,.55,(.30,.34,.37)); beam(k,v1,v2,.55,(.30,.34,.37))
+# The top of the Metropolitan Tower: a pyramid in steps with a lantern of blue glass, seen from all along Michigan Avenue
+c5=(109.5,-181.); k=home(c5); y5=float(land(118,-181)); T5=np.pi/4+np.arctan2(-.01873,1.)
+for i in range(7): r_=7.6-.82*i; lathe(k,c5,[(r_,y5+125.5+1.55*i),(r_,y5+127.05+1.55*i),(max(r_-.82,.1),y5+127.05+1.55*i)],4,(.47,.46,.43),'stone',T5,False)
+lathe(k,c5,[(1.7,y5+136.3),(1.9,y5+137.6),(1.5,y5+139.2),(.1,y5+140.4)],8,(.10,.26,.55),'trim')

@@ -71,7 +71,7 @@ PAINTED=extra('colours.json'); PTREE=STRtree([Point(q['at']) for q in PAINTED]) 
 def painted(p):      # What the scan saw on the walls and the roof of a house
     k=[int(j) for j in PTREE.query(p) if p.contains(Point(PAINTED[j]['at']))] if PAINTED else []; return PAINTED[k[0]] if k else {}
 def floors(h,n=0): n=n or max(1,int(round((h-.6-4.1)/3.7))+1); k=(h-.6)/(4.1+3.7*(n-1)); return n,k
-kits={}; HOMES=bool(W.get('homes')); from homes import front as home_front,office as home_office,side as home_side,Pen,style as home_style
+kits={}; HOMES=bool(W.get('homes')); from homes import front as home_front,office as home_office,town as home_town,side as home_side,Pen,style as home_style
 def near_kit(mat,p):      # What nobody sees from further away
     k=kits.setdefault((mat,'near',int(p[0]//50),int(p[1]//50)),Kit(mat)); k.far=80; return k
 BIG=W.get('cells',110)      # cells: how large the pieces of light materials are. Larger ones mean fewer draws for a phone
@@ -193,13 +193,13 @@ for hi,H_ in enumerate(houses):
     if Polygon(q).exterior.is_ccw is False: q=q[::-1]
     base=float(min(land(q[:,0],q[:,1])))-.15; h=H_['h']; rg=np.random.default_rng(int(abs(q[0,0]*37+q[0,1]*91))); col=HUE[int(rg.integers(len(HUE)))]; col=tuple(np.array(col)*rg.uniform(.85,1.05)); kn=known(H_['name']); church='towers' in kn; seed=float(np.clip(rg.random(),.01,.99))
     col=tuple(kn.get('col',col)); seed=kn.get('seed',seed); lk=H_.get('look',W.get('look',{})); near_=H_['near']<60 and not church and h<=TOWER
-    if STYLE and near_ and not lk: lk={**STYLE,'wall':'brick' if rg.random()<STYLE.get('brick',0) else STYLE.get('wall','plaster'),'auto':True}
+    if STYLE and near_ and not lk: lk={**STYLE,'wall':'brick' if rg.random()<(STYLE.get('red',STYLE.get('brick',0)) if col[0]>2*col[1] else STYLE.get('brick',0)) else STYLE.get('wall','plaster'),'auto':True}
     if W.get('shops') and lk.get('auto') and LineString(W['shops']).distance(p)<17: lk.update(ground='shop',shops=True)
     if HILL: h=float(np.mean(land(q[:,0],q[:,1])))+h-base if 'h' not in lk or lk.get('auto') else float(np.min(land(*C[RT.query(q.mean(0))[1]])))+h-base
     pt=painted(p) if 'colour' not in lk else {}; col=hexed(pt['wall']) if 'wall' in pt else col
     cd=code(lk) if lk else (0,0); trim=hexed(lk['trim']) if 'trim' in lk else None
     if 'colour' in lk: col=hexed(lk['colour'])
-    if lk.get('front')=='own': continue      # Built by hand in landmarks.py
+    if lk.get('front')=='own' or kn.get('own'): continue      # Built by hand in landmarks.py
     c=q.mean(0)
     if W.get('high') and h>34 and 'front' not in lk and (H_['near']>W.get('homes',0) or h>90): tk=W['high'][tower_(*c,h)]; lk={**lk,'front':'glass' if tk=='glass' else ['piers','bands','windows'][int(abs(c[0]))%3],'colour':'#3f5a72' if tk=='glass' else tk}; col=hexed(lk['colour'])      # high: colours of the towers
     high=h>TOWER or 'front' in lk; fk=kit('tower' if high else 'facade',c)
@@ -209,12 +209,13 @@ for hi,H_ in enumerate(houses):
     if office_:
         if not lk or lk.get('auto'): brick_=rg.random()<OFF.get('brick',.4); lk={**OFF.get('look',{}),'auto':True,'colour':str(rg.choice(OFF.get('bricks',['#8f5a45','#a87a58','#7a4638']) if brick_ else OFF.get('stones',['#b9b09d','#a8a294','#c4b89c','#9c978c']))),'wall':'brick' if brick_ else 'plaster','trim':str(rg.choice(['#b9b09d','#a8a294','#c4b89c'])),'age':str(rg.choice(['old','old','deco','plain']))}
         elif 'age' not in lk: lk={**lk,'age':'old'}
+        if OFF and OFF.get('cuts') and 'cut' not in lk: lk={**lk,'cut':OFF['cuts'][int(abs(c[0]*7+c[1]*3))%len(OFF['cuts'])]}      # cuts: which kinds of windows there are, tools/homes.py, loft
         if W.get('verandahs') and 'verandah' not in lk and rg.random()<W['verandahs'].get('share',.7): lk['verandah']=W['verandahs'].get('how','rods')
     elif HOMES and lk and W.get('verandahs') and lk.get('ground')=='shop' and 'verandah' not in lk and rg.random()<W['verandahs'].get('share',.7): lk={**lk,'verandah':W['verandahs'].get('how','posts')}
     if office_ or HOMES and H_['near']<W['homes'] and not high and not church:      # Real shapes, tools/homes.py. The bays that the outline shows are drawn as bays, so off with them first
-        up_=OFF['upper'] if office_ and OFF and h>OFF.get('upper',999)*1.35 else 0; hc_=high_code({'floors':0,**lk,'front':lk['front'] if lk.get('front') in ('windows','piers','bands') else ('windows','piers','windows','bands')[int(abs(c[0])*3)%4],'foot':'none'}) if up_ else 0      # upper: from this height on, a tall office house is drawn by the shader of the towers, because nobody drives past up there
+        tall_=lk.get('upper',OFF.get('upper',999)) if OFF else 999; up_=tall_ if office_ and OFF and h>tall_*1.35 else 0; hc_=high_code({'floors':0,**lk,'front':lk['front'] if lk.get('front') in ('windows','piers','bands') else ('windows','piers','windows','bands')[int(abs(c[0])*3)%4],'foot':'none'}) if up_ else 0      # upper: from this height on, a tall office house is drawn by the shader of the towers, because nobody drives past up there
         if up_ and lk.get('floors'): fl_=lk['floors']; lk={**lk,'floors':max(1,round((up_-5.8)/(h/fl_)))}; hc_=high_code({**lk,'foot':'none','front':lk['front'] if lk.get('front')!='office' else 'windows','floors':max(1,round(fl_*(h-up_)/h))})
-        z=p.buffer(-1.75,join_style=2).buffer(1.75,join_style=2); z=max(z.geoms,key=lambda v:v.area) if hasattr(z,'geoms') and len(z.geoms) else z; z=z if z.geom_type=='Polygon' and z.area>.72*p.area else p; z=z.simplify(.55); Q=np.array(z.exterior.coords)[:-1]; Q=Q if Polygon(Q).exterior.is_ccw else Q[::-1]; sty=home_style(rg,lk,hexed,HUE); hk=kit('home',c); hk.fine=near_kit('home',c); sty['signs']=near_kit('shops',c); E=[]
+        z=p.buffer(-1.75,join_style=2).buffer(1.75,join_style=2); z=max(z.geoms,key=lambda v:v.area) if hasattr(z,'geoms') and len(z.geoms) else z; z=z if z.geom_type=='Polygon' and z.area>.72*p.area else p; z=z.simplify(.55); Q=np.array(z.exterior.coords)[:-1]; Q=Q if Polygon(Q).exterior.is_ccw else Q[::-1]; sty=home_style(rg,lk,hexed,HUE); sty['kind']=('brick' if sty['wall'][0]>2*sty['wall'][1] else 'stucco') if STYLE and 'red' in STYLE and 'colour' not in lk else sty['kind']; hk=kit('home',c); hk.fine=near_kit('home',c); sty['signs']=near_kit('shops',c); E=[]
         for i in range(len(Q)):
             a,b=Q[i],Q[(i+1)%len(Q)]; w=float(np.hypot(*(b-a)))
             if w<.05: continue
@@ -224,7 +225,8 @@ for hi,H_ in enumerate(houses):
             if up_:
                 wt=tuple(np.array(sty['wall'])); wall_face(kit('tower',c),a,b,base+up_,h-up_,wt,min(seed,.6),hc_); top=base+up_
                 if w>3: kit('concrete',c).box([m[0]+o[0]*.12,base+h-.7,m[1]+o[1]*.12],d,w+.5,1.3,.8,tuple(np.minimum(np.array(sty['trim'])*1.1,1.)))
-            if is_ and top-max(pav(.3),pav(w-.3))>3.2: fronts+=1; (home_office if office_ else home_front)(hk,a,b,d,o,low,top,pav,lk,sty,rg,seed,min(g,near_pit(m)-HW-.3)); CLIMB.append((a,b,d,o,w,low,top)) if lk.get('climber') and face>.6 else 0
+            if is_ and top-max(pav(.3),pav(w-.3))>3.2: fronts+=1; (home_office if office_ else home_town if W.get('fronts')=='town' and lk.get('ground')!='shop' else home_front)(hk,      # fronts: town for houses with stairs up to the door
+                a,b,d,o,low,top,pav,lk,sty,rg,seed,min(g,near_pit(m)-HW-.3)); CLIMB.append((a,b,d,o,w,low,top)) if lk.get('climber') and face>.6 else 0
             else: home_side(hk,a,b,d,o,low,top,pav,lk,sty,rg,seed,face>-.3 and H_['near']<45,None if not shut_ else max(float(land(*(m+o)))+houses[j]['h'] for j in TREE.query(Point(m+o)) if j!=hi and ALL[j].contains(Point(m+o))))
         if 'roof' in lk: n0=hk.k; roof_on(z.buffer(.5,join_style=2),base+h,base+h+2.4,hk,sty['roof']); hk.w+=[(0,1)]*(hk.k-n0); hk.c[n0:]=[(*sty['roof'],6.5/16)]*(hk.k-n0)
         else: roof_on(z,base+h+.1,base+h+.3,kit('roof',c),(.30,.30,.30),True)
@@ -424,7 +426,7 @@ for qi,q in enumerate(W['grass']):
             m=(u+v)/2
             if float(edge_gap(*m))<1.2: continue
             h=float(land(*m)); lace(lc,u,v,h-.05,1.75,1.); st.box([u[0],h-.05,u[1]],(1,0),.09,1.95,.09,(.03,.035,.035))
-BUSH=[]; CARS_=[]
+BUSH=[tuple(q) for q in W.get('bushes',[])]; CARS_=[]
 def plant(p,g,size,kind,r_,cards=3):
     """A plant of the garden on cards that cross each other: pink or blue hydrangea, a leafy shrub, a tall one (art/plants.png)."""
     k=kit('plant',p); k.w=getattr(k,'w',[]); t0=r_.uniform(0,np.pi); u,v=(kind%2)*.5,(kind//2)*.5; c=tuple(r_.uniform(.88,1.12)*np.array([r_.uniform(.94,1.08),1,.95])*(.80 if kind<2 else .74)); hi=size*(1.0 if kind<3 else 1.25)
@@ -498,11 +500,20 @@ for row in W.get('rows',[]):      # Street trees in a row beside the road: from 
     for sd in row['sides']:
         for s_ in np.arange(a_,b_,row['step']):
             i=int((s_+R.uniform(-.8,.8)+(row['step']/2 if sd<0 else 0))/LEN*N)%N; q=C[i]+LF[i]*sd*((L if sd>0 else RR)[i]+row.get('off',2.6)); t=(float(q[0]),float(q[1]),float(R.uniform(*row['high']))); tr.append(t); own_.add(t[:2]); KINDS[t[:2]]=int(R.choice(row['kinds']))
+R2_=np.random.default_rng(77)
 for x,n,h in tr:
     p=Point(x,n); g=min(float(edge_gap(x,n)),near_pit((x,n))-HW)
     if g<1.6 or drive.buffer(1.1).contains(p) or any(ALL[j].distance(p)<.6 for j in TREE.query(p.buffer(1.))): continue
-    k=int(R.choice([4,4,1,0])) if h>8 else int(R.choice([4,7,6])); k=KINDS.get((x,n),k); b=float(land(x,n)); h=min(h,W.get('tall',15.))
+    k=int(R.choice(W.get('oaks',[4,4,1,0]))) if h>8 else int(R.choice([4,7,6])); k=KINDS.get((x,n),k); b=float(land(x,n)); h=min(h,W.get('tall',15.))
     if g<80: q=(R.random(),R.uniform(.80,1.16)*W.get('leaf',1.),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b-.12,R.random()*6.283,h,(0,*q))); k+=16; walls.append([x-.05,n,x+.05,n,2,.2]) if g<14 else 0; cover.append((x,n,h))
+    if W.get('moss') and h>7.5 and g<45 and R2_.random()<W['moss']:      # moss: which share of the big trees has Spanish moss hanging from it
+        mk=near_kit('home',(x,n))
+        for _ in range(int(h*2.3)):      # A clump: a few thin strands of different lengths, seen from both sides
+            t_=R2_.uniform(0,6.283); f__=np.sqrt(R2_.uniform(.08,1)); r__=h*.40*f__; mx_,mn_=x+r__*np.cos(t_),n+r__*np.sin(t_); hy=b+h*(R2_.uniform(.50,.68)-.10*f__*f__); u__=R2_.uniform(0,np.pi); q_=np.array([np.cos(u__),np.sin(u__)]); col_=np.array((.135,.15,.11))*R2_.uniform(.8,1.25)
+            for s__ in range(6):
+                L__=R2_.uniform(.5,2.0)*(1-.09*abs(s__-2.5)); a__=(s__-2.5)*.085+R2_.uniform(-.03,.03); z__=R2_.uniform(-.12,.12); v_=np.array([mx_,mn_])+q_*a__+np.array([-q_[1],q_[0]])*z__; w__=q_*R2_.uniform(.04,.075); sg=1 if s__%2 else -1; e_=v_+q_*R2_.uniform(-.1,.1)
+                if hy-L__<b+2.6: continue
+                put_(mk,[(v_[0]-w__[0]*sg,hy,v_[1]-w__[1]*sg),(v_[0]+w__[0]*sg,hy-.1,v_[1]+w__[1]*sg),(e_[0],hy-L__,e_[1])],tuple(col_),'roof',[(0,0),(1,0),(.5,2)],(-q_[1]*sg,-.25,q_[0]*sg))
     cells.setdefault((int(x//(130 if BIG<=110 else BIG)),int(n//(130 if BIG<=110 else BIG))),[]).append(xf(x,n,b-.15,0,h/FIT[k%16][1],(k,R.uniform(.92,1.10),R.uniform(.80,1.12)*W.get('leaf',1.),R.random())))
 for x,n,h in BUSH:      # A bush is a small tree with its trunk in the ground
     k=int(R.choice([7,6])); b=float(land(x,n))-.42*h; q=(R.random(),R.uniform(.9,1.2),R.random()); close.setdefault((SHAPE[k],int(x//60),int(n//60)),[]).append(xf(x,n,b,R.random()*6.283,h,(0,*q)))
