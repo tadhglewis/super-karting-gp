@@ -169,7 +169,7 @@ for i,a in enumerate(arms):      # the leather runs a little way down each arm a
     for r,w,h in((R1-.004,.0285,.0085),(R1-.014,.0265,.0066),(R1-.024,.0225,.0050),(R1-.032,.0205,.0042),(R1-.0325,.0190,.0030)): sec.append([W+d*r+s_*(w*math.copysign(abs(math.cos(q))**.6,math.cos(q)))+ax*(h*math.copysign(abs(math.sin(q))**.7,math.sin(q))) for q in[2*pi*z/20 for z in range(20)]])
     S.append(sharp(loft('collar',sec,'suede2' if i<2 else 'grip',True,False,1),1.2)); 
     for z in range(-6,7): S.append(tube('t',[W+d*(R1-.029+q)+s_*(z*.0030)-ax*.0052 for q in(-.0016,.0016)],.0004,'thread',4,0,False,False))
-S.append(lathe('hub',[(.0018,.0),(.0018,.031),(.006,.033),(.014,.033),(.018,.024),(.045,.0165),(.050,.0165)],W,(ax,X,U),'trim',40)); S.append(lathe('hubring',[(-.0018,.020),(-.0034,.0215),(-.0034,.0275),(-.0018,.029)],W,(ax,X,U),'alu',40,.4)); S.append(lathe('hubnut',[(-.0018,.0095),(-.0095,.0095),(-.0110,.0080),(-.0110,.0050),(-.0060,.0048),(-.0060,.0)],W,(ax,X,U),'steel',6,.3))
+S.append(lathe('hub',[(.0018,.0),(.0018,.031),(.006,.033),(.014,.033),(.018,.024),(.045,.0165),(.050,.0165)],W,(ax,X,U),'trim',40)); S.append(lathe('hubring',[(-.0018,.020),(-.0034,.0215),(-.0034,.0275),(-.0018,.029)],W,(ax,X,U),'alu',40,.4,False)); S.append(lathe('hubnut',[(-.0018,.0095),(-.0095,.0095),(-.0110,.0080),(-.0110,.0050),(-.0060,.0048),(-.0060,.0)],W,(ax,X,U),'steel',6,.3))
 def allen(p,r=.0048): return [lathe('al',[(-.0016,r),(-.0044,r),(-.0052,r*.86),(-.0052,r*.50),(-.0024,r*.48),(-.0024,0)],p,(ax,X,U),'steel',18,.5)]
 for k in range(3): a=pi/2+2*pi*k/3; S+=allen(P3(math.cos(a)*.0245,math.sin(a)*.0245,-.0016))
 for a in arms: S+=allen(P3(math.cos(a)*.045,math.sin(a)*.045),.0042)
