@@ -98,20 +98,76 @@ def clear_of(c,r): return drive.distance(shapely.geometry.Point(c))>r+.8
 def fountain(c):
     y=float(land(*c)); k=home(c); lathe(k,c,[(4.3,y-.1),(4.3,y+.55)],28,(.26,.10,.07),'brick'); lathe(k,c,[(4.45,y+.55),(4.45,y+.68),(3.85,y+.68),(3.85,y+.35)],28,(.36,.33,.29),'stone'); lathe(k,c,[(3.86,y+.42),(.01,y+.43)],28,(.10,.16,.16),'glass')
     lathe(k,c,[(.75,y+.3),(.6,y+.8),(.26,y+1.2),(.22,y+1.9),(.55,y+2.05),(1.45,y+2.3),(1.55,y+2.42),(.3,y+2.3),(.2,y+2.6),(.17,y+3.1),(.5,y+3.2),(.95,y+3.4),(1.0,y+3.5),(.2,y+3.4),(.13,y+3.7),(.12,y+4.1),(.5,y+4.3),(.52,y+4.36),(.1,y+4.3),(.08,y+4.7),(.16,y+4.9),(.02,y+5.2)],14,GREEN,'iron')
-def person_(k,c,y,h,d,col,arm=True):
-    """A bronze figure, h metres high, that looks along d."""
-    d=np.array(d,float); d/=np.hypot(*d); o=np.array([-d[1],d[0]]); P=lambda f,u,s:(c[0]+d[0]*f*h+o[0]*s*h,y+u*h,c[1]+d[1]*f*h+o[1]*s*h); B=lambda q,r: blob(k,q,tuple(v*h for v in r),col,d,8,5)
-    for s,f in ((.075,.09),(-.075,-.07)): beam(k,P(f,0,s),P(0,.48,s*.8),.11*h,col,'iron',5); B(P(f+.04,.02,s),(.07,.025,.04))
-    B(P(0,.66,0),(.075,.17,.105)); B(P(-.01,.47,0),(.085,.13,.10)); B(P(.01,.91,0),(.055,.07,.05)); B(P(.01,.965,0),(.085,.02,.075)); beam(k,P(0,.76,.12),P(.12,.55,.20),.055*h,col,'iron',5); beam(k,P(0,.76,-.12),P(.10,.92 if arm else .52,-.24),.055*h,col,'iron',5)
+def limb(k,a,b,r0,r1,col,n=7):
+    """A round part of a figure from a to b, r0 thick at a and r1 at b, with a rounded end."""
+    a,b=np.array(a,float),np.array(b,float); d=b-a; L=np.linalg.norm(d); d/=L; e=np.cross(d,[0,1,0] if abs(d[1])<.8 else [1,0,0]); e/=np.linalg.norm(e); f=np.cross(d,e); P=[(a-d*r0*.6,r0*.5),(a,r0),(b,r1),(b+d*r1*.6,r1*.5)]; V=[[c+(e*np.cos(t)+f*np.sin(t))*r for t in np.linspace(0,2*np.pi,n+1)] for c,r in P]
+    for (p0,_),(p1,_),A_,B_ in zip(P[:-1],P[1:],V[:-1],V[1:]):
+        for i in range(n):
+            put(k,[A_[i],A_[i+1],B_[i+1]],col,'iron',[(0,0),(1,0),(1,1)],np.array([A_[i]-p0,A_[i+1]-p0,B_[i+1]-p1])); put(k,[A_[i],B_[i+1],B_[i]],col,'iron',[(0,0),(1,1),(0,1)],np.array([A_[i]-p0,B_[i+1]-p1,B_[i]-p1]))
+def person_(k,c,y,h,d,col,flag):
+    """A bronze figure, h metres high, that looks along d. flag: a soldier who strides over a rock with one arm at his hip and holds a flag up; else a general in a long coat and a three-cornered hat, one hand on his sword."""
+    d=np.array(d,float); d/=np.hypot(*d); o=np.array([-d[1],d[0]]); P=lambda f,u,s:(c[0]+d[0]*f*h+o[0]*s*h,y+u*h,c[1]+d[1]*f*h+o[1]*s*h); B=lambda q,r: blob(k,q,tuple(v*h for v in r),col,d,8,5); Z=lambda a,b,r0,r1: limb(k,P(*a),P(*b),r0*h,r1*h,col)
+    up=.05 if flag else 0.; hip=(.02,.50+up*.4,0)
+    if flag: feet=((.17,.09,.10),(-.17,.02,-.09)); knee=((.17,.33,.09),(-.06,.27,-.075)); B(P(.15,.02,.08),(.14,.055,.10))
+    else: feet=((.09,.02,.07),(-.05,.02,-.06)); knee=((.055,.27,.06),(.0,.27,-.055))
+    for (f0,u0,s0),(f1,u1,s1),s in zip(feet,knee,(1,-1)): Z((f1,u1,s1),(hip[0],hip[1],s*.052),.046,.068); Z((f0,u0+.03,s0),(f1,u1,s1),.030,.050); B(P(f0+.045,u0+.005,s0+.008*s),(.075,.026,.032))
+    ch=(.02,.725+up*.3,0); B(P(hip[0],hip[1]+.03,0),(.075,.075,.092)); Z((hip[0],hip[1]+.03,0),ch,.082,.098); B(P(*ch),(.078,.085,.118)); [B(P(ch[0],ch[1]+.045,s*.105),(.05,.048,.05)) for s in (1,-1)]; Z((ch[0],ch[1]+.07,0),(ch[0]+.012,ch[1]+.135,0),.036,.032); hd=(ch[0]+.025,ch[1]+.185,0); B(P(*hd),(.052,.066,.045)); B(P(hd[0]+.05,hd[1]-.01,0),(.014,.014,.010))
+    if flag:
+        B(P(hd[0]-.018,hd[1]+.02,0),(.052,.055,.05)); e_=(-.02,.60+up*.3,.245); Z((ch[0],ch[1]+.045,.11),e_,.046,.036); Z(e_,(.075,.57+up*.3,.10),.034,.028); e_=(.06,ch[1]+.10,-.23); Z((ch[0],ch[1]+.045,-.11),e_,.046,.038); hn=(.10,ch[1]+.27,-.17); Z(e_,hn,.036,.028); B(P(*hn),(.03,.035,.03))
+        lo,hi=(np.array(P(.22,ch[1]+.10,-.31)),np.array(P(-.22,ch[1]+.72,.18))); beam(k,lo,hi,.022*h,col,'iron',5); w=hi-lo; N=6; X=[]      # The flag hangs in folds from the upper part of its pole
+        for i in range(N+1): t=i/N; a_=lo+w*(.38+.60*t); wave=.030*h*np.sin(i*2.4); X.append([a_+np.array([o[0]*wave*m_+d[0]*.03*h*m_,-(.10+.34*(1-t)**.8)*h*m_,o[1]*wave*m_+d[1]*.03*h*m_]) for m_ in (0,.5,1)])
+        for i in range(N):
+            for m_ in (0,1):
+                q=[X[i][m_],X[i+1][m_],X[i+1][m_+1],X[i][m_+1]]; n_=np.cross(q[1]-q[0],q[3]-q[0]); [(put(k,[q[0],q[1],q[2]],col,'iron',[(0,0),(1,0),(1,1)],n_*s),put(k,[q[0],q[2],q[3]],col,'iron',[(0,0),(1,1),(0,1)],n_*s)) for s in (1,-1)]
+    else:
+        for i in range(8):      # The skirts of the coat, open in front
+            t0,t1=[.55+(2*np.pi-1.1)*(i+j)/8 for j in (0,1)]; R_=lambda t,r,u: np.array(P(np.cos(t)*r*.85-.01,u,np.sin(t)*r)); q=[R_(t0,.135,.27),R_(t1,.135,.27),R_(t1,.088,.60),R_(t0,.088,.60)]; n_=np.array([d[0]*np.cos((t0+t1)/2)+o[0]*np.sin((t0+t1)/2),.2,d[1]*np.cos((t0+t1)/2)+o[1]*np.sin((t0+t1)/2)]); [(put(k,[q[0],q[1],q[2]],col,'iron',[(0,0),(1,0),(1,1)],n_*s),put(k,[q[0],q[2],q[3]],col,'iron',[(0,0),(1,1),(0,1)],n_*s)) for s in (1,-1)]
+        for i in range(3): t0,t1=[2*np.pi*(i+j)/3 for j in (0,1)]; a_,b_=[(hd[0]+.105*np.cos(t),hd[1]+.05,.105*np.sin(t)) for t in (t0,t1)]; Z(a_,b_,.020,.020)
+        B(P(hd[0],hd[1]+.06,0),(.055,.045,.052)); Z((ch[0],ch[1]+.045,.11),(-.01,.60,.18),.044,.036); Z((-.01,.60,.18),(.09,.54,.17),.034,.027); beam(k,P(.13,.62,.16),P(-.02,.05,.24),.016*h,col,'iron',4); Z((ch[0],ch[1]+.045,-.11),(-.01,.60,-.19),.044,.036); Z((-.01,.60,-.19),(.11,.62,-.22),.034,.027)
 def monument(c,d,size,flag):
     y=float(land(*c)); k=home(c); t=np.arctan2(d[1],d[0])+np.pi/4; S=(.40,.385,.35); r2=2**.5
     for i in range(3): lathe(k,c,[(size*(1.55-.27*i)*r2,y-.2 if not i else y+.32*i),(size*(1.55-.27*i)*r2,y+.32*(i+1)),(.1,y+.32*(i+1))],4,S,'stone',t,False)
-    a=size*.68*r2; lathe(k,c,[(a*1.12,y+.96),(a*1.12,y+1.5),(a*.95,y+1.65),(a*.88,y+3.9),(a*1.12,y+4.05),(a*1.16,y+4.35),(a*.8,y+4.5),(.1,y+4.5)],4,S,'stone',t,False); person_(k,c,y+4.5,2.9,d,BRONZE,flag)
+    a=size*.68*r2; lathe(k,c,[(a*1.12,y+.96),(a*1.12,y+1.5),(a*.95,y+1.65),(a*.88,y+3.9),(a*1.12,y+4.05),(a*1.16,y+4.35),(a*.8,y+4.5),(.1,y+4.5)],4,S,'stone',t,False); person_(k,c,y+4.5,3.9 if flag else 3.3,d,BRONZE,flag)
     o=np.array([-d[1],d[0]],float); q=Pen(k,np.array(c)+np.array(d)*a/r2*.93-np.array([d[1]*-1,d[0]])*.0-o*.7,o,np.array(d,float)); q.box(0,1.4,y+2.1,y+3.3,-.1,.07,BRONZE,'iron','lrud')
-    if flag: b0=(c[0]-d[0]*.5+o[0]*-.7,y+5.6,c[1]-d[1]*.5-o[1]*.7); b1=(b0[0]-d[0]*1.,y+9.4,b0[2]-d[1]*1.); beam(k,b0,b1,.07,BRONZE); v=(o[0]*.9+d[0]*.4,o[1]*.9+d[1]*.4); M=[b1,(b1[0]-v[0]*1.6,y+7.5,b1[2]-v[1]*1.6),((b0[0]+b1[0])/2,y+7.1,(b0[2]+b1[2])/2)]; [put(k,M,BRONZE,'iron',[(0,0),(1,0),(1,1)],(s*d[0],0,s*d[1])) for s in (1,-1)]
 def paths(c,square,r=6.2,wide=2.6):
     """Brick paths from the corners and the middles of the sides of a square to a round place in its middle, just above the grass."""
     q=Polygon(square); e=np.array(q.exterior.coords)[:-1]; O_=shapely.geometry.Point(c); L=[shapely.LineString([c,v]).buffer(wide/2,cap_style=2) for v in [*e,*((e+np.roll(e,-1,0))/2)]]; z=shapely.unary_union([O_.buffer(r,32),*L]).intersection(q.buffer(-.3)).difference(drive.buffer(1.5)).difference(O_.buffer(2.5)); lay(kit,land,z,6.,.045,(.27,.135,.10),'brick')
 G_=W['grass']; paths((-76.,98.),G_[0]); paths((55.,-214.),G_[1],7.5); paths((-151.5,-148.),G_[2])
 SOUTH=(.296,-.955); NORTH=(-.296,.955)
 for c,f in (((55.,-214.),fountain),((-76.,98.),lambda c:monument(c,SOUTH,1.7,False)),((-151.5,-148.),lambda c:monument(c,SOUTH,1.5,True))): print('square',c,'clear',clear_of(c,4.5)); f(c) if clear_of(c,4.5) else None
+# ---- Brick pavements, beds of ferns and azaleas on dark mulch, and palms
+RG=np.random.default_rng(12); pt_=shapely.geometry.Point; LAWN=shapely.unary_union([Polygon(q) for q in W['grass']]); STR=shapely.unary_union([shapely.LineString(q['p']).buffer({'service':2.6,'secondary':5.5}.get(q['kind'],4.4)) for q in json.load(open(IN+'/streets.json')) if len(q['p'])>1 and q['kind'] not in ('footway','path','steps','cycleway')]); BL_=shapely.unary_union([ALL[j] for j in TREE.query(drive.buffer(40))]); MULCH=(.085,.052,.034); BRICK=(.205,.125,.095)
+walk=drive.buffer(11.5).difference(drive.buffer(4.55)).difference(STR).difference(BL_).difference(LAWN.buffer(.05)); walk=shapely.unary_union([walk,B4(-75,175,-40,212).union(B4(62,-195,106,-138)).difference(drive.buffer(4.55)).difference(STR).difference(BL_).difference(LAWN.buffer(.05))]); walk=shapely.unary_union([g for g in getattr(walk,'geoms',[walk]) if g.area>9]).simplify(.08); lay(kit,land,walk,16.,.05,BRICK,'brick'); print('brick',round(walk.area))
+clear=lambda p,r=.5: drive.distance(pt_(p))>2.1+r and near_pit(p)>4 and BL_.distance(pt_(p))>.3
+def strip(line,wide,step,bloom,keep=None):      # A bed along a line: mulch, and plants close together
+    n=0; ln=shapely.LineString(line) if not hasattr(line,'length') else line; z=ln.buffer(wide/2,cap_style=2).difference(drive.buffer(2.2)).difference(BL_).difference(STR); z=z.difference(keep) if keep is not None else z
+    if z.is_empty: return
+    lay(kit,land,z,10.,.07,MULCH,'stucco')
+    for s in np.arange(step/2,ln.length,step):
+        q=np.array(ln.interpolate(s).coords[0])+RG.uniform(-.28,.28,2)*wide
+        if z.contains(pt_(q)) and clear(q): bed(q,RG.uniform(1.0,1.5),int(RG.random()<bloom),RG,2); n+=1
+for q in W['grass'][:4]:      # The edge of each square, with a way in at its corners and in the middle of its sides
+    e=np.array(q,float); mid=e.mean(0)
+    for a,b in zip(e,np.roll(e,-1,0)):
+        n_=mid-(a+b)/2; n_/=np.hypot(*n_); L=np.hypot(*(b-a)); d=(b-a)/L; gaps=shapely.unary_union([pt_(v).buffer(4.5) for v in (a,b,(a+b)/2)])
+        for f0,f1 in ((.09,.44),(.56,.91)): strip([a+d*L*f0+n_*2.2,a+d*L*f1+n_*2.2],2.2,.95,.22,gaps)
+for c,r,n in (((-76.,98.),6.6,30),((-151.5,-148.),6.4,28)):      # Azaleas around the monuments
+    z=pt_(c).buffer(r+1.1).difference(pt_(c).buffer(r-1.1)).difference(shapely.unary_union([shapely.LineString([c,v]).buffer(1.9) for g in W['grass'][:3] if Polygon(g).contains(pt_(c)) for e in [np.array(g,float)] for v in [*e,*((e+np.roll(e,-1,0))/2)]])); lay(kit,land,z,6.,.075,MULCH,'stucco')
+    for i in range(n): t=2*np.pi*i/n; q=np.array(c)+np.array([np.cos(t),np.sin(t)])*(r+RG.uniform(-.5,.5)); bed(q,RG.uniform(1.0,1.4),int(RG.random()<.75),RG) if z.contains(pt_(q)) else None
+u1=lambda u,z: A1+D1*u+O1*z
+for f,us,z in ((at,((-5,9.4),(17.2,31)),2.),(u1,((-8,4.4),(15,28)),2.4)):      # Along the steps of the churches
+    for a,b in us: strip([f(a,z),f(b,z)],1.5,.9,.4)
+for q in W['grass'][6:]:      # And round the lawns beside them
+    e=Polygon(q).buffer(-.8).exterior; strip(e,1.1,1.5,.25)
+def sabal(c,h): palm(kit('palm',c),home(c),np.array(c,float),float(land(*c)),h,RG,2.7,20,.42)
+for c in (at(1.,8.),at(8.,8.),at(18.8,8.),at(26.,8.),at(33.,3.),u1(1.8,9.),u1(17.7,9.),u1(-6.,7.),u1(26.,7.)): print('palm',[round(float(v)) for v in c],clear(c,1.)); sabal(c,RG.uniform(6.5,9.5)) if clear(c,1.) else None
+n_=0
+for H_ in houses:      # Ferns along the foot of the houses
+    if H_['near']>16 or any(v in (H_['name'] or '') for v in ('Cathedral','Independent')): continue
+    for a,b in around(H_['p'],.5):
+        L=np.hypot(*(b-a)); d=(b-a)/L; o=np.array([d[1],-d[0]])
+        if L<5 or drive.distance(pt_((a+b)/2+o*2))>drive.distance(pt_((a+b)/2)) : continue
+        for s in np.arange(.8,L-.6,1.15):
+            q=a+d*s+o*.55
+            if RG.random()<.62 and clear(q,.3): bed(q,RG.uniform(.8,1.15),int(RG.random()<.16),RG,2); n_+=1
+print('ferns by houses',n_)

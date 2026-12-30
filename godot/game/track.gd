@@ -55,6 +55,8 @@ var tram := -Vector2.ONE
 var haze := 1.0
 ## How white the afternoon sun is: 0 golden as everywhere, 1 like midday, for a town of grey stone
 var white := 0.0
+## Whether Spanish moss, ferns and azaleas grow here (art/south.png)
+var moss := false
 ## The water is a slow river with clay in it (shaders/river.gdshader)
 var brown := false
 ## How light the asphalt of the streets outside the barriers is, where art/land.png tells them from the pavements
@@ -111,7 +113,7 @@ func _init(which := FIRST) -> void:
 	if it.has("bricks"): bricks = Vector2(it.bricks[0], it.bricks[1])
 	if it.has("cable"): cable = Vector2(it.cable[0], it.cable[1])
 	if it.has("tram"): tram = Vector2(it.tram[0], it.tram[1])
-	haze = it.get("haze", 1.0); white = it.get("white", 0.0); brown = it.get("brown", false); streets = it.get("streets", 1.0)
+	haze = it.get("haze", 1.0); white = it.get("white", 0.0); moss = it.has("moss"); brown = it.get("brown", false); streets = it.get("streets", 1.0)
 	var look: Dictionary = it.get("look", {}); var tone := func(k: String, or_else: Color) -> Color: return Color(look[k][0], look[k][1], look[k][2]) if look.has(k) else or_else
 	tarmac = tone.call("tarmac", tarmac); kerb_a = tone.call("kerb_a", kerb_a); kerb_b = tone.call("kerb_b", kerb_b)
 	_tick = it.get("tick", 0.001); _near = _read(path("data/near.gz"), _nw * _nh); _wide = float(it.far[1]); _nf = roundi(_wide * 0.5); _far = _read(path("data/far.gz"), _nf * _nf)
