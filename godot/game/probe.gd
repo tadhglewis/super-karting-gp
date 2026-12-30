@@ -6,10 +6,12 @@ extends Node
 const ROUNDS := 7
 const CASES := [["mooresville", 7, Weather.DRY, 0], ["mooresville", 19, Weather.WET, 4], ["new_orleans", 19, Weather.WET, 4], ["melbourne", 19, Weather.DRY, 0]]
 var main: Node
+var old := {}                  ## Shaders of another version, by name: tools/gpu.mjs --old gives them
 
 func _init(m: Node) -> void: main = m
 
 func run() -> void:
+	if OS.has_feature("web"): var given: Variant = JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(window.kwOld??{})"))); if given is Dictionary: old = given
 	var out := []
 	for c: Array in CASES:
 		main.opt.merge({track = c[0], cars = c[1], sky = c[2], hour = c[3], laps = 5, kind = 0, level = 1, camera = 0, quali = 0}, true); await main._solo()
@@ -22,7 +24,7 @@ func run() -> void:
 
 func _case(c: Array) -> Dictionary:
 	var parts := _parts(); var whole := PackedFloat32Array(); var less := {}; for k: String in parts: less[k] = PackedFloat32Array()
-	for r in ROUNDS + 1:      # The first round only gets everything ready
+	for r in (ROUNDS if old.is_empty() else ROUNDS * 2) + 1:      # The first round only gets everything ready
 		var order := parts.keys(); if r: order.shuffle()
 		for k: String in order:
 			var with := await _time(); parts[k][0].call(); var without := await _time(); parts[k][1].call()
@@ -54,6 +56,7 @@ func _parts() -> Dictionary:
 		if not by.has(which): by[which] = []
 		by[which].append(n)
 	by.karts = main.race.racers.map(func(r: Racer) -> Node3D: return r.view)
+	if old: return _before()
 	var out := {}; var all := []; for k: String in by: all += by[k]; out[k] = [_seen.bind(by[k], false), _seen.bind(by[k], true)]
 	out["all of these"] = [_seen.bind(all, false), _seen.bind(all, true)]
 	out.shadows = [w.sun.set_shadow.bind(false), w.sun.set_shadow.bind(true)]
@@ -65,3 +68,26 @@ func _parts() -> Dictionary:
 	out["the whole race"] = [v.set_update_mode.bind(SubViewport.UPDATE_DISABLED), v.set_update_mode.bind(SubViewport.UPDATE_ALWAYS)]
 	out["words and buttons"] = [main.hud.set_visible.bind(false), main.hud.set_visible.bind(true)]
 	return out
+
+## The same moment with the shaders of another version, and with karts as fine as they were before their shadows and shapes got lighter. More than nothing says that the version of now is quicker.
+func _before() -> Dictionary:
+	var w: World = main.world; var p: Picture = main.picture; var out := {}; var all := []
+	for k: String in old:
+		var mats: Array[ShaderMaterial] = []; for n: GeometryInstance3D in w.find_children("*", "GeometryInstance3D", true, false):
+			var some: Array = [n.material_override]; if n is MeshInstance3D and n.mesh: for i in n.mesh.get_surface_count(): some.append(n.mesh.surface_get_material(i))
+			for m: Material in some: if m is ShaderMaterial and m.shader and m.shader.resource_path.get_file() == k + ".gdshader" and m not in mats: mats.append(m)
+		if mats.is_empty(): continue
+		var now: Shader = mats[0].shader; var then := Shader.new(); then.code = old[k]; out["old " + k] = [_paint.bind(mats, then), _paint.bind(mats, now)]
+	out["old karts"] = [_karts.bind(true), _karts.bind(false)]
+	out["the look as a step of its own"] = [p.set.bind("layers", true), p.set.bind("layers", false)]
+	for k: String in out: all.append(out[k])
+	out["all of these"] = [_each.bind(all, 0), _each.bind(all, 1)]
+	return out
+func _each(all: Array, which: int) -> void: for a: Array in all: a[which].call()
+func _paint(mats: Array[ShaderMaterial], s: Shader) -> void: for m in mats: m.shader = s
+func _karts(fine: bool) -> void:
+	for r: Racer in main.race.racers:
+		var v := r.view; var far := v.detail != KartView.WHOLE
+		if main.picture.level > 0: v._shade(far and not fine)
+		for c in v._thins: c.visible = not v._plain and not fine; (c.get_parent() as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fine and not v._plain else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if v.display == null: for n: MeshInstance3D in v.kart.find_children("*", "MeshInstance3D", true, false): n.lod_bias = {driver = 5.0, helmet = 3.0}.get(String(n.name), 1.6) if fine else {driver = 1.2, helmet = 1.0}.get(String(n.name), 0.6)

@@ -1,7 +1,8 @@
 // How long the graphics chip works on a picture, in the races of the speed test: node tools/gpu.mjs <folder with a Web build> [another to compare] [--level=0]
 // What each thing in the picture costs: node tools/gpu.mjs <folder> --debug=probe,full --level=2
+// Old against new in one and the same moment, which a Mac that gets hot and slow can't spoil: node tools/gpu.mjs <folder> --debug=probe,full --level=2 --old=origin/main
 // Runs without a window or sound, on a screen as fine as a phone's, and doesn't wait for the screen, so that what gets quicker shows. CHROME can hold the path of the browser. Races differ a little each time, so give the folders more than once, in turns: old new new old.
-import { spawn } from 'node:child_process'; import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'; import { createServer } from 'node:http'; import os from 'node:os'; import path from 'node:path';
+import { execFileSync, spawn } from 'node:child_process'; import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'; import { createServer } from 'node:http'; import os from 'node:os'; import path from 'node:path';
 
 const args = process.argv.slice(2), folders = args.filter((a) => !a.startsWith('--')).map((f) => path.resolve(f)), said = (n, or) => args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? or;
 const chrome = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((f) => f && existsSync(f));
@@ -16,6 +17,11 @@ const WATCH = `(() => {
   window.requestAnimationFrame = (cb) => raf((at) => { const race = gl && window.kwDrives, a = performance.now(); cb(at); if (race) { const b = performance.now(); sync(); (t[race] ??= []).push([b - a, performance.now() - b]) } });
 })()`;
 
+// The shaders that another version has in a different form, with what they include written into them
+const show = (ref, f) => { try { return execFileSync('git', ['show', `${ref}:godot/shaders/${f}`], { cwd: path.join(import.meta.dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) } catch { return '' } };
+const whole = (ref, f) => show(ref, f).replace(/^#include "res:\/\/shaders\/([^"]+)"/gm, (_, g) => whole(ref, g));
+const old = {}; if (said('old')) for (const f of execFileSync('git', ['ls-tree', '--name-only', `${said('old')}:godot/shaders`], { cwd: path.join(import.meta.dirname, '..'), encoding: 'utf8' }).split('\n')) if (f.endsWith('.gdshader') && f !== 'grade.gdshader') { const a = whole(said('old'), f), b = whole('HEAD', f); if (b && a !== b) old[f.slice(0, -9)] = a }
+
 async function measure(folder) {
   const server = createServer((q, r) => { const f = path.join(folder, path.normalize(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html')); if (!f.startsWith(folder) || !existsSync(f)) { r.writeHead(404).end(); return } r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] ?? 'application/octet-stream' }).end(readFileSync(f)) });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -27,13 +33,13 @@ async function measure(folder) {
     ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { const [ok, no] = open.get(m.id); open.delete(m.id); if (m.error) no(new Error(m.error.message)); else ok(m.result) } else if (m.method === 'Inspector.targetCrashed' || m.method === 'Target.detachedFromTarget') { console.log('The page is gone:', JSON.stringify(m.params)); process.exitCode = 1; } else if (m.method === 'Runtime.exceptionThrown') console.error('page:', m.params.exceptionDetails.exception?.description?.slice(0, 300)) };
     const ask = (method, params = {}) => new Promise((ok, no) => { open.set(++n, [ok, no]); ws.send(JSON.stringify({ id: n, method, params, sessionId: session })) });
     const { targetId } = await ask('Target.createTarget', { url: 'about:blank' }); session = (await ask('Target.attachToTarget', { targetId, flatten: true })).sessionId;
-    await ask('Runtime.enable'); await ask('Inspector.enable'); await ask('Page.enable'); await ask('Emulation.setDeviceMetricsOverride', { width: 956, height: 440, deviceScaleFactor: Number(said('dots', '3')), mobile: true }); await ask('Emulation.setTouchEmulationEnabled', { enabled: true }); await ask('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
+    await ask('Runtime.enable'); await ask('Inspector.enable'); await ask('Page.enable'); await ask('Emulation.setDeviceMetricsOverride', { width: 956, height: 440, deviceScaleFactor: Number(said('dots', '3')), mobile: true }); await ask('Emulation.setTouchEmulationEnabled', { enabled: true }); await ask('Page.addScriptToEvaluateOnNewDocument', { source: `window.kwOld = ${JSON.stringify(old)};` + WATCH });
     await ask('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?pack=phone&kw-debug=${said('debug', 'speed,full')},level${said('level', '0')}` });
     const see = async (js) => (await ask('Runtime.evaluate', { expression: js, returnByValue: true })).result.value, until = Date.now() + Number(said('secs', 240)) * 1000;
     const probe = said('debug', '').includes('probe'); let told = 0;
     while (Date.now() < until && !(await see('!!(window.kwSpeed||window.kwProbe)'))) {
       await new Promise((ok) => setTimeout(ok, 1000)); if (!probe) continue;
-      for (const c of JSON.parse(await see(`JSON.stringify((window.kwProbeSoFar??[]).slice(${told}))`))) { told++; const { everything, ...rest } = c.ms; console.log(`${c.race}, ${c.look}: ${everything} ms. Without: ${Object.entries(rest).sort((x, y) => x[1] - y[1]).map(([k, v]) => `${k} ${(v - everything).toFixed(1)} ±${c.unsure[k]}`).join(', ')}`) }
+      for (const c of JSON.parse(await see(`JSON.stringify((window.kwProbeSoFar??[]).slice(${told}))`))) { told++; const { everything, ...rest } = c.ms; console.log(`${c.race}, ${c.look}: ${everything} ms. ${said('old') ? 'With' : 'Without'}: ${Object.entries(rest).sort((x, y) => x[1] - y[1]).map(([k, v]) => `${k} ${v > everything ? '+' : ''}${(v - everything).toFixed(1)} ±${c.unsure[k]}`).join(', ')}`) }
     }
     if (probe) return;
     const mid = (a) => a.sort((x, y) => x - y)[a.length >> 1], gpu = JSON.parse(await see('JSON.stringify(window.gpu)')), races = JSON.parse((await see('JSON.stringify(window.kwSpeed??[])')));
