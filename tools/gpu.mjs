@@ -33,7 +33,7 @@ async function measure(folder) {
     const probe = said('debug', '').includes('probe'); let told = 0;
     while (Date.now() < until && !(await see('!!(window.kwSpeed||window.kwProbe)'))) {
       await new Promise((ok) => setTimeout(ok, 1000)); if (!probe) continue;
-      for (const c of JSON.parse(await see(`JSON.stringify((window.kwProbeSoFar??[]).slice(${told}))`))) { told++; const { everything, ...rest } = c.ms; console.log(`${c.race}, ${c.look}: ${everything} ms. Without: ${Object.entries(rest).sort((x, y) => x[1] - y[1]).map(([k, v]) => `${k} ${(v - everything).toFixed(1)}`).join(', ')}`) }
+      for (const c of JSON.parse(await see(`JSON.stringify((window.kwProbeSoFar??[]).slice(${told}))`))) { told++; const { everything, ...rest } = c.ms; console.log(`${c.race}, ${c.look}: ${everything} ms. Without: ${Object.entries(rest).sort((x, y) => x[1] - y[1]).map(([k, v]) => `${k} ${(v - everything).toFixed(1)} ±${c.unsure[k]}`).join(', ')}`) }
     }
     if (probe) return;
     const mid = (a) => a.sort((x, y) => x - y)[a.length >> 1], gpu = JSON.parse(await see('JSON.stringify(window.gpu)')), races = JSON.parse((await see('JSON.stringify(window.kwSpeed??[])')));
