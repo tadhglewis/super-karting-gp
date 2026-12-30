@@ -64,6 +64,7 @@ var flag_for := 0.0
 var fastest: Racer
 var record := 0.0
 var closing := -1.0
+var missing := false      ## Someone just lost their connection, and may have finished meanwhile
 var help := 0.6
 var shake_view := 0.0
 var free_run := false
@@ -91,7 +92,7 @@ func setup(t: Track, w: World) -> void:
 
 func clear() -> void:
 	for r in racers: r.view.queue_free()
-	racers.clear(); _row.clear(); order.clear(); temper.clear(); guide.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; free_run = false; touched = Callable(); flag_me = 0; session = 0; parts = 1; _yellow_told = -9.0; _blue_told = -9.0
+	racers.clear(); _row.clear(); order.clear(); temper.clear(); guide.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; missing = false; free_run = false; touched = Callable(); flag_me = 0; session = 0; parts = 1; _yellow_told = -9.0; _blue_told = -9.0
 	world.start_lights(0)
 
 func add(who: int, name: String, number: int, livery: int, style: int, id := "") -> Racer:
@@ -246,7 +247,7 @@ func step(delta: float) -> void:
 		if flag_for <= 0.0: flag_me = 0
 	if phase == GREEN and closing >= 0.0 and judge:
 		closing -= delta
-		if closing <= 0.0 or racers.all(func(r: Racer) -> bool: return r.finished or r.out): _close()
+		if closing <= 0.0 or not missing and racers.all(func(r: Racer) -> bool: return r.finished or r.out): _close()
 
 func _close() -> void:
 	finish_now(); ended.emit()

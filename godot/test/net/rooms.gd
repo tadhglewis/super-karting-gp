@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|full|many|late|loading|qualifying|damage|safety|rain|alone|wreck|drop|sleep|host|friends|cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|full|many|late|loading|qualifying|damage|safety|rain|alone|wreck|drop|finish|away|sleep|host|friends|cheat|late_cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -146,3 +146,29 @@ func cheat() -> void:
 	c.link.send("hit", [a.net.run, a.of("Cat").slot, a.race.me.slot, 0, 90000, 90000, 0, 0], "Ada"); var v := a.race.me.sim.speed(); run(0.3); check(absf(a.race.me.sim.speed() - v) < 5.0, "a hit out of nowhere does nothing")
 	check(room.members.size() == 3, "nobody is thrown out for a moment's trouble"); b.drive = func(p: TestPlayer) -> void: p.race.me.sim.pos += p.race.me.sim.vel.normalized() * 1.1       # 66 m/s faster than a kart
 	run(12.0); check(not room.members.has("Ben"), "far too fast for long: thrown out")
+
+## Two people and two computers, one lap, until Ben is this far from the line
+func _nearly(metres: float) -> void:
+	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(false); run(1.0); b.net.enter("FAKES"); c.net.enter("FAKES"); run(1.0); a.net.set_cfg(a.net.cfg.merged({laps = 1, cars = 4}, true)); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c))
+	run(200.0, func() -> bool: return b.race.laps * b.race.track.length - b.race.me.done < metres)
+
+func finish() -> void:      # The connection drops as someone crosses the line. SECS is how long, METRES how far before it
+	var secs := float(OS.get_environment("SECS")) if OS.get_environment("SECS") else 4.0; _nearly(float(OS.get_environment("METRES")) if OS.get_environment("METRES") else 20.0)
+	var b := ps[1]; b.link.drop(secs); run(secs + 4.0); check(room.members.has("Ben"), "gone for %.0f s: still in the room" % secs)
+	run(90.0, func() -> bool: return ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER)); check(room.members.has("Ben") and ps.all(func(p: TestPlayer) -> bool: return p.race.phase == Race.OVER), "and at the end, with the race over for everyone")
+	for v: TestPlayer in [ps[0], ps[2]]: var r := v.of("Ben"); check(r != null and r.finished and not r.out and absf(r.time - b.race.me.time) < 0.1, "%s has their own time: %.2f and %.2f" % [v.name, r.time if r else -1.0, b.race.me.time])
+	print("  scores: ", ps.map(func(p: TestPlayer) -> Dictionary: return p.net._liars))
+
+func away() -> void:      # Long without a connection in the middle of the race, while a computer keeps the seat and drives at another speed
+	var secs := float(OS.get_environment("SECS")) if OS.get_environment("SECS") else 30.0; _nearly(1150.0)
+	var b := ps[1]; b.link.drop(secs); run(secs); var most := 0.0
+	for i in 40: run(0.25); most = maxf(most, ps[0].net._liars.get("Ben", 0.0))
+	var r := ps[0].of("Ben"); check(room.members.has("Ben") and r != null, "gone for %.0f s: still in the room, at most %.0f of 40" % [secs, most]); if r: check(r.sim.pos.distance_to(b.race.me.sim.pos) < 1.5, "seen where they are, off by %.2f m" % r.sim.pos.distance_to(b.race.me.sim.pos))
+
+func late_cheat() -> void:      # Drops the connection to say afterwards that they finished. HOW: early, far or before
+	var how := OS.get_environment("HOW") if OS.get_environment("HOW") else "far"; _nearly({far = 900.0, early = 300.0, before = 20.0}[how])
+	var b := ps[1]; var goal := b.race.laps * b.race.track.length; var from := b.race.time; b.link.drop(5.0); if how == "before": run(3.0)
+	b.drive = func(p: TestPlayer) -> void: p.race.me.finished = true; p.race.me.time = from + {far = 3.0, early = 1.0, before = -4.0}[how]; p.race.me.done = maxf(p.race.me.done, goal + 5.0)
+	run(6.0); var seen := false
+	for i in 40: run(0.25); var r := ps[0].of("Ben"); if r and r.finished and absf(r.time - b.race.me.time) < 0.1: seen = true
+	check(not seen, "a finish that can't be true (%s) doesn't count" % how); check(not room.members.has("Ben"), "and who goes on saying it is thrown out")
