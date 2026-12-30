@@ -37,6 +37,9 @@ signal back_online
 ## The room is over for us. why is left, removed, host-left, ended, moved or offline.
 signal ended(why: String)
 
+## A player's own fields, which set_mine can't write over.
+const OWN := ["id", "name", "role", "away", "isMe", "isHost"]
+
 signal _joined(problem: String)
 signal _answered(question: int, answers: Dictionary)
 
@@ -62,7 +65,8 @@ window.__dlGodot = (tell) => {
     say('open', now())
     room.onThing((thing) => { say('placed', thing.id, thing); return () => say('removed', thing.id) })
     room.on('view', () => say('view', now()))
-    for (const run of early.splice(0)) run()
+    // What was set before this isn't in what we told yet.
+    if (early.length) { for (const run of early.splice(0)) run(); say('change', now()) }
   }
   return {
     join(options) { early.length = 0; room = null; DL.join(JSON.parse(options)).then(enter, (error) => { console.error(error); say('failed', error.reason ?? 'refused') }) },
@@ -81,6 +85,7 @@ window.__dlGodot = (tell) => {
     kick(id) { later(() => room.kick(id)) },
     leave() { DL.room?.leave() },
     invite() { return DL.invite() },
+    enterCode() { return DL.enterCode() },
   }
 }
 """
@@ -117,7 +122,7 @@ func join(options := {}) -> String:
 	_bridge.join(JSON.stringify(options))
 	return await _joined
 
-## For a game you can also play alone. Adds "Play with friends" to the site's menu. player_joined runs once friends play.
+## For a game you can also play alone. Adds "Invite to play" to the site's menu. player_joined runs once friends play.
 func with_friends(options := {}) -> void:
 	if _start():
 		_bridge.withFriends(JSON.stringify(options))
@@ -147,6 +152,12 @@ func smooth_things() -> Dictionary:
 
 ## Your position, score and so on, as set() is Godot's own. It sends what changed, 20 times a second.
 func set_mine(values: Dictionary) -> void:
+	# At once in me and players too. The room only tells us what others set.
+	for player: Dictionary in ([me] + players if me else []):
+		if player.isMe:
+			for key: String in values:
+				if values[key] == null: player.erase(key)
+				elif key not in OWN: player[key] = values[key]
 	if _bridge:
 		_bridge.setMine(JSON.stringify(values))
 
@@ -202,6 +213,11 @@ func leave() -> void:
 ## Opens the site's invite sheet. False when the game isn't played on the site, so show the code yourself.
 func invite() -> bool:
 	return _bridge.invite() if _bridge else false
+
+## Opens the site's sheet to type a friend's code, for a button of your own. The site's menu has it already, so you don't
+## need one. False when the game isn't played on the site.
+func enter_code() -> bool:
+	return _start() and _bridge.enterCode()
 
 func _start() -> bool:
 	if _bridge:
