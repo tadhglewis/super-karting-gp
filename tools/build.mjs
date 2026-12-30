@@ -1,12 +1,12 @@
 // Builds the game for the web: node tools/build.mjs [Web|Local] [folder]
 // Web is what players get, in dist unless a folder is given. Local loads the multiplayer SDK from the server it is on, and has no files for phones.
-// It needs nothing but Node: engine.mjs fetches Godot where there is none, and the web template is in godot/engine.
-import { spawn } from 'node:child_process'; import { createHash } from 'node:crypto'; import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'; import { availableParallelism } from 'node:os'; import path from 'node:path';
-import { engine } from './engine.mjs'; import { page } from './page.mjs';
+// It needs Godot 4.8 (godot.mjs). The web template is in godot/engine.
+import { execFileSync, spawn } from 'node:child_process'; import { createHash } from 'node:crypto'; import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'; import { availableParallelism } from 'node:os'; import path from 'node:path';
+import { godot } from './godot.mjs'; import { page } from './page.mjs';
 
 const root = path.resolve(import.meta.dirname, '..'), kind = process.argv[2] ?? 'Web', out = path.resolve(process.argv[3] ?? path.join(root, 'dist'));
 if (!['Web', 'Local'].includes(kind)) throw new Error('node tools/build.mjs [Web|Local] [folder]');
-const godot = await engine(), began = Date.now(), say = (what) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} s  ${what}`);
+const began = Date.now(), say = (what) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} s  ${what}`);
 
 /** Runs Godot on a copy of the game. A script that doesn't work stops the build, as the game would stop with it. */
 function run(game, args) {
@@ -38,7 +38,7 @@ async function pictures(game) { for (const id of [undefined, ...ids(game)]) awai
 async function shapes(game) {
   const kept = path.join(root, 'build/shapes'), todo = [undefined, ...ids(game)], used = [], every = [path.join(root, 'tools/small.gd'), ...['game/packed.gd', 'game/world.gd', 'game/track.gd', 'project.godot'].map((f) => path.join(game, f)), ...readdirSync(path.join(game, 'shaders')).sort().filter((f) => !f.endsWith('.uid')).map((f) => path.join(game, 'shaders', f))];
   const one = async (id) => {
-    const from = id ? [`tracks/${id}/world`, `tracks/${id}/data`] : ['world', 'models', 'data'], to = id ? [`tracks/${id}/world`] : ['world', 'models'], h = createHash('sha256').update(await engine());
+    const from = id ? [`tracks/${id}/world`, `tracks/${id}/data`] : ['world', 'models', 'data'], to = id ? [`tracks/${id}/world`] : ['world', 'models'], h = createHash('sha256').update(execFileSync(godot, ['--version']));
     for (const f of [...every, ...from.flatMap((d) => readdirSync(path.join(game, d)).sort().filter((f) => !['packs.json', 'outlines.json'].includes(f)).map((f) => path.join(game, d, f)))]) h.update(readFileSync(f));
     const at = path.join(kept, `${id ?? 'game'}-${h.digest('hex').slice(0, 16)}`); used.push(path.basename(at));
     if (existsSync(at)) { cpSync(at, path.join(game, 'packed'), { recursive: true }); return; }
