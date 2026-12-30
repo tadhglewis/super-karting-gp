@@ -153,7 +153,7 @@ func show_lap(l: Lap) -> void:
 	lap = l; gap = 0.0; showing = false; visible = false
 	if l == null: return
 	if _view == null:
-		_sim = KartSim.new(); _sim.track = track; _view = KartView.new(); add_child(_view); _view.setup(l.livery, l.style, l.number); _view.blob.queue_free(); _view.blob = MeshInstance3D.new(); _view.add_child(_view.blob)
+		_sim = KartSim.new(); _sim.track = track; _view = KartView.new(); _view.airy = true; add_child(_view); _view.setup(l.livery, l.style, l.number); _view.blob.queue_free(); _view.blob = MeshInstance3D.new(); _view.add_child(_view.blob)
 		_paint = ShaderMaterial.new(); _paint.shader = load("res://shaders/ghost.gdshader"); _paint.render_priority = 4; var first := ShaderMaterial.new(); first.shader = load("res://shaders/ghost_depth.gdshader"); first.render_priority = 3; first.next_pass = _paint
 		for n: Node in _view.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).material_override = first; (n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sim.track = track

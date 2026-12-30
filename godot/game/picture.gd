@@ -30,7 +30,7 @@ var _show := TextureRect.new()
 var _final: ShaderMaterial
 var _plain: ShaderMaterial
 var layers := false:         ## Other pictures lie between the race and its look (Photo), so the look comes as a step of its own over all of them. That costs a phone a third of its time
-	set(on): layers = on; if world: _put()
+	set(on): layers = on; if world: _put(); _shapes()
 
 func _init() -> void:
 	view.size = Vector2i(320, 180); view.render_target_update_mode = SubViewport.UPDATE_ALWAYS; view.audio_listener_enable_3d = true; view.gui_disable_input = true; view.msaa_3d = Viewport.MSAA_DISABLED
@@ -60,8 +60,11 @@ func use(l: int, by_itself: bool) -> void:
 	if q.split == 1: sun.directional_shadow_split_1 = 0.16
 	else: sun.directional_shadow_split_1 = 0.045 * 80.0 / q.far
 	world.detail(level, q.grass); Effects.much = [0.5, 0.7, 1.0, 1.0][level]; KartView.plain_shadows = level == 0
-	vp.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.6][level]; for m: ShaderMaterial in [_final, world.grade.material]: m.set_shader_parameter("cost", q.glow)
+	_shapes(); for m: ShaderMaterial in [_final, world.grade.material]: m.set_shader_parameter("cost", q.glow)
 	resize()
+
+## How fine shapes are. A photo is looked at for longer than a race.
+func _shapes() -> void: view.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.6][level] * (0.35 if layers else 1.0)
 
 ## As many pixels as the level allows. A big, fine screen gets a little less than all of them, and the last step sharpens what is left.
 func resize() -> void:
@@ -69,7 +72,9 @@ func resize() -> void:
 	_size(to); var few := Vector2i((s * 0.25).ceil()).max(Vector2i(16, 16)); if _shine.size != few: _shine.size = few
 	for m: ShaderMaterial in [_final, world.grade.material]: m.set_shader_parameter("sharp", lerpf(LEVELS[level].sharp, 0.55 if level > 0 else 0.4, clampf((1.0 - k) * 1.4, 0.0, 1.0)))
 func _size(to: Vector2i) -> void:
-	for v: SubViewport in [view, _smooth]: if v.size != to: v.size = to
+	if view.size != to: view.size = to
+	if _smooth.render_target_update_mode == SubViewport.UPDATE_DISABLED: to = Vector2i(64, 64)      # Not used on this level, so it takes no memory
+	if _smooth.size != to: _smooth.size = to
 
 func label() -> String: return "%s, %d × %d" % [NAMES[level], view.size.x, view.size.y]
 
