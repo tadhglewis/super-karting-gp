@@ -12,12 +12,23 @@ uniform vec3 tarmac = vec3(1.0);      // How much paler or darker than Mooresvil
 uniform vec3 lamp_tone = vec3(0.85, 0.92, 1.0);
 uniform vec4 heads[12];      // Where the floodlights hang, and 1
 uniform vec4 grid = vec4(0.0, 0.0, 1.0, 0.0);   // A point on the middle of the grid and which way it runs, east and north: dead straight, however the road bends
+uniform sampler2D letters : filter_linear_mipmap_anisotropic, repeat_disable;      // From tools/signs.py: a straight arrow, one that bears left, and PIT
+uniform vec4 words[2];      // Sprayed on the road: metres to the left, metres along where it begins, -1 if it bears right, and 1 for a straight arrow, 2 for one that bears off
 varying vec3 w; varying float sun;
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float band(float x, float at, float wide) { float f = fwidth(x) + 0.004; return smoothstep(wide * 0.5 + f, wide * 0.5 - f * 0.2, abs(x - at)) * clamp(wide / f, 0.0, 1.0); }
 vec3 left_behind(float x, float s) {   // Four strips, a quarter of a lap each
 	float q = clamp(s / length_m, 0.0, 0.99999) * 4.0; float k = floor(q); vec2 u = vec2((k + clamp((5.5 - x) / 11.0, 0.006, 0.994)) * 0.25, clamp(q - k, 0.0002, 0.9998));
 	vec2 g = vec2(-0.25 / 11.0, 4.0 / length_m); return textureGrad(marks, u, vec2(dFdx(x), dFdx(s)) * g, vec2(dFdy(x), dFdy(s)) * g).rgb;
+}
+float sprayed(vec2 at, vec3 rough) {      // How much paint lies here: the word first, the arrow behind it. Thin at the edge, where the can sprayed under the stencil
+	vec2 gx = dFdx(at) * vec2(-0.526, -0.151), gy = dFdy(at) * vec2(-0.526, -0.151); float a = 0.0;
+	for (int i = 0; i < 2; i++) {
+		vec2 q = vec2(words[i].x - at.x, at.y - words[i].y); if (words[i].w < 0.5 || abs(q.x) > 0.95 || q.y < 0.0 || q.y > 5.6) continue;
+		bool arrow = q.y > 2.7; float x = q.x / 1.9 * (arrow ? words[i].z : 1.0) + 0.5; float y = arrow ? (words[i].w - 1.0 + clamp((5.6 - q.y) / 2.8, 0.004, 0.996)) / 3.0 : (2.0 + clamp((2.5 - q.y) / 2.4, 0.004, 0.996)) / 3.0;
+		float v = textureGrad(letters, vec2(x, y), gx, gy).r; a = smoothstep(0.36, 0.60, v + (rough.g - 0.5) * 0.30) + 0.35 * smoothstep(0.04, 0.45, v) * smoothstep(0.45, 0.70, rough.b);
+	}
+	return min(a, 1.0);
 }
 void fragment() {
 	vec2 p = w.xz; float d = length(w - CAMERA_POSITION_WORLD); float far = smoothstep(5.0, 40.0, d);
@@ -66,6 +77,7 @@ void fragment() {
 		float yellow = band(back, 25.0, 0.16) * step(abs(UV.x), 4.0); if (yellow > white) { white = yellow; paint = vec3(0.60, 0.41, 0.05); }
 	}
 	if (s < 1.0 || s > length_m - 1.0) { float q = s < 1.0 ? s : s - length_m; white = max(white, band(q, 0.0, 0.34)); }
+	if (words[0].w + words[1].w > 0.5) white = max(white, sprayed(UV, tiny) * (0.62 + 0.38 * smoothstep(0.30, 0.55, mid.g * 0.5 + fine.r * 0.5)) * (1.0 - 0.75 * smoothstep(0.50, 0.64, fine.g * 0.55 + tiny.r * 0.45)));
 	float gone = smoothstep(0.30, 0.62, stone * 0.55 + fine.b * 0.45 - 0.10); white *= clamp(1.12 - gone * 0.75 - rub * 0.55 - smoothstep(0.60, 0.80, mid.b + fine.g * 0.15) * 0.5, 0.0, 1.0);
 	c = mix(c, paint * (0.70 + 0.45 * stone) * mix(vec3(1.0), vec3(0.45), clamp(rub * 0.6 + skid * 0.8, 0.0, 1.0)), clamp(white, 0.0, 1.0));
 	vec2 b = baked_at(w); sun = b.r; ALBEDO = c * mix(0.86, 1.0, b.g);

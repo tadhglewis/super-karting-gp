@@ -55,7 +55,7 @@ func _materials() -> void:
 	noise = tex("noise"); var land := own("land"); var asphalt := tex("asphalt")
 	var soil := {land = land, grass = tex("grass"), grass2 = tex("grass2"), leaves = tex("leaves"), grass_n = tex("grass_n"), asphalt = asphalt, noise = noise, baked = own("light"), window = track.window}
 	soil.tarmac = Vector3(track.tarmac.r, track.tarmac.g, track.tarmac.b); mats.ground = shader("ground", soil); mats.ground.set_shader_parameter("streets", track.streets); mats.far = shader("ground", soil); mats.far.set_shader_parameter("far_away", true)
-	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, marks = own("marks"), baked = own("light"), window = track.window, length_m = track.length, grid = track.grid, bricks = track.bricks, cable = track.cable, tram = track.tram, tarmac = Vector3(track.tarmac.r, track.tarmac.g, track.tarmac.b)})
+	mats.track = shader("track", {asphalt = asphalt, noise = noise, land = land, letters = tex("pit_road"), marks = own("marks"), baked = own("light"), window = track.window, length_m = track.length, grid = track.grid, bricks = track.bricks, cable = track.cable, tram = track.tram, tarmac = Vector3(track.tarmac.r, track.tarmac.g, track.tarmac.b)})
 	mats.kerb = shader("kerb", {asphalt = asphalt, noise = noise, baked = own("light"), window = track.window, paint_a = Vector3(track.kerb_a.r, track.kerb_a.g, track.kerb_a.b), paint_b = Vector3(track.kerb_b.r, track.kerb_b.g, track.kerb_b.b)})
 	mats.fence = shader("fence"); mats.water = shader("river" if track.brown else "water", {noise = noise})
 	mats.tree = shader("tree", {trees = tex("trees")})
@@ -68,7 +68,7 @@ func _materials() -> void:
 	mats.cloth = shader("tent", {cloth = tex("cloth"), noise = noise}); 
 	mats.steel = plain(Color.WHITE, 0.42, 0.6)
 	mats.glass = plain(Color(0.035, 0.045, 0.05), 0.04, 0.0); mats.glass.metallic_specular = 1.0
-	mats.window = shader("window", {noise = noise}); mats.paint = plain(Color(0.80, 0.80, 0.78), 0.7)
+	mats.window = shader("window", {noise = noise}); mats.paint = shader("pad", {tint = Color(0.93, 0.93, 0.89), noise = noise, ends = 0.0}); mats.paint.render_priority = -3
 	var b := StandardMaterial3D.new(); b.albedo_texture = tex("banners"); b.roughness = 0.55; b.cull_mode = BaseMaterial3D.CULL_DISABLED; mats.banner = b; kept[b] = true
 	mats.props = shader("props", {sheet = tex("props"), bumps = tex("props_n")}); mats.cars = shader("cars", {sheet = tex("cars"), what = tex("cars_m")}); mats.bits = shader("bits"); mats.tyres = shader("tyres", {noise = noise}); mats.block = shader("block", {noise = noise}); mats.folk = shader("folk", {folk = tex("folk"), near = _near()}); mats.crowd = shader("crowd", {crowd = tex("crowd"), near = _near()}); mats.sail = shader("sail", {noise = noise}); mats.tuft = shader("tuft", {baked = own("light"), window = track.window, blades = tex("blades"), noise = noise, grass = tex("grass")})
 
@@ -397,18 +397,45 @@ func _lights(it: Dictionary) -> void:
 		var m := shader("panel"); m.set_shader_parameter("post", panels.size() + 1); var n := MeshInstance3D.new(); n.mesh = quad; n.material_override = m; add_child(n); n.position = Vector3(p[0], p[1], -p[2]); var h := Vector3(p[3], 0, -p[4]); n.basis = Basis.looking_at(h); panels.append({s = p[5], mat = m})
 	panels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.s < b.s)
 
-## Blue boards before the way into the pits, and the word on the road with an arrow.
+## Blue boards before the way into the pits, and the word sprayed on the road with an arrow. The lane leaves on the outside of a bend, so an arrow to the side means something only where it leaves.
+## A hundred metres before that a board says how far it is; in between an arrow points straight on, unless a bend comes first.
 func pit_signs(pits: PitLane) -> void:
-	var board := QuadMesh.new(); board.size = Vector2(1.9, 0.95); var m := StandardMaterial3D.new(); m.albedo_texture = tex("pit_sign"); m.roughness = 0.6; m.emission_enabled = true; m.emission_texture = tex("pit_sign"); m.albedo_color = Color(0.55, 0.55, 0.55); m.emission_energy_multiplier = 0.10
-	var back := BoxMesh.new(); back.size = Vector3(1.98, 1.03, 0.05); var dark := StandardMaterial3D.new(); dark.albedo_color = Color(0.10, 0.10, 0.11); dark.roughness = 0.7; var post := BoxMesh.new(); post.size = Vector3(0.07, 1.7, 0.07)
-	var road := PlaneMesh.new(); road.size = Vector2(1.9, 5.2); var rm := StandardMaterial3D.new(); rm.albedo_texture = tex("pit_road"); rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.roughness = 0.9; rm.render_priority = -3
-	var left := track.locate(pits.path[pits.leaves], track.nearest(pits.path[pits.leaves].x, pits.path[pits.leaves].z)).y > 0.0; var sd := 1.0 if left else -1.0; var high := 0.75 if track.city else 0.0      # In a street it hangs over the barrier
-	for back_m: float in [110.0, 60.0, 26.0]:
-		var s := pits.from - back_m; var i := track.nearest(track.place(s, 0.0).x, track.place(s, 0.0).z); var way := Basis(Vector3.UP, track.heading(s)); var half := track.half_l[i] if left else track.half_r[i]; var lat := (half + (1.25 if track.city else 1.9)) * sd; var p := track.place(s, lat); p.y = track.land(p.x, p.z)
-		for q: Array in [[board, m, Vector3(0, 1.75 + high, 0.035)], [back, dark, Vector3(0, 1.75 + high, 0)], [post, dark, Vector3(-0.7, 0.8, -0.02)], [post, dark, Vector3(0.7, 0.8, -0.02)]]:
-			var n := MeshInstance3D.new(); n.mesh = q[0]; n.material_override = q[1]; n.transform = Transform3D(way, p) * Transform3D(Basis(), q[2]); add_child(n)
-		var e := way.x * 0.95; if not track.city: walls.append([p.x - e.x, -(p.z - e.z), p.x + e.x, -(p.z + e.z), 2, 0.06])
-		var r := MeshInstance3D.new(); r.mesh = road; r.material_override = rm; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var rp := track.place(s + 6.0, (half - 1.7) * sd); r.transform = Transform3D(way, rp + Vector3(0, 0.012, 0)); add_child(r)
+	var at := func(i: int) -> Vector2: var p := pits.path[i]; return track.locate(p, track.nearest(p.x, p.z))
+	var left: bool = at.call(pits.leaves).y > 0.0; var sd := 1.0 if left else -1.0; var high := 0.75 if track.city else 0.0      # In a street it hangs over the barrier
+	var last := pits.leaves
+	while last > 0 and pits.gap(pits.path[last]) > -1.25: last -= 1      # The whole word lies on the track
+	var end: Vector2 = at.call(last); var signs := [[end.x - 100.0, 0, 0.0]]; var best := 0.0; var how := 99.0
+	for ago in range(30, 61, 2):      # Where the road runs straightest, and does not bend much from there to the lane
+		var s := end.x - ago; var bends := 0.0; var here := 0.0
+		for m in ago: bends += absf(_bend(s + m))
+		for m in range(-4, 14): here += absf(_bend(s + m))
+		if bends < 0.9 and here + absf(ago - 45.0) * 0.004 < how: how = here + absf(ago - 45.0) * 0.004; best = ago
+	if best > 0.0: signs.append([end.x - best, 1, sd * (_half(end.x - best, left) - (1.10 if track.city and track.tram.x >= 0.0 else 1.75))])
+	signs.append([end.x, 2 if left else 3, end.y])
+	var words: Array[Vector4] = []
+	for q: Array in signs:
+		if q[1] == 0 or fposmod(q[0], track.length) > track.length - 84.0: continue      # Not between the lines of the grid
+		var s := fposmod(q[0] - 5.6, track.length); words.append(Vector4(q[2], minf(s, track.length - 5.7), sd, mini(q[1], 2)))
+	while words.size() < 2: words.push_front(Vector4())
+	if mats.has("track"): mats.track.set_shader_parameter("words", words)
+	var board := QuadMesh.new(); board.size = Vector2(1.9, 0.95); var back := BoxMesh.new(); back.size = Vector3(1.98, 1.03, 0.05); var dark := StandardMaterial3D.new(); dark.albedo_color = Color(0.10, 0.10, 0.11); dark.roughness = 0.7; var post := BoxMesh.new(); post.size = Vector3(0.07, 1.7, 0.07)
+	for q: Array in signs:
+		var m := StandardMaterial3D.new(); m.albedo_texture = tex("pit_sign"); m.roughness = 0.6; m.emission_enabled = true; m.emission_texture = tex("pit_sign"); m.albedo_color = Color(0.55, 0.55, 0.55); m.emission_energy_multiplier = 0.10; m.uv1_scale = Vector3(1.0, 0.25, 1.0); m.uv1_offset = Vector3(0.0, 0.25 * q[1], 0.0)
+		var s: float = q[0]; var lat := _half(s, left) + (1.25 if track.city else 1.9); var p := track.place(s, lat * sd)
+		if panels.any(func(e: Dictionary) -> bool: return absf(fposmod(e.s - s + 12.0 + track.length * 0.5, track.length) - track.length * 0.5) < 13.0): lat += 1.0 if track.city else 1.9; p = track.place(s, lat * sd)      # Not behind the panel with the flags
+		while not track.city and lat < 16.0 and pits.away(p, pits.near(p)) < 4.3: lat += 0.3; p = track.place(s, lat * sd)      # Beside the lane, never in it
+		var free := false
+		for less in range(0, 25, 2):      # Where no house stands in its place
+			var x := track.place(s - less, lat * sd); var wide := Basis(Vector3.UP, track.heading(s - less)).x * 1.7; free = not track.city or not walls.any(func(k: Array) -> bool: return k[4] == 2 and Geometry2D.segment_intersects_segment(Vector2(k[0], k[1]), Vector2(k[2], k[3]), Vector2(x.x - wide.x, -(x.z - wide.z)), Vector2(x.x + wide.x, -(x.z + wide.z))) != null)
+			if free: p = x; s -= less; break
+		if not free: continue
+		p.y = track.land(p.x, p.z); var way := Basis(Vector3.UP, track.heading(s))
+		for e: Array in [[board, m, Vector3(0, 1.75 + high, 0.035)], [back, dark, Vector3(0, 1.75 + high, 0)], [post, dark, Vector3(-0.7, 0.8, -0.02)], [post, dark, Vector3(0.7, 0.8, -0.02)]]:
+			var n := MeshInstance3D.new(); n.mesh = e[0]; n.material_override = e[1]; n.transform = Transform3D(way, p) * Transform3D(Basis(), e[2]); add_child(n)
+		var w := way.x * 0.95; if not track.city: walls.append([p.x - w.x, -(p.z - w.z), p.x + w.x, -(p.z + w.z), 2, 0.06])
+
+func _half(s: float, left: bool) -> float: var p := track.place(s, 0.0); var i := track.nearest(p.x, p.z); return track.half_l[i] if left else track.half_r[i]
+func _bend(s: float) -> float: return angle_difference(track.heading(s), track.heading(s + 1.0))
 
 func start_lights(count: int) -> void:
 	for i in lamps.size():

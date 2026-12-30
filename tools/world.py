@@ -171,7 +171,7 @@ def board(a,b,k,lift=.95,high=1.0,back=.75):
     a=np.array(a,float); b=np.array(b,float); d=(b-a)/np.linalg.norm(b-a); m=(a+b)/2; o=np.array([-d[1],d[0]]); 
     if edge_gap(*(m+o*1.))<edge_gap(*(m-o*1.)): o=-o
     a,b=m-d*2+o*back,m+d*2+o*back
-    if min(edge_gap(*a),edge_gap(*b))<1.2: return
+    if min(edge_gap(*a),edge_gap(*b))<1.2 or min(near_pit(a*(1-t)+b*t) for t in (0,.25,.5,.75,1))<HW+.6: return      # Never on the track or across the pit lane
     if np.dot([-d[1],d[0]],o)<0: a,b=b,a       # o points away from the track: the picture reads left to right from the other side
     ha,hb=land(*a),land(*b); A=[a[0],ha+lift,a[1]]; BB=[b[0],hb+lift,b[1]]; up=np.array([0,high,0]); v0=k%8/8; v1=v0+1/8
     bn.quad([A,BB,BB+up,A+up],[(0,v1),(1,v1),(1,v0),(0,v0)]); of=np.array([o[0],0,o[1]])*.03

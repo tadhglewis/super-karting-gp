@@ -233,6 +233,7 @@ func step(delta: float) -> void:
 		if r.ai and r.who == Racer.COMPUTER and r.pit == Racer.TRACK and (not r.short or _odd(r)) and (s.steering > 0.05 or s.puncture[0] + s.puncture[1] > 0.0):      # A bent track rod or a burst front tyre pulls to one side, and they lean against it
 			var off := clampf(r.lat - track.at(track.line, r.s) - r.ai.offset, -1.5, 1.5) if not r.wants_pit else 0.0; r.trim = clampf(r.trim + off * delta * 0.4, -0.35, 0.35); s.steer = clampf(s.steer - s.steering * s.steering_side * 0.10 - r.trim - off * 0.08, -1.0, 1.0)
 		if not s.held:
+			if r.freed < EASE: r.freed += delta; s.throttle = minf(s.throttle, lerpf(minf(r.feet.x, 0.4), 1.0, r.freed / EASE))      # Your foot takes over from theirs, not all at once
 			if _alone(r, delta): s.glide(delta)
 			else: s.advance(delta, steps if r == me or s.speed() < 9.0 and time < 8.0 and (me == null or absi(r.slot - me.slot) < 5) else 2)
 		_where(r); _walls(r)
@@ -267,7 +268,11 @@ func _where(r: Racer) -> void:
 		r.astray += 1.0 / 60.0
 		if r.astray > (0.9 if r.sim.ground[2] == Track.ASPHALT else 2.5): rescue(r, "cut")
 		return
-	r.astray = 0.0
+	# Far out, and not beside the pits either: there is nothing to race there
+	if r.who != Racer.REMOTE and r.pit == Racer.TRACK and phase == GREEN and not r.finished and absf(here.y) > 24.0 and pits.away(r.sim.pos, pits.near(r.sim.pos)) > 16.0:
+		r.astray += 1.0 / 60.0
+		if r.astray > 1.5: rescue(r, "cut"); return
+	else: r.astray = 0.0
 	r.lat = here.y; r.s = s
 	if r.who == Racer.REMOTE: return     # They count their own metres
 	r.done += d
@@ -568,7 +573,7 @@ func _way_to_box(r: Racer) -> void:
 func _way_out(r: Racer) -> void:
 	var w := PackedVector2Array([_flat(PitLane.axle_of(r.from_pose.origin, r.from_pose.basis))]); var out := pits.way_out(box_of(r)); w.append_array(out.slice(2)); r.way_box = w.size() * PitLane.STEP
 	var e := w[-1]; for i in range(pits.near(Vector3(e.x, 0, e.y), -1, pits.out) + 2, pits.out.size()): w.append(_flat(pits.out[i]))
-	r.way = _smooth(PitLane.even(w), 12, 0, 25); r.way_at = 0.0; r.way_v = 0.0; r.sim.held = true; _pace(r, 16.0, 0.0, 0, pits.out.size() - pits.out_joins + 6)
+	r.way = _smooth(PitLane.even(w), 12, 0, 25); r.way_at = 0.0; r.way_v = 0.0; r.sim.held = true; _pace(r, 24.0, 0.0, 0, pits.out.size() - pits.out_joins + 6)
 
 ## Rounds off a line that has a point at every STEP, but not its last `keep` and first `hold` points.
 static func _smooth(w: PackedVector2Array, wide: int, keep: int, hold := 0) -> PackedVector2Array:
@@ -582,14 +587,15 @@ func _pace(r: Racer, last: float, slow: float, free: float, off: float) -> void:
 	var w := r.way; var n := w.size(); r.way_max.resize(n)
 	for i in n:
 		var a := (w[mini(i + 8, n - 1)] - w[mini(i, n - 9)]).angle(); var b := (w[maxi(i, 8)] - w[maxi(i - 8, 0)]).angle(); var bend := absf(angle_difference(a, b)) / 0.8; var x := i * PitLane.STEP; var left := (n - i) * PitLane.STEP
-		r.way_max[i] = minf(sqrt(7.0 / maxf(bend, 0.005)), PARK if left < slow else 24.0 if x < free or left < off else PitLane.LIMIT)
+		r.way_max[i] = minf(sqrt((14.0 if left < off else 7.0) / maxf(bend, 0.005)), PARK if left < slow else 24.0 if x < free or left < off else PitLane.LIMIT)
 	r.way_max[n - 1] = last
 	for i in range(n - 2, -1, -1): r.way_max[i] = maxf(minf(r.way_max[i], sqrt(r.way_max[i + 1] * r.way_max[i + 1] + 2.0 * 3.6 * PitLane.STEP)), 0.25)
 
 ## The player, or the computer driver, steers again.
+const EASE := 0.8        ## Seconds
 func _hand_back(r: Racer) -> void:
-	var s := r.sim; var p := s.pos; var f := s.forward(); var turned := s.steer; s.held = false; s.reset(Vector3(p.x, track.land(p.x, p.z), p.z), atan2(-f.x, -f.z)); s.steer = turned; s.vel = s.forward() * r.way_v; s.settle(); s.pos -= s.vel / 60.0; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0)
-	r.pit = Racer.TRACK; r.box = -1; s.limit = 0.0; r.wants_pit = false; r.pit_out = false; r.served = false; if r == me: said.emit("pit_out", {})
+	var s := r.sim; var p := s.pos; var f := s.forward(); var turned := s.steer; var lie := s.basis; s.held = false; s.reset(Vector3(p.x, track.land(p.x, p.z), p.z), atan2(-f.x, -f.z)); s.steer = turned; s.basis = lie; s.pos.y = track.land(p.x, p.z) + KartSim.height() - 0.004; s.vel = s.forward() * r.way_v; s.settle(); s.pos -= s.vel / 60.0; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0)
+	r.pit = Racer.TRACK; r.freed = 0.0; r.box = -1; s.limit = 0.0; r.wants_pit = false; r.pit_out = false; r.served = false; if r == me: said.emit("pit_out", {})
 	if r.ai: r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 
 ## Rolls the kart along its line: the rear axle stays on it, the front wheels point where it bends, so nothing slides.
@@ -601,7 +607,7 @@ func _roll(r: Racer, delta: float) -> void:
 	var s := r.sim; r.way_at += r.way_v * delta; var w := r.way; var x := clampf(r.way_at / PitLane.STEP, 0.0, w.size() - 1.001); var i := int(x); var p := w[i].lerp(w[i + 1], x - i)
 	var a := w[maxi(i - 3, 0)]; var b := w[mini(i + 4, w.size() - 1)]; var c := w[mini(i + 11, w.size() - 1)]; var d := (b - a).normalized(); var ahead := (c - b).normalized() if c != b else d
 	var bend := -d.angle_to(ahead) / (PitLane.STEP * 7.0) if i + 11 < w.size() else s.steer * 0.4; var angle := atan(bend * (KartSim.A + KartSim.B)); s.angle = lerpf(s.angle, angle, minf(delta * 12.0, 1.0)); s.steer = clampf(s.angle / 0.40, -1.0, 1.0)
-	var fwd := Vector3(d.x, 0, d.y); var c3 := Vector3(p.x, 0, p.y) + fwd * KartSim.B; var up := track.normal(c3.x, c3.z); fwd = (fwd - up * fwd.dot(up)).normalized(); c3.y = lerpf(s.pos.y, track.land(c3.x, c3.z) + KartSim.height(), 0.25)
+	var fwd := Vector3(d.x, 0, d.y); var c3 := Vector3(p.x, 0, p.y) + fwd * KartSim.B; var up := track.normal(c3.x, c3.z); fwd = (fwd - up * fwd.dot(up)).normalized(); c3.y = lerpf(s.pos.y + s.vel.y * delta, track.land(c3.x, c3.z) + KartSim.height(), 0.25)
 	var was := s.vel; s.basis = Basis(fwd.cross(up), up, -fwd).orthonormalized(); s.pos = c3; s.vel = fwd * r.way_v; s.settle(); s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0); s.at = track.nearest(c3.x, c3.z, s.at)
 	var g := (s.vel - was) / maxf(delta, 0.001) / 9.81; s.g_force = s.g_force.lerp(Vector3(g.dot(s.basis.x), 0.0, g.dot(fwd)), 0.2)
 
