@@ -178,8 +178,8 @@ func reset(p: Vector3, heading: float) -> void:
 func revs() -> float:
 	var turning := maxf(axle, 0.0) * ratio() * 9.5493
 	if turning >= CLUTCH or gear > 1: return rpm
-	if held: return lerpf(1800.0, 5600.0, clampf((rpm - 1800.0) / (CLUTCH - 1800.0), 0.0, 1.0))
-	var x := turning / CLUTCH; return maxf(lerpf(lerpf(1900.0, CLUTCH, x), lerpf(4300.0, CLUTCH, x), throttle), 1800.0)
+	var x := turning / CLUTCH; var driven := maxf(lerpf(lerpf(1900.0, CLUTCH, x), lerpf(4300.0, CLUTCH, x), throttle), 1800.0)
+	return driven if not held else lerpf(lerpf(1800.0, 5600.0, clampf((rpm - 1800.0) / (CLUTCH - 1800.0), 0.0, 1.0)), driven, smoothstep(0.5, 6.0, vel.length()))      # The pits roll it with the same engine: no leap where they let go of it
 
 func torque(r: float) -> float:
 	if gears:

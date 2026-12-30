@@ -50,6 +50,7 @@ var told_stop := -1
 var pit := TRACK
 var feet := Vector2.ZERO      ## Gas and brake while the pits drive the kart
 var rev := 1800.0
+var freed := 9.0        ## Seconds since the pits let go of it
 var pit_i := 0
 var box := -1            ## The box it goes to when it came in too late for its own
 var pit_from := 0        ## The frame it came into the pit lane in

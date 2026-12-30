@@ -407,6 +407,7 @@ if BRIDGES:      # The strip between the road and its barriers, where a bridge h
             if (b-a)[0]*(c-a)[1]-(b-a)[1]*(c-a)[0]<0: b,c=c,b
             con.quad([[v[0],float(land(*v))-.06,v[1]] for v in (a,b,c,c)],[tuple(v*.5) for v in (a,b,c,c)],(.30,.29,.28))
 # --- bridges: stone arches between piers, with a parapet on each side, over whatever lies below
+def rim_(p,y): return float(land(*p))-.25 if float(edge_gap(*p))<1. or near_pit(p)<HW+.6 else y      # Where the road runs over the side of a bridge, the side ends below the road
 for b in BRIDGES:
     if b.get('own'): continue      # landmarks.py builds this one
     p,q=np.array(b['line'],float); w=np.hypot(*(q-p)); d=(q-p)/w; o=np.array([-d[1],d[0]]); n=b['arches']; col=hexed(b['colour']); dark=tuple(np.array(col)*.55); hf=b['half']; top=lambda s:float(land(*(p+d*s)))+.10; pier=b.get('pier',2.6); span=(w-pier*(n-1))/n; low=-1.6
@@ -414,10 +415,10 @@ for b in BRIDGES:
         s0=k*(span+pier); u=np.linspace(0,1,15); y=[.9+(top(s0+span*t)-1.7-.9)*np.sqrt(max(1-(2*t-1)**2,0)) for t in u]; s=s0+span*u
         for i in range(14):
             for sd in (1,-1):
-                e=o*sd*hf; A,B_=p+d*s[i]+e,p+d*s[i+1]+e; f=[[A[0],y[i],A[1]],[B_[0],y[i+1],B_[1]],[B_[0],top(s[i+1]),B_[1]],[A[0],top(s[i]),A[1]]]; con.quad(f if sd<0 else [f[1],f[0],f[3],f[2]],col=col)
+                e=o*sd*hf; A,B_=p+d*s[i]+e,p+d*s[i+1]+e; f=[[A[0],y[i],A[1]],[B_[0],y[i+1],B_[1]],[B_[0],rim_(B_,top(s[i+1])),B_[1]],[A[0],rim_(A,top(s[i])),A[1]]]; con.quad(f if sd<0 else [f[1],f[0],f[3],f[2]],col=col)
             A,B_=p+d*s[i],p+d*s[i+1]; a_,b_=A-o*hf,A+o*hf; c_,d_=B_+o*hf,B_-o*hf; con.quad([[b_[0],y[i],b_[1]],[a_[0],y[i],a_[1]],[d_[0],y[i+1],d_[1]],[c_[0],y[i+1],c_[1]]],col=dark)
         if k<n-1: m=p+d*(s0+span+pier/2); con.box([m[0],low,m[1]],d,pier,top(s0+span+pier/2)-low-.45,hf*2,col); [con.box([z[0],low,z[1]],d,pier*.9,top(s0+span)-low-1.2,2.4,col) for z in (m+o*(hf+.9),m-o*(hf+.9))]
-    for z in (p-d*.4,q+d*.4): con.box([z[0],low,z[1]],d,.8,top(0 if z is p else w)-low-.45,hf*2,col)
+    for z in (p-d*.4,q+d*.4): con.box([z[0],low,z[1]],d,.8,min(float(land(*(z+o*hf*u))) for u in np.linspace(-1,1,25))-low-.35,hf*2,col)      # Under the road, also where it leans
     for sd in (1,-1):
         for i in range(int(w//6)+1):
             a_,b_=i*w/(w//6+1),(i+1)*w/(w//6+1); m=p+d*(a_+b_)/2+o*sd*(hf-.2)
