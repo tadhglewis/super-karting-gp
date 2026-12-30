@@ -98,7 +98,7 @@ func _tag() -> Label:
 ## The names over their heads, where the page leaves room. One that would lie over a nearer one goes above it.
 func names() -> void:
 	var cam: Camera3D = main.cam; var seen: Vector2 = main.menu.size; var up := seen.y > seen.x; var room := Rect2(0, 0, seen.x, main.menu._view.position.y) if up else Rect2(main.menu._view.end.x + 12.0, 0, seen.x - main.menu._view.end.x - 14.0, seen.y); var taken: Array[Rect2] = []
-	taken.append(Rect2(main.menu._head.position, Vector2(main.menu._head.size.x * 0.45, main.menu._head.size.y)))
+	var title := Rect2(main.menu._head.position, Vector2(main.menu._head.size.x * 0.45, 41.0 * main.menu._u)); taken.append(title)
 	for i: Menu.Item in main.menu._dock: if not up: taken.append(i.rect)
 	var all := _karts.values(); all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at < b.at)
 	for it: Dictionary in all:
@@ -106,6 +106,7 @@ func names() -> void:
 		if not l.visible: continue
 		var px := int(clampf(21.0 - p.distance_to(cam.global_position) * 0.8, 11.0, 17.0) * main.menu._u); if l.get_theme_font_size("font_size") != px: l.add_theme_font_size_override("font_size", px)
 		var q := Picture.on_screen(cam, p); var z := l.get_minimum_size(); var box := Rect2(q - Vector2(z.x * 0.5, z.y), z)
+		if box.intersects(title) and title.end.y - box.position.y < z.y * 2.2: box.position.y = title.end.y + 1.0
 		for i in 2: if taken.any(func(o: Rect2) -> bool: return o.intersects(box)): box.position.y -= z.y + 2.0      # Somebody stands right in front of them
 		l.size = z; l.position = box.position; if not room.encloses(box) or taken.any(func(o: Rect2) -> bool: return o.intersects(box)): l.visible = false
 		else: taken.append(box)
