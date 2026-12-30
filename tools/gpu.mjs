@@ -24,17 +24,18 @@ async function measure(folder) {
   try {
     const address = await new Promise((ok, no) => { let all = ''; p.stderr.on('data', (d) => { all += d; const m = all.match(/ws:\/\/\S+/); if (m) ok(m[0]) }); p.on('exit', () => no(new Error(all.slice(-500)))) });
     const ws = new WebSocket(address), open = new Map(); let n = 0, session; await new Promise((ok) => { ws.onopen = ok });
-    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { const [ok, no] = open.get(m.id); open.delete(m.id); if (m.error) no(new Error(m.error.message)); else ok(m.result) } else if (m.method === 'Runtime.exceptionThrown') console.error('page:', m.params.exceptionDetails.exception?.description?.slice(0, 300)) };
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { const [ok, no] = open.get(m.id); open.delete(m.id); if (m.error) no(new Error(m.error.message)); else ok(m.result) } else if (m.method === 'Inspector.targetCrashed' || m.method === 'Target.detachedFromTarget') { console.log('The page is gone:', JSON.stringify(m.params)); process.exitCode = 1; } else if (m.method === 'Runtime.exceptionThrown') console.error('page:', m.params.exceptionDetails.exception?.description?.slice(0, 300)) };
     const ask = (method, params = {}) => new Promise((ok, no) => { open.set(++n, [ok, no]); ws.send(JSON.stringify({ id: n, method, params, sessionId: session })) });
     const { targetId } = await ask('Target.createTarget', { url: 'about:blank' }); session = (await ask('Target.attachToTarget', { targetId, flatten: true })).sessionId;
-    await ask('Runtime.enable'); await ask('Page.enable'); await ask('Emulation.setDeviceMetricsOverride', { width: 956, height: 440, deviceScaleFactor: Number(said('dots', '3')), mobile: true }); await ask('Emulation.setTouchEmulationEnabled', { enabled: true }); await ask('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
+    await ask('Runtime.enable'); await ask('Inspector.enable'); await ask('Page.enable'); await ask('Emulation.setDeviceMetricsOverride', { width: 956, height: 440, deviceScaleFactor: Number(said('dots', '3')), mobile: true }); await ask('Emulation.setTouchEmulationEnabled', { enabled: true }); await ask('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
     await ask('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?pack=phone&kw-debug=${said('debug', 'speed,full')},level${said('level', '0')}` });
     const see = async (js) => (await ask('Runtime.evaluate', { expression: js, returnByValue: true })).result.value, until = Date.now() + Number(said('secs', 240)) * 1000;
-    while (Date.now() < until && !(await see('!!(window.kwSpeed||window.kwProbe)'))) await new Promise((ok) => setTimeout(ok, 1000));
-    if (said('debug', '').includes('probe')) {      // What each thing costs: game/probe.gd
-      for (const c of JSON.parse((await see('JSON.stringify(window.kwProbe??window.kwProbeSoFar??[])')))) { const { everything, ...rest } = c.ms; console.log(`${path.basename(path.dirname(folder))}  ${c.race}, ${c.look}: ${everything} ms. Without: ${Object.entries(rest).sort((x, y) => x[1] - y[1]).map(([k, v]) => `${k} ${(v - everything).toFixed(1)}`).join(', ')}`) }
-      return;
+    const probe = said('debug', '').includes('probe'); let told = 0;
+    while (Date.now() < until && !(await see('!!(window.kwSpeed||window.kwProbe)'))) {
+      await new Promise((ok) => setTimeout(ok, 1000)); if (!probe) continue;
+      for (const c of JSON.parse(await see(`JSON.stringify((window.kwProbeSoFar??[]).slice(${told}))`))) { told++; const { everything, ...rest } = c.ms; console.log(`${c.race}, ${c.look}: ${everything} ms. Without: ${Object.entries(rest).sort((x, y) => x[1] - y[1]).map(([k, v]) => `${k} ${(v - everything).toFixed(1)}`).join(', ')}`) }
     }
+    if (probe) return;
     const mid = (a) => a.sort((x, y) => x - y)[a.length >> 1], gpu = JSON.parse(await see('JSON.stringify(window.gpu)')), races = JSON.parse((await see('JSON.stringify(window.kwSpeed??[])')));
     console.log(`${folder}  ${await see('window.gpuName')}`);
     for (const r of races) { const g = Object.entries(gpu).find(([k]) => k.endsWith(r.says) && (k.startsWith('new_orleans') === (r.track === 'New Orleans')))?.[1] ?? []; console.log(`${r.track}, ${r.says}: graphics ${g.length ? mid(g.map((v) => v[1])).toFixed(2) : '?'} ms, everything ${g.length ? mid(g.map((v) => v[0] + v[1])).toFixed(2) : '?'} ms (${g.length} pictures), ${r.fps.toFixed(0)} a second, slow ${r.slow.toFixed(0)}, longest ${r.worst.toFixed(0)} ms, scripts ${r.step.toFixed(2)} + ${r.scripts.toFixed(2)} + ${r.drawing.toFixed(2)}, ${r.draws} draws, ${(r.triangles / 1000).toFixed(0)} thousand triangles, ${r.pictures.toFixed(0)} + ${r.shapes.toFixed(0)} MB, ${r.look}, opened in ${r.start.toFixed(2)} s`) }
