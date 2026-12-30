@@ -50,22 +50,6 @@ func _put() -> void:
 	_smooth.render_target_update_mode = SubViewport.UPDATE_ALWAYS if soft and not layers else SubViewport.UPDATE_DISABLED; _shine.render_target_update_mode = SubViewport.UPDATE_ALWAYS if LEVELS[level].glow > 0.0 and not layers else SubViewport.UPDATE_DISABLED
 func _ready() -> void: get_tree().root.disable_3d = true
 
-## Godot looks a shadow up in all four steps, for every pixel, and then keeps one of the answers. That took a fifth of a picture on an M3. In a browser its programs pass through the page on their way to the graphics card, so here they are told to look only in the step that counts. The picture is the same.
-## A Godot that says it in other words isn't touched, and is only as slow as before. This has to run before the first thing with a shadow is drawn.
-const ONCE := """(() => {
-  const all = window.WebGL2RenderingContext?.prototype, was = all?.shaderSource; if (!was || all.kwOnce) return; all.kwOnce = true;
-  const look = (at) => `sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, ${at})`, line = (n) => `float shadow${n} = ${look('shadow_coord' + (n > 1 ? n : ''))};`;
-  all.shaderSource = function (shader, text) {
-    const at = text.split(line(1));      // Two places: for two steps, and for four
-    if (at.length === 3 && at[1].includes(line(2)) && [2, 3, 4].every((n) => at[2].includes(line(n))) && !text.includes('#define LIGHT_USE_PSSM_BLEND')) {
-      const near = 'depth_z < light_split_offsets.x ? shadow_coord : ', four = 'depth_z < light_split_offsets.y ? shadow_coord2 : depth_z < light_split_offsets.z ? shadow_coord3 : shadow_coord4';
-      text = at[0] + `float shadow1 = ${look(near + 'shadow_coord2')};` + at[1] + `float shadow1 = ${look(near + four)};` + at[2]; for (const n of [2, 3, 4]) text = text.replaceAll(line(n), `float shadow${n} = shadow1;`);
-    }
-    return was.call(this, shader, text);
-  };
-})()"""
-static func look_once() -> void: if OS.has_feature("web"): JavaScriptBridge.eval(ONCE, true)
-
 ## Where a place in the world is on the screen.
 static func on_screen(cam: Camera3D, p: Vector3) -> Vector2: return cam.unproject_position(p) / Vector2(cam.get_viewport().size) * cam.get_tree().root.get_visible_rect().size
 
