@@ -62,6 +62,7 @@ func _table() -> void:
 	main.season.start_stage(0); var s: Dictionary = main.season.career.series; s.results.append({order = s.field + [""], fast = ""}); s.harm = {steering = 0.3, bumper = 0.4}; main.seasons.table(s)
 func _room() -> void:
 	menu.show_page("room", "ROOM  QK7TD", "Friends open your link, or pick JOIN WITH A CODE and type QK7TD."); menu.act("START THE RACE", func() -> void: pass, true); menu.act("SEND THE LINK", func() -> void: pass); menu.act("LEAVE", func() -> void: pass)
+	menu.head("PLAYERS  20/20"); menu.lineup(range(20).map(func(k: int) -> Dictionary: return {name = ["Bo", "Maximilian Longname"][k % 2], number = k, livery = k, me = k == 0, said = ["Host", "Loading", ""][k % 3]}))
 	for k in 7: menu.option("Choice %d" % k, ["a", "b", "c"], 0, func(_i: int) -> void: pass)
 	menu.focus()
 func _done() -> void: DirAccess.remove_absolute(Season.file); print("%d checks, %s" % [count, "all fine" if bad == 0 else "FAIL %d" % bad]); quit(int(bad > 0))

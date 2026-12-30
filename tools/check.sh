@@ -4,6 +4,7 @@ cd "$(dirname "$0")/../godot"; G=${GODOT:-godot}; o=$(mktemp -d); command -v "$G
 "$G" --headless --import > "$o/import" 2>&1
 one() { n=$1; shift; timeout 170 "$G" --headless -s "$@" > "$o/$n" 2>&1 || echo "FAIL  did not finish" >> "$o/$n"; }
 one addon test/addon.gd &
+one lineup test/lineup.gd --fixed-fps 60 &
 one race test/race.gd -- 3 0 2 8 &
 for k in friends host drop many; do one "room-$k" test/net/rooms.gd -- $k & done; wait
 for k in public sleep alone cheat; do one "room-$k" test/net/rooms.gd -- $k & done; one bump test/net/bump.gd -- behind & one after test/net/after.gd -- 55 18 8 0.5 side & wait
