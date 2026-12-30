@@ -14,7 +14,7 @@ func run() -> void:
 	if OS.has_feature("web"): var given: Variant = JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(window.kwOld??{})"))); if given is Dictionary: old = given
 	var out := []
 	var word: String = main._debug_word; var only := int(word.substr(word.find("case") + 4, 1)) if "case" in word else -1      # One of the races, with the buildings taken apart by what they are made of
-	for c: Array in CASES if only < 0 else [CASES[only]]:
+	for c: Array in [CASES[only]] if only >= 0 else CASES.slice(1) if "steps" in word else CASES:
 		main.opt.merge({track = c[0], cars = c[1], sky = c[2], hour = c[3], laps = 5, kind = 0, level = 1, camera = 0, quali = 0}, true); await main._solo()
 		if main.state != "race": break
 		main.race._make_ai(main.race.me); while main.race.phase != Race.GREEN or main.race.time < 9.0: await get_tree().process_frame
@@ -25,7 +25,7 @@ func run() -> void:
 
 func _case(c: Array) -> Dictionary:
 	var parts := _parts(); var whole := PackedFloat32Array(); var less := {}; for k: String in parts: less[k] = PackedFloat32Array()
-	for r in (ROUNDS if old.is_empty() else ROUNDS * 2) + 1:      # The first round only gets everything ready
+	for r in (ROUNDS * 2 if old or "steps" in main._debug_word else ROUNDS) + 1:      # The first round only gets everything ready
 		var order := parts.keys(); if r: order.shuffle()
 		for k: String in order:
 			var with := await _time(); parts[k][0].call(); var without := await _time(); parts[k][1].call()
@@ -58,6 +58,7 @@ func _parts() -> Dictionary:
 		by[which].append(n)
 	by.karts = main.race.racers.map(func(r: Racer) -> Node3D: return r.view)
 	if old: return _before()
+	if "steps" in main._debug_word: return _steps()
 	var out := {}; var all := []; for k: String in by: all += by[k]; out[k] = [_seen.bind(by[k], false), _seen.bind(by[k], true)]
 	out["all of these"] = [_seen.bind(all, false), _seen.bind(all, true)]
 	out.shadows = [w.sun.set_shadow.bind(false), w.sun.set_shadow.bind(true)]
@@ -99,3 +100,11 @@ func _karts(fine: bool) -> void:
 		if main.picture.level > 0: v._shade(far and not fine)
 		for c in v._thins: c.visible = not v._plain and not fine; (c.get_parent() as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fine and not v._plain else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if v.display == null: for n: MeshInstance3D in v.kart.find_children("*", "MeshInstance3D", true, false): n.lod_bias = {driver = 5.0, helmet = 3.0}.get(String(n.name), 1.6) if fine else {driver = 1.2, helmet = 1.0}.get(String(n.name), 0.6)
+
+## Ways to look shadows up for less: two steps in place of four, one lookup in place of one for each step (tools/gpu.mjs gives the page a switch for that), and both.
+func _steps() -> Dictionary:
+	var sun: DirectionalLight3D = main.world.sun; var four := sun.directional_shadow_split_1
+	var two := func(on: bool) -> void: sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if on else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = 0.12 if on else four
+	var once := func(on: bool) -> void: if OS.has_feature("web"): JavaScriptBridge.eval("window.kwOnce?.(%d)" % int(on))
+	var both := func(on: bool) -> void: two.call(on); once.call(on)
+	return {"two steps" = [two.bind(true), two.bind(false)], "one lookup" = [once.bind(true), once.bind(false)], "two steps and one lookup" = [both.bind(true), both.bind(false)], "no shadows" = [sun.set_shadow.bind(false), sun.set_shadow.bind(true)]}
