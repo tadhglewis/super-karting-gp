@@ -73,20 +73,22 @@ func _size(to: Vector2i) -> void:
 
 func label() -> String: return "%s, %d × %d" % [NAMES[level], view.size.x, view.size.y]
 
-## A new race can be a lighter one, so it gets another chance to look sharp.
-func fresh() -> void: _times.clear(); _good = 0; _helps = true; ease = 1.0; resize()
+## A race starts with a little more than what the last one could hold, because it can be a lighter one. From the full size it would stutter through the first half minute every time.
+func fresh() -> void: _times.clear(); _good = 0; _helps = true; ease = minf(ease * 1.08, 1.0); _first = 0.0; resize()
 
-## Called every frame of a race. One long frame says nothing about the graphics card, so it looks at the middle one of many.
+## Called every frame of a race. One long frame says nothing about the graphics card, so it looks at the middle one of many. When it is far too slow it doesn't wait for that many.
 func watch(delta: float) -> void:
 	_times.append(delta)
-	if _times.size() < 90: return
-	_times.sort(); var mid := _times[45]; var late := _times[75]; _times.clear(); fps = 1.0 / maxf(mid, 0.0001)
+	if _times.size() < 90 and (_times.size() != 24 or not auto or not _helps or ease <= 0.56): return
+	var all := _times.duplicate(); all.sort(); var mid := all[all.size() / 2]; var late := all[all.size() * 5 / 6]
+	if all.size() < 90 and mid < 1.0 / 42.0: return
+	_times.clear(); fps = 1.0 / maxf(mid, 0.0001)
 	if not auto: return
 	if mid > 1.0 / 50.0 and not _helps: tired += 1
-	elif mid > 1.0 / 50.0 and ease < 0.72 and mid > _first * 0.92: _helps = false; ease = 0.9; _good = 0; resize()
+	elif mid > 1.0 / 50.0 and ease < 0.72 and _first > 0.0 and mid > _first * 0.92: _helps = false; ease = 0.9; _good = 0; resize()
 	elif mid > 1.0 / 50.0:
-		if ease == 1.0: _first = mid
-		tired += int(ease <= 0.56); ease = maxf(ease * clampf(sqrt(1.0 / 56.0 / mid), 0.82, 0.96), 0.55); _good = 0; resize()
+		if _first == 0.0: _first = mid
+		tired += int(ease <= 0.56); ease = maxf(ease * clampf(sqrt(1.0 / 56.0 / mid), 0.76, 0.96), 0.55); _good = 0; resize()
 	elif late < 1.0 / 56.0 and ease < 1.0:
 		_good += 1
 		if _good >= 8: _good = 0; ease = minf(ease * 1.05, 1.0); resize()

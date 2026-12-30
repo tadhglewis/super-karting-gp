@@ -99,6 +99,7 @@ func _ready() -> void:
 	if sent: await _open_lap(sent)
 	var room := str(JavaScriptBridge.eval("window.Sheet?window.Sheet.invited():''")) if OS.has_feature("web") else ""
 	if _test_speed: speed.run()
+	elif "probe" in _debug_word: var probe := Probe.new(self); add_child(probe); probe.run()
 	elif _show_race: _solo(); race._make_ai(race.me)
 	elif DevsListened.available(): _meet(room if room != "null" else "")
 

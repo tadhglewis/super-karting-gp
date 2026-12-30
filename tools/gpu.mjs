@@ -1,4 +1,5 @@
 // How long the graphics chip works on a picture, in the races of the speed test: node tools/gpu.mjs <folder with a Web build> [another to compare] [--level=0]
+// What each thing in the picture costs: node tools/gpu.mjs <folder> --debug=probe,full --level=2
 // Runs without a window or sound, on a screen as fine as a phone's, and doesn't wait for the screen, so that what gets quicker shows. CHROME can hold the path of the browser. Races differ a little each time, so give the folders more than once, in turns: old new new old.
 import { spawn } from 'node:child_process'; import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'; import { createServer } from 'node:http'; import os from 'node:os'; import path from 'node:path';
 
@@ -29,7 +30,11 @@ async function measure(folder) {
     await ask('Runtime.enable'); await ask('Page.enable'); await ask('Emulation.setDeviceMetricsOverride', { width: 956, height: 440, deviceScaleFactor: Number(said('dots', '3')), mobile: true }); await ask('Emulation.setTouchEmulationEnabled', { enabled: true }); await ask('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
     await ask('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?pack=phone&kw-debug=${said('debug', 'speed,full')},level${said('level', '0')}` });
     const see = async (js) => (await ask('Runtime.evaluate', { expression: js, returnByValue: true })).result.value, until = Date.now() + Number(said('secs', 240)) * 1000;
-    while (Date.now() < until && !(await see('!!window.kwSpeed'))) await new Promise((ok) => setTimeout(ok, 1000));
+    while (Date.now() < until && !(await see('!!(window.kwSpeed||window.kwProbe)'))) await new Promise((ok) => setTimeout(ok, 1000));
+    if (said('debug', '').includes('probe')) {      // What each thing costs: game/probe.gd
+      for (const c of JSON.parse((await see('JSON.stringify(window.kwProbe??window.kwProbeSoFar??[])')))) { const { everything, ...rest } = c.ms; console.log(`${path.basename(path.dirname(folder))}  ${c.race}, ${c.look}: ${everything} ms. Without: ${Object.entries(rest).sort((x, y) => x[1] - y[1]).map(([k, v]) => `${k} ${(v - everything).toFixed(1)}`).join(', ')}`) }
+      return;
+    }
     const mid = (a) => a.sort((x, y) => x - y)[a.length >> 1], gpu = JSON.parse(await see('JSON.stringify(window.gpu)')), races = JSON.parse((await see('JSON.stringify(window.kwSpeed??[])')));
     console.log(`${folder}  ${await see('window.gpuName')}`);
     for (const r of races) { const g = Object.entries(gpu).find(([k]) => k.endsWith(r.says) && (k.startsWith('new_orleans') === (r.track === 'New Orleans')))?.[1] ?? []; console.log(`${r.track}, ${r.says}: graphics ${g.length ? mid(g.map((v) => v[1])).toFixed(2) : '?'} ms, everything ${g.length ? mid(g.map((v) => v[0] + v[1])).toFixed(2) : '?'} ms (${g.length} pictures), ${r.fps.toFixed(0)} a second, slow ${r.slow.toFixed(0)}, longest ${r.worst.toFixed(0)} ms, scripts ${r.step.toFixed(2)} + ${r.scripts.toFixed(2)} + ${r.drawing.toFixed(2)}, ${r.draws} draws, ${(r.triangles / 1000).toFixed(0)} thousand triangles, ${r.pictures.toFixed(0)} + ${r.shapes.toFixed(0)} MB, ${r.look}, opened in ${r.start.toFixed(2)} s`) }
