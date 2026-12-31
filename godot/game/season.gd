@@ -89,17 +89,15 @@ static func races_of(stage: int) -> Array:
 	if s.on == "street": var size := where.size(); where = range(list.size()).map(func(i: int) -> String: return where[(list.size() - 1 - i) % size])      # The first city is where it ends
 	return plan(list, where)
 
-## Who has raced you before stays in the field, those you fight with first.
+## Who has raced you before stays in the field, those you fight with first. But nobody is angry any more: that lasts from race to race, and not from one cup to the next or when you start one again.
 func start_stage(stage: int) -> void:
 	var s: Dictionary = STAGES[stage]; var names := PEOPLE.keys(); names.shuffle(); var main_ones := rivals(career.minds); names.sort_custom(func(a: String, b: String) -> bool: return _rank(a, main_ones) < _rank(b, main_ones)); var minds: Dictionary = career.minds.duplicate(true)
-	for n: String in minds: minds[n].sore = float(minds[n].sore) * 0.7
+	for n: String in minds: minds[n].sore = 0.0
 	var field := names.slice(0, s.field); if not s.host in field: field[-1] = s.host
 	career.stage = stage; career.series = make(s.name, races_of(stage), field, s.level, minds, s.get("quali", 0)); career.series.stage = stage; career.series.said = hello(stage); save()
 
-## What you hear before the first race of a stage: from whoever is still angry with you, or from its host.
-func hello(stage: int) -> Dictionary:
-	var old: Array = career.minds.keys().filter(func(n: String) -> bool: return PEOPLE.has(n) and float(career.minds[n].sore) * 0.7 >= Temper.SORE); old.sort_custom(func(a: String, b: String) -> bool: return career.minds[a].sore > career.minds[b].sore)
-	var n: String = old[0] if old else STAGES[stage].host; return {name = n, line = PEOPLE[n].sore if old else PEOPLE[n].hi}
+## What you hear before the first race of a stage, from its host.
+static func hello(stage: int) -> Dictionary: var n: String = STAGES[stage].host; return {name = n, line = PEOPLE[n].hi}
 
 func _rank(n: String, main_ones: Array) -> int: return main_ones.find(n) if n in main_ones else (10 if career.minds.has(n) else 20)
 
