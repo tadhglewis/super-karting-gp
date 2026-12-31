@@ -1,19 +1,18 @@
 class_name Season
 extends RefCounted
-## Several races that belong together: a championship you put together yourself, or the campaign with its three stages. It keeps the points, what the rivals remember of you and what is still
-## bent on your kart, and says when there is something to save. It knows nothing of menus. In every list of drivers, "" is me.
+## Several races that belong together: a championship you put together yourself, or the campaign with its three stages. It keeps the points and what the rivals remember
+## of you, and says when there is something to save. The kart is whole again for every race. It knows nothing of menus. In every list of drivers, "" is me.
 
 signal changed              ## Something in kept() is new
 const POINTS := [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
 const FASTEST := 1          ## For the fastest lap of the race
-const PARTS := ["bumper", "pod_l", "pod_r", "tail", "steering", "bent_axle", "frame", "engine"]
 const UP := 3               ## This place or better in the table moves you up
 
-## The campaign. `on` is what kind of track it wants, `races` are [laps, endurance, weather, time of day]. `level` runs from 0, the easiest rivals there are, to 1, the best.
+## The campaign: three cups, and the top three of one get into the next. `host` is the one who greets you there. `on` is what kind of track it wants, `races` are [laps, endurance, weather, time of day]. `level` runs from 0, the easiest rivals there are, to 1, the best.
 const STAGES := [
-	{name = "CLUB", on = "kart", field = 7, level = 0.2, kits = 1, races = [[3, false], [3, false, Weather.DRY, 1], [5, false, Weather.DRY, 3]], about = "Three short races close to home. Finish in the top three overall to move up."},
-	{name = "NATIONAL", on = "kart", field = 9, quali = 1, level = 0.4, kits = 2, races = [[5, false, Weather.DRY, 1], [5, false, Weather.CHANGING], [12, true, Weather.DRY, 2], [5, false, Weather.WET], [8, false, Weather.DRY, 4]], about = "Five races, and a long one with a pit stop. The same rivals, only quicker."},
-	{name = "STREET SERIES", on = "street", field = 11, quali = 3, level = 0.8, kits = 2, races = [[5, false, Weather.DRY, 1], [8, false, Weather.DRY, 3], [12, true, Weather.DRY, 4]], about = "City streets with a wall on both sides, and the last race at night. Win this one and you are the champion."},
+	{name = "CLUB CUP", host = "Bruno Brakes", on = "kart", field = 7, level = 0.2, races = [[3, false], [3, false, Weather.DRY, 1], [5, false, Weather.DRY, 3]], about = "Three short races close to home."},
+	{name = "NATIONAL CUP", host = "Marge Overtaker", on = "kart", field = 9, quali = 1, level = 0.4, races = [[5, false, Weather.DRY, 1], [5, false, Weather.CHANGING], [12, true, Weather.DRY, 2], [5, false, Weather.WET], [8, false, Weather.DRY, 4]], about = "Five races against quicker rivals. One is long, with a pit stop."},
+	{name = "STREET CUP", host = "Apex Annie", on = "street", field = 11, quali = 3, level = 0.8, races = [[5, false, Weather.DRY, 1], [8, false, Weather.DRY, 3], [12, true, Weather.DRY, 4]], about = "City streets with a wall on both sides, and the last race at night."},
 ]
 
 ## What you can win. None of it makes the kart quicker. `top`: a place in the top three of that stage, `win`: first in it, `cup`: a championship of your own.
@@ -55,38 +54,52 @@ func take(it: Dictionary) -> void:
 	if it.get("last_cup") is Dictionary: last_cup.merge(it.last_cup, true)
 
 ## A season from an older version, or with a driver who is gone, starts again instead of breaking.
-static func _fine(s: Dictionary) -> bool: return s.is_empty() or (s.has_all(["rounds", "field", "results", "minds", "kits", "harm"]) and s.field.all(func(n: String) -> bool: return PEOPLE.has(n)))
+static func _fine(s: Dictionary) -> bool: return s.is_empty() or (s.has_all(["rounds", "field", "results", "minds"]) and s.field.all(func(n: String) -> bool: return PEOPLE.has(n)))
 
 func save() -> void: changed.emit()
 
 ## Where you are in it, for the list of earlier saves: the one that is on, or "".
 func where() -> String:
-	for s: Dictionary in [on, career.series, cup]: if s and not over(s): return "%s, race %d of %d" % [str(s.name).capitalize(), round_of(s) + 1, s.rounds.size()]
+	for s: Dictionary in [on, career.series, cup]: if s and not over(s): return "%s, race %d of %d" % [title(s).capitalize(), round_of(s) + 1, s.rounds.size()]
 	return ""
 
 # --- putting one together
 
 static var rains := true          ## Whether it may rain in a season
 static func tracks(kind := "") -> Array: return Track.ALL.keys().filter(func(id: String) -> bool: return Track.here(id) and (kind == "" or (id in Track.STREET) == (kind == "street")))
-static func open(stage: int) -> bool: return not tracks(STAGES[stage].on).is_empty()
+## What it is called.
+static func title(s: Dictionary) -> String: return STAGES[int(s.stage)].name if s.has("stage") else s.name
 
 ## `list` is the races: [laps, endurance, weather, time of day]. The tracks take turns.
-static func make(name: String, list: Array, on_tracks: Array, field: Array, level: float, kits: int, minds := {}, quali := 0) -> Dictionary:
+static func make(name: String, rounds: Array, field: Array, level: float, minds := {}, quali := 0) -> Dictionary:
+	return {name = name, rounds = rounds, field = field, level = level, levels = Race.LEVELS.size(), quali = quali, start = {}, minds = minds.duplicate(true), results = [], said = {}}
+
+static func plan(list: Array, on_tracks: Array) -> Array:
 	var rounds := []; for i in list.size(): rounds.append({track = on_tracks[i % on_tracks.size()], laps = list[i][0], long = list[i][1], sky = list[i][2] if list[i].size() > 2 else Weather.DRY, hour = list[i][3] if list[i].size() > 3 else 0, seed = randi() % 100000})
-	return {name = name, rounds = rounds, field = field, level = level, levels = Race.LEVELS.size(), kits = kits, quali = quali, start = {}, minds = minds.duplicate(true), harm = {}, dents = [], results = [], said = {}}
+	return rounds
 
 func start_cup() -> void:
 	var o := last_cup; var list := []
 	for i in int(o.rounds): var long: bool = o.kind == 1 or (o.kind == 2 and i % 3 == 2); list.append([maxi(int(o.laps), 5) if long else int(o.laps), long, [Weather.DRY, [Weather.DRY, Weather.CHANGING, Weather.DRY, Weather.WET][i % 4], Weather.WET][clampi(int(o.sky), 0, 2)], int(o.hour) if int(o.hour) < Weather.HOURS.size() else 4 if i == int(o.rounds) - 1 else [1, 0, 3, 2][i % 4]])      # Mixed ends at night
-	var names := PEOPLE.keys(); names.shuffle(); cup = make("CHAMPIONSHIP", list, tracks(), names.slice(0, int(o.cars)), float(o.level), 1 + int(o.rounds) / 4, {}, [0, 1, 3][clampi(int(o.quali), 0, 2)]); cup.said = _greeting(cup); save()
+	var names := PEOPLE.keys(); names.shuffle(); cup = make("CHAMPIONSHIP", plan(list, tracks()), names.slice(0, int(o.cars)), float(o.level), {}, [0, 1, 3][clampi(int(o.quali), 0, 2)]); cup.said = _greeting(cup); save()
+
+## The races of a stage, also to look at before you start it.
+static func races_of(stage: int) -> Array:
+	var s: Dictionary = STAGES[stage]; var list: Array = s.races.duplicate(); var where := tracks(s.on); while list.size() < where.size(): list.push_front([5, false])      # Every city gets its race
+	if s.on == "street": var size := where.size(); where = range(list.size()).map(func(i: int) -> String: return where[(list.size() - 1 - i) % size])      # The first city is where it ends
+	return plan(list, where)
 
 ## Who has raced you before stays in the field, those you fight with first.
 func start_stage(stage: int) -> void:
 	var s: Dictionary = STAGES[stage]; var names := PEOPLE.keys(); names.shuffle(); var main_ones := rivals(career.minds); names.sort_custom(func(a: String, b: String) -> bool: return _rank(a, main_ones) < _rank(b, main_ones)); var minds: Dictionary = career.minds.duplicate(true)
 	for n: String in minds: minds[n].sore = float(minds[n].sore) * 0.7
-	var list: Array = s.races.duplicate(); var where := tracks(s.on); while list.size() < where.size(): list.push_front([5, false])      # Every city gets its race
-	if s.on == "street": var size := where.size(); where = range(list.size()).map(func(i: int) -> String: return where[(list.size() - 1 - i) % size])      # The first city is where it ends
-	career.stage = stage; career.series = make(s.name, list, where, names.slice(0, s.field), s.level, s.kits, minds, s.get("quali", 0)); career.series.stage = stage; career.series.said = _greeting(career.series); save()
+	var field := names.slice(0, s.field); if not s.host in field: field[-1] = s.host
+	career.stage = stage; career.series = make(s.name, races_of(stage), field, s.level, minds, s.get("quali", 0)); career.series.stage = stage; career.series.said = hello(stage); save()
+
+## What you hear before the first race of a stage: from whoever is still angry with you, or from its host.
+func hello(stage: int) -> Dictionary:
+	var old: Array = career.minds.keys().filter(func(n: String) -> bool: return PEOPLE.has(n) and float(career.minds[n].sore) * 0.7 >= Temper.SORE); old.sort_custom(func(a: String, b: String) -> bool: return career.minds[a].sore > career.minds[b].sore)
+	var n: String = old[0] if old else STAGES[stage].host; return {name = n, line = PEOPLE[n].sore if old else PEOPLE[n].hi}
 
 func _rank(n: String, main_ones: Array) -> int: return main_ones.find(n) if n in main_ones else (10 if career.minds.has(n) else 20)
 
@@ -117,18 +130,14 @@ static func colours(s: Dictionary, mine: int) -> Dictionary:
 
 # --- a race of it
 
-## Everybody drives as they do, and what is bent on my kart is still bent. For the qualifying too.
-func equip(s: Dictionary, race: Race) -> void:
+## Everybody drives as they do. For the qualifying too.
+func equip(race: Race) -> void:
 	for r in race.racers:
 		if PEOPLE.has(r.name) and r != race.me: var p: Dictionary = PEOPLE[r.name]; r.talent = p.talent; r.guard = p.guard; r.calm = p.calm
-	if not race.damage: return
-	var sim := race.me.sim
-	for k: String in s.harm: sim.set(k, float(s.harm[k]))
-	for d: Array in s.dents: sim.dents.append(Vector4(d[0], d[1], d[2], d[3]))
 
 ## Before the lights: everyone on the grid is who they are, and remembers. `s` is the season, and the race has its racers already.
 func begin(s: Dictionary, race: Race) -> void:
-	equip(s, race); on = s; _was = s.duplicate(true); _opened = [career.best, career.won.duplicate(), career.top.duplicate(), career.cups]
+	equip(race); on = s; _was = s.duplicate(true); _opened = [career.best, career.won.duplicate(), career.top.duplicate(), career.cups]
 	var angry: Array = s.minds.keys().filter(func(n: String) -> bool: return float(s.minds[n].sore) > 0.1); angry.sort_custom(func(a: String, b: String) -> bool: return s.minds[a].sore > s.minds[b].sore)
 	for r in race.racers:
 		if r.name in angry and r != race.me: race.temper.remember(r, race.me, minf(s.minds[r.name].sore, 9.0 if angry.find(r.name) < 2 else Temper.SORE - 0.05))      # Two at once is plenty
@@ -156,10 +165,6 @@ func score(race: Race) -> bool:
 		var sore: float = float(m.sore) * (0.85 if spite(r.name) > 0.6 else 0.6) * (0.25 if b.paid > 0 else 1.0) + minf(b.hurt, 1.2) * (0.25 if b.paid > 0 else 0.8)
 		m.sore = snappedf(clampf(sore, 0.0, 1.4) if sore > 0.15 else 0.0, 0.01); m.heat = snappedf(float(m.heat) * 0.8 + minf(b.hits + b.by + b.paid * 2, 6) * 0.5 + (1.0 if close else 0.0), 0.01); m.met = int(m.met) + 1; m.ahead = int(m.ahead) + int(list.find(r) > mine); gap[r.name] = [b, close, list.find(r) > mine]
 	on.said = _speaks(on, gap)
-	var sim := race.me.sim; on.harm = {}; on.dents = []
-	if race.damage:
-		for k: String in PARTS: var v := minf(float(sim.get(k)) * 0.85, 0.45); if v > 0.08: on.harm[k] = snappedf(v, 0.01)      # The mechanics do what they can without new parts
-		for d in sim.dents: on.dents.append([snappedf(d.x, 0.01), snappedf(d.y, 0.01), snappedf(d.z, 0.001), snappedf(d.w, 0.01)])
 	career.best = _opened[0]; career.won = _opened[1].duplicate(); career.top = _opened[2].duplicate(); career.cups = _opened[3]; on.prizes = []; var had := prizes()
 	if is_same(on, career.series): _promote()
 	elif over(on) and place(on) == 1: career.cups = int(career.cups) + 1
@@ -169,8 +174,6 @@ func score(race: Race) -> bool:
 	return changed
 
 static func spite(name: String) -> float: return fposmod(hash(name) / 1009.0, 1.0)      # As in Temper
-static func broken(s: Dictionary) -> bool: return not s.harm.is_empty()
-func repair(s: Dictionary) -> void: if s.kits > 0 and broken(s): s.kits -= 1; s.harm = {}; s.dents = []; save()
 
 func _promote() -> void:
 	var s: Dictionary = career.series; career.minds.merge(s.minds, true)
