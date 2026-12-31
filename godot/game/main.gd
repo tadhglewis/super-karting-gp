@@ -772,7 +772,7 @@ func _heard(what: String, more: Dictionary) -> void:
 			var p: int = more.place; hud.big = "P%d" % p; hud.big_for = 3.0; sound.say("finish_%d" % p if p <= 3 else ("finish_last" if p == more.of else "finish_mid"), true)
 		"limits": hud.tell("TRACK LIMITS", "Warning %d of 3" % n, 1); sound.say("limits_%d" % n)
 		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1); sound.say("limits_last")
-		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + str(more.why), true)
+		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", safety = "You hit the safety kart", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + ("contact" if more.why == "safety" else str(more.why)), true)
 		"pit_in": hud.tell("PIT LANE", "It steers itself. " + Hud.plan_words(race.me), 0, 4.5); sound.say("pit_in")
 		"service": if "tyres" in race.me.jobs: sound.say("service")
 		"pit_out": hud.tell("ALL YOURS", "You steer again", 0, 2.0); sound.say("pit_out")
