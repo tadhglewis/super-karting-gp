@@ -76,5 +76,5 @@ func update(delta: float, eye: Vector3) -> void:
 		var high := 0.0; if here: high = clampf(r.view.position.y - race.track.land(b.origin.x, b.origin.z) - KartSim.height(), 0.0, RISE)
 		var bed: Node3D = t.lift.bed; var lie: Vector3 = b.origin; lie.y = race.track.land(b.origin.x, b.origin.z); var base := Basis(b.basis.x, Vector3.UP, b.basis.z); bed.transform = Transform3D(base, lie + Vector3(0, 0.030 + high, 0))
 		for i in 4: var bar: Node3D = t.lift.legs[i]; bar.visible = high > 0.02; bar.transform = Transform3D(base * Basis(Vector3.RIGHT, asin(clampf(high / 0.83, 0.0, 0.9)) * (1.0 if i % 2 else -1.0)), lie + b.basis.x * (0.17 + 0.03 * (i % 2)) * (1.0 if i < 2 else -1.0) + Vector3(0, 0.012 + high * 0.5, 0))
-		var at := int(u * 5.0) if wheels else 0      # One wheel after the other
-		if at != int(t.get("nuts", 0)): t.nuts = at; if at in [1, 2, 3, 4]: gun.emit(r)
+		var many := 4 if r == null or r.who == Racer.REMOTE else r.fresh.size(); var at := int(u * (many + 1)) if wheels else 0      # One wheel after the other
+		if at != int(t.get("nuts", 0)): t.nuts = at; if at >= 1 and at <= many: gun.emit(r)

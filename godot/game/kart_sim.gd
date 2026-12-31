@@ -17,6 +17,7 @@ const RADIUS_R := 0.1395  ## 11 inch rear tyres
 const KF := 95000.0       ## How stiff a front tyre and its hub are together, N/m. The tyre alone is about 150,000
 const KR := 120000.0      ## The rear tyre alone is about 200,000
 const CAPACITY := 8.5     ## Litres of fuel
+const DROPS := 0.35       ## Of the engine's pull with an empty tank: enough to crawl to the pits
 const RPM_MAX := 15900.0
 const CLUTCH := 9300.0     ## Where the clutch stops slipping
 const RPM := [0.0, 2000.0, 4000.0, 6000.0, 8000.0, 9000.0, 10000.0, 11000.0, 11750.0, 13000.0, 14000.0, 15000.0, 15900.0, 17000.0]
@@ -105,6 +106,7 @@ const WARN := 0.6
 const LOOSE := 0.5         ## Bodywork damaged more than this hangs and flaps, and works itself free with speed and kerbs
 const OFF := 0.97          ## and from here it is gone
 var wear_rate := 1.0
+var thirst := 1.0         ## How fast the fuel goes, next to a real kart
 var weather: Weather      ## Rain. Nothing here, or a dry one, is the dry road
 var wets := false         ## Tyres with grooves, for the rain
 var water := 0.0          ## Under the wheels, for the spray and the sound
@@ -264,7 +266,7 @@ func advance(delta: float, steps: int) -> void:
 	var most := most_revs(); var drag := 0.36 * (1.0 - 0.45 * tow)
 	var ground_l := track.land(pos.x, pos.z)
 	# Fuel, and an engine that is damaged or empty
-	var power := (1.0 - 0.6 * engine) if fuel > 0.0 else 0.0
+	var power := (1.0 - 0.6 * engine) * (1.0 if fuel > 0.0 else DROPS)
 	var sf := KF * (0.72 + 0.28 * hot_pressure(0) / 0.92); var sr := KR * (0.72 + 0.28 * hot_pressure(2) / 0.92)
 	var heat := PackedFloat32Array([0, 0, 0, 0]); var rough := 0.0; var kick_sum := 0.0; var axle_torque := 0.0
 	var iv := Vector3(1.0 / 15.0, 1.0 / 19.0, 1.0 / 9.5)   # 1 / inertia: pitch, yaw, roll
@@ -385,7 +387,7 @@ func advance(delta: float, steps: int) -> void:
 	shake = lerpf(shake, rough / steps * 0.25 + kerb * 0.3 * minf(vel.length() * 0.1, 1.0) + bent_axle * 0.5, 0.3)
 	for i in 4: _heat[i] += heat[i]
 	_since += delta; if not by_itself or _tick & 3 == 1: _tyres(_since, _heat); _heat.fill(0.0); _since = 0.0
-	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * wear_rate, 0.0)
+	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * thirst, 0.0)
 
 func _belly(delta: float, m: float) -> void:
 	var tilt := basis.y.y
@@ -508,7 +510,7 @@ func glide(delta: float) -> void:
 	var hold_ := grip * wet * heat_grip((temp[2] + temp[3]) * 0.5 + (30.0 if wets else 0.0)) * wear_grip((wear[2] + wear[3]) * 0.5) * _pressure_grip(2) * G; var side := hold_ * 2.12 * _nose_grip
 	var ask := tan(angle) / (A + B) * v / (1.0 + v * v * 0.0011); ask = clampf(ask, -side / maxf(v, 1.0), side / maxf(v, 1.0)); spin = Vector3(0, lerpf(spin.y, ask, 1.0 - exp(-16.0 * delta)), 0); var lean := v * spin.y      # m/s² to the left
 	# Along the road: engine and clutch as in advance(), brakes, air, slope, and what cornering costs
-	var want := (torque(rpm) * throttle * ((1.0 - 0.6 * engine) if fuel > 0.0 else 0.0) - (1.0 - throttle) * (0.6 + rpm * 0.00016)) if rpm <= most_revs() else -3.0
+	var want := (torque(rpm) * throttle * (1.0 - 0.6 * engine) * (1.0 if fuel > 0.0 else DROPS) - (1.0 - throttle) * (0.6 + rpm * 0.00016)) if rpm <= most_revs() else -3.0
 	if shifting > 0.0: want = 0.0
 	var turning := v / RADIUS_R * r * 9.5493; var hold := lerpf(1800.0, CLUTCH if gear == 1 else 5200.0, minf(throttle * 1.15, 1.0)); var drive := 0.0
 	if turning > hold and turning > 3600.0: rpm = turning; drive = want * r * 0.92
@@ -525,6 +527,6 @@ func glide(delta: float) -> void:
 		_light_heat[i] += (load[i] if i > 1 else m * G * 0.28) * WARMS * (share * share * 0.115 * v + (absf(push) / most * 0.03 * v if i > 1 else 0.0)) * delta
 	_light_t += delta
 	if _light_t > 0.06: _tyres(_light_t, _light_heat); _light_t = 0.0; _light_heat.fill(0.0)
-	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * wear_rate, 0.0)
+	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * thirst, 0.0)
 const SCRUB := 0.24       ## How much of the push to the side holds the kart back
 const WARMS := 1.5        ## Heat and wear against the whole way, over a lap

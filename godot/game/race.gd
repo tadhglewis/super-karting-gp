@@ -32,7 +32,7 @@ var time := 0.0          ## Since the lights went out
 var clock := 0.0         ## In this phase
 var laps := 5
 var gears := false       ## Everyone drives the kart with six gears
-var long := false        ## Tyres and fuel run down fast, and you must stop once
+var long := false        ## Tyres and fuel run down fast, and you must stop once. In a sprint both last, and the pits are for what broke
 var practice := false
 var session := 0         ## The part of the qualifying that is on, 1 to `parts`. 0 in a race. Everybody drives timed laps, and the best one counts
 var parts := 1
@@ -131,10 +131,10 @@ func line_up() -> void:
 		var back := grid_back(r.slot); var side := 1.45 if r.slot % 2 == 0 else -1.45
 		if practice: back = run_up(); side = track.at(track.line, -back) - track.at(track.lane, -back)
 		elif session: back = run_up() + r.slot * minf((track.length - 60.0) / maxf(racers.size(), 1.0), 110.0); side = track.at(track.line, -back) - track.at(track.lane, -back)      # Spread out, so that everyone has a clear lap
-		var s := fposmod(-back, track.length); r.sim.reset(track.place(s, track.at(track.lane, s) + side), track.heading(s)); r.sim.held = true; r.sim.wear_rate = rate(); r.sim.fuel = 6.0 if not long else minf(laps * 0.62 * 0.23 * track.lap * rate(), 7.5)
+		var s := fposmod(-back, track.length); r.sim.reset(track.place(s, track.at(track.lane, s) + side), track.heading(s)); r.sim.held = true; _wearing(r); r.sim.fuel = 6.0 if not long else laps * 0.7 * litres()
 		r.lap = 0; r.done = -back; r.s = s; r.wait = 0.0; r.react = -1.0
 		if r.who == Racer.COMPUTER: _make_ai(r); r.ai.offset = side + track.at(track.lane, s) - track.at(track.line, s); r.ai.want_offset = r.ai.offset
-		r.sim.new_tyres()
+		r.sim.new_tyres(); r.set_at = 0.0; r.told_tyres = false; r.told_fuel = false
 		for i in 4: r.sim.temp[i] = 72.0     # The formation lap warmed them up
 	world.start_lights(0); begin_weather(); guide.ready()
 
@@ -172,8 +172,19 @@ func _alone(r: Racer, delta: float) -> bool:
 ## Nobody races for places: only lap times count.
 func timed() -> bool: return practice or session > 0
 
-## In a long race a set of tyres lasts a bit more than half of it, however short it is.
-func rate() -> float: return clampf(75.0 / (maxf(laps, 1.0) * track.lap), 1.0, 14.0) if long else 1.0
+## In a long race a set of tyres is worn out near the end of it, however short it is, and sooner when you slide. The tank holds enough for all of it, but starts with 70%. test/wear.gd measures both.
+func rate() -> float: return clampf(125.0 / (maxf(laps, 1.0) * (1.3 if gears else 1.0)), 1.0, 25.0) if long else 1.0
+func thirst() -> float: return maxf(7.4 / (maxf(laps, 1.0) * _real_litres()), 1.0) if long else 1.0
+## What one lap takes, within an eighth on every track.
+func litres() -> float: return _real_litres() * thirst()
+func _real_litres() -> float: return track.length * (0.000059 if not gears else 0.000076)
+func _wearing(r: Racer) -> void: r.sim.wear_rate = rate(); r.sim.thirst = thirst()
+
+## Laps still to go, and whether the tyres on the kart get there as they are wearing: past 0.85 they let go.
+func laps_left(r: Racer) -> float: return maxf(laps - r.done / track.length, 0.0)
+func tyres_last(r: Racer) -> bool:
+	var w: float = Array(r.sim.wear).max(); return w * (1.0 + laps_left(r) / maxf((r.done - r.set_at) / track.length, 0.5)) < 0.85
+func fuel_lasts(r: Racer) -> bool: return r.sim.fuel > laps_left(r) * litres()
 
 func go() -> void:
 	world.loose.tidy(); phase = LIGHTS; clock = 0.0; lights_at = LAMP * 5.0 + randf_range(0.7, 1.9); _lamps = 0
@@ -191,7 +202,7 @@ static func grid_back(slot: int) -> float: return 1.9 + floorf(slot / 2.0) * ROW
 func join_late_from(r: Racer) -> void: var done := r.done; join_late(r); r.done = maxf(done, r.done)
 
 func join_late(r: Racer) -> void:
-	r.sim.reset(pits.boxes[r.slot % pits.boxes.size()].origin, 0.0); r.sim.held = true; r.pit = Racer.SERVICE; r.pit_i = pits.box_at[r.slot % pits.boxes.size()]; r.service = 0.5; r.clock = 0.0; r.from_pose = _box_pose(r); r.sim.wear_rate = rate(); r.s = track.locate(r.sim.pos, track.nearest(r.sim.pos.x, r.sim.pos.z)).x; r.done = r.s - track.length; r.jobs = []
+	r.sim.reset(pits.boxes[r.slot % pits.boxes.size()].origin, 0.0); r.sim.held = true; r.pit = Racer.SERVICE; r.pit_i = pits.box_at[r.slot % pits.boxes.size()]; r.service = 0.5; r.clock = 0.0; r.from_pose = _box_pose(r); _wearing(r); r.fresh = []; r.s = track.locate(r.sim.pos, track.nearest(r.sim.pos.x, r.sim.pos.z)).x; r.done = r.s - track.length; r.jobs = []
 
 func lights_out() -> void:
 	if phase != LIGHTS: return
@@ -375,7 +386,8 @@ func _rules(r: Racer, delta: float) -> void:
 			elif r.lap > r.orange_lap + 3: r.orange_lap = r.lap; _fine(r, 10, "orange")
 	if r == me and not timed() and _frame % 10 == 0:
 		if long and r.stops == 0 and r.told_stop != r.lap and not r.wants_pit and laps - r.lap in [3, 1] and r.s > track.length * 0.45 and r.s < track.length * 0.48: r.told_stop = r.lap; said.emit("must_stop", {n = laps - r.lap + 1})
-		if long and r.sim.wear.has(1.0) == false and maxf(r.sim.wear[2], r.sim.wear[3]) > 0.82 and not r.told_tyres: r.told_tyres = true; said.emit("tyres", {})
+		if not r.told_tyres and not r.wants_pit and r.sim.wear.has(1.0) == false and maxf(r.sim.wear[2], r.sim.wear[3]) > 0.75 and laps_left(r) > 1.0 and not tyres_last(r): r.told_tyres = true; said.emit("tyres", {})
+		elif long and not r.told_fuel and not r.wants_pit and r.sim.fuel < 1.5 * litres() and not fuel_lasts(r): r.told_fuel = true; said.emit("fuel", {})
 		if r.lap > 1 and time - _blue_told > 14.0 and not guide.on:
 			for o in racers:
 				var gap := r.done - o.done + track.length
@@ -491,12 +503,14 @@ func _pits(r: Racer, delta: float) -> void:
 			r.feet = Vector2(move_toward(r.feet.x, blip, delta * 7.0), move_toward(r.feet.y, 0.55 if goes > 0.15 else 0.0, delta * 4.5)); s.throttle = r.feet.x; s.brake = r.feet.y; s.rpm = 1800.0; _rev(r, delta)
 			r.clock += delta; var up := minf(minf(r.clock * 1.5, (r.service - r.clock) * 2.0), 1.0); var p := r.from_pose; p.origin.y += 0.32 * smoothstep(0.0, 1.0, maxf(up, 0.0)); s.pos = p.origin; s.basis = p.basis; s.vel = Vector3.ZERO; s.axle = 0.0; s.wheel_l = 0.0
 			if "tyres" in r.jobs:      # One wheel after the other is new
-				for i in 4: if r.clock / r.service > (i + 1) / 5.0 and s.wear[i] + s.puncture[i] > 0.001: s.wets = r.next_wets; s.new_tyre(i)
+				for k in r.fresh.size(): var i := r.fresh[k]; if r.clock / r.service > (k + 1.0) / (r.fresh.size() + 1) and s.wear[i] + s.puncture[i] > 0.001: s.wets = r.next_wets; s.new_tyre(i)
 			if r.clock >= r.service and not _in_the_way(r):
-				if "tyres" in r.jobs: s.wets = r.next_wets; s.new_tyres(); r.told_tyres = false
+				if "tyres" in r.jobs: 
+					s.wets = r.next_wets; for i in r.fresh: s.new_tyre(i)
+					if r.fresh.size() == 4: r.set_at = r.done; r.told_tyres = false
 				if "repairs" in r.jobs: s.repair(); r.orange_lap = -1; r.broke_by = null
-				if "fuel" in r.jobs: s.fuel = minf(maxf(s.fuel, (laps - r.lap + 1.5) * 0.23 * track.lap * rate()), KartSim.CAPACITY)
-				if r.jobs.size() > 0: r.stops += 1
+				if "fuel" in r.jobs: s.fuel = _tank(r); r.told_fuel = false
+				if r.jobs.size() > 0: r.stops += 1      # In a long race the first stop always has a job, so it counts
 				r.pit = Racer.LEAVING; r.clock = 0.0; r.served = true; r.pit_out = true; s.pos = r.from_pose.origin; _way_out(r); if r == me: said.emit("pit_go", {})
 
 ## Into the lane: from here the kart steers itself.
@@ -663,20 +677,35 @@ func s_drive(r: Racer, i: int, speed: float, delta: float) -> void:
 func _box_pose(r: Racer) -> Transform3D:
 	var b := pits.boxes[box_of(r)]; return Transform3D(b.basis, b.origin + Vector3(0, KartSim.height(), 0))
 
+## What the box does, decided when the kart stands in it: only what the kart needs. Tyres stay on unless they burst, are wrong for the weather or won't last to the end.
+## The one stop of a long race always brings a new set and fuel, because that is what it is for.
+const PARTS := ["steering", "bent_axle", "engine", "bumper", "frame", "tail", "pod_l", "pod_r"]
 func _plan(r: Racer) -> void:
-	var s := r.sim; r.jobs = []; var t := 1.0; var worst := maxf(maxf(s.wear[0], s.wear[1]), maxf(s.wear[2], s.wear[3])); var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
-	r.next_wets = weather.pick(time)
-	if long or worst > 0.4 or flat or r.who == Racer.ME or r.next_wets != s.wets: r.jobs.append("tyres"); t += 4.5
-	var broken := s.bumper + (s.pod_l + s.pod_r + s.tail) * 0.5 + s.steering + s.bent_axle + s.frame + s.engine
-	if broken > 0.15 or not s.dents.is_empty(): r.jobs.append("repairs"); t += 1.5 + broken * 1.6
-	var need := (laps - r.lap + 1.5) * 0.23 * track.lap * rate() - s.fuel
-	if long and need > 0.1: r.jobs.append("fuel"); t += minf(0.5 + need * 0.35, 2.5)
+	var s := r.sim; r.jobs = []; r.fresh = []; r.broken = []; r.why = ""; r.next_wets = weather.pick(time); var t := 1.0
+	if r.next_wets != s.wets: r.why = "wet" if r.next_wets else "dry"
+	elif long and r.stops == 0: r.why = "stop"
+	elif not tyres_last(r): r.why = "worn"
+	for i in 4:
+		if r.why: r.fresh.append(i)
+		elif s.puncture[i] > 0.5 or s.cut[i] or s.strain[i] > KartSim.WARN: r.fresh.append(i)
+	if r.fresh: r.jobs.append("tyres"); t += 0.5 + r.fresh.size()
+	if r.fresh and not r.why: r.why = "burst"
+	var hurt := s.bumper + (s.pod_l + s.pod_r + s.tail) * 0.5 + s.steering + s.bent_axle + s.frame + s.engine
+	if hurt > 0.15:
+		r.jobs.append("repairs"); t += 1.5 + hurt * 1.6
+		for p: String in PARTS: if s.get(p) > 0.08: r.broken.append(p)
+		r.broken.sort_custom(func(a: String, b: String) -> bool: return s.get(a) > s.get(b))
+	var need := _tank(r) - s.fuel
+	if long and (need > 0.1 or r.stops == 0): r.jobs.append("fuel"); t += clampf(0.5 + need * 0.35, 0.5, 2.5)
 	r.service = t; r.nuts = 0; r.saved = 0.0
-	if r.who == Racer.COMPUTER: r.service -= randf_range(0.0, 2.4)
+	if r.who == Racer.COMPUTER: r.service = maxf(r.service - randf_range(0.0, 0.6) * r.fresh.size(), 1.0)
+
+## The fuel it leaves with: to the end, and a bit for whoever is heavy on the gas.
+func _tank(r: Racer) -> float: return minf(maxf(r.sim.fuel, laps_left(r) * litres() * 1.2), KartSim.CAPACITY)
 
 ## The wheel nuts: hit the button when the marker is in the green and the stop gets shorter.
 func nut(good: bool) -> void:
-	if me and me.pit == Racer.SERVICE and me.nuts < 4 and "tyres" in me.jobs:
+	if me and me.pit == Racer.SERVICE and me.nuts < me.fresh.size() and "tyres" in me.jobs:
 		me.nuts += 1
 		if good: me.service = maxf(me.service - 0.75, me.clock + 0.2); me.saved += 0.75
 
@@ -736,7 +765,7 @@ func _think(r: Racer, delta: float) -> void:
 		a.skill = SKILL[level] + r.talent + pull + (0.065 if r.hurry > 0.0 else 0.0) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
 		if s.puncture[0] + s.puncture[1] > 0.0 or s.steering > 0.7: a.top = minf(a.top, LIMP)
 		var tired := maxf(s.wear[2], s.wear[3])
-		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.55 + 0.25 * a.nerve or r.lap >= laps - 1 or (racers.size() > pits.boxes.size() and r.lap >= 1 + int(fposmod(r.slot * 0.618, 1.0) * (laps - 1))))) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat): r.wants_pit = true
+		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.40 + 0.25 * a.nerve or s.fuel < 1.4 * litres() or r.lap >= laps - 1 or (racers.size() > pits.boxes.size() and r.lap >= 1 + int(fposmod(r.slot * 0.618, 1.0) * (laps - 1))))) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat): r.wants_pit = true
 		if guide.on and long and r.stops == 0 and laps - r.lap >= 1 and tired > 0.25 and r.slot % 2 == 0: r.wants_pit = true      # A stop costs less while the others go slowly
 		if not r.wants_pit and not weather.dry() and laps - r.lap >= 1 and weather.swap(s.wets, time, laps - r.lap + 1.0 - r.s / track.length, 8.0 if long and r.stops == 0 else STOP + 3.0, a.nerve): r.wants_pit = true
 	if not r.short: a.drive(delta)
@@ -796,15 +825,15 @@ func _dead(r: Racer, delta: float) -> void:
 	if r.dead_for <= 0.0: r.dead_for = 0.0; s.engine = maxf(s.engine, 0.62); rescue(r)      # The marshals push it on its way, and it limps to the pits
 
 func _came_in(r: Racer) -> void:
-	if r == me: said.emit("pit_in", {})
+	if r == me: _plan(r); said.emit("pit_in", {})
 	else: _tell_pits(r)
 
 ## Why a computer driver comes in, for whoever races them.
 func _tell_pits(r: Racer) -> void:
 	if me == null or me.finished or r.who == Racer.REMOTE: return
-	var s := r.sim; var why := "tyre" if s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0 else ("engine" if s.engine > 0.3 else ("steering" if s.steering > 0.3 else ("axle" if s.bent_axle > 0.3 else ("bumper" if s.bumper > 0.5 else "stop"))))
-	if why == "stop" and absf(r.done - me.done) > 90.0: return
-	said.emit("rival_pits", {name = r.name, why = why, mine = r.broke_by == me and why not in ["stop", "tyre"]})
+	var s := r.sim; var why := "tyre" if s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0 else ("engine" if s.engine > 0.3 else ("steering" if s.steering > 0.3 else ("axle" if s.bent_axle > 0.3 else ("bumper" if s.bumper > 0.5 else ("stop" if long and r.stops == 0 else "swap")))))
+	if why in ["stop", "swap"] and absf(r.done - me.done) > 90.0: return
+	said.emit("rival_pits", {name = r.name, why = why, mine = r.broke_by == me and why not in ["stop", "swap", "tyre"]})
 
 var _row: Array[Racer] = []
 func _contacts() -> void:

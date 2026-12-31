@@ -1,0 +1,36 @@
+extends SceneTree
+## godot --headless -s test/wear.gd: what tyres and fuel do in a sprint and in a long race, and what the box changes. TRACK=chicago for another track, GEARS=1 for six gears.
+var bad := 0
+func check(ok: bool, what: String) -> void: print("ok    " if ok else "FAIL  ", what); bad += int(not ok)
+
+func race(laps: int, long: bool, karts: int) -> Race:
+	var t := Track.new(OS.get_environment("TRACK")); var w := World.new(); root.add_child(w); w.track = t; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json"))); w.walls = it.walls; w.boxes = it.boxes
+	for p: Array in it.pit: w.pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
+	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(t, w); r.laps = laps; r.long = long; r.gears = OS.get_environment("GEARS") == "1"; r.level = 3
+	for i in karts: r.add(Racer.COMPUTER, Race.NAMES[i], i + 3, i, i)
+	r.me = r.racers[0]; r.line_up(); r.go(); return r
+
+## What the box would do to a kart like this, halfway through the race.
+func plan(r: Race, how: Callable) -> Racer:
+	var k := r.me; k.sim.repair(); k.sim.new_tyres(); k.stops = 0; k.set_at = 0.0; k.done = r.track.length * r.laps * 0.5; k.sim.fuel = 6.0; how.call(k); r._plan(k); print("      ", Hud.plan_words(k), "  ", snappedf(k.service, 0.1), " s"); return k
+
+func _init() -> void:
+	seed(3); var s := race(3, false, 1); s.damage = false; var none := func(_k: Racer) -> void: pass
+	var k := plan(s, none); check(k.jobs.is_empty(), "sprint, nothing wrong: nothing to do")
+	k = plan(s, func(q: Racer) -> void: q.sim.steering = 0.4; q.sim.bumper = 0.3); check(k.jobs == ["repairs"] and k.broken == ["steering", "bumper"], "sprint, bent steering: repairs, and the tyres stay")
+	k = plan(s, func(q: Racer) -> void: q.sim.puncture[2] = 1.0); check(k.fresh == [2], "sprint, one burst tyre: only that one")
+	k = plan(s, func(q: Racer) -> void: q.sim.wear.fill(0.6)); check(k.fresh.size() == 4 and k.why == "worn", "tyres that won't last: a new set")
+	k = plan(s, func(q: Racer) -> void: q.sim.wear.fill(0.3)); check(k.fresh.is_empty(), "tyres that will: they stay")
+	k = plan(s, func(q: Racer) -> void: q.sim.wets = true); check(k.fresh.size() == 4 and k.why == "dry", "rain tyres on a dry road: a new set"); k.sim.wets = false
+	s.long = true; k = plan(s, none); check(k.jobs == ["tyres", "fuel"] and k.fresh.size() == 4, "the stop of a long race: tyres and fuel")
+	k = plan(s, func(q: Racer) -> void: q.stops = 1; q.sim.fuel = 8.0; q.sim.steering = 0.4); check(k.jobs == ["repairs"], "a second stop, for bent steering: only that")
+	for q: Array in [[3, false], [6, true]]:      # Without a stop, to see how far a set and a tank go
+		var r := race(q[0], q[1], 2); r.damage = false; var full := r.me.sim.fuel; var used := 0.0
+		while r.me.lap <= r.laps and r.time < 700.0:
+			r.step(1.0 / 60)
+			for o in r.racers: o.wants_pit = false; o.sim.fuel = maxf(o.sim.fuel, 0.5) if o != r.me else o.sim.fuel
+			if r.me.sim.fuel < 1.0: r.me.sim.fuel += 4.0; used += 4.0
+		used += full - r.me.sim.fuel; var w: float = Array(r.me.sim.wear).max(); print("      %d laps: worn %.2f, %.1f of %.1f litres" % [r.laps, w, used, full])
+		if q[1]: check(w > 0.5 and w < 1.0, "a set is well worn after a long race"); check(used > full * 1.05 and used < KartSim.CAPACITY, "the fuel at the start isn't enough, a full tank is")
+		else: check(w < 0.1 and used < 1.0, "both last in a sprint")
+	print("%d wrong" % bad); quit(bad)

@@ -154,7 +154,7 @@ const PIT := Color(0.16, 0.52, 1.0)
 ## Whether there is something the pits could do for me.
 func pit_wanted(r: Racer) -> bool:
 	if race.practice and not r.sim.puncture.has(1.0) or r.finished: return false
-	var s := r.sim; return s.puncture.has(1.0) or r.orange_lap >= 0 or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper)) > 0.5 or (race.long and r.stops == 0 and (race.laps - r.lap <= 3 or maxf(s.wear[2], s.wear[3]) > 0.7))
+	var s := r.sim; return s.puncture.has(1.0) or r.orange_lap >= 0 or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper)) > 0.5 or (race.long and r.stops == 0 and race.laps - r.lap <= 3) or r.told_tyres or r.told_fuel
 
 ## The way into the pits: a sign that hangs over the entry and says how far, only while you need it.
 func _to_pits(z: Vector2, k: float, me: Racer) -> void:
@@ -269,7 +269,7 @@ func _kart(c: Vector2, me: Racer, up := false) -> void:
 		if bad > worst + 0.05 and bad > 0.25: worst = bad; words = ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][i] + (" FLAT" if flat else (" GOING" if s.strain[i] > KartSim.WARN else (" HOT" if hot >= (worn - 0.45) * 1.9 else " WORN")))
 	for q: Array in [[s.bumper, "NOSE GONE" if s.bumper >= KartSim.OFF else ("NOSE LOOSE" if s.bumper > KartSim.LOOSE else "NOSE BENT")], [s.steering, "STEERING BENT"], [s.bent_axle, "AXLE BENT"], [s.engine, "ENGINE HURT"], [s.tail * 0.6, "REAR BUMPER GONE" if s.tail >= KartSim.OFF else "REAR BUMPER LOOSE"], [maxf(s.pod_l, s.pod_r) * 0.6, "SIDE POD GONE" if maxf(s.pod_l, s.pod_r) >= KartSim.OFF else "SIDE POD LOOSE"]]: if q[0] > 0.25 and q[0] > worst: worst = q[0]; words = q[1]
 	if words and not (up and note_for > 0.0): var w := _text.get_string_size(words, 0, -1, 15).x + 16; var at := c + Vector2(-52 - w if not up else -46.0, 6 if not up else 76); _box(Rect2(at + Vector2(0, -16), Vector2(w, 23)), GLASS); _put(_text, at + Vector2(8, 1), words, 15, WHITE)
-	if race.long: var f := s.fuel / KartSim.CAPACITY; var low := s.fuel < 0.8; _pen.draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68, 3)), Color(1, 1, 1, 0.22)); _pen.draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68 * f, 3)), RED if low else Color(WHITE, 0.8)); _put(_text, c + Vector2(0, 73), "%.1f L" % s.fuel, 14, WHITE if low else SOFT, 1)
+	if race.long: var f := s.fuel / KartSim.CAPACITY; var low := me.told_fuel; _pen.draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68, 3)), Color(1, 1, 1, 0.22)); _pen.draw_rect(Rect2(c + Vector2(-34, 56), Vector2(68 * f, 3)), RED if low else Color(WHITE, 0.8)); _put(_text, c + Vector2(0, 73), "%.1f L" % s.fuel, 14, WHITE if low else SOFT, 1)
 
 func _speed(c: Vector2, me: Racer) -> void:
 	var r := clampf(me.sim.revs() / me.sim.most_revs(), 0, 1); var w := 190.0; var red := r > 0.9
@@ -279,7 +279,7 @@ func _speed(c: Vector2, me: Racer) -> void:
 	draw_rect(Rect2(c + Vector2(-w * 0.5, 0), Vector2(w, 4)), Color(0, 0, 0, 0.45)); draw_rect(Rect2(c + Vector2(-w * 0.5, 0), Vector2(w * r, 4)), RED if red else WHITE)
 
 func _messages(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
-	var busy := me.pit == Racer.SERVICE and touch; var y := _stack + (166.0 if busy and not up else 0.0); var on := race.phase == Race.LIGHTS; var mid := z.x * 0.5
+	var busy := me.pit == Racer.SERVICE and touch; var y := _stack + (180.0 if busy and not up else 0.0); var on := race.phase == Race.LIGHTS; var mid := z.x * 0.5
 	if on:      # Small lamps that follow the big ones over the track
 		var w := 5 * 17.0 + 15.0; _box(Rect2(mid - w * 0.5, y, w, 26), GLASS, 13)
 		for i in 5: var c := Vector2(mid + (i - 2) * 17.0, y + 13); draw_circle(c, 5.6, Color(1.0, 0.16, 0.10) if i < race._lamps else Color(1, 1, 1, 0.16), true, -1.0, true)
@@ -326,9 +326,37 @@ func _flag(r: Rect2, f: int) -> void:
 static func marker(clock_: float) -> float: return 0.5 + 0.5 * sin(clock_ * 4.6 - PI / 2)
 static func in_green(clock_: float) -> bool: return absf(marker(clock_) - 0.72) < 0.115
 
+const PART := {steering = "steering", bent_axle = "axle", engine = "engine", bumper = "nose", frame = "frame", tail = "rear bumper", pod_l = "side pod", pod_r = "side pod"}
+const WHEEL := ["front left", "front right", "rear left", "rear right"]
+
+## What the box does to this kart, one line each: what, and why. The first word is the job.
+static func plan(r: Racer) -> Array:
+	var list := []; var all := r.fresh.size() == 4
+	if "tyres" in r.jobs: list.append(["4 NEW TYRES" if all else ("NEW TYRE" if r.fresh.size() == 1 else "%d NEW TYRES" % r.fresh.size()), {stop = "", worn = "worn out", wet = "for the rain", dry = "for a dry road", burst = WHEEL[r.fresh[0]] if r.fresh.size() == 1 else "burst"}.get(r.why, "")])
+	if "repairs" in r.jobs:
+		var parts := []; for p: String in r.broken: if PART[p] not in parts: parts.append(PART[p])
+		list.append(["REPAIRS", ", ".join(PackedStringArray(parts)) if parts.size() < 3 else "%s and more" % parts[0]])
+	if "fuel" in r.jobs: list.append(["FUEL", "to the finish"])
+	return list
+
+## The same in a sentence, on the way in.
+static func plan_words(r: Racer) -> String:
+	if r.jobs.is_empty(): return "Nothing needs fixing"
+	var it := PackedStringArray(); for q: Array in plan(r): it.append(str(q[0]).to_lower())
+	var last := it[-1]; it.remove_at(it.size() - 1); var words := last if it.is_empty() else ", ".join(it) + " and " + last
+	return words.left(1).to_upper() + words.substr(1) + ("" if "tyres" in r.jobs else ". Your tyres are fine")
+
+## In the box: how long it still takes, what is being done, and the wheel nuts when there are any.
 func _nuts(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
-	var c := Vector2(z.x * 0.5, (z.y * 0.34 if not up else z.y * 0.5) if not touch or up else 66.0 * _c + 84.0); var w := 420.0 if not touch else 300.0; _box(Rect2(c + Vector2(-w * 0.5 - 20, -84), Vector2(w + 40, 150)), Color(GLASS, 0.8)); _put(_head, c + Vector2(-w * 0.5, -44), "%.1f" % maxf(me.service - me.clock, 0.0), 44, YELLOW); _put(_text, c + Vector2(w * 0.5, -48), "  ".join(PackedStringArray(me.jobs)).to_upper(), 23, WHITE, 2)
-	if "tyres" in me.jobs:
-		draw_rect(Rect2(c + Vector2(-w * 0.5, -22), Vector2(w, 30)), Color(1, 1, 1, 0.18)); draw_rect(Rect2(c + Vector2(-w * 0.5 + w * 0.605, -22), Vector2(w * 0.23, 30)), GREEN); draw_rect(Rect2(c + Vector2(-w * 0.5 + w * marker(me.clock) - 3, -28), Vector2(6, 42)), WHITE)
-		_put(_text, c + Vector2(-w * 0.5, 46), "%s in the green for each wheel" % controls.hint("tap") if not touch else "Tap in the green", 23, WHITE)
-		for i in 4: draw_circle(c + Vector2(w * 0.5 - 12 - (3 - i) * 26, 38), 9, YELLOW if i < me.nuts else Color(1, 1, 1, 0.25))
+	var rows := plan(me); var tyres := "tyres" in me.jobs; if not tyres: rows.append(["", "Your tyres are fine, they stay on"] if rows else ["NOTHING TO FIX", ""])
+	var w := 420.0 if not touch else 300.0; var top := maxf(rows.size() * 24.0, 46.0) + 24.0; var h := top + (74.0 if tyres else 0.0)
+	var c := Vector2(z.x * 0.5, z.y * 0.34 - 84.0 if not touch else (z.y * 0.5 - 84.0 if up else 66.0 * _c)); var l := c.x - w * 0.5; var r := c.x + w * 0.5
+	_box(Rect2(l - 20, c.y, w + 40, h), Color(GLASS, 0.8)); _put(_head, Vector2(l, c.y + top * 0.5 + 16), "%.1f" % maxf(me.service - me.clock, 0.0), 44, YELLOW)
+	var y := c.y + top * 0.5 - rows.size() * 12.0 + 18.0
+	for q: Array in rows:
+		var x := r; if q[1]: x -= _text.get_string_size(q[1], 0, -1, 18).x; _put(_text, Vector2(x, y), q[1], 18, SOFT); x -= 9.0
+		_put(_bold, Vector2(x, y), q[0], 20, WHITE, 2); y += 24.0
+	if not tyres: return
+	y = c.y + top; draw_rect(Rect2(l, y, w, 30), Color(1, 1, 1, 0.18)); draw_rect(Rect2(l + w * 0.605, y, w * 0.23, 30), GREEN); draw_rect(Rect2(l + w * marker(me.clock) - 3, y - 6, 6, 42), WHITE)
+	var many := me.fresh.size(); var hint := "%s in the green" % (controls.hint("tap") if not touch else "Tap"); _put(_text, Vector2(l, y + 60), hint + (" for each wheel" if many > 1 and not touch else ""), 21, WHITE)
+	for i in many: draw_circle(Vector2(r - 12 - (many - 1 - i) * 26, y + 53), 9, YELLOW if i < me.nuts else Color(1, 1, 1, 0.25))
