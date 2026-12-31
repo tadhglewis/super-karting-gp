@@ -5,6 +5,7 @@ extends RefCounted
 ## Whoever judges the race decides three numbers on Race, and everything else follows from those on every device:
 ## `safety_from` when it came out, `safety_at` where it waited beside the track, `safety_in` when the race is on again. That last one is known LAST seconds before.
 ## The engines are held back, a little more than in the pits, so you only have to steer and nobody gets a penalty for it.
+## It is as solid as any kart, only heavier, so a hit shoves it a little and it drives on. Running into it is always the fault of whoever does it.
 
 const SLOW := 15.0         ## m/s, the safety kart and whoever leads
 const CATCH := 25.0        ## m/s, for the others until they are in the line
@@ -13,9 +14,14 @@ const LEAST := 20.0        ## Seconds it stays at least, and at most
 const MOST := 48.0
 const GAP := 6.5           ## Metres from kart to kart
 const LOOK := 60.0         ## Metres ahead that count
+const HEAVY := 4.0         ## Times a kart, for whoever hits it. So it stays on its way, and at the same place on every screen
+const PACE := 0.90         ## Of the speed of a corner. It has to stay ahead of them when it leaves
+const ROOM := 3.4          ## Metres from the way they drive to where it stops, if there is such a place near
+const FAULT := 2.0         ## m/s. Harder than this is a crash and not a touch
+const FINE := 5            ## Seconds for that, and for how long the next hit still belongs to the same crash
 
 var race: Race
-var car: Racer             ## Not one of the racers: it has no place, and nothing can hit it
+var car: Racer             ## Not one of the racers: it has no place
 var on := false            ## It is out, and nobody may pass
 var _seen_from := 0.0
 var _seen_in := 0.0
@@ -24,12 +30,17 @@ var _lamps: Array[MeshInstance3D] = []
 var _glows: Array[ShaderMaterial] = []
 var _amber: Array[StandardMaterial3D] = []
 var _gone := true
+var _through := {}         ## Karts that were in the same place when it came, or when they came back themselves. Nothing touches until they are apart
+var _fined := {}           ## Racer: when they last ran into it
+var _side := 1.0           ## The edge it stops at in the end: 1 left, -1 right
+var _stop := 0.0           ## and where along the lap
+var _parked := false
 
 func _init(r: Race) -> void: race = r
 
 func clear() -> void:
 	if car: car.view.queue_free(); car = null
-	_lamps.clear(); _glows.clear(); _amber.clear(); _slow.clear(); on = false; _seen_from = 0.0; _seen_in = 0.0; _gone = true
+	_lamps.clear(); _glows.clear(); _amber.clear(); _slow.clear(); _through.clear(); _fined.clear(); on = false; _seen_from = 0.0; _seen_in = 0.0; _gone = true
 	race.safety_from = 0.0; race.safety_at = 0.0; race.safety_in = 0.0
 
 ## Built before the start, so that nothing stops when it comes.
@@ -37,7 +48,7 @@ func ready() -> void:
 	if car or not race.safety or race.timed() or race.laps < 4 or race.racers.size() < 3: return
 	car = Racer.new(); car.name = "Safety kart"; car.who = Racer.COMPUTER; car.slot = 90; car.pit = Racer.TRACK
 	car.sim = KartSim.new(); car.sim.track = race.track; car.sim.weather = race.weather; car.sim.bursts = false
-	car.ai = AiDriver.new(car.sim, 0.80); car.view = KartView.new(); race.add_child(car.view); car.view.setup(2, 0, 0)
+	car.ai = AiDriver.new(car.sim, PACE); car.view = KartView.new(); race.add_child(car.view); car.view.setup(2, 0, 0)
 	var v := car.view; var amber := Color(0.98, 0.50, 0.01); var ink := Color(0.02, 0.02, 0.022)
 	v.paint.set_shader_parameter("one", amber); v.paint.set_shader_parameter("two", ink); v.paint.set_shader_parameter("three", ink); v.suit.set_shader_parameter("one", amber); v.suit.set_shader_parameter("two", ink); v.shell.set_shader_parameter("one", Color(0.92, 0.92, 0.90)); v.shell.set_shader_parameter("two", amber)
 	_board(v); v.visible = false
@@ -62,6 +73,9 @@ func _board(v: KartView) -> void:
 
 ## Metres from a to b along the lap, 0 to a lap.
 func _on(a: float, b: float) -> float: return fposmod(b - a, race.track.length)
+
+## Nothing of it is on the track.
+func gone() -> bool: return car == null or _gone
 
 func leader() -> Racer:
 	var best: Racer = null
@@ -89,9 +103,12 @@ func _judge(delta: float) -> void:
 func call_out() -> bool:
 	var first := leader(); var fewest := race.laps - (2 if race.laps < 8 else 3)
 	if car == null or race.phase != Race.GREEN or race.safety_from > 0.0 or first == null or first.lap < 1 or first.lap > fewest: return false      # Nor when there is nobody to line up
-	# It waits at the edge, far enough ahead of the leader to be round a corner, and never where someone stands
-	var at := first.s + 150.0
-	for q in 4: if race.racers.any(func(r: Racer) -> bool: return r.sim.speed() < 6.0 and absf(angle_difference(r.s / race.track.length * TAU, at / race.track.length * TAU)) * race.track.length / TAU < 25.0): at += 35.0
+	# It waits at the edge, far enough ahead of the leader to be round a corner, and where nobody stands or is about to come past
+	var at := first.s + 150.0; var most := -1.0
+	for q in 7:
+		var here := first.s + 150.0 + q * 35.0; var room := 60.0
+		for r in race.racers: if not r.out and r.pit == Racer.TRACK: room = minf(room, minf(_on(r.s, here), _on(here, r.s) + 35.0))
+		if room > most: most = room; at = here
 	race.safety_at = fposmod(at, race.track.length); race.safety_from = race.time; return true
 
 ## Everybody who races is in the line behind it.
@@ -118,12 +135,41 @@ func step(delta: float) -> void:
 		for r in race.racers: if r.who != Racer.REMOTE and r.pit == Racer.TRACK: r.sim.limit = cap(r)
 
 func _comes() -> void:
-	on = true; _gone = false; var t := race.track; var s := race.safety_at; var line := t.at(t.line, s); var l := t.at(t.half_l, s) - 0.9; var r := -t.at(t.half_r, s) + 0.9
-	car.lat = l if l - line > line - r else r; car.sim.reset(t.place(s, car.lat), t.heading(s)); car.sim.held = true; car.sim.wets = race.weather.pick(0.0) if race.weather else false; car.s = s; car.done = 0.0; car.ai.offset = car.lat - line; car.ai.want_offset = car.ai.offset; car.view.visible = true
+	on = true; _gone = false; var t := race.track; var s := race.safety_at; var first := leader(); var going := false
+	if first and race.time - race.safety_from > 3.0: var ahead := fposmod(first.done + 16.0, t.length); if _on(s, ahead) < t.length * 0.5: s = ahead; going = true      # A latecomer sees it where it has got to since
+	var line := t.at(t.line, s); var l := t.at(t.half_l, s) - 0.9; var r := -t.at(t.half_r, s) + 0.9
+	car.lat = line if going else l if l - line > line - r else r; car.sim.reset(t.place(s, car.lat), t.heading(s)); car.sim.held = not going; car.sim.wets = race.weather.pick(0.0) if race.weather else false; car.s = s; car.done = 0.0; car.ai.offset = car.lat - line; car.ai.want_offset = car.ai.offset; car.ai.hold = false; car.view.visible = true; car.stuck = 0.0; _apart()
+	if going: car.sim.vel = car.sim.forward() * minf(SLOW, first.sim.speed()); car.sim.axle = car.sim.speed() / KartSim.RADIUS_R; car.sim.settle()
 	car.set_meta("was", Transform3D(car.sim.basis, car.sim.pos)); race.said.emit("safety", {})
 
+## Where it leaves the road to the others: the next place with ROOM between the edge and the way they drive, or else the one with the most.
+func _park() -> void:
+	var t := race.track; var best := -1.0; var v := car.sim.speed(); var from := ceilf((car.s + v * v * 0.1 + 12.0) / 5.0) * 5.0; car.ai.hold = true; _parked = false
+	for k in 34:
+		var s := from + k * 5.0
+		for side: float in [1.0, -1.0]:
+			var room := ROOM; for x: float in [-25.0, -15.0, -8.0, 0.0, 8.0]: room = minf(room, (t.at(t.half_l, s + x) - 0.8 - t.at(t.line, s + x)) if side > 0.0 else (t.at(t.half_r, s + x) - 0.8 + t.at(t.line, s + x)))
+			if room > best + 0.1: best = room; _stop = fposmod(s, t.length); _side = side
+
+## Whoever is on top of it now can't be hit until they are apart.
+func _apart() -> void: for r in race.racers: _through[r] = true
+
+## Whether this kart can touch it now. Runs every step, for each kart.
+func touches(r: Racer) -> bool:
+	if gone(): return false
+	var d := r.sim.pos - car.sim.pos
+	if absf(d.x) > 2.6 or absf(d.z) > 2.6: _through.erase(r); return false
+	if r.pit != Racer.TRACK or r.ghost > 0.0 or r.out: _through[r] = true
+	return not _through.has(r)
+
+## Someone hit it. `way` points from them to it. No fault of theirs if they stood in its way, or somebody pushed them into it.
+func struck(r: Racer, into: float, way: Vector3) -> void:
+	if into < FAULT or race.phase != Race.GREEN or r.who == Racer.REMOTE or r.finished or r.fresh_hit > 0.0 or r.sim.vel.dot(way) <= -car.sim.vel.dot(way): return
+	var again: bool = race.time - float(_fined.get(r, -99.0)) < FINE; _fined[r] = race.time
+	if not again: race._fine(r, FINE, "safety")
+
 func _green() -> void:
-	on = false
+	on = false; _park()
 	for r in race.racers: if r.who != Racer.REMOTE and r.pit == Racer.TRACK: r.sim.limit = 0.0
 	if race.phase == Race.GREEN: race.flag_me = 1; race.flag_for = 4.0; race.said.emit("safety_green", {})
 
@@ -132,17 +178,33 @@ func _drive(delta: float) -> void:
 	if s.held:
 		if back < 55.0 or race.time - race.safety_from > 20.0: s.held = false
 		else: s.advance(delta, 2); return
-	if not on:      # It lets everyone past at the edge, and leaves when nobody looks
-		var line := t.at(t.line, car.s); var l := t.at(t.half_l, car.s) - 0.8; var r := -t.at(t.half_r, car.s) + 0.8; a.want_offset = (l if l - line > line - r else r) - line; a.top = 7.0
+	if not on:      # It stops at the edge, lets everyone past, and leaves when nobody looks
+		var left := _on(car.s, _stop); if left > t.length * 0.5: left = 0.0
+		var line := t.at(t.line, car.s); var edge := (t.at(t.half_l, car.s) - 0.8) * maxf(_side, 0.0) - (t.at(t.half_r, car.s) - 0.8) * maxf(-_side, 0.0)
+		a.hold_lat = lerpf(edge, line, smoothstep(10.0, 55.0, left)); a.hold_speed = minf(sqrt(2.0 * 5.0 * maxf(left - 1.0, 0.0)), t.at(t.pace(s.gears), car.s + 5.0) * PACE)
+		if left < 1.5: _parked = true
 		if race.time - race.safety_in > 6.0 and (race.me == null or race.me.sim.pos.distance_to(s.pos) > 70.0) or race.time - race.safety_in > 25.0: _gone = true; car.view.visible = false; return
 	elif last: a.want_offset = 0.0; a.top = 99.0      # Off it goes, so that the leader has a free road
 	else: a.want_offset = 0.0; a.top = SLOW if back < 18.0 else (12.0 if back < 40.0 else 6.5)
+	if on: _round()
 	a.drive(delta)
 	if s.speed() > 8.0 and s.can_glide(): s.glide(delta)
 	else: s.advance(delta, 2)
-	if s.speed() < 1.0 or absf(car.lat) > 9.0: car.stuck += delta
+	if s.speed() < 1.0 and not _parked or absf(car.lat) > 9.0: car.stuck += delta
 	else: car.stuck = 0.0
-	if car.stuck > 3.0: car.stuck = 0.0; s.reset(t.place(car.s, t.at(t.line, car.s)), t.heading(car.s)); a.offset = 0.0
+	if car.stuck > 3.0: car.stuck = 0.0; s.reset(t.place(car.s, t.at(t.line, car.s)), t.heading(car.s)); a.offset = 0.0; _apart()
+
+## It drives round whoever stands in its way, and doesn't move over onto someone next to it.
+func _round() -> void:
+	var a := car.ai; var t := race.track; var v := car.sim.speed(); var near := 8.0 + v * 1.3; var best: Racer = null
+	for r in race.racers:
+		if r.out or r.pit != Racer.TRACK: continue
+		var d := _on(car.s - 2.5, r.s) - 2.5      # Counts from just behind it
+		if d < 2.5 and absf(r.lat - car.lat) > 1.0 and absf(r.lat - car.lat) < 3.0: a.want_offset = a.offset
+		if d < near and r.sim.speed() < maxf(v - 1.0, 4.0) and absf(r.lat - t.at(t.line, r.s)) < 1.7: near = d; best = r
+	if best == null: return
+	var l := t.at(t.half_l, best.s) - 0.75 - best.lat; var r := best.lat + t.at(t.half_r, best.s) - 0.75
+	a.want_offset = best.lat + (1.7 if l > r else -1.7) - t.at(t.line, best.s); a.top = minf(a.top, 9.0 if maxf(l, r) > 1.5 else 4.0)
 
 ## As fast as this kart may go now: up to whoever is ahead of it, and no further.
 func cap(r: Racer) -> float:

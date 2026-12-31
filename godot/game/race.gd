@@ -719,11 +719,11 @@ func _think(r: Racer, delta: float) -> void:
 		var aside := 1.45 if not gears else 1.80
 		var mood := temper.think(r, delta * every); var foe: Racer = temper.mind(r).at if temper._minds.has(r) else null
 		var s0 := r.s; var round_ := track.length
-		for o in racers:
+		for o in racers if guide.gone() else racers + ([guide.car] as Array[Racer]):
 			var d := o.s - s0; if d > round_ * 0.5: d -= round_
 			elif d < -round_ * 0.5: d += round_
 			if d < -11.0 or d > 60.0 or o == r or o.ghost > 0.0 or o.pit != Racer.TRACK: continue
-			if d < -1.8 and -d < back: back = -d; hunter = o
+			if d < -1.8 and -d < back and o != guide.car: back = -d; hunter = o
 			var x := o.lat - r.lat
 			if absf(d) < 2.3:   # Side by side: leave each other room
 				if x > 0.0: left = minf(left, o.lat - (mood.room if o == foe else aside))
@@ -851,37 +851,45 @@ func _contacts() -> void:
 		for k in range(i + 1, n_):
 			if xs[k] - ax > 2.6: break
 			if absf(zs[k] - az) > 2.6: continue
-			var b := _row[k]; var gap := b.sim.pos - a.sim.pos
-			if gap.length_squared() > 4.6 or b.pit != Racer.TRACK or b.ghost > 0.0: continue
-			var az_ := a.sim.basis.z; var bz_ := b.sim.basis.z; var turned := az_.dot(bz_)      # Next to each other or in line, with air between them: the circles can't touch
-			if absf(gap.dot(a.sim.basis.x)) > RADIUS * 2.0 + 0.46 * absf(bz_.dot(a.sim.basis.x)) or absf(gap.dot(az_)) > RADIUS * 2.0 + 0.46 + 0.46 * absf(turned): continue
-			var deep := 0.0; var n := Vector3.ZERO; var at := Vector3.ZERO
-			for ca: float in CIRCLES: for cb: float in CIRCLES:
-				var p := a.sim.pos + a.sim.basis.z * ca; var q := b.sim.pos + b.sim.basis.z * cb; var d := q - p; d.y = 0.0; var l := d.length()
-				if l < RADIUS * 2.0 and RADIUS * 2.0 - l > deep and l > 0.001: deep = RADIUS * 2.0 - l; n = d / l; at = (p + q) * 0.5
-			if deep <= 0.0: continue
-			a.whole_for = maxf(a.whole_for, 0.5); b.whole_for = maxf(b.whole_for, 0.5)
-			var fa := a.who == Racer.REMOTE; var fb := b.who == Racer.REMOTE; var share := 0.5
-			if not fa: a.sim.pos -= n * deep * share
-			if not fb: b.sim.pos += n * deep * share
-			var ra := at - a.sim.pos; var rb := at - b.sim.pos; ra.y = 0.0; rb.y = 0.0; var v := (b.sim.vel + b.sim.spin.cross(rb)) - (a.sim.vel + a.sim.spin.cross(ra)); var into := -v.dot(n)
-			if into <= 0.0: continue
-			var na := ra.cross(n); var nb := rb.cross(n); var m := 1.0 / (1.0 / a.sim.mass() + 1.0 / b.sim.mass() + (na.y * na.y + nb.y * nb.y) / 26.0); var j := n * into * 1.18 * m; var slip := v + n * into; slip.y = 0.0
-			if slip.length() > 0.1: j -= slip.normalized() * minf(into * m * 0.18, slip.length() * m * 0.3)
-			if not fa: a.sim.vel -= j / a.sim.mass(); a.sim.spin.y -= ra.cross(j).y / 26.0
-			if not fb: b.sim.vel += j / b.sim.mass(); b.sim.spin.y += rb.cross(j).y / 26.0
-			if fa != fb and touched.is_valid(): touched.call(b if fa else a, a if fa else b, -j if fa else j, at, n * deep * (-share if fa else share))
-			if a == me or b == me: _contacts_felt += j.length() / me.sim.mass()
-			if into > 0.7:
-				hit.emit(at, into, 4, a == me or b == me)
-				if damage:
-					if not fa: a.sim.hurt(a.sim.basis.inverse() * n, into * 0.62)
-					else: a.sim.dent(a.sim.basis.inverse() * n, into * 0.62)
-					if not fb: b.sim.hurt(b.sim.basis.inverse() * -n, into * 0.62)
-					else: b.sim.dent(b.sim.basis.inverse() * -n, into * 0.62)
-			# Who ran into whom: the one behind who came in faster
-			if into > 2.0 and phase == GREEN:
-				var behind := a if a.done < b.done else b; var front := b if behind == a else a
-				if behind.sim.speed() > front.sim.speed(): front.hit_by = behind; front.fresh_hit = 1.8
-				if front == me: said.emit("bumped", {})
-				if behind.sim.speed() > front.sim.speed(): temper.struck(behind, front, into); if damage: _breaks(front, behind, into)
+			var b := _row[k]
+			if b.pit == Racer.TRACK and b.ghost <= 0.0: _meet(a, b)
+	for r in racers: if guide.touches(r): _meet(r, guide.car)
+
+## Two karts, and whether they touch. `b` can be the safety kart, which is heavier and gives way to nobody.
+func _meet(a: Racer, b: Racer) -> void:
+	var gap := b.sim.pos - a.sim.pos
+	if gap.length_squared() > 4.6: return
+	var az_ := a.sim.basis.z; var bz_ := b.sim.basis.z; var turned := az_.dot(bz_)      # Next to each other or in line, with air between them: the circles can't touch
+	if absf(gap.dot(a.sim.basis.x)) > RADIUS * 2.0 + 0.46 * absf(bz_.dot(a.sim.basis.x)) or absf(gap.dot(az_)) > RADIUS * 2.0 + 0.46 + 0.46 * absf(turned): return
+	var deep := 0.0; var n := Vector3.ZERO; var at := Vector3.ZERO
+	for ca: float in CIRCLES: for cb: float in CIRCLES:
+		var p := a.sim.pos + a.sim.basis.z * ca; var q := b.sim.pos + b.sim.basis.z * cb; var d := q - p; d.y = 0.0; var l := d.length()
+		if l < RADIUS * 2.0 and RADIUS * 2.0 - l > deep and l > 0.001: deep = RADIUS * 2.0 - l; n = d / l; at = (p + q) * 0.5
+	if deep <= 0.0: return
+	a.whole_for = maxf(a.whole_for, 0.5); b.whole_for = maxf(b.whole_for, 0.5)
+	var fa := a.who == Racer.REMOTE; var fb := b.who == Racer.REMOTE; var car := b == guide.car; var heavy := Safety.HEAVY if car else 1.0; var share := 1.0 if car else 0.5
+	if not fa: a.sim.pos -= n * deep * share
+	if not fb and not car: b.sim.pos += n * deep * share
+	var ra := at - a.sim.pos; var rb := at - b.sim.pos; ra.y = 0.0; rb.y = 0.0; var v := (b.sim.vel + b.sim.spin.cross(rb)) - (a.sim.vel + a.sim.spin.cross(ra)); var into := -v.dot(n)
+	if into <= 0.0: return
+	var na := ra.cross(n); var nb := rb.cross(n); var m := 1.0 / (1.0 / a.sim.mass() + 1.0 / (b.sim.mass() * heavy) + (na.y * na.y + nb.y * nb.y / heavy) / 26.0); var j := n * into * 1.18 * m; var slip := v + n * into; slip.y = 0.0
+	if slip.length() > 0.1: j -= slip.normalized() * minf(into * m * 0.18, slip.length() * m * 0.3)
+	if car: guide.struck(a, into, n)
+	if not fa: a.sim.vel -= j / a.sim.mass(); a.sim.spin.y -= ra.cross(j).y / 26.0
+	if not fb: b.sim.vel += j / (b.sim.mass() * heavy); b.sim.spin.y += rb.cross(j).y / (26.0 * heavy)
+	if fa != fb and not car and touched.is_valid(): touched.call(b if fa else a, a if fa else b, -j if fa else j, at, n * deep * (-share if fa else share))
+	if a == me or b == me: _contacts_felt += j.length() / me.sim.mass()
+	if into > 0.7:
+		hit.emit(at, into, 4, a == me or b == me)
+		if damage:
+			if not fa: a.sim.hurt(a.sim.basis.inverse() * n, into * 0.62)
+			else: a.sim.dent(a.sim.basis.inverse() * n, into * 0.62)
+			if car: pass      # It always gets home
+			elif not fb: b.sim.hurt(b.sim.basis.inverse() * -n, into * 0.62)
+			else: b.sim.dent(b.sim.basis.inverse() * -n, into * 0.62)
+	# Who ran into whom: the one behind who came in faster
+	if into > 2.0 and phase == GREEN and not car:
+		var behind := a if a.done < b.done else b; var front := b if behind == a else a
+		if behind.sim.speed() > front.sim.speed(): front.hit_by = behind; front.fresh_hit = 1.8
+		if front == me: said.emit("bumped", {})
+		if behind.sim.speed() > front.sim.speed(): temper.struck(behind, front, into); if damage: _breaks(front, behind, into)
