@@ -110,7 +110,7 @@ func _sky(r: Rect2, me: Racer) -> void:
 ## Whether the little kart has something to say.
 func _trouble(s: KartSim) -> bool:
 	if maxf(maxf(s.bumper, s.steering), maxf(s.bent_axle, s.engine)) > 0.25: return true
-	for i in 4: if s.wear[i] > 0.58 or s.temp[i] > 101.5 or s.puncture[i] > 0.5 or s.strain[i] > KartSim.WARN: return true
+	for i in 4: if s.wear[i] > 0.58 or s.temp[i] > KartSim.HOT or s.puncture[i] > 0.5 or s.strain[i] > KartSim.WARN: return true
 	return false
 
 ## Place, lap and time in one line.
@@ -292,14 +292,14 @@ static func plan(r: Racer) -> Array:
 
 ## The same in a sentence, on the way in.
 static func plan_words(r: Racer) -> String:
-	if r.jobs.is_empty(): return "Nothing needs fixing"
+	if r.jobs.is_empty(): return "Nothing needs fixing" if not r.came_hot else "Nothing to fix. Hot tyres cool down"
 	var it := PackedStringArray(); for q: Array in plan(r): it.append(str(q[0]).to_lower())
 	var last := it[-1]; it.remove_at(it.size() - 1); var words := last if it.is_empty() else ", ".join(it) + " and " + last
-	return words.left(1).to_upper() + words.substr(1) + ("" if "tyres" in r.jobs else ". Your tyres are fine")
+	return words.left(1).to_upper() + words.substr(1) + ("" if "tyres" in r.jobs else ". Your tyres are fine" if not r.came_hot else ". Hot tyres cool down")
 
 ## In the box: how long it still takes, what is being done, and the wheel nuts when there are any.
 func _nuts(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
-	var rows := plan(me); var tyres := "tyres" in me.jobs; if not tyres: rows.append(["", "Your tyres are fine, they stay on"] if rows else ["NOTHING TO FIX", ""])
+	var rows := plan(me); var tyres := "tyres" in me.jobs; if not tyres: rows.append(["", "Your tyres are fine, they stay on" if not me.came_hot else "Hot tyres cool by themselves"] if rows else ["NOTHING TO FIX", "" if not me.came_hot else "hot tyres cool down"])
 	var w := 420.0 if not touch else 300.0; var top := maxf(rows.size() * 24.0, 46.0) + 24.0; var h := top + (74.0 if tyres else 0.0)
 	var c := Vector2(z.x * 0.5, z.y * 0.34 - 84.0 if not touch else (z.y * 0.5 - 84.0 if up else 66.0 * _c)); var l := c.x - w * 0.5; var r := c.x + w * 0.5
 	_box(Rect2(l - 20, c.y, w + 40, h), Color(GLASS, 0.8)); _put(_head, Vector2(l, c.y + top * 0.5 + 16), "%.1f" % maxf(me.service - me.clock, 0.0), 44, YELLOW)
