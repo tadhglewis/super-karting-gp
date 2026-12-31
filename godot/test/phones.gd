@@ -24,7 +24,10 @@ func _go() -> void:
 				"garage": main._garage_page()
 				"settings": main._settings_page()
 				"help": main._help_page()
-				"campaign": main.season.career = {stage = 0, best = 1, won = [0], top = [0], cups = 0, minds = {}, series = {}}; main.season.cup = {}; main.seasons.campaign()
+				"fresh", "campaign", "locked":
+					main.season.career = {stage = 0, best = 0 if p == "fresh" else 1, won = [] if p == "fresh" else [0], top = [] if p == "fresh" else [0], cups = 0, minds = {}, series = {}}; main.season.cup = {}; main.seasons.campaign()
+					if p == "locked": main.seasons._cup_page(2)
+				"sure": main.seasons._sure(1)
 				"cup": main.seasons.cup()
 				"won": main.season.career.top = [0, 1, 2]; main.season.career.won = [0, 1]; main.season.career.cups = 1; main.opt.livery = 12; main.opt.helmet = 1; main.opt.plate = 2; main._garage_page(); main.show_kart.colour(12, 0, 79); main.show_kart.trophies(1, 2)
 				"grid", "table", "end", "after":
@@ -32,8 +35,8 @@ func _go() -> void:
 					s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].hi}; var o: Array = [["Marge Overtaker", "", "Slick Ricky"], ["Nonna Turbo", "", "Marge Overtaker"], ["", "Nonna Turbo", "Marge Overtaker"]]
 					for i in {grid = 0, table = 2, end = 3, after = 1}[p]: s.results.append({order = o[i] + (s.field + [""]).filter(func(q: String) -> bool: return q not in o[i]), fast = ""})
 					if p == "end": s.prizes = [0, 1]
-					if p == "table": s.harm = {steering = 0.3, bumper = 0.4}; s.minds = {"Marge Overtaker": {sore = 1.0, heat = 3.0, met = 2, ahead = 1}, "Slick Ricky": {sore = 0.7, heat = 2.0, met = 2, ahead = 1}}; s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].sore}
-					if p == "after": main.seasons._go(s); for i in main.race.racers.size(): var r: Racer = main.race.racers[i]; r.finished = true; r.time = 180.0 + absi(i - 3) * 1.7; r.best_lap = 58.2 + i; main.race._sort()
+					if p == "table": s.minds = {"Marge Overtaker": {sore = 1.0, heat = 3.0, met = 2, ahead = 1}, "Slick Ricky": {sore = 0.7, heat = 2.0, met = 2, ahead = 1}}; s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].sore}
+					if p == "after": await main.seasons._go(s); for i in main.race.racers.size(): var r: Racer = main.race.racers[i]; r.finished = true; r.time = 180.0 + absi(i - 3) * 1.7; r.best_lap = 58.2 + i; main.race._sort()
 					if p == "after": main._result_page()
 					else: main.seasons.table(s)
 				"wait": main._wait_page("Opening a room…")

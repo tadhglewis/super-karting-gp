@@ -16,11 +16,12 @@ const HOLD := 0.42         ## Seconds until a held arrow goes on by itself
 const CARD := Vector2(116, 92)
 const FILL := Color(1, 1, 1, 0.085)
 const GROUND := Color(0.02, 0.022, 0.026)
+const ANGRY := Color(1.0, 0.42, 0.34)
 
 ## Something on a page.
 class Item extends RefCounted:
 	var menu: Menu
-	var kind := ""             ## button, words, head, space, entry, lineup, or one with a value: toggle, choice, slide, steps, paint, maps
+	var kind := ""             ## button, words, head, space, entry, lineup, rounds, goal, or one with a value: toggle, choice, slide, steps, paint, maps, cups
 	var text := "":
 		set(t): if t != text: text = t; if menu: menu._dirty = true
 	var visible := true:
@@ -42,7 +43,7 @@ class Item extends RefCounted:
 	var goal := NAN            ## Where an arrow, a wheel or your choice wants them
 	var place := 0
 	var more := ""
-	func valued() -> bool: return kind in ["toggle", "choice", "slide", "steps", "paint", "maps"]
+	func valued() -> bool: return kind in ["toggle", "choice", "slide", "steps", "paint", "maps", "cups"]
 	func picks() -> bool: return visible and (kind == "button" or valued())
 
 var main: Node
@@ -133,11 +134,21 @@ func paints(text: String, names: Array, colours: Array, now: int, change: Callab
 func maps(names: Array, ids: Array, now: int, change: Callable) -> Item: var i := option("Track", names, now, change); i.kind = "maps"; i.ids = ids; i.slid = -1.0; return i
 
 func words(t: String, c := Color(0.80, 0.80, 0.78), s := 16.0) -> Item: var i := _add("words", t); i.colour = c; i.size = s; return i
-func head(t: String) -> void: _add("head", t)
+func head(t: String, right := "") -> void: _add("head", t).more = right
 func space(h := 6.0) -> void: _add("space", "").size = h
 
 ## One line of a table.
 func entry(place: int, who: String, t: String, mine: bool) -> void: var i := _add("entry", who); i.place = place; i.more = t; i.main_one = mine
+
+## One line of the points: what the last race gave, all of them, and whether they are angry with you.
+func points(place: int, who: String, last: String, total: int, angry: bool, mine: bool) -> void: entry(place, who, str(total), mine); _items[-1].sub = last; _items[-1].over = angry
+
+## The cups of the campaign beside each other, to look at one: {name, said, state}, and state is won, top, on, open or locked.
+func cups(them: Array, now: int, change: Callable) -> Item: var i := option("Cup", them.map(func(e: Dictionary) -> String: return e.name), now, change); i.kind = "cups"; i.ids = them; return i
+## The races of a season as cards with their maps: {track, said, state}, and state is done, next or later. Only to look at.
+func rounds(them: Array) -> void: _add("rounds", "").ids = them
+## What a place in the table brings, with a tick once you have it.
+func goal(place: String, t: String, got: bool) -> void: var i := _add("goal", t); i.sub = place; i.main_one = got
 
 ## The people in the room: the number and colours of their kart, their name, and what they are doing. people is what Lineup makes.
 func lineup(people: Array) -> void: var i := _add("lineup", ""); i.ids = people; i.values = people.map(func(e: Dictionary) -> String: return e.name)
@@ -172,7 +183,7 @@ func focus(at: Item = null) -> void:
 	elif _on: var all := _all(); var same := all.filter(func(i: Item) -> bool: return i.text == _on.text and i.kind == _on.kind); _on = same[0] if same else null
 	if _on == null: var all := _all(); var first := all.filter(func(i: Item) -> bool: return i.main_one); _on = first[0] if first else (all[0] if all else null)
 	fit()
-	if at == null and _shown == 0.0: for i in _items: if i.kind == "entry" and i.main_one: _show(i)      # Your own line in a long table
+	if at == null and _shown == 0.0 and page != "season": for i in _items: if i.kind == "entry" and i.main_one: _show(i)      # Your own line in a long table
 
 func find(text: String) -> Item:
 	for i in _all(): if i.text.begins_with(text): return i
@@ -233,7 +244,7 @@ func _lay() -> void:
 		var i: Item = seen[k]
 		if i.kind == "entry":      # A table goes in two halves when it would not fit under each other
 			var n := 0; while k + n < seen.size() and seen[k + n].kind == "entry": n += 1
-			var h := 30.0 * _u; var two: bool = not _up and w > 380.0 * _u and n > 4 and n * h > _view.size.y - y - 20.0 * _u; var half := ceili(n * 0.5) if two else n; var each := (w - GAP * _u) * 0.5 if two else w
+			var h := 30.0 * _u; var two: bool = not _up and w > (380.0 if i.sub == "" else 500.0) * _u and n > 4 and n * h > _view.size.y - y - 20.0 * _u; var half := ceili(n * 0.5) if two else n; var each := (w - GAP * _u) * 0.5 if two else w
 			for q in n: seen[k + q].rect = Rect2(l * 0.0 + (each + GAP * _u if q >= half else 0.0), y + (q % half) * h, each, h - 2.0 * _u)
 			y += half * h + GAP * _u; k += n; continue
 		line.append(i); sum += i.share; k += 1
@@ -280,6 +291,14 @@ func _high(i: Item, w: float) -> float:
 			var many := maxi(floori((w - pad) / (46.0 * u)), 1); var each := (w - pad) / many
 			for k in i.values.size(): i.parts.append(Rect2(pad * 0.5 + (k % many) * each, 34.0 * u + (k / many) * 46.0 * u, each, 46.0 * u))
 			return 38.0 * u + ceilf(float(i.values.size()) / many) * 46.0 * u
+		"cups":
+			var each := (w + GAP * u) / i.values.size(); for k in i.values.size(): i.parts.append(Rect2(k * each, 0.0, each - GAP * u, 58.0 * u))
+			return 58.0 * u
+		"rounds":
+			var n := i.ids.size(); var many := mini(maxi(floori((w + GAP * u) / (98.0 * u)), 2), n); if n > many: many = ceili(float(n) / ceili(float(n) / many))      # The lines are as even as they can be
+			var each := (w + GAP * u) / many; for k in n: i.parts.append(Rect2((k % many) * each, (k / many) * (90.0 + GAP) * u, each - GAP * u, 90.0 * u))
+			return ceilf(float(n) / many) * (90.0 + GAP) * u - GAP * u
+		"goal": return maxf(_text.get_multiline_string_size(i.text, HORIZONTAL_ALIGNMENT_LEFT, w - 66.0 * u, int(16.0 * u)).y + 8.0 * u, 30.0 * u)
 		"lineup":
 			var many := clampi(floori((w + GAP * u) / (148.0 * u)), 1, 4); var each := (w + GAP * u) / many
 			for k in i.ids.size(): i.parts.append(Rect2((k % many) * each, (k / many) * 38.0 * u, each - GAP * u, 34.0 * u))
@@ -575,10 +594,20 @@ func _draw_list() -> void:
 		match i.kind:
 			"button": _button(i, r)
 			"words": var px := int(i.size * u); _list.draw_multiline_string(_text, r.position + Vector2(0, _text.get_ascent(px)), i.text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, px, -1, i.colour)
-			"head": _put(_bold, r.position.x + 2.0 * u, r.position.y + 21.0 * u, i.text, 15.0, Hud.YELLOW)
+			"head": _put(_bold, r.position.x + 2.0 * u, r.position.y + 21.0 * u, i.text, 15.0, Hud.YELLOW); if i.more: _put(_text, r.end.x - 10.0 * u, r.position.y + 21.0 * u, i.more, 14.0, Color(Hud.WHITE, 0.66), 2)
 			"entry":
 				var ink := Hud.INK if i.main_one else Hud.WHITE; _box(r, Hud.YELLOW if i.main_one else Color(0.13, 0.15, 0.17, 0.92), 4.0); var y := r.get_center().y; var t := _wide_(_text, i.more, 16.0)
-				_put(_big, r.position.x + 20.0 * u, y, str(i.place), 19.0, ink, 1); _put(_text, r.position.x + 40.0 * u, y, i.text, 17.0, ink, 0, r.size.x - t - 58.0 * u); _put(_text, r.end.x - 10.0 * u, y, i.more, 16.0, ink, 2)
+				_put(_big, r.position.x + 20.0 * u, y, str(i.place), 19.0, ink, 1); var room := r.size.x - t - 58.0 * u
+				if i.sub: room = r.size.x - 126.0 * u; _put(_text, r.end.x - 52.0 * u, y, i.sub, 15.0, Color(ink, 0.66), 2)      # Points of the last race, then all of them
+				if i.over: room -= 46.0 * u; _put(_bold, r.position.x + 46.0 * u + minf(_wide_(_text, i.text, 17.0), room), y, "ANGRY", 13.0, ANGRY)
+				_put(_text, r.position.x + 40.0 * u, y, i.text, 17.0, ink, 0, room); _put(_text if i.sub == "" else _bold, r.end.x - 10.0 * u, y, i.more, 16.0, ink, 2)
+			"cups": _cups(i)
+			"rounds": _rounds(i)
+			"goal":
+				var chip := Rect2(r.position + Vector2(0, 3.0 * u), Vector2(54, 24) * u); _box(chip, Color(Hud.YELLOW, 0.9) if i.main_one else Color(1, 1, 1, 0.14), 5.0); var px := int(16.0 * u)
+				if i.main_one: _tick(chip.get_center(), Hud.INK)
+				else: _put(_bold, chip.get_center().x, chip.get_center().y, i.sub, 14.0, Hud.WHITE, 1, 48.0 * u)
+				_list.draw_multiline_string(_text, r.position + Vector2(66.0 * u, 4.0 * u + _text.get_ascent(px)), i.text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 66.0 * u, px, -1, Color(0.80, 0.80, 0.78))
 			"maps": _cards(i)
 			"lineup": _people(i)
 			"space": pass
@@ -633,16 +662,46 @@ func _people(i: Item) -> void:
 		var said: float = _wide_(_text, e.said, 12.5) + 8.0 * u if e.said else 0.0; if said: _put(_text, r.end.x - 8.0 * u, y, e.said, 12.5, Color(Hud.WHITE, 0.66), 2)
 		_put(_bold, x, y, e.name, 16.0, Hud.YELLOW if e.me else Hud.WHITE, 0, r.end.x - 8.0 * u - x - said)
 
+## The outline of a track, as large as fits.
+func _map(id: String, room: Rect2, c: Color, thick: float) -> void:
+	var it: Dictionary = _maps.get(id, {}); if it.is_empty(): return
+	var q: Array = it.points; var lo := Vector2(it.box[0], it.box[1]); var far := Vector2(it.box[2], it.box[3]) - lo; var s := minf(room.size.x / far.x, room.size.y / far.y); var from := room.get_center() - far * s * 0.5; var way := PackedVector2Array()
+	for n in range(0, q.size(), 2): way.append(from + (Vector2(q[n], q[n + 1]) - lo) * s)
+	way.append(way[0]); _list.draw_polyline(way, c, thick * _u, true)
+
+func _tick(p: Vector2, c: Color) -> void: _pen.draw_polyline(PackedVector2Array([p + Vector2(-5.5, 0) * _u, p + Vector2(-1.5, 4.5) * _u, p + Vector2(6, -4.5) * _u]), c, 2.8 * _u, true)
+func _lock(p: Vector2, c: Color) -> void: _pen.draw_arc(p + Vector2(0, -1.5) * _u, 3.6 * _u, PI, TAU, 12, c, 1.8 * _u, true); _box(Rect2(p + Vector2(-5.5, -1.0) * _u, Vector2(11, 8) * _u), c, 1.8)
+func _trophy(p: Vector2, c: Color) -> void:
+	_pen.draw_arc(p + Vector2(0, -3.5) * _u, 6.0 * _u, 0.0, PI, 14, c, 1.6 * _u, true); _pen.draw_colored_polygon(PackedVector2Array([p + Vector2(-4.6, -6.5) * _u, p + Vector2(4.6, -6.5) * _u, p + Vector2(3.6, 0) * _u, p + Vector2(1.2, 2.4) * _u, p + Vector2(-1.2, 2.4) * _u, p + Vector2(-3.6, 0) * _u]), c)
+	_box(Rect2(p + Vector2(-1, 2) * _u, Vector2(2, 3.5) * _u), c, 0.0); _box(Rect2(p + Vector2(-4, 5) * _u, Vector2(8, 2) * _u), c, 0.8)
+
+func _cups(i: Item) -> void:
+	var u := _u; var lit := _lit(i); var over: int = _part(i, _at_mouse) if lit == 1 else (_down.part if lit == 2 else -1)
+	for k in i.parts.size():
+		var p := Rect2(i.rect.position + i.parts[k].position, i.parts[k].size); var e: Dictionary = i.ids[k]; var on := k == i.at; var shut: bool = e.state == "locked"; var x := p.position.x + 11.0 * u; var icon := Vector2(p.end.x - 16.0 * u, p.position.y + 39.0 * u); var room := p.size.x - 22.0 * u
+		_box(p, Color(1, 1, 1, 0.20 if on else ([0.085, 0.16, 0.30][lit] if k == over else 0.085))); var ink := Color(Hud.WHITE, 0.55 if shut else 1.0)
+		_put(_bold, x, p.position.y + 19.0 * u, e.name, 18.0, ink, 0, room); _put(_text, x, p.position.y + 40.0 * u, e.said, 14.0, Hud.YELLOW if e.state in ["on", "won"] else Color(ink, ink.a * 0.8), 0, room - (18.0 * u if e.state in ["won", "top", "locked"] else 0.0))
+		match e.state:
+			"locked": _lock(icon, ink)
+			"top": _tick(icon, Hud.WHITE)
+			"won": _trophy(icon, Hud.YELLOW)
+		if on: _ring(p, Hud.YELLOW)
+		if on and _by == KEYS and _on == i: _ring(p.grow(-4.0 * u), Hud.WHITE, 4.0)
+
+func _rounds(i: Item) -> void:
+	var u := _u
+	for k in i.parts.size():
+		var p := Rect2(i.rect.position + i.parts[k].position, i.parts[k].size); var e: Dictionary = i.ids[k]; var now: bool = e.state == "next"; var c := Color(Hud.WHITE, 1.0 if now else (0.5 if e.state == "done" else 0.8)); _box(p, Color(1, 1, 1, 0.16 if now else 0.06))
+		_map(e.track, Rect2(p.position + Vector2(26, 9) * u, Vector2(p.size.x - 52.0 * u, 36.0 * u)), Hud.YELLOW if now else c, 2.0)
+		_put(_bold, p.get_center().x, p.position.y + 58.0 * u, Track.ALL[e.track], 15.0, c, 1, p.size.x - 10.0 * u); _put(_bold if e.state == "done" else _text, p.get_center().x, p.position.y + 76.0 * u, e.said, 13.5, Hud.YELLOW if e.state == "done" else Color(c, c.a * 0.8), 1, p.size.x - 10.0 * u)
+		_put(_big, p.position.x + 11.0 * u, p.position.y + 13.0 * u, str(k + 1), 15.0, Hud.YELLOW if now else Color(c, c.a * 0.7), 1)
+
 func _cards(i: Item) -> void:
 	var u := _u; var o := i.rect.position; var lit := _lit(i); var over: int = _part(i, _at_mouse) if lit == 1 else (_down.part if lit == 2 else -1); var end := _end_at(i, _inside(i, _at_mouse).x) if lit else 0
 	if end: over = -1
 	for k in i.parts.size():
 		var p := i.parts[k]; p.position += o - Vector2(i.slid, 0); if p.end.x < 0.0 or p.position.x > i.rect.size.x: continue
-		var on := k == i.at; _box(p, Color(1, 1, 1, 0.20 if on else ([0.085, 0.16, 0.30][lit] if k == over else 0.085))); var room := Rect2(p.position + Vector2(12, 9) * u, p.size - Vector2(24, 40) * u); var it: Dictionary = _maps.get(i.ids[k], {})
-		if it:
-			var q: Array = it.points; var lo := Vector2(it.box[0], it.box[1]); var far := Vector2(it.box[2], it.box[3]) - lo; var s := minf(room.size.x / far.x, room.size.y / far.y); var from := room.get_center() - far * s * 0.5; var way := PackedVector2Array()
-			for n in range(0, q.size(), 2): way.append(from + (Vector2(q[n], q[n + 1]) - lo) * s)
-			way.append(way[0]); _list.draw_polyline(way, Hud.YELLOW if on else Color(1, 1, 1, 0.78), 2.4 * u, true)
+		var on := k == i.at; _box(p, Color(1, 1, 1, 0.20 if on else ([0.085, 0.16, 0.30][lit] if k == over else 0.085))); var room := Rect2(p.position + Vector2(12, 9) * u, p.size - Vector2(24, 40) * u); _map(i.ids[k], room, Hud.YELLOW if on else Color(1, 1, 1, 0.78), 2.4)
 		_put(_bold, p.get_center().x, p.end.y - 16.0 * u, i.values[k], 16.0, Hud.WHITE if on else Color(Hud.WHITE, 0.86), 1, p.size.x - 12.0 * u)
 		if on: _ring(p, Hud.YELLOW)
 		if on and _by == KEYS and _on == i: _ring(p.grow(-4.0 * u), Hud.WHITE, 4.0)

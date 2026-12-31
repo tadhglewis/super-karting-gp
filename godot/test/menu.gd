@@ -45,7 +45,7 @@ func _go() -> void:
 	RenderingServer.render_loop_enabled = false; main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
 	menu = main.menu; main.season.career.best = 2; main.opt.races = 9
-	var pages := {home = main.home, race = main._race_page, garage = main._garage_page, settings = main._settings_page, help = main._help_page, trial = main._trial_page, campaign = main.seasons.campaign, cup = main.seasons.cup, table = _table, room = _room}
+	var pages := {home = main.home, race = main._race_page, garage = main._garage_page, settings = main._settings_page, help = main._help_page, trial = main._trial_page, campaign = main.seasons.campaign, cup = main.seasons.cup, table = _table, end = _over, room = _room}
 	var a := OS.get_cmdline_user_args(); var only := a[0].split(",") if a else PackedStringArray()
 	for n: String in SIZES:
 		if only and n not in only: continue
@@ -59,7 +59,10 @@ func _go() -> void:
 	where = "keys"; await _keys()
 	_done()
 func _table() -> void:
-	main.season.start_stage(0); var s: Dictionary = main.season.career.series; s.results.append({order = s.field + [""], fast = ""}); s.harm = {steering = 0.3, bumper = 0.4}; main.seasons.table(s)
+	main.season.start_stage(0); var s: Dictionary = main.season.career.series; s.results.append({order = s.field + [""], fast = ""}); s.minds = {s.field[0]: {sore = 1.0, heat = 3.0, met = 2, ahead = 1}}; main.seasons.table(s)
+func _over() -> void:
+	_table(); var s: Dictionary = main.season.career.series; while not Season.over(s): s.results.append({order = [""] + s.field, fast = ""})
+	s.prizes = [0, 1]; main.seasons.table(s)
 func _room() -> void:
 	menu.show_page("room", "ROOM  QK7TD", "Friends open your link, or pick JOIN WITH A CODE and type QK7TD."); menu.act("START THE RACE", func() -> void: pass, true); menu.act("SEND THE LINK", func() -> void: pass); menu.act("LEAVE", func() -> void: pass)
 	menu.head("PLAYERS  20/20"); menu.lineup(range(20).map(func(k: int) -> Dictionary: return {name = ["Bo", "Maximilian Longname"][k % 2], number = k, livery = k, me = k == 0, said = ["Host", "Loading", ""][k % 3]}))
@@ -92,7 +95,7 @@ func _swipes(again: Callable) -> void:
 	if menu._most() > 60.0 * Hud.pt:      # It moves as far as the finger, and rolls on
 		menu._pos = 0.0; var c := v.get_center(); await swipe(c + Vector2(0, 40) * Hud.pt, c - Vector2(0, 40) * Hud.pt, 3); check(menu._pos > 45.0 * Hud.pt, "a swipe moved the page only %d" % (menu._pos / Hud.pt)); await still()
 		check(menu._pos >= 0.0 and menu._pos <= menu._most() + 0.5, "it rests in between"); menu._pos = menu._most(); await swipe(c, c - Vector2(0, 90) * Hud.pt, 4); await still(); check(absf(menu._pos - menu._most()) < 1.0, "it springs back at the end %s" % [[menu._pos, menu._most(), menu._speed, menu._goal]])
-		var last := menu._items.filter(func(i: Menu.Item) -> bool: return i.picks()); if last: check(v.has_point(at(last[-1])), "%s can be reached" % last[-1].text)
+		var last := menu._items.filter(func(i: Menu.Item) -> bool: return i.picks()); if last: menu._show(last[-1]); await still(); check(v.has_point(at(last[-1])), "%s can be reached" % last[-1].text)
 		menu._pos = 0.0
 	check(menu._hot == null and menu._by == Menu.FINGER, "nothing stays lit after a finger")
 
@@ -112,7 +115,7 @@ func _taps() -> void:
 	# A room is built again while a finger is on it
 	var built := [0]; var build := func() -> void: menu.show_page("room", "ROOM  X"); built[0] += 1; for i in 12: menu.option("Row %d" % i, ["a", "b"], 0, func(_k: int) -> void: pass)
 	build.call(); menu.focus(); await rest(); await wait(10); await touch(to_window(menu._view.get_center()), true); check(menu.busy(func() -> void: build.call(); menu.focus()) and built[0] == 1, "it waits for the finger"); await drag(to_window(menu._view.get_center() - Vector2(0, 70) * Hud.pt), Vector2(0, -70)); await touch(to_window(menu._view.get_center() - Vector2(0, 70) * Hud.pt), false); await still(); await wait(3); check(built[0] == 2 and menu._pos > 30.0 * Hud.pt, "and stays where it was: %d %d" % [built[0], menu._pos])
-	main.home(); await rest(); await wait(10); o.cars = 3; await tap(at(menu.find("RACE"))); await wait(5); check(main.state == "race", "a race"); main._pressed("pause"); await rest(); await wait(12); check(menu._on.text == "CARRY ON", "pause starts at CARRY ON"); await tap(at(menu.find("SETTINGS"))); check(menu.page == "settings", "settings in a race"); await rest(); await swipe(at(menu.find("Steering")), at(menu.find("Steering")) - Vector2(0, 80) * Hud.pt); check(menu._pos > 30.0 * Hud.pt, "and they scroll there too"); await still(); await tap(at(menu._back)); check(menu.page == "pause", "and back"); await rest(); await tap(at(menu.find("CARRY ON"))); check(main.state == "race" and not menu.visible, "carry on"); main._out()
+	main.home(); await rest(); await wait(10); o.cars = 3; await tap(at(menu.find("QUICK RACE"))); await rest(); await wait(5); await tap(at(menu.find("START"))); await wait(5); check(main.state == "race", "a race"); main._pressed("pause"); await rest(); await wait(12); check(menu._on.text == "CARRY ON", "pause starts at CARRY ON"); await tap(at(menu.find("SETTINGS"))); check(menu.page == "settings", "settings in a race"); await rest(); await swipe(at(menu.find("Steering")), at(menu.find("Steering")) - Vector2(0, 80) * Hud.pt); check(menu._pos > 30.0 * Hud.pt, "and they scroll there too"); await still(); await tap(at(menu._back)); check(menu.page == "pause", "and back"); await rest(); await tap(at(menu.find("CARRY ON"))); check(main.state == "race" and not menu.visible, "carry on"); main._out()
 
 func _mouse() -> void:
 	main._race_page(); await wait(12); var o: Dictionary = main.opt; o.laps = 3; main._race_page(); await wait(3); await mouse(at(menu.find("Laps"))); check(menu._hot == menu.find("Laps") and menu._by == Menu.MOUSE, "the mouse lights it up"); await mouse(menu.size - Vector2(5, 300)); check(menu._hot == null, "and no longer when it has gone")
@@ -136,6 +139,7 @@ func _wheel() -> void:
 	check(i.slid < 1.0 and i.values[i.at] == v and main.opt.laps == laps, "and back, and picked nothing"); await click(left); await wait(20); check(i.values[i.at] == i.values[0], "without an arrow a click there picks the map")
 
 func _keys() -> void:
+	main.season.career.series = {}
 	for p: Callable in [main.home, main._race_page, main._garage_page, main._settings_page, main.seasons.campaign, main.seasons.cup]:      # Down alone gets to every line, and around
 		p.call(); await wait(4); var seen := {}; var all := menu._all().size()
 		for i in all * 2: await key(KEY_TAB); seen[menu._on] = true
@@ -144,4 +148,4 @@ func _keys() -> void:
 		if menu.page != "home": check(seen.size() == all - int(not menu._dock.is_empty()), "%s: down finds %d of %d" % [menu.page, seen.size(), all])
 	main._race_page(); await wait(3); check(menu._on.text == "START", "keys begin at START"); await key(KEY_DOWN); check(menu._on.kind == "maps", "then the first row"); await key(KEY_DOWN); await key(KEY_DOWN); var o: Dictionary = main.opt; o.laps = 3; menu._on.at = 0; await key(KEY_RIGHT); check(o.laps == 5, "right"); await key(KEY_LEFT); check(o.laps == 3, "left"); await key(KEY_ESCAPE); check(menu.page == "home", "escape")
 	await button(JOY_BUTTON_DPAD_DOWN); main.home(); await wait(3); menu._on = menu.find("SETTINGS"); await button(JOY_BUTTON_A); check(menu.page == "settings" and main.controls.device == Controls.PAD, "A on a controller"); await button(JOY_BUTTON_B); check(menu.page == "home", "and B")
-	menu._on = menu.find("RACE"); await key(KEY_ENTER); await wait(5); check(main.state == "race", "Enter races"); main._out()
+	menu._on = menu.find("QUICK RACE"); await key(KEY_ENTER); await wait(3); await key(KEY_ENTER); await wait(5); check(main.state == "race", "Enter races"); main._out()

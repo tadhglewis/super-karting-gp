@@ -261,14 +261,15 @@ func _show_cam(delta: float) -> void:
 # --- menus
 
 func home() -> void:
-	season.leave()
+	season.leave(); seasons.leave()
 	state = "menu"; hud.visible = false; controls.driving = false; show_kart.visible = true; world.air.look(0, null); race.clear(); effects.dots.visible = false; sound.hush(true); sound.quiet(); world.start_lights(3)
 	menu.show_page("home", "", _notice); _notice = ""
-	menu.row("RACE", _solo, true, "%s, %s, %d laps" % [Track.ALL.get(opt.track, Track.ALL[Track.FIRST]), KINDS[opt.kind].to_lower(), opt.laps], 0.66); menu.row("SET UP", _race_page, false, "Track, laps, rivals", 0.34)
-	if not _others(): menu.row("CAMPAIGN", seasons.campaign, false, "From club to street", 0.5); menu.row("TIME TRIAL", _trial_page, false, "Alone against the clock", 0.5); menu.row("YOUR KART", _garage_page, false, "Paint and setup", 0.5); menu.row("SETTINGS", _settings_page, false, "Driving, sound", 0.5); menu.focus(); return
-	menu.row("PLAY WITH FRIENDS", func() -> void: _name_then(func() -> void: _wait_page("Opening a room…"); net.open(false)), false, "Open a room, send the link", 0.5); menu.row("JOIN WITH A CODE", _code, false, "Into a friend's room", 0.5)
-	menu.row("PUBLIC RACE", func() -> void: _name_then(func() -> void: _wait_page("Looking for a race…"); await use_track(Track.FIRST); net.open(true)), false, "Against anyone, right now", 0.5); menu.row("TIME TRIAL", _trial_page, false, "Alone against the clock", 0.5)
-	menu.row("CAMPAIGN", seasons.campaign, false, "From club to street", 0.36); menu.row("YOUR KART", _garage_page, false, "Paint and setup", 0.36); menu.row("SETTINGS", _settings_page, false, "Driving, sound", 0.28); menu.focus()
+	var go := seasons.tile(); menu.row(go[0], seasons.campaign, true, go[1], 0.6); menu.row("QUICK RACE", _race_page, false, "%s, %d laps" % [Track.ALL.get(opt.track, Track.ALL[Track.FIRST]), opt.laps], 0.4)
+	if _others():
+		menu.row("PLAY WITH FRIENDS", func() -> void: _name_then(func() -> void: _wait_page("Opening a room…"); net.open(false)), false, "Open a room, send the link", 0.5); menu.row("JOIN WITH A CODE", _code, false, "Into a friend's room", 0.5)
+		menu.row("PUBLIC RACE", func() -> void: _name_then(func() -> void: _wait_page("Looking for a race…"); await use_track(Track.FIRST); net.open(true)), false, "Against anyone, right now", 0.5); menu.row("TIME TRIAL", _trial_page, false, "Alone against the clock", 0.5)
+	else: menu.row("TIME TRIAL", _trial_page, false, "Alone against the clock")
+	menu.row("CHAMPIONSHIP", seasons.own, false, seasons.own_says(), 0.36); menu.row("YOUR KART", _garage_page, false, "Paint and setup", 0.36); menu.row("SETTINGS", _settings_page, false, "Driving, sound", 0.28); menu.focus()
 
 func _picked(what: String, value: Variant) -> void:
 	if what != "back": return
@@ -280,7 +281,6 @@ func _picked(what: String, value: Variant) -> void:
 		"room": net.leave(); home()
 		"result": pass
 		"help": _settings_page()
-		"cup": seasons.campaign()
 		_: home()
 
 const LAPS := [3, 5, 8, 10, 12, 20]
@@ -291,7 +291,7 @@ const DRIVING := ["Arcade", "Realistic", "Simulator"]
 const DRIVING_SAYS := ["Arcade: it steers and brakes along with you.", "Realistic: a light hand on the wheel, and brakes that don't lock.", "Simulator: the bare kart. Too much brake and it spins."]
 
 func _race_page() -> void:
-	menu.show_page("race", "RACE", KIND_SAYS[opt.kind]); menu.act("START", _solo, true); track_row(func() -> void: pass)
+	menu.show_page("race", "QUICK RACE", KIND_SAYS[opt.kind]); menu.act("START", _solo, true); track_row(func() -> void: pass)
 	menu.option("Kind", KINDS, opt.kind, func(i: int) -> void: opt.kind = i; save(); menu._sub.text = KIND_SAYS[i])
 	menu.option("Laps", LAPS, LAPS.find(opt.laps), func(i: int) -> void: opt.laps = LAPS[i]; save()); menu.option("Other karts", range(1, 20), opt.cars - 1, func(i: int) -> void: opt.cars = i + 1; save()); menu.option("They are", LEVELS, opt.level, func(i: int) -> void: opt.level = i; save())
 	menu.option("Qualifying", ["Off", "One part", "Three parts"], opt.quali, func(i: int) -> void: opt.quali = i; save())
@@ -437,7 +437,7 @@ func _pause_page() -> void:
 	if race.practice and ghost.best() and _others(): menu.row("SEND YOUR LAP TO A FRIEND", _send_lap)
 	if race.long or race.me.orange_lap >= 0: menu.words("The pit lane is on the left before the last corner.")
 	if replay.ready_to_watch(): menu.row("TAKE A PHOTO", func() -> void: replay.open("pause", true)); menu.row("WATCH THE REPLAY", func() -> void: replay.open("pause"))
-	menu.row("SETTINGS", _settings_page); menu.row("LEAVE THE RACE", _out); menu.focus()
+	menu.row("SETTINGS", _settings_page); menu.row("LEAVE THE RACE", _out if net.on else seasons.out); menu.focus()
 
 func _result_page() -> void:
 	state = "result"; controls.driving = false; hud.visible = false; var me := race.me
@@ -528,7 +528,7 @@ func _again() -> void:
 func _start_alone(grid: Array = []) -> void:
 	var on: String = rival.track.trim_suffix(Ghost.GEARS) if _trial and rival else opt.track
 	if not await use_track(on): no_track(on); return
-	season.leave(); _beaten = false; _by_myself = true; if not "quick" in _debug_word: Engine.max_physics_steps_per_frame = 4
+	season.leave(); seasons.leave(); _beaten = false; _by_myself = true; if not "quick" in _debug_word: Engine.max_physics_steps_per_frame = 4
 	race.clear(); await _lighter(); race.judge = true; race.practice = _trial; race.long = opt.kind == 1 and not _trial; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage; race.safety = opt.safety; race.gears = opt.gears == 1; ghost.gears = race.gears; race.sky = opt.sky; race.hour = opt.hour; race.seed_ = randi() % 100000
 	if grid: _grid = grid; put(grid); _begin(false); return
 	_grid = []; var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
@@ -545,7 +545,7 @@ func put(grid: Array) -> void:
 		if g.has("talent"): r.talent = g.talent
 
 func _net_race(grid: Array, late: bool) -> void:
-	season.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.damage = net.cfg.damage; race.safety = bool(net.cfg.get("safety", false)); race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
+	season.leave(); seasons.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.damage = net.cfg.damage; race.safety = bool(net.cfg.get("safety", false)); race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
 	if net.part: race.session = 1; race.parts = 1; race.stay = grid.size(); race.laps = 999; race.long = false
 	for g: Dictionary in grid:
 		var r := race.add(Racer.ME if g.id == net.dl.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); r.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0)))

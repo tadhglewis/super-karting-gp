@@ -25,6 +25,8 @@ func _init() -> void:
 	check(Season.place(s) == 1 and Season.over(s), "won them all")
 	if "races" in OS.get_cmdline_user_args(): _club()
 	if "street" in OS.get_cmdline_user_args(): _street(int(OS.get_cmdline_user_args()[1]))
+	b = Season.new(); b.career.best = 1; for k in 3: b.start_stage(k); var host: String = Season.STAGES[k].host; check(b.career.series.said.name == host and host in b.career.series.field and b.career.series.field.size() == Season.STAGES[k].field, "%s greets you in the %s and drives there" % [host, b.career.series.name]); check(Season.races_of(k).map(func(q: Dictionary) -> String: return q.track) == b.career.series.rounds.map(func(q: Dictionary) -> String: return q.track), "the races you see before are the ones you get")
+	b.career.minds = {"Slick Ricky": {sore = 1.4, heat = 3.0, met = 3, ahead = 1}}; check(b.hello(1).name == "Slick Ricky", "somebody who is angry speaks first")
 	print("all fine" if bad == 0 else "FAIL  %d wrong" % bad); quit(int(bad > 0))
 
 func _club() -> void:
@@ -38,7 +40,7 @@ func _club() -> void:
 		for n: String in Season.grid(s): r.add(Racer.ME if n == "" else Racer.COMPUTER, n if n else "You", 5, 1, 1)
 		r.line_up(); a.begin(s, r); r._make_ai(r.me); var angry := Season.angry(s)
 		if k == 1: check(angry == [hurt] and r.temper.threat(r.racers.filter(func(q: Racer) -> bool: return q.name == hurt)[0], r.me) > 0, "%s is still angry on the next grid" % hurt)
-		if k == 1: check(absf(r.me.sim.steering - 0.45) < 0.01, "the bent steering came along"); a.repair(s); check(s.harm.is_empty() and s.kits == 0, "parts used")
+		if k == 1: check(r.me.sim.steering == 0.0, "the kart is whole again")
 		r.go(); var hit := k > 0; var first := false
 		for f in 60 * 60 * 12:
 			r.step(1.0 / 60)
@@ -46,7 +48,7 @@ func _club() -> void:
 			if r.me.finished and not first: first = true; a.score(r); check(a.scored() and Season.round_of(s) == k + 1, "counted at the flag"); var n1 := JSON.stringify(s.results); check(not a.score(r) and JSON.stringify(s.results) == n1, "counting twice changes nothing")
 			if r.phase == Race.OVER: break
 		a.score(r); var o: Array = s.results[k].order; check(o == r.order.map(func(q: Racer) -> String: return "" if q == r.me else q.name), "the order of the table is the order at the end"); check(Season.round_of(s) == k + 1, "race %d counted once" % (k + 1))
-		print("  race %d: %s  said %s  %s  harm %s  sore %s" % [k + 1, o, s.said, told, s.harm, s.minds.keys().map(func(n: String) -> Array: return [n.left(5), s.minds[n].sore, s.minds[n].heat])]); a.leave()
+		print("  race %d: %s  said %s  %s  sore %s" % [k + 1, o, s.said, told, s.minds.keys().map(func(n: String) -> Array: return [n.left(5), s.minds[n].sore, s.minds[n].heat])]); a.leave()
 	print("  ", Season.table(s)); check(int(a.career.best) == int(Season.place(s) <= Season.UP), "the next stage opens for the top three"); check((0 in a.prizes()) == (Season.place(s) <= Season.UP) and s.prizes.size() == a.prizes().size(), "and the prize comes with it"); var b := again(a); check(same(b.career, a.career), "the campaign is saved")
 
 func _street(k: int) -> void:
