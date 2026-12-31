@@ -11,7 +11,7 @@ func _go() -> void:
 	while main.state == "loading": await process_frame
 	seed(int(o[0]) * 7 + 1); main.opt.races = 9; main.opt.cars = 7; main.opt.laps = int(o[1]); main.opt.kind = int(o[2]); main.opt.level = int(o[3]); var g := OS.get_environment("GEARS"); main.opt.gears = int(g != ""); main.opt.own_gears = g == "own"; main._apply(); main._solo(); var race: Race = main.race; var me: Racer = race.me; var t: Track = main.track
 	var want := int(o[0]); for r in race.racers: if r.slot == want: r.slot = me.slot; me.slot = want; break
-	race.line_up(); var c: Controls = main.controls; c.help = 1; c.device = 0; var brain := AiDriver.new(me.sim, float(o[4])); var line: Array = []; var was := 0; var held := 0.0; var feel := 0.0; var note := ""; var alone := 0.0; var alone_from := 0.0; var place := 0; var quiet := 0.0; var slow := 0.0; var last_said := 0.0; var gaps := []; var fights := 0.0; var nut_at := -1.0; var wide := 0.0
+	race.line_up(); var c: Controls = main.controls; c.help = 1; c.device = 0; var brain := AiDriver.new(me.sim, float(o[4])); var line: Array = []; var was := 0; var held := 0.0; var feel := 0.0; var note := ""; var alone := 0.0; var alone_from := 0.0; var place := 0; var quiet := 0.0; var slow := 0.0; var last_said := 0.0; var gaps := []; var fights := 0.0; var wide := 0.0
 	race.hit.connect(func(p: Vector3, h: float, k: int, mine: bool) -> void:
 		if not mine or h < 1.2: return
 		var who := ""; for r in race.racers: if r != me and r.sim.pos.distance_to(me.sim.pos) < 2.8: who += " %s %s" % [r.name, "behind" if (r.sim.pos - me.sim.pos).dot(me.sim.forward()) < -0.7 else "ahead" if (r.sim.pos - me.sim.pos).dot(me.sim.forward()) > 0.7 else "beside"]
@@ -30,9 +30,8 @@ func _go() -> void:
 			if d != was: held = 0.07
 		if main.opt.own_gears: var top := s.speed() / KartSim.RADIUS_R * 9.55; key(KEY_E, not Input.is_physical_key_pressed(KEY_E) and s.gear < 6 and top * s.in_gear(s.gear) > 13500.0); key(KEY_Q, not Input.is_physical_key_pressed(KEY_Q) and s.gear > 1 and top * s.in_gear(s.gear - 1) < 12300.0 and w[1] < 0.3)
 		key(KEY_LEFT, d > 0); key(KEY_RIGHT, d < 0); was = d; key(KEY_UP, w[1] > 0.3 and race.phase == Race.GREEN); key(KEY_DOWN, w[2] > 0.15 and race.phase == Race.GREEN)
-		if me.pit == Racer.SERVICE and Hud.in_green(me.clock) and me.clock - nut_at > 0.5: nut_at = me.clock; key(KEY_SPACE, true)
-		elif me.pit != Racer.SERVICE: nut_at = -1.0; key(KEY_SPACE, false)
-		else: key(KEY_SPACE, false)
+		var step := me.step_now(); var wheel: Dictionary = me.steps[step.x] if me.pit == Racer.SERVICE and step.x < me.steps.size() else {}
+		key(KEY_SPACE, wheel.get("what") == "wheel" and wheel.hit == 0 and absf(step.y / Race.SWEEP - wheel.green) < 0.05)
 		if me.pit == Racer.TRACK and not me.wants_pit and race.long and (Array(me.sim.wear).max() > 0.62) and me.stops == 0: me.wants_pit = true; print("%6.1f  I go for the pits, wear %.2f" % [race.time, Array(me.sim.wear).max()])
 		if race.phase != Race.GREEN: continue
 		var near := 999.0; for r in race.racers: if r != me and not r.finished: near = minf(near, r.sim.pos.distance_to(s.pos))

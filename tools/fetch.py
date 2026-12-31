@@ -22,10 +22,10 @@ async def main():
         async def start(): await g.goto(f'http://127.0.0.1:{srv.server_port}/?kw-debug=blind'+os.environ.get('MORE','')); return await until("window.kw&&kw.state==='menu'")
         packs=lambda: [a for a in asked if 'track-' in a]
         check(await start() and packs()==[],f'the first page needs no track: {asked}')
-        await key('ArrowRight','Enter','ArrowDown','ArrowRight','ArrowRight'); await g.wait_for_timeout(2500); check(len(packs())==1 and 'savannah' in packs()[0],f'only the one that was picked: {packs()}')
+        await key('ArrowDown','ArrowRight','Enter','ArrowDown','ArrowRight','ArrowRight'); await g.wait_for_timeout(2500); check(len(packs())==1 and 'savannah' in packs()[0],f'only the one that was picked: {packs()}')
         await key('ArrowUp','ArrowUp','Enter'); check(await until("kw.state==='race'&&kw.track==='savannah'"),'racing there'); check(len(packs())==1,'fetched once'); say(packs())
         await g.wait_for_timeout(500); asked.clear(); check(await start() and await g.evaluate("kw.track")=='savannah',f'back after a reload, on the same track: {packs()}')
-        gone[0]=True; await key('ArrowRight','Enter','ArrowDown','ArrowLeft'); await key('ArrowUp','ArrowUp','Enter'); check(await until("kw.state==='menu'&&kw.page==='home'"),'a track that can not be had: back to the menu'); await g.wait_for_timeout(600)
+        gone[0]=True; await key('ArrowDown','ArrowRight','Enter','ArrowDown','ArrowLeft'); await key('ArrowUp','ArrowUp','Enter'); check(await until("kw.state==='menu'&&kw.page==='home'"),'a track that can not be had: back to the menu'); await g.wait_for_timeout(600)
         await g.screenshot(path='/tmp/fetch.png'); check(await g.evaluate("kw.track")=='savannah','and still on the old one')
         await b.close()
 asyncio.run(main()); print('FAIL' if bad else 'all fine'); sys.exit(bool(bad))

@@ -6,6 +6,8 @@ enum { ME, COMPUTER, REMOTE }
 enum { TRACK, LANE, PARKING, SERVICE, LEAVING }
 var id := ""             ## The player's id, or c1, c2...
 var name := ""
+## A bot in an online race. On your own everybody else is one, and nobody needs telling.
+func bot() -> bool: return Net._is_computer(id)
 var who := COMPUTER
 var number := 7
 var livery := 0
@@ -68,7 +70,9 @@ var wants_pit := false
 var stops := 0
 var clock := 0.0
 var service := 0.0
-var saved := 0.0
+var saved := 0.0         ## Seconds off the stop by hitting the green
+var steps: Array[Dictionary] = []      ## What is done in the box, one after the other. what: up, wheel, repair, fuel or down; which: the wheel or the part; long: seconds. A wheel has the middle of its green too, and how it was hit
+var steps_done := 0
 var from_pose: Transform3D
 var jobs: Array[String] = []
 var fresh: Array[int] = [0, 1, 2, 3]      ## The wheels that get a new tyre in the box
@@ -76,7 +80,6 @@ var why := ""            ## Why they do: stop, worn, wet, dry, burst
 var broken: Array[String] = []            ## What gets repaired, the worst first
 var came_hot := false    ## With a hot tyre, when it came into the pits
 var set_at := 0.0        ## Metres into the race where this set of tyres went on
-var nuts := 0
 var next_wets := false   ## The tyres it gets in the box
 # Trouble
 var stuck := 0.0
@@ -105,3 +108,14 @@ var cover := 0.0         ## The one move it may make to defend, in metres off th
 var cover_for := 0.0
 var passes := 0          ## Karts I went past
 var slip_time := 0.0
+
+## The step it is at in the box, and the seconds into it. After the last one: their number.
+func step_now() -> Vector2:
+	var t := clock
+	for i in steps.size():
+		if t < steps[i].long: return Vector2(i, t)
+		t -= steps[i].long
+	return Vector2(steps.size(), t)
+
+## The new wheels that went on at once, because you hit the green.
+func hits() -> int: return steps.filter(func(q: Dictionary) -> bool: return q.get("hit", 0) == 1).size()
