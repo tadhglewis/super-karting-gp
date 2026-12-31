@@ -2,7 +2,7 @@ class_name PitLane
 extends RefCounted
 ## The way through the pits, one point a metre: a lane past the boxes, and a second one behind them for the way out. tools/pits.py lays them.
 
-const LIMIT := 16.5      ## 59 km/h
+const LIMIT := 15.0      ## 54 km/h
 const SHARP := 5.2       ## Metres: the tightest a kart turns into its box
 const RUN := 3.0         ## Metres of straight before the bend, where it gets in line
 var track: Track

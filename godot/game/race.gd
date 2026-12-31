@@ -9,7 +9,7 @@ signal ended
 signal lamp(on: int)                            ## Another red light came on
 
 enum { WAITING, LIGHTS, GREEN, OVER }     ## On the grid, lights coming on, racing, done
-const STOP := 18.0       ## Seconds that a stop for tyres costs
+const STOP := 19.0       ## Seconds that a stop for tyres costs
 const LAMP := 0.75       ## Seconds between the red lights
 const ROW := 4.2         ## Metres between the rows of the grid
 const CIRCLES := [-0.46, 0.0, 0.46]
