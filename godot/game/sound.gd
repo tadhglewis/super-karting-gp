@@ -42,9 +42,10 @@ func _player(s: AudioStream) -> AudioStreamPlayer:
 
 static func db(x: float) -> float: return linear_to_db(maxf(x, 0.0001))
 
+## Everything is still while the race is. Race control goes on in the middle of the word where it was.
 func hush(quiet: bool) -> void:
 	if quiet == _hushed: return
-	_hushed = quiet
+	_hushed = quiet; _voice.volume_db = _talk(); _voice.stream_paused = quiet
 	for p: AudioStreamPlayer in _on + _off + _loops.values(): if p: p.stop() if quiet else p.play()
 	for o: Array in _others.values(): for q in o:
 		if is_instance_valid(q):
@@ -57,7 +58,7 @@ func forget() -> void:
 	_others = {}; _flat = {}
 
 func begin() -> void:
-	forget(); _hushed = true; hush(false); _near_in = 0.0
+	forget(); quiet(); _hushed = true; hush(false); _near_in = 0.0
 	for r in _nearest():
 		var set: Array[AudioStreamPlayer3D] = []
 		for n: String in ["engine_4200_on", "engine_10200_on"]:
@@ -65,8 +66,9 @@ func begin() -> void:
 		var q := AudioStreamPlayer3D.new(); q.stream = loop("squeal"); q.unit_size = 3.0; q.max_db = 0.0; q.max_distance = 45.0; q.volume_db = -80.0; add_child(q); q.play(randf()); set.append(q); _others[r] = set
 
 func update(delta: float, inside: bool) -> void:
+	if _hushed: return
 	_speak(delta)
-	if _hushed or race.me == null: return
+	if race.me == null: return
 	_duck = move_toward(_duck, 0.42 if _voice.playing else 1.0, delta * 3.0)
 	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, 0.0 if s.shifting > 0.0 else (s.throttle if s.rpm < s.most_revs() else 0.3), delta * (9.0 if not s.gears else 26.0)); _drift = lerpf(_drift, randf_range(-1.0, 1.0), minf(delta * 5.0, 1.0)); _rev = lerpf(_rev, s.revs(), 1.0 - exp(-delta * (16.0 if not s.gears else 38.0))); var rpm := _rev * DEEP * (1.0 + 0.012 * _drift)      # No engine holds one exact note
 	if s.engine > 0.4: rpm *= 1.0 - 0.06 * s.engine * maxf(0.0, sin(race.time * 31.0) * sin(race.time * 7.3))
@@ -155,7 +157,9 @@ func say(key: String, urgent := false, still := Callable()) -> void:
 	elif _queue.size() >= 2: return
 	_last[key] = i; _queue.append([list[i], still])
 
-func quiet() -> void: _queue.clear(); _voice.stop(); _wait = 0.0
+func quiet() -> void: _queue.clear(); _voice.stop(); _wait = 0.0; speaking.emit("", 0.0)
+
+func _talk() -> float: return db(volume * 1.25) if voice_on else -80.0      # The settings can change while it waits
 
 func _speak(delta: float) -> void:
 	_wait -= delta
@@ -163,4 +167,4 @@ func _speak(delta: float) -> void:
 	var next: Array = _queue.pop_front(); var l: Array = next[0]
 	if next[1].is_valid() and not next[1].call(): return
 	var clip: AudioStream = load("res://voice/%s.ogg" % l[0]); _wait = clip.get_length() + 0.35; speaking.emit(l[1], clip.get_length() + 0.9)
-	if voice_on: _voice.stream = clip; _voice.volume_db = db(volume * 1.25); _voice.play()
+	if voice_on: _voice.stream = clip; _voice.volume_db = _talk(); _voice.play()
