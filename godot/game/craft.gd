@@ -58,5 +58,5 @@ static func cast(bots: Array, track: Track, seed_: int) -> void:
 
 ## Metres ahead of a person that a bot would like to be, `gone` (0 to 1) into the race: the good ones get away first and can be caught near the end, the middle comes back to you, the bad ones drop off.
 static func aim(rank: float, gone: float, length: float) -> float:
-	var ace := lerpf(0.0, 70.0, smoothstep(0.0, 0.35, gone)) - 88.0 * smoothstep(0.45, 0.95, gone); var middle := 25.0 * smoothstep(0.0, 0.2, gone) - 65.0 * smoothstep(0.25, 1.0, gone); var last := -190.0 * smoothstep(0.0, 0.9, gone)
+	var ace := lerpf(0.0, 55.0, smoothstep(0.0, 0.35, gone)) - 75.0 * smoothstep(0.45, 0.95, gone); var middle := 25.0 * smoothstep(0.0, 0.2, gone) - 65.0 * smoothstep(0.25, 1.0, gone); var last := -190.0 * smoothstep(0.0, 0.9, gone)
 	return (lerpf(ace, middle, rank * 2.0) if rank < 0.5 else lerpf(middle, last, rank * 2.0 - 1.0)) * clampf(length / 1100.0, 0.8, 1.6)

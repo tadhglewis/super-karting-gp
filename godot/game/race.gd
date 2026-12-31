@@ -43,7 +43,7 @@ const LEVELS := ["Rookie", "Easy", "Club", "Quick", "Fast", "Alien"]
 const SKILL := [0.815, 0.865, 0.925, 0.950, 0.972, 0.994]      ## How much of the speed of a corner they dare
 const REACT := [0.42, 0.34, 0.24, 0.20, 0.16, 0.11]            ## Seconds they sleep at the start
 const HELP := [0.045, 0.038, 0.026, 0.012, 0.0, 0.0]            ## How much more or less they dare to keep the race together, see _script()
-const EASY := [0.052, 0.050, 0.044, 0.024, 0.0, 0.0]            ## The same for a good bot that is too far ahead
+const EASY := [0.058, 0.057, 0.054, 0.030, 0.0, 0.0]            ## The same for a good bot that is too far ahead
 const CAREFUL := [0.75, 0.85, 1.0, 1.15, 1.35, 1.7]            ## How much longer it takes until they get a corner wrong
 const SEEN := 14.0       ## Metres from a player within which a computer kart has the whole physics
 var whole := 7           ## How many can have it at once. A phone has less to give
@@ -108,7 +108,7 @@ func retire(r: Racer) -> void: r.out = true; r.ghost = 1e9; r.view.visible = fal
 func remove(r: Racer) -> void:
 	r.view.queue_free(); racers.erase(r); _row.clear(); order.erase(r)
 
-static func bot(r: Racer) -> bool: return r.who == Racer.COMPUTER or r.id.begins_with("c")
+static func bot(r: Racer) -> bool: return r.who == Racer.COMPUTER or r.bot()
 
 ## The person a bot is measured by. With friends there can be several: the good bots go with the first of them and the bad ones with the last.
 func rival(r: Racer) -> Racer:
