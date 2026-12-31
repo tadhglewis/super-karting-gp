@@ -1,7 +1,7 @@
 extends Node3D
 ## Holds it all together: loading, menus, the camera, and the steps of a race.
 
-var opt := {track = "mooresville", name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 1, damage = true, safety = true, sky = 0, hour = 0, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, most = 3, helmet = 0, plate = 0, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, quali = 0, gears = 0, own_gears = false, version = 2}
+var opt := {track = "mooresville", name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 1, damage = true, safety = true, sky = 0, hour = 0, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, most = 3, helmet = 0, plate = 0, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, quali = 0, gears = 0, own_gears = false}
 var _gear := 0               ## Gear changes I heard
 var ghost := Ghost.new()
 var season := Season.new()
@@ -129,15 +129,12 @@ var _save_was := ""
 var _device_was := ""
 var _tested := false      ## A script in test/ runs the game. It leaves the player's files alone, unless it has a folder of its own
 
-func _device() -> Dictionary:
-	if _tested and Saves.folder == "user://": return {}
-	var it := Saves.device(); if it and not it.has("version"): it.level = [1, 2, 4][clampi(int(it.get("level", 0)), 0, 2)]      # There were three kinds of rivals once
-	return it
+func _device() -> Dictionary: return {} if _tested and Saves.folder == "user://" else Saves.device()
 
-func _take(it: Dictionary) -> void: for k: String in opt: if it.has(k) and k != "version": opt[k] = type_convert(it[k], typeof(opt[k]))
+func _take(it: Dictionary) -> void: for k: String in opt: if it.has(k): opt[k] = type_convert(it[k], typeof(opt[k]))
 
 func _open_save() -> void:
-	var it: Variant = ({} if Saves.folder == "user://" else Saves.before()) if _tested else await Site.load_save(Saves.before())
+	var it: Variant = get_window().get_meta("save", [{}])[0] if _tested else await Site.load_save()
 	if it is Dictionary:
 		if it.get("kart") is Dictionary: _take(Saves.mine(it.kart))
 		if it.get("season") is Dictionary: season.take(it.season)

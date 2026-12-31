@@ -18,12 +18,7 @@ static func _part(opt: Dictionary, is_mine: bool) -> Dictionary:
 	var out := {}; for k: String in opt: if (k in MINE) == is_mine: out[k] = opt[k]
 	return out
 
-## What this device remembers. Until it has a file of its own, that is in the one from before there were saves on accounts, which had everything.
-static func device() -> Dictionary: var it := read(DEVICE); return here(it if it else read("kart.json"))
+## What this device remembers.
+static func device() -> Dictionary: return here(read(DEVICE))
 
 static func keep_device(text: String) -> void: var f := FileAccess.open(folder + DEVICE, FileAccess.WRITE); if f: f.store_string(text)
-
-## The save as it was in three files of its own, or null. Nothing writes to those any more, so what is in them stays.
-static func before() -> Variant:
-	var kart := mine(read("kart.json")); var season := read("season.json"); var laps := read("ghosts.json")
-	return {kart = kart, season = season, laps = laps} if kart or season or laps else null

@@ -17,7 +17,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | Pit stops: `pit_lane.gd`, `pit_boxes.gd` | `$G --headless -s test/pits.gd`. Pictures of a real stop: `test/realstop.gd` |
 | What the pits do to a kart, tyre wear and fuel: `_plan()` and `rate()` in `race.gd` | `$G --headless -s test/wear.gd` |
 | Campaign and championships: `season.gd` | `$G --headless -s test/season.gd` |
-| What is saved, and old saves: `saves.gd`, `save()` in `main.gd` | `$G --headless --fixed-fps 60 -s test/saves.gd` |
+| What is saved: `saves.gd`, `save()` in `main.gd` | `$G --headless --fixed-fps 60 -s test/saves.gd` |
 | Qualifying: `qualifying.gd` | `$G --headless --fixed-fps 60 -s test/quali.gd -- 8 1` |
 | Menus: `menu.gd` and the pages in `main.gd`, `season_pages.gd` | `$G --headless --fixed-fps 60 -s test/menu.gd -- phone,upright,desk,hands`. The test's top lists the other screens |
 | Who is in a room, on its page and behind it: `lineup.gd` | `$G --headless --fixed-fps 60 -s test/lineup.gd`. Pictures: `ROOM=5 $G --fixed-fps 60 -s test/phones.gd -- <folder> desk,big,big_up room` |
