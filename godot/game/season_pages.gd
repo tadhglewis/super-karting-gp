@@ -87,11 +87,18 @@ func _sure(k: int) -> void:
 func _rounds(list: Array, results: Array, start := Callable()) -> void:
 	menu.rounds(range(list.size()).map(func(i: int) -> Dictionary: return {track = list[i].track, state = "done" if i < results.size() else ("next" if i == results.size() and start.is_valid() else "later"), said = "You: " + _th(results[i].order.find("") + 1) if i < results.size() else "%d laps%s" % [int(list[i].laps), ", pit stop" if list[i].long else ""]}), start)
 
+## Where you start, and why: it follows from the points or the qualifying, never from luck.
+static func _start(s: Dictionary) -> String:
+	var at := "You start %s of %d" % [_th(Season.grid(s).find("") + 1), s.field.size() + 1]
+	if Season.qualified(s): return at + ", as you qualified."
+	if s.results.is_empty(): return at + ", as nobody has points yet."
+	return "You lead, so you start last." if Season.place(s) == 1 else at + ". The leader starts last."
+
 ## What comes next, and the button for it.
 func _next(s: Dictionary) -> void:
 	var next := Season.next(s); var n := Season.round_of(s) + 1; var parts := Season.quali_left(s)
 	menu.head("NEXT: RACE %d OF %d, %s" % [n, s.rounds.size(), Track.ALL[next.track].to_upper()])
-	menu.words("%s. %s" % [_where(next), ["You lead, so you start last." if n > 1 and Season.place(s) == 1 and not Season.qualified(s) else "You start %s of %d." % [_th(Season.grid(s).find("") + 1), s.field.size() + 1], "Qualifying first.", "", "Qualifying first, in three parts."][parts]]); _say(s.said)
+	menu.words("%s. %s" % [_where(next), [_start(s), "Qualifying first.", "", "Qualifying first, in three parts."][parts]]); _say(s.said)
 	menu.act("START QUALIFYING" if parts else "START RACE %d" % n, func() -> void: _go(s), true)
 
 func _say(said: Dictionary) -> void: if said.get("name", ""): menu.words("%s: “%s”" % [said.name, said.line], Hud.YELLOW, 17.0)
