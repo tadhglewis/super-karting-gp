@@ -535,11 +535,10 @@ func _start_alone(grid: Array = []) -> void:
 	if opt.quali > 0 and n > 0: quali.start(grid, [1, 3][opt.quali - 1], func(g: Array) -> void: _start_alone(g)); return
 	put(grid); _begin(false)
 
-## Puts these on the grid: {who, name, number, livery, style}, and talent if they have one of their own.
+## Puts these on the grid: {who, name, number, livery, style}.
 func put(grid: Array) -> void:
 	for g: Dictionary in grid:
 		var r := race.add(g.who, g.name, g.number, g.livery, g.style); r.set_meta("entry", g)
-		if g.has("talent"): r.talent = g.talent
 
 func _net_race(grid: Array, late: bool) -> void:
 	season.leave(); seasons.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.damage = net.cfg.damage; race.safety = bool(net.cfg.get("safety", false)); race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears

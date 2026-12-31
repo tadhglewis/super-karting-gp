@@ -15,7 +15,7 @@ func _go() -> void:
 	main.seasons.table(s); await push("START QUALIFYING")
 	for part in range(1, parts + 1):
 		check(race.session == part and race.parts == parts and not main.season.racing(), "part %d, %d karts" % [part, race.racers.size()]);
-		var q: Racer = race.racers.filter(func(r: Racer) -> bool: return r != race.me)[0]; check(absf(q.talent - Season.PEOPLE[q.name].talent) < 0.0001, "they drive like themselves"); race._make_ai(race.me); race.me.talent = 0.03
+		var q: Racer = race.racers.filter(func(r: Racer) -> bool: return r != race.me)[0]; check(q.craft == Craft.ALL[q.name] and absf(q.talent - q.craft.pace) < 0.05, "they drive like themselves"); race._make_ai(race.me); race.me.talent = 0.03
 		for i in 60 * 600:
 			if main.state == "result" and race.phase == Race.OVER: break
 			await process_frame

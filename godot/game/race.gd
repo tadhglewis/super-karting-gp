@@ -42,8 +42,9 @@ var level := 2           ## Of LEVELS
 const LEVELS := ["Rookie", "Easy", "Club", "Quick", "Fast", "Alien"]
 const SKILL := [0.815, 0.865, 0.925, 0.950, 0.972, 0.994]      ## How much of the speed of a corner they dare
 const REACT := [0.42, 0.34, 0.24, 0.20, 0.16, 0.11]            ## Seconds they sleep at the start
-const CATCH := [0.046, 0.040, 0.026, 0.014, 0.0, 0.0]          ## How much they hurry when you are ahead, and wait when you are behind
-const AWAIT := [0.056, 0.050, 0.040, 0.022, 0.0, 0.0]
+const HELP := [0.045, 0.038, 0.026, 0.012, 0.0, 0.0]            ## How much more or less they dare to keep the race together, see _script()
+const EASY := [0.052, 0.050, 0.044, 0.024, 0.0, 0.0]            ## The same for a good bot that is too far ahead
+const CAREFUL := [0.75, 0.85, 1.0, 1.15, 1.35, 1.7]            ## How much longer it takes until they get a corner wrong
 const SEEN := 14.0       ## Metres from a player within which a computer kart has the whole physics
 var whole := 7           ## How many can have it at once. A phone has less to give
 var damage := true
@@ -96,7 +97,7 @@ func clear() -> void:
 	world.start_lights(0)
 
 func add(who: int, name: String, number: int, livery: int, style: int, id := "") -> Racer:
-	var r := Racer.new(); r.who = who; r.name = name; r.number = number; r.livery = livery; r.style = style; r.id = id; r.slot = racers.size(); r.talent = 0.018 * sin(r.slot * 2.4) - 0.012 * (1.0 - exp(-r.slot / 8.0)); r.guard = fposmod(r.slot * 0.53 + 0.25, 1.0); r.calm = fposmod(r.slot * 0.71 + 0.1, 1.0)
+	var r := Racer.new(); r.who = who; r.name = name; r.number = number; r.livery = livery; r.style = style; r.id = id; r.slot = racers.size()
 	r.sim = KartSim.new(); r.sim.track = track; r.sim.gears = gears; r.view = KartView.new(); add_child(r.view); r.view.setup(livery, style, number)
 	if who == Racer.ME: me = r; r.view.with_screen()
 	racers.append(r); order.append(r); return r
@@ -107,13 +108,21 @@ func retire(r: Racer) -> void: r.out = true; r.ghost = 1e9; r.view.visible = fal
 func remove(r: Racer) -> void:
 	r.view.queue_free(); racers.erase(r); _row.clear(); order.erase(r)
 
-## The person this computer driver races against: the nearest one still racing. With friends there can be several.
+static func bot(r: Racer) -> bool: return r.who == Racer.COMPUTER or r.id.begins_with("c")
+
+## The person a bot is measured by. With friends there can be several: the good bots go with the first of them and the bad ones with the last.
 func rival(r: Racer) -> Racer:
-	var best: Racer = null
-	for o in racers:
-		if o == r or o.who == Racer.COMPUTER or o.id.begins_with("c") or o.finished or o.out: continue
-		if best == null or absf(o.done - r.done) < absf(best.done - r.done): best = o
-	return best
+	var them: Array[Racer] = []
+	for o in order: if o != r and not bot(o) and not o.finished and not o.out: them.append(o)
+	return null if them.is_empty() else them[roundi(r.rank * (them.size() - 1))]
+
+## A good race has a shape: someone who gets away and can be caught, a fight in the middle, and stragglers. Each bot has a place in that, some metres ahead of you or behind you, and dares a little more or less when it is far
+## from there. Never so much that a bad driver gets quick. In the last part nobody is helped any more: what you have won by then is yours. The quickest levels go without all this.
+func _script(r: Racer) -> float:
+	if HELP[level] == 0.0 or session: return 0.0
+	var them := rival(r); if them == null: return 0.0
+	var gone := clampf(them.done / (laps * track.length), 0.0, 1.0); var off := Craft.aim(r.rank, gone, track.length) - (r.done - them.done); var pull := clampf(off / (70.0 if off > 0.0 else 45.0), -1.0, 1.0)
+	return (lerpf(EASY[level], HELP[level] * 0.7, r.rank) if pull < 0.0 else HELP[level]) * pull * (1.0 if pull < 0.0 else (1.0 - 0.6 * r.rank) * (1.0 - smoothstep(0.75, 0.92, gone)))
 
 ## Gives a kart to a computer driver, for instance when its player leaves.
 func give_to_computer(r: Racer) -> void:
@@ -122,11 +131,16 @@ func give_to_computer(r: Racer) -> void:
 	if phase == GREEN: r.ai.hold = false
 
 func _make_ai(r: Racer) -> void:
-	r.ai = AiDriver.new(r.sim, SKILL[level] + r.talent); r.ai.nerve = fposmod(r.slot * 0.37, 1.0)
+	var c := r.craft; var a := AiDriver.new(r.sim, SKILL[level] + r.talent); r.ai = a
+	a.nerve = c.get("nerve", 0.5); a.tight = c.get("tight", 0.0); a.fast = c.get("fast", 0.0); a.late = c.get("late", 0.0); a.steady = c.get("steady", 0.8); a.care = 1.0 + c.get("wet", 0.0); r.fumbles_in = _calm_for(r) * randf_range(0.5, 1.2)
+
+## About how many seconds a bot goes between two mistakes.
+func _calm_for(r: Racer) -> float: return lerpf(24.0, 130.0, r.ai.steady) * CAREFUL[level]
 
 ## Puts everyone on the grid, two by two behind the start line, standing still.
 func line_up() -> void:
 	phase = WAITING; clock = 0.0; time = 0.0; order = racers.duplicate(); order.sort_custom(func(a: Racer, b: Racer) -> bool: return a.slot < b.slot)
+	Craft.cast(racers.filter(bot), track, seed_)
 	for r in racers:
 		var back := grid_back(r.slot); var side := 1.45 if r.slot % 2 == 0 else -1.45
 		if practice: back = run_up(); side = track.at(track.line, -back) - track.at(track.lane, -back)
@@ -211,7 +225,7 @@ func lights_out() -> void:
 		var them := racers.filter(func(r: Racer) -> bool: return r.who == Racer.COMPUTER)
 		if them.size() > 2 and randf() < 0.45: them.pick_random().fails_at = track.length * randf_range(0.7, laps - 1.9)
 	for r in racers:
-		if r.ai: r.wait = 0.0 if r.who == Racer.REMOTE else (0.03 + 0.07 * r.ai.nerve if me and r.slot < me.slot else REACT[level] + 0.12 * r.ai.nerve)     # Who starts ahead of you is never in the way
+		if r.ai: r.wait = 0.0 if r.who == Racer.REMOTE else (0.03 + 0.07 * r.ai.nerve if me and r.slot < me.slot else REACT[level] + 0.22 * (1.0 - float(r.craft.get("start", 0.5))))     # Who starts ahead of you is never in the way
 		else: r.sim.held = false
 
 func step(delta: float) -> void:
@@ -314,7 +328,7 @@ func _finish(r: Racer) -> void:
 	if r.sim.bumper >= 0.5 and laps >= 2: _fine(r, 5, "fairing")
 	if closing < 0.0: closing = WAIT
 	if r.ai == null: r.ai = AiDriver.new(r.sim, 0.7); r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
-	r.ai.top = 17.0
+	r.ai.top = 17.0; r.ai.left = 99.0; r.ai.right = -99.0
 	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("finish", {place = _final(r), of = racers.size()})
 
 ## The end of the qualifying for this kart: it rolls home beside the line.
@@ -322,7 +336,7 @@ func _stop(r: Racer) -> void:
 	r.finished = true; r.time = r.lap_from
 	if closing < 0.0: closing = patience()
 	if r.ai == null: r.ai = AiDriver.new(r.sim, 0.7); r.ai.offset = r.lat - track.at(track.line, r.s)
-	r.ai.want_offset = 2.2 if track.at(track.line, r.s) < 0.0 else -2.2; r.ai.top = 17.0
+	r.ai.want_offset = 2.2 if track.at(track.line, r.s) < 0.0 else -2.2; r.ai.top = 17.0; r.ai.left = 99.0; r.ai.right = -99.0
 	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("timed_out", {place = me.place, of = racers.size()})
 
 ## For whoever is still on a lap when you don't want to wait: the time that lap was going to be.
@@ -725,19 +739,28 @@ func _think(r: Racer, delta: float) -> void:
 			if d < -11.0 or d > 60.0 or o == r or o.ghost > 0.0 or o.pit != Racer.TRACK: continue
 			if d < -1.8 and -d < back and o != guide.car: back = -d; hunter = o
 			var x := o.lat - r.lat
-			if absf(d) < 2.3:   # Side by side: leave each other room
+			if absf(d) < 2.7:   # Side by side: leave each other room
 				if x > 0.0: left = minf(left, o.lat - (mood.room if o == foe else aside))
 				else: right = maxf(right, o.lat + (mood.room if o == foe else aside))
 			elif d > 0.0 and d < 9.0 + v * 0.4 + maxf(v - o.sim.speed(), 0.0) * 0.9 and d < gap and absf(x) < 1.7: gap = d; best = o
 		var angry := foe != null; var last := laps - r.lap < 1; var line := track.at(track.line, r.s + 4.0); var want := 0.0
+		a.swerve = false; var tick := delta * every; r.rest = maxf(r.rest - tick, 0.0); r.side_for += tick
+		if best != r.after: r.after = best; r.itch = 0.0; r.side = 0.0
 		if best:
-			var close := v - best.sim.speed(); var dares := -0.6 - (0.7 if angry and best == foe else 0.0) - (0.5 * a.nerve if last else 0.0)
-			if close > dares or gap < 5.0:   # Go round the side with more room, the inside of the next corner if there is one
-				var room_l := edge_l - best.lat; var room_r := best.lat - edge_r; var bend := track.at(track.curve, r.s + 18.0); var go_left := room_l + bend * 25.0 > room_r
-				if maxf(room_l, room_r) > 1.35: want = (best.lat + 1.5 if go_left else best.lat - 1.5) - line
-			elif gap > 4.0 and v > 14.0 and absf(track.at(track.curve, r.s + 10.0)) < 0.012: want = clampf(best.lat, edge_r, edge_l) - line     # Sit in the hole it makes in the air
-			var room := (0.7 if best.who != Racer.COMPUTER and best != foe else 0.0) + (1.0 if gears else 0.0)      # You brake when you like, so they keep a little more off your bumper
-			if absf(best.lat - r.lat) < 1.38 and gap < 2.6 + room + maxf(close, 0.0) * (0.9 + room * 0.5 + maxf(close - 8.0, 0.0) * 0.045) * (1.0 + 0.8 * weather.line): a.top = best.sim.speed() + (gap - 2.2 - room) * 0.8 + (mood.top if best == foe else 0.0)
+			r.itch += tick if gap < 10.0 else 0.0
+			var close := v - best.sim.speed(); var slow := best.spun or best.sim.speed() < 7.0 or best == guide.car; var person := best.who != Racer.COMPUTER; var room := (0.7 if person and best != foe else 0.0) + (1.0 if gears else 0.0)      # You brake when you like, so they keep a little more off your bumper
+			a.swerve = slow
+			# Who has the nerve goes for it at once. Others sit there for a while first, and look for a better place
+			var brave := slow or (angry and best == foe) or (r.rest <= 0.0 and (r.itch > lerpf(5.0, 0.4, a.nerve) * (0.3 if last else 1.0) or close > 1.6)); var bend := track.at(track.curve, r.s + 18.0); var go := 0.0
+			if brave and (close > (-0.9 - 0.5 * a.nerve if last or best == foe else -0.6) or gap < 5.0):      # Round the side with more room, the inside of the next corner if there is one. And then it sticks to that side
+				var room_l := edge_l - best.lat; var room_r := best.lat - edge_r; var mine := room_l if r.side > 0.0 else room_r
+				if r.side == 0.0 or mine < 1.35 or r.side_for > 2.5 and absf(bend) > 0.03: var was := r.side; r.side = 1.0 if room_l + bend * 25.0 > room_r else -1.0; if was != r.side: r.side_for = 0.0
+				if maxf(room_l, room_r) > 1.35: go = r.side; want = best.lat + 1.5 * r.side - line
+			if go == 0.0 and gap > 4.0 and v > 14.0 and absf(track.at(track.curve, r.s + 10.0)) < 0.012: want = clampf(best.lat, edge_r, edge_l) - line     # Sit in the hole it makes in the air
+			if go != 0.0 and gap < 9.0 and bend * go > 0.03: mood.brave += 0.012 * a.nerve      # Down the inside on the brakes
+			if r.itch > 9.0 + 5.0 * a.nerve and not slow and best != foe: r.itch = 0.0; r.rest = randf_range(3.0, 7.0) * (1.4 - a.nerve); r.side = 0.0      # It does not work here. Get some air, and come again
+			var off := room + (1.1 * (1.0 - a.nerve) if not brave else 0.0) + (3.5 if r.rest > 0.0 and not last else 0.0)      # How much air it leaves
+			if absf(best.lat - r.lat) < 1.38 and gap < 2.6 + off + maxf(close, 0.0) * (0.9 + room * 0.5 + maxf(close - 8.0, 0.0) * 0.045) * (1.0 + 0.8 * weather.line): a.top = best.sim.speed() + maxf((gap - 2.2 - off) * 0.8, -2.0 if gap > 3.0 + room else -9.0) + (mood.top if best == foe else 0.0)
 		# Someone right behind: cover the inside of the next corner, once, and then hold that line. And sweat a bit
 		r.cover_for = maxf(r.cover_for - delta * every, 0.0)
 		if hunter:
@@ -750,19 +773,17 @@ func _think(r: Racer, delta: float) -> void:
 		else: r.pressed = maxf(r.pressed - delta * every * 0.5, 0.0)
 		if r.cover_for > 0.0 and best == null and absf(track.at(track.curve, r.s + 6.0)) < 0.05: want = r.cover
 		if not is_nan(mood.side): want = mood.side; r.cover_for = 0.0
-		if guide.on: want = want if best and best.sim.speed() < 5.0 else 0.0; r.cover_for = 0.0; r.hurry = minf(r.hurry, 0.0); r.pressed = 0.0; a.top = minf(guide.cap(r), 99.0)      # In line behind the safety kart
+		if guide.on: want = want if best and best.sim.speed() < 5.0 else 0.0; r.cover_for = 0.0; r.pressed = 0.0; a.top = minf(guide.cap(r), 99.0)      # In line behind the safety kart
+		a.left = maxf(left, edge_r) if left < 9.0 else 99.0; a.right = minf(right, edge_l) if right > -9.0 else -99.0      # Pushed to the edge it stays on the road
 		var target := clampf(line + want, maxf(edge_r, right), minf(edge_l, left)) if maxf(edge_r, right) < minf(edge_l, left) else r.lat
 		a.want_offset = move_toward(a.want_offset, target - line, delta * every * (6.0 if left < 9.0 or right > -9.0 else 3.6))      # Nobody changes their mind faster than a kart can go
-		# Now and then somebody misjudges a corner
-		r.hurry -= delta * every
-		if r.hurry < -35.0 - a.nerve * 40.0: r.hurry = 1.6
-		if r.pressed > 5.0 + 11.0 * r.calm and absf(track.at(track.curve, r.s + 14.0)) > 0.035: r.pressed = 0.0; r.hurry = 1.8; if hunter == me and randf() < 0.4: said.emit("cracked", {name = r.name})
+		# Now and then somebody gets a corner wrong, sooner with someone on their bumper
+		r.fumbles_in -= tick * (1.7 if r.pressed > 2.0 else 1.0); var turn := track.at(track.curve, r.s + 14.0)
+		if absf(turn) > 0.035 and not guide.on and time > 6.0:
+			if r.pressed > 5.0 + 11.0 * r.calm: r.pressed = 0.0; a.fumble(AiDriver.LATE, 0.45, -signf(turn)); if hunter == me and randf() < 0.4: said.emit("cracked", {name = r.name})
+			elif r.fumbles_in <= 0.0: r.fumbles_in = _calm_for(r) * randf_range(0.6, 1.4); a.fumble(randi_range(1, 4), randf() * lerpf(1.0, 0.4, a.steady), -signf(turn))
 		var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
-		# Keeps the field together a little, so there is someone to race
-		var pull := 0.0
-		var them := rival(r)
-		if them and CATCH[level] > 0.0 and not session: var lead := r.done - them.done; pull = clampf(-lead / 70.0, 0.0, 1.0) * CATCH[level] - clampf(lead / 130.0, 0.0, 1.0) * AWAIT[level] - smoothstep(0.0, 14.0, lead) * AWAIT[level] * 0.45     # The ones ahead can be caught, one after the other
-		a.skill = SKILL[level] + r.talent + pull + (0.065 if r.hurry > 0.0 else 0.0) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
+		a.skill = SKILL[level] + r.talent + _script(r) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
 		if s.puncture[0] + s.puncture[1] > 0.0 or s.steering > 0.7: a.top = minf(a.top, LIMP)
 		var tired := maxf(s.wear[2], s.wear[3])
 		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.40 + 0.25 * a.nerve or s.fuel < 1.4 * litres() or r.lap >= laps - 1 or (racers.size() > pits.boxes.size() and r.lap >= 1 + int(fposmod(r.slot * 0.618, 1.0) * (laps - 1))))) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat): r.wants_pit = true

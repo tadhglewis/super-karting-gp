@@ -83,15 +83,23 @@ var stuck := 0.0
 var slow_for := 0.0
 var spun := false
 var ghost := 0.0         ## Seconds in which nobody can hit it, after a rescue
-var hurry := 0.0
-# What kind of driver this is, for the computer ones
+# What kind of driver this is, for the bots. Craft.cast() sets these
+var craft := {}          ## Its lines there
+var rank := 0.5          ## 0 for the best bot of this race, 1 for the worst
 var whole_for := 0.0     ## Seconds that it must have the whole physics, because something touched it
 var seen := true         ## A player is near enough to see how it moves
 var short := false       ## Far from everybody: KartSim.glide() moves it
 var trim := 0.0         ## What a computer driver steers against a kart that pulls to one side
-var talent := 0.0        ## Quicker or slower than the level says. A season sets its own, so that a rival stays who they are
+var talent := 0.0        ## Quicker or slower than the level says, today
 var guard := 0.5         ## How much it covers the inside when someone is close behind
 var calm := 0.5          ## How long it stands someone on its bumper before it makes a mistake
+var fumbles_in := 30.0   ## Seconds until it gets a corner wrong
+# How it goes about passing someone
+var after: Racer         ## Who is in front
+var itch := 0.0          ## Seconds it has sat behind them
+var side := 0.0          ## Which way it goes past: 1 is left, 0 not yet
+var side_for := 0.0
+var rest := 0.0          ## Seconds it sits back after a try that came to nothing
 var pressed := 0.0       ## Seconds someone has been right behind it
 var cover := 0.0         ## The one move it may make to defend, in metres off the line
 var cover_for := 0.0
