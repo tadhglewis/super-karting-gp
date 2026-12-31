@@ -1,7 +1,6 @@
 extends Node3D
 ## Holds it all together: loading, menus, the camera, and the steps of a race.
 
-const SAVE := "user://kart.json"
 var opt := {track = "mooresville", name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 1, damage = true, safety = true, sky = 0, hour = 0, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, most = 3, helmet = 0, plate = 0, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, quali = 0, gears = 0, own_gears = false, version = 2}
 var _gear := 0               ## Gear changes I heard
 var ghost := Ghost.new()
@@ -65,7 +64,7 @@ var _fetching := false
 var _test_speed := false
 var _show_race := false     # #watch in the address: a computer drives my kart, to see and measure a race without touching anything
 func _ready() -> void:
-	_read(); _loading(); await get_tree().process_frame; await get_tree().process_frame
+	_tested = get_tree().get_script() != null; _take(_device()); _loading(); _open_save(); await get_tree().process_frame; await get_tree().process_frame
 	light = _is_slow()
 	if OS.has_feature("web"):
 		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??({'#speed':'1','#watch':'watch','#tracks':'tracks'}[location.hash]??'')"))
@@ -78,6 +77,7 @@ func _ready() -> void:
 		if "karts" in q: opt.cars = int(q.substr(q.find("karts") + 5, 2))
 		if "quick" in q: Engine.max_physics_steps_per_frame = 200; Engine.time_scale = 3.0; Engine.physics_ticks_per_second = 180      # A whole race in a third of the time, on a slow computer too
 	packs = Packs.new(); add_child(packs); var first: String = opt.track if Track.here(opt.track) else Track.FIRST; if not await packs.fetch(first, func(f: float) -> void: _progress(0.1 * f)): first = Track.FIRST
+	while not _opened: await get_tree().process_frame      # The site may have to ask which save they want
 	track = Track.new(first); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
@@ -102,7 +102,7 @@ func _ready() -> void:
 	if _test_speed: speed.run()
 	elif "probe" in _debug_word: var probe := Probe.new(self); add_child(probe); probe.run()
 	elif _show_race: _solo(); race._make_ai(race.me)
-	elif DevsListened.available(): _meet(room if room != "null" else "")
+	elif Site.online(): _meet(room if room != "null" else "")
 
 ## Takes the page's loading screen away, once the menu has been drawn under it.
 func _page_ready() -> void: await get_tree().process_frame; await get_tree().process_frame; JavaScriptBridge.eval("window.kwReady&&kwReady()")
@@ -123,15 +123,40 @@ func _is_slow() -> bool:
 	if OS.has_feature("web"): g += str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl'),e=g.getExtension('WEBGL_debug_renderer_info');return String(g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER))}catch{return ''}})()")).to_lower()
 	return "swiftshader" in g or "llvmpipe" in g or "software" in g or "basic render" in g
 
-func _read() -> void:
-	if FileAccess.file_exists(SAVE):
-		var it: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-		if it is Dictionary: for k: String in opt: if it.has(k): opt[k] = type_convert(it[k], typeof(opt[k]))
-		if it is Dictionary and not it.has("version"): opt.level = [1, 2, 4][clampi(int(it.get("level", 0)), 0, 2)]; opt.version = 2      # There were three kinds of rivals once
-	if opt.number == 7 and not FileAccess.file_exists(SAVE): opt.number = randi_range(2, 98); opt.livery = randi() % 12; opt.style = randi() % 5
+var _opened := false      ## The save is here
+var _saving := false
+var _save_was := ""
+var _device_was := ""
+var _tested := false      ## A script in test/ runs the game. It leaves the player's files alone, unless it has a folder of its own
 
+func _device() -> Dictionary:
+	if _tested and Saves.folder == "user://": return {}
+	var it := Saves.device(); if it and not it.has("version"): it.level = [1, 2, 4][clampi(int(it.get("level", 0)), 0, 2)]      # There were three kinds of rivals once
+	return it
+
+func _take(it: Dictionary) -> void: for k: String in opt: if it.has(k) and k != "version": opt[k] = type_convert(it[k], typeof(opt[k]))
+
+func _open_save() -> void:
+	var it: Variant = ({} if Saves.folder == "user://" else Saves.before()) if _tested else await Site.load_save(Saves.before())
+	if it is Dictionary:
+		if it.get("kart") is Dictionary: _take(Saves.mine(it.kart))
+		if it.get("season") is Dictionary: season.take(it.season)
+		if it.get("laps") is Dictionary: ghost.laps = it.laps
+	else: opt.number = randi_range(2, 98); opt.livery = randi() % 12; opt.style = randi() % 5
+	_save_was = JSON.stringify(_save()); season.changed.connect(save); _opened = true
+
+func _save() -> Dictionary: return {kart = Saves.mine(opt), season = season.kept(), laps = ghost.laps}
+
+## Call it after any change in `opt`, the season or the laps. Only what is new goes anywhere, so a setting never makes a new save.
 func save() -> void:
-	var f := FileAccess.open(SAVE, FileAccess.WRITE); if f: f.store_string(JSON.stringify(opt))
+	var text := JSON.stringify(Saves.here(opt)); if text != _device_was and not (_tested and Saves.folder == "user://"): _device_was = text; Saves.keep_device(text)
+	if not _saving: _saving = true; _send_save.call_deferred()      # The end of a race changes several things at once
+
+func _send_save() -> void:
+	_saving = false; var it := _save(); var text := JSON.stringify(it); if text == _save_was: return
+	_save_was = text; var where := season.where(); if where == "" and opt.races > 0: where = "%d race%s driven" % [opt.races, "" if opt.races == 1 else "s"]
+	if _tested: get_window().set_meta("save", [JSON.parse_string(text), where])
+	else: Site.save(it, where)
 
 func _apply() -> void:
 	sound.volume = opt.volume / 10.0; sound.voice_on = opt.voice; controls.help = opt.help; controls.sense = 0.6 + opt.sense * 0.08; controls.touch_steer = opt.touch_steer; controls.auto_gas = opt.auto_gas; controls.own_gears = opt.own_gears; ghost.gears = opt.gears == 1; controls.swap = opt.swap; controls.rumble = opt.rumble
@@ -240,6 +265,7 @@ func home() -> void:
 	state = "menu"; hud.visible = false; controls.driving = false; show_kart.visible = true; world.air.look(0, null); race.clear(); effects.dots.visible = false; sound.hush(true); sound.quiet(); world.start_lights(3)
 	menu.show_page("home", "", _notice); _notice = ""
 	menu.row("RACE", _solo, true, "%s, %s, %d laps" % [Track.ALL.get(opt.track, Track.ALL[Track.FIRST]), KINDS[opt.kind].to_lower(), opt.laps], 0.66); menu.row("SET UP", _race_page, false, "Track, laps, rivals", 0.34)
+	if not _others(): menu.row("CAMPAIGN", seasons.campaign, false, "From club to street", 0.5); menu.row("TIME TRIAL", _trial_page, false, "Alone against the clock", 0.5); menu.row("YOUR KART", _garage_page, false, "Paint and setup", 0.5); menu.row("SETTINGS", _settings_page, false, "Driving, sound", 0.5); menu.focus(); return
 	menu.row("PLAY WITH FRIENDS", func() -> void: _name_then(func() -> void: _wait_page("Opening a room…"); net.open(false)), false, "Open a room, send the link", 0.5); menu.row("JOIN WITH A CODE", _code, false, "Into a friend's room", 0.5)
 	menu.row("PUBLIC RACE", func() -> void: _name_then(func() -> void: _wait_page("Looking for a race…"); await use_track(Track.FIRST); net.open(true)), false, "Against anyone, right now", 0.5); menu.row("TIME TRIAL", _trial_page, false, "Alone against the clock", 0.5)
 	menu.row("CAMPAIGN", seasons.campaign, false, "From club to street", 0.36); menu.row("YOUR KART", _garage_page, false, "Paint and setup", 0.36); menu.row("SETTINGS", _settings_page, false, "Driving, sound", 0.28); menu.focus()
@@ -282,8 +308,9 @@ func _trial_page() -> void:
 	opt.ghost = clampi(opt.ghost, 0, names.size() - 1) if rival == null else (0 if opt.ghost == 0 else names.size() - 1)
 	if names.size() > 1: menu.option("Race against", names, opt.ghost, func(i: int) -> void: opt.ghost = i; save())
 	menu.option("Damage", ["Off", "On"], int(opt.damage), func(i: int) -> void: opt.damage = i == 1; save())
-	if mine: menu.row("SEND YOUR LAP TO A FRIEND", _send_lap)
-	menu.row("RACE A FRIEND'S LAP", _paste_lap); menu.row("BACK", home); menu.focus()
+	if mine and _others(): menu.row("SEND YOUR LAP TO A FRIEND", _send_lap)
+	if _others(): menu.row("RACE A FRIEND'S LAP", _paste_lap)
+	menu.row("BACK", home); menu.focus()
 
 ## Your best lap of a track is there once the track is, so its page comes again when you have stopped going through them.
 var _trial_asked := 0
@@ -301,7 +328,7 @@ func _time_trial() -> void: _trial = true; await _start_alone()
 
 func _send_lap() -> void:
 	if not my_name(): _ask({title = "Your name", text = "Your friend sees it over your ghost.", fields = [{name = "name", label = "Name", value = "", max = 16}], ok = "Go on"}, func(a: Dictionary) -> void: opt.name = a.name; save(); _send_lap()); return
-	var l := ghost.best(); l.name = my_name(); ghost.keep(l); JavaScriptBridge.eval("Sheet.challenge(%s,%s)" % [JSON.stringify(Ghost.text(l)), JSON.stringify("%s did %s in Super Karting GP. Beat it." % [my_name(), Hud.clock(l.time)])])
+	var l := ghost.best(); l.name = my_name(); ghost.keep(l); save(); JavaScriptBridge.eval("Sheet.challenge(%s,%s)" % [JSON.stringify(Ghost.text(l)), JSON.stringify("%s did %s in Super Karting GP. Beat it." % [my_name(), Hud.clock(l.time)])])
 
 func _paste_lap() -> void:
 	_ask({title = "Race a friend's lap", text = "Paste the link or the code they sent you.", fields = [{name = "lap", label = "Link or code", max = 12000}], ok = "Race it"}, func(a: Dictionary) -> void:
@@ -369,7 +396,7 @@ func _room_page() -> void:
 	menu.slim = not mine; menu.show_page("room", "PUBLIC RACE" if net.open_to_all else "ROOM  " + net.code(), _room_says())
 	if mine and not net.busy(): menu.act("START THE RACE", func() -> void: net.start(); _room_track(), true)
 	elif not net.open_to_all and not net.busy() and not net.lined_up(): menu.words("Waiting for the host to start.", Hud.YELLOW, 18.0)
-	menu.act("SEND THE LINK", func() -> void: JavaScriptBridge.eval("Sheet.share(%s,%s)" % [JSON.stringify(net.code()), JSON.stringify(DevsListened.link)]))
+	menu.act("SEND THE LINK", func() -> void: JavaScriptBridge.eval("Sheet.share(%s,%s)" % [JSON.stringify(net.code()), JSON.stringify(net.dl.link)]))
 	lineup.cards(menu)
 	if mine:
 		var ids := Track.ALL.keys().filter(Track.here); if ids.size() > 1: menu.maps(ids.map(func(id: String) -> String: return Track.ALL[id]), ids, maxi(ids.find(c.track), 0), func(k: int) -> void: c.track = ids[k]; net.set_cfg(c); _room_track_soon())
@@ -407,7 +434,7 @@ func _room_track() -> void:
 func _pause_page() -> void:
 	menu.show_page("pause", "PAUSED" if not net.on else "MENU", "" if not net.on else "The race goes on. Your kart drives itself meanwhile."); menu.row("CARRY ON", _resume, true)
 	if not net.on: menu.row("START AGAIN", _again)
-	if race.practice and ghost.best(): menu.row("SEND YOUR LAP TO A FRIEND", _send_lap)
+	if race.practice and ghost.best() and _others(): menu.row("SEND YOUR LAP TO A FRIEND", _send_lap)
 	if race.long or race.me.orange_lap >= 0: menu.words("The pit lane is on the left before the last corner.")
 	if replay.ready_to_watch(): menu.row("TAKE A PHOTO", func() -> void: replay.open("pause", true)); menu.row("WATCH THE REPLAY", func() -> void: replay.open("pause"))
 	menu.row("SETTINGS", _settings_page); menu.row("LEAVE THE RACE", _out); menu.focus()
@@ -464,10 +491,8 @@ func _sheet(answer: String) -> void:
 	var f := _sheet_done; _sheet_done = Callable()
 	if answer and f.is_valid(): f.call(JSON.parse_string(answer))
 
-## The name of their account on Devs Listened, or the one they typed on the page that invited them. "" for a guest, and outside the site.
-func _site_name() -> String: var n: Variant = JavaScriptBridge.eval("window.DevsListened?.name||''") if OS.has_feature("web") else ""; return str(n) if n else ""
 ## What others call me. The site's name comes first: the game asks for one only when there is none.
-func my_name() -> String: var n := _site_name(); return n if n else str(opt.name)
+func my_name() -> String: var n := Site.player(); return n if n else str(opt.name)
 func _look_now() -> Dictionary: return {name = my_name(), number = opt.number, livery = opt.livery, style = opt.style, helmet = opt.helmet, plate = opt.plate}
 ## With an invite, or a room from before the page was loaded again, this goes straight there. It also makes "Play with friends" in the site's menu work.
 func _meet(room: String) -> void:
@@ -475,8 +500,10 @@ func _meet(room: String) -> void:
 	if not room or my_name(): go.call(); net.welcome(); return
 	_ask({title = "Your friends are racing", text = "Room " + room, fields = [{name = "name", label = "Your name", value = "", max = 16}], ok = "Join them"}, func(a: Dictionary) -> void: opt.name = a.name; save(); go.call(); net.welcome())
 
+## A desktop app has no rooms, and no page to type names and codes on, so it doesn't offer them. The tests look at all of it.
+func _others() -> bool: return OS.has_feature("web") or _tested
 func _alone() -> bool:
-	if DevsListened.available() or not OS.has_feature("web"): return false
+	if Site.online() or not OS.has_feature("web"): return false
 	_notice = "This preview can't reach other players. Racing with friends works at super-karting-gp.tadhglewis.com."; home(); return true
 
 func _name_then(go_on: Callable) -> void:
@@ -485,7 +512,7 @@ func _name_then(go_on: Callable) -> void:
 	else: _ask({title = "What do we call you?", fields = [{name = "name", label = "Your name", max = 16}], ok = "Go"}, func(a: Dictionary) -> void: opt.name = a.name; save(); net.look = _look_now(); go_on.call())
 func _code() -> void:
 	if _alone(): return
-	var fields: Array[Dictionary] = [{name = "code", label = "Their code, or the link", max = 300, caps = true}]; if not _site_name(): fields.append({name = "name", label = "Your name", value = opt.name, max = 16})
+	var fields: Array[Dictionary] = [{name = "code", label = "Their code, or the link", max = 300, caps = true}]; if not Site.player(): fields.append({name = "name", label = "Your name", value = opt.name, max = 16})
 	_ask({title = "Join a friend", fields = fields, ok = "Join"}, func(a: Dictionary) -> void: opt.name = a.get("name", opt.name); save(); net.look = _look_now(); _wait_page("Joining room %s…" % a.code); net.enter(a.code))
 
 # --- a race
@@ -521,7 +548,7 @@ func _net_race(grid: Array, late: bool) -> void:
 	season.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.damage = net.cfg.damage; race.safety = bool(net.cfg.get("safety", false)); race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
 	if net.part: race.session = 1; race.parts = 1; race.stay = grid.size(); race.laps = 999; race.long = false
 	for g: Dictionary in grid:
-		var r := race.add(Racer.ME if g.id == DevsListened.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); r.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0)))
+		var r := race.add(Racer.ME if g.id == net.dl.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); r.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0)))
 	_begin(late)
 
 func _begin(late: bool) -> void:

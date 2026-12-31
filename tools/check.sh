@@ -6,6 +6,7 @@ one() { n=$1; shift; timeout 170 "$G" --headless -s "$@" > "$o/$n" 2>&1 || echo 
 one minimap test/minimap.gd --fixed-fps 60 &
 one addon test/addon.gd &
 one lineup test/lineup.gd --fixed-fps 60 &
+one saves test/saves.gd --fixed-fps 60 &
 one race test/race.gd -- 3 0 2 8 &
 for k in friends host drop finish many; do one "room-$k" test/net/rooms.gd -- $k & done; wait
 for k in public sleep alone away cheat late_cheat; do one "room-$k" test/net/rooms.gd -- $k & done; one bump test/net/bump.gd -- behind & one after test/net/after.gd -- 55 18 8 0.5 side & wait

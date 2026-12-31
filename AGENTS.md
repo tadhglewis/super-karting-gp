@@ -15,6 +15,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | How the kart drives: `kart_sim.gd` | `$G --headless --fixed-fps 60 -s test/gears.gd`, and `test/laps.gd` |
 | Pit stops: `pit_lane.gd`, `pit_boxes.gd` | `$G --headless -s test/pits.gd` |
 | Campaign and championships: `season.gd` | `$G --headless -s test/season.gd` |
+| What is saved, and old saves: `saves.gd`, `save()` in `main.gd` | `$G --headless --fixed-fps 60 -s test/saves.gd` |
 | Qualifying: `qualifying.gd` | `$G --headless --fixed-fps 60 -s test/quali.gd -- 8 1` |
 | Menus: `menu.gd` and the pages in `main.gd`, `season_pages.gd` | `$G --headless --fixed-fps 60 -s test/menu.gd -- phone,upright,desk,hands`. The test's top lists the other screens |
 | Who is in a room, on its page and behind it: `lineup.gd` | `$G --headless --fixed-fps 60 -s test/lineup.gd`. Pictures: `ROOM=5 $G --fixed-fps 60 -s test/phones.gd -- <folder> desk,big,big_up room` |
@@ -26,7 +27,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 - **It must stay fast on phones.** Nothing may be loaded, or drawn in a new way for the first time, during a race: the picture stands still while a graphics program is built. `picture.gd` prepares everything behind the loading screen, so a new material, light or effect has to be shown there too.
 - Things that stand about in numbers share one mesh and one material. Few draws matter more than few triangles.
 - Every browser drives its own kart. What others must know goes through `net.gd`. If you change what is sent, raise `VERSION` there, so that old and new pages don't meet in a room.
-- Saves are in `user://` as JSON. Read what is missing as its default, and never rename a key: players would lose laps and paint.
+- The player's save is one piece, `{kart, season, laps}`: our site keeps it, on their account too. Only `game/site.gd` talks to the site, and the game has to work without it, such as in a desktop app. `game/saves.gd` says what goes in it. Call `save()` in `main.gd` after a change. Whatever suits one device, such as graphics, sound and steering, stays in `user://device.json`. Read what is missing as its default, and never rename a key: players would lose laps and paint.
 - Every screen works with keys, a mouse, a controller and a thumb, on a phone both ways up. Use the rows of `menu.gd`. Only a tap may select: a swipe scrolls.
 - The circuits in `godot/tracks` and `godot/data` are made from laser scans by `geo/` and `tools/`, with data that isn't here. Don't edit them by hand. The models in `.scn` can't be changed either.
 - No real drivers, teams, makers or sponsors. The boards beside the track are for brands we made up.

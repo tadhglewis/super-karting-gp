@@ -14,7 +14,7 @@ func push(t: String) -> void:
 	check(false, "there is a row " + t)
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
-	Season.file = "user://test_season_b.json"; DirAccess.remove_absolute(Season.file); seed(2); RenderingServer.render_loop_enabled = false      # Needs --fixed-fps. Only the picture is drawn
+	seed(2); RenderingServer.render_loop_enabled = false      # Needs --fixed-fps. Only the picture is drawn
 	main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
 	main.opt.damage = true; await push("CAMPAIGN"); await push("CLUB"); var s: Dictionary = main.season.career.series; check(main.menu.page == "season" and s.rounds.size() == 3, "the Club is on"); s.rounds[0].laps = 1; s.rounds[1].laps = 1
@@ -41,5 +41,4 @@ func _go() -> void:
 		if main.state == "race": break
 		await process_frame
 	check(main.track.id == main.opt.track and not main.season.racing(), "a normal race goes back to its own track"); main._out()
-	DirAccess.remove_absolute(Season.file)
 	print("all fine" if bad == 0 else "FAIL  %d wrong" % bad); quit(int(bad > 0))

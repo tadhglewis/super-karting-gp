@@ -11,7 +11,7 @@ func shot(n: String) -> void:
 	await RenderingServer.frame_post_draw; var im := root.get_texture().get_image(); im.save_jpg("%s/%s.jpg" % [out, n], 0.9); RenderingServer.render_loop_enabled = false
 func wait(secs: float) -> void: for i in int(secs * 60): await process_frame
 func _go() -> void:
-	var a := OS.get_cmdline_user_args(); out = a[0]; RenderingServer.render_loop_enabled = false; root.set_meta("dpr", 2.0); Season.file = "user://test_season_c.json"; main = load("res://game/main.tscn").instantiate(); root.add_child(main)
+	var a := OS.get_cmdline_user_args(); out = a[0]; RenderingServer.render_loop_enabled = false; root.set_meta("dpr", 2.0); main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
 	var names: Array = SIZES.keys() if a.size() < 2 or a[1] == "all" else Array(a[1].split(",")); var want: String = a[2] if a.size() > 2 else "home,race,garage,settings,help,wait,room,start,drive,note,buttons,pits,pause,result"; main.opt.quality = 0; main.opt.races = 9
 	for n: String in names:

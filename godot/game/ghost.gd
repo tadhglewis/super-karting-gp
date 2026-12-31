@@ -5,7 +5,6 @@ extends Node3D
 const STEP := 0.25           ## Seconds between two notes
 const UNIT := 0.02           ## Metres
 const ANGLE := TAU / 720.0
-const KEPT := "user://ghosts.json"
 const VERSION := 1
 const GEARS := "-gears"
 
@@ -57,11 +56,10 @@ var _from := -1.0
 var _view: KartView
 var _sim: KartSim
 var _paint: ShaderMaterial
-var _all := {}
+var laps := {}                   ## The best ones as texts, by id_of. They are in the save
 
 func setup(t: Track) -> void:
-	track = t; var f := FileAccess.open(KEPT, FileAccess.READ)
-	if f: var it: Variant = JSON.parse_string(f.get_as_text()); if it is Dictionary: _all = it
+	track = t
 
 ## Laps are kept for each track and for each kind of kart.
 static func id_of(t: Track, quick := false) -> String: return (str(t.get("id")) if t.get("id") else "mooresville") + (GEARS if quick else "")
@@ -90,11 +88,9 @@ func finished(r: Racer) -> Lap:
 
 # --- the best one of each track
 
-func best() -> Lap: return read(str(_all.get(id_of(track, gears), "")), track)
+func best() -> Lap: return read(str(laps.get(id_of(track, gears), "")), track)
 
-func keep(l: Lap) -> void:
-	_all[l.track] = text(l); var f := FileAccess.open(KEPT, FileAccess.WRITE)
-	if f: f.store_string(JSON.stringify(_all))
+func keep(l: Lap) -> void: laps[l.track] = text(l)
 
 # --- as a text
 

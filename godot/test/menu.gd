@@ -42,7 +42,7 @@ func still() -> void:
 
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
-	Season.file = "user://test_season_m.json"; DirAccess.remove_absolute(Season.file); RenderingServer.render_loop_enabled = false; main = load("res://game/main.tscn").instantiate(); root.add_child(main)
+	RenderingServer.render_loop_enabled = false; main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
 	menu = main.menu; main.season.career.best = 2; main.opt.races = 9
 	var pages := {home = main.home, race = main._race_page, garage = main._garage_page, settings = main._settings_page, help = main._help_page, trial = main._trial_page, campaign = main.seasons.campaign, cup = main.seasons.cup, table = _table, room = _room}
@@ -65,7 +65,7 @@ func _room() -> void:
 	menu.head("PLAYERS  20/20"); menu.lineup(range(20).map(func(k: int) -> Dictionary: return {name = ["Bo", "Maximilian Longname"][k % 2], number = k, livery = k, me = k == 0, said = ["Host", "Loading", ""][k % 3]}))
 	for k in 7: menu.option("Choice %d" % k, ["a", "b", "c"], 0, func(_i: int) -> void: pass)
 	menu.focus()
-func _done() -> void: DirAccess.remove_absolute(Season.file); print("%d checks, %s" % [count, "all fine" if bad == 0 else "FAIL %d" % bad]); quit(int(bad > 0))
+func _done() -> void: print("%d checks, %s" % [count, "all fine" if bad == 0 else "FAIL %d" % bad]); quit(int(bad > 0))
 
 ## Everything is on the screen, big enough for a thumb, and nothing lies over something else.
 func _fits(finger: bool) -> void:

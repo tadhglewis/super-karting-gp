@@ -5,7 +5,7 @@ var bad := 0
 func _init() -> void: _go.call_deferred()
 func ok(what: String, yes: bool, more := "") -> void: print("%s  %s %s" % ["ok " if yes else "BAD", what, more]); bad += int(not yes)
 func _go() -> void:
-	var out: String = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args() else ""; var kept := FileAccess.get_file_as_string(Ghost.KEPT); DirAccess.remove_absolute(ProjectSettings.globalize_path(Ghost.KEPT))
+	var out: String = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args() else ""
 	if out: RenderingServer.render_loop_enabled = false
 	main = load("res://game/main.tscn").instantiate(); root.add_child(main); while main.state == "loading": await process_frame
 	main.opt.races = 9; main.opt.ghost = 1; main.opt.camera = 1; main.opt.name = "Sam"; main.opt.gears = int(OS.get_environment("GEARS") == "1"); main._apply(); var race: Race = main.race; var trail: Array = []; print("starts %.0f m before the line" % race.run_up())
@@ -40,7 +40,6 @@ func _go() -> void:
 		ok("a lap of another track opens that track", went and main.track.id == other and main.rival != null and main.rival.name == "Kim" and main.menu.page == "trial", main.track.id); if out: await shot(out + "/other.jpg")
 		main.rival = null; await main.use_track(home_)
 	ok("no lap is no track", Ghost.track_of("hello") == "" and Ghost.track_of("lap=" + "B".repeat(500)) == "")
-	if kept: FileAccess.open(Ghost.KEPT, FileAccess.WRITE).store_string(kept)
 	quit(bad)
 func shot(n: String) -> void:
 	RenderingServer.render_loop_enabled = true

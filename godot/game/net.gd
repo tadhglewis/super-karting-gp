@@ -68,11 +68,9 @@ var _still := 0.0
 var _hands := Vector3.ZERO
 var _auto_for := 0.0
 var _probe := KartSim.new()
-var _look_for: JavaScriptObject
-signal _rooms_in(list: Array)
 
 func _ready() -> void:
-	if dl == null: dl = get_node("/root/DevsListened")
+	if dl == null: dl = Site.rooms()
 	dl.opened.connect(_opened)
 	dl.ended.connect(func(why: String) -> void:
 		on = false; racing = false; if why != "left": problem.emit(why))
@@ -341,9 +339,8 @@ func duty(delta: float) -> void:
 
 ## Two people who opened a public race at the same moment are each alone in theirs. Between races, one of them moves over.
 func _find_others() -> void:
-	if here().size() > 1 or not OS.has_feature("web"): return
-	if _look_for == null: _look_for = JavaScriptBridge.create_callback(func(a: Array) -> void: var l: Variant = JSON.parse_string(str(a[0])); _rooms_in.emit(l if l is Array else [])); JavaScriptBridge.get_interface("window").kartRooms = _look_for
-	JavaScriptBridge.eval("DevsListened.publicRooms().then(r=>window.kartRooms(JSON.stringify(r)),()=>window.kartRooms('[]'))"); var list: Array = await _rooms_in
+	if here().size() > 1: return
+	var list: Array = await Site.public_rooms()
 	if not on or here().size() > 1 or busy(): return
 	for r: Dictionary in list:
 		if r.code != code() and int(r.players) < int(r.maxPlayers) and (int(r.players) > 1 or str(r.code) < code()): var o := _options(); o.code = r.code; o.create = false; on = false; var why: String = await dl.join(o); if why: open(true); return
