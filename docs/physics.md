@@ -27,7 +27,8 @@ Changed for fun: the gears change by themselves unless you ask for them (E and Q
 
 ## Changed for fun
 - The way into and out of the pits is 5.6 m wide. In the laser scan it is about 3 m. The boxes and the second lane behind them are ours (`tools/pits.py`).
-- In the pit lane the kart steers itself, along a line that its rear axle follows, so it never slides (`test/pits.gd` measures this).
+- In the pit lane the kart steers itself, along a line that its rear axle follows, so it never slides (`test/pits.gd` measures this). It rolls at up to 54 km/h, and turns into its box at 18.
+- In the box one thing is done after the other: each wheel, each broken part, then the fuel. A wheel takes 1.3 seconds, or as long as you need to hit the green.
 - In an endurance race tyres and fuel run down in minutes, so that a short one has a pit stop. One set is worn out near the end, and the kart starts with 70% of the fuel it needs. In a sprint both wear as slowly as on a real kart and last to the end (`test/wear.gd` measures this).
 - The pits do only what a kart needs. Tyres stay on unless they burst, are wrong for the weather or won't last to the end. Hot ones stay too: they cool on the way through the pits, and new ones are cold. The one stop of an endurance race always brings new tyres and fuel. With an empty tank the engine still pulls a little, so that you can reach the pits.
 - Steering help (Settings) catches slides. "None" is the bare kart.

@@ -76,7 +76,7 @@ func _on(cam: Camera3D, p: Vector3) -> Vector2: return (Picture.on_screen(cam, p
 ## Everything sits on one grid: 18 from the edge, dark glass, white words, yellow only for you. The middle of the top is for the round button of Devs Listened, which ends 59 points down. On a touchscreen it goes by points, keeps out of the notch, and only shows your kart when something is wrong with it.
 func _draw() -> void:
 	if race == null or race.me == null: return
-	var me := race.me; var touch := controls.device == Controls.TOUCH; var k := pt * (0.78 if small else 1.05) if touch else 1.0; _o = Vector2(safe.x, safe.y) if touch else Vector2.ZERO; _k = k; _c = pt / k; draw_set_transform(_o, 0.0, Vector2(k, k)); var z := (size - _o - (Vector2(safe.z, safe.w) if touch else Vector2.ZERO)) / k; var m := 18.0; var up := touch and z.y > z.x; var map := map_size() * _c if touch else Vector2(168, 150); var busy := me.pit == Racer.SERVICE
+	var me := race.me; var touch := controls.device == Controls.TOUCH; var k := pt * (0.78 if small else 1.05) if touch else 1.0; _o = Vector2(safe.x, safe.y) if touch else Vector2.ZERO; _k = k; _c = pt / k; draw_set_transform(_o, 0.0, Vector2(k, k)); var z := (size - _o - (Vector2(safe.z, safe.w) if touch else Vector2.ZERO)) / k; var m := 18.0; var up := touch and z.y > z.x; var map := map_size() * _c if touch else Vector2(168, 150); var busy := in_box(me)
 	_top(m, me, up); _stack = (66.0 if not up else 130.0) * _c
 	_now_and_then("names", not race.practice and z.y > 420 and not (touch and busy and not up), _names, [m, m + 62, touch])
 	if race.phase != Race.OVER: _tags(k, me); _behind(k, z, me, up); _to_pits(z, k, me)
@@ -85,7 +85,7 @@ func _draw() -> void:
 	_now_and_then("kart", not touch or race.long or _trouble(me.sim), _kart, [Vector2(z.x - m - 44, z.y - 78), me, false] if not touch else [Vector2(z.x - m - 44, m + map.y + 84) if not up else Vector2(m + 46, m + (207 if not race.practice else 119)), me, up])
 	if not inside and not busy: _speed(Vector2(z.x * 0.5 - (34.0 if up and me.sim.gears else 0.0), z.y - (26.0 if not up else 116.0 * _c)), me)
 	_messages(z, me, touch, up)
-	if busy: _nuts(z, me, touch, up)
+	if busy: _in_box(z, me, touch, up)
 
 ## What does not have to be new in every picture is on a sheet of its own, drawn twelve times a second.
 var _pen: CanvasItem = self
@@ -232,7 +232,7 @@ func _speed(c: Vector2, me: Racer) -> void:
 	draw_rect(Rect2(c + Vector2(-w * 0.5, 0), Vector2(w, 4)), Color(0, 0, 0, 0.45)); draw_rect(Rect2(c + Vector2(-w * 0.5, 0), Vector2(w * r, 4)), RED if red else WHITE)
 
 func _messages(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
-	var busy := me.pit == Racer.SERVICE and touch; var y := _stack + (180.0 if busy and not up else 0.0); var on := race.phase == Race.LIGHTS; var mid := z.x * 0.5
+	var busy := in_box(me) and touch; var y := _stack + (180.0 if busy and not up else 0.0); var on := race.phase == Race.LIGHTS; var mid := z.x * 0.5
 	if on:      # Small lamps that follow the big ones over the track
 		var w := 5 * 17.0 + 15.0; _box(Rect2(mid - w * 0.5, y, w, 26), GLASS, 13)
 		for i in 5: var c := Vector2(mid + (i - 2) * 17.0, y + 13); draw_circle(c, 5.6, Color(1.0, 0.16, 0.10) if i < race._lamps else Color(1, 1, 1, 0.16), true, -1.0, true)
@@ -275,21 +275,21 @@ func _flag(r: Rect2, f: int) -> void:
 	draw_line(r.position + Vector2(-1.5, -3), r.position + Vector2(-1.5, r.size.y + 14), Color(0.85, 0.85, 0.85), 2.0, true); RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), ix, pts, cols)
 	if f == 11: draw_circle(wave.call(0.5, 0.5), 11, Color(1.0, 0.45, 0.02), true, -1.0, true)
 
-## Where the marker is, 0 to 1, in the wheel nut game.
-static func marker(clock_: float) -> float: return 0.5 + 0.5 * sin(clock_ * 4.6 - PI / 2)
-static func in_green(clock_: float) -> bool: return absf(marker(clock_) - 0.72) < 0.115
+
+## Turning into its box, or in it.
+static func in_box(r: Racer) -> bool: return r.pit == Racer.SERVICE or r.pit == Racer.PARKING
 
 const PART := {steering = "steering", bent_axle = "axle", engine = "engine", bumper = "nose", frame = "frame", tail = "rear bumper", pod_l = "side pod", pod_r = "side pod"}
 const WHEEL := ["front left", "front right", "rear left", "rear right"]
 
-## What the box does to this kart, one line each: what, and why. The first word is the job.
+## What the box does to this kart, one line each: what, why, and the steps that do it.
 static func plan(r: Racer) -> Array:
 	var list := []; var all := r.fresh.size() == 4
-	if "tyres" in r.jobs: list.append(["4 NEW TYRES" if all else ("NEW TYRE" if r.fresh.size() == 1 else "%d NEW TYRES" % r.fresh.size()), {stop = "", worn = "worn out", wet = "for the rain", dry = "for a dry road", burst = WHEEL[r.fresh[0]] if r.fresh.size() == 1 else "burst"}.get(r.why, "")])
+	if "tyres" in r.jobs: list.append(["4 NEW TYRES" if all else ("NEW TYRE" if r.fresh.size() == 1 else "%d NEW TYRES" % r.fresh.size()), {stop = "", worn = "worn out", wet = "for the rain", dry = "for a dry road", burst = WHEEL[r.fresh[0]] if r.fresh.size() == 1 else "burst"}.get(r.why, ""), "wheel"])
 	if "repairs" in r.jobs:
 		var parts := []; for p: String in r.broken: if PART[p] not in parts: parts.append(PART[p])
-		list.append(["REPAIRS", ", ".join(PackedStringArray(parts)) if parts.size() < 3 else "%s and more" % parts[0]])
-	if "fuel" in r.jobs: list.append(["FUEL", "to the finish"])
+		list.append(["REPAIRS", ", ".join(PackedStringArray(parts)) if parts.size() < 3 else "%s and more" % parts[0], "repair"])
+	if "fuel" in r.jobs: list.append(["FUEL", "to the finish", "fuel"])
 	return list
 
 ## The same in a sentence, on the way in.
@@ -299,17 +299,37 @@ static func plan_words(r: Racer) -> String:
 	var last := it[-1]; it.remove_at(it.size() - 1); var words := last if it.is_empty() else ", ".join(it) + " and " + last
 	return words.left(1).to_upper() + words.substr(1) + ("" if "tyres" in r.jobs else ". Your tyres are fine" if not r.came_hot else ". Hot tyres cool down")
 
-## In the box: how long it still takes, what is being done, and the wheel nuts when there are any.
-func _nuts(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
-	var rows := plan(me); var tyres := "tyres" in me.jobs; if not tyres: rows.append(["", "Your tyres are fine, they stay on" if not me.came_hot else "Hot tyres cool by themselves"] if rows else ["NOTHING TO FIX", "" if not me.came_hot else "hot tyres cool down"])
-	var w := 420.0 if not touch else 300.0; var top := maxf(rows.size() * 24.0, 46.0) + 24.0; var h := top + (74.0 if tyres else 0.0)
+## In the box: how long it still takes, what is done and what is still to do, and under it the bar. For a wheel that is the green to hit, for the rest how far it is.
+func _in_box(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
+	var now := me.step_now() if me.pit == Racer.SERVICE else Vector2.ZERO; var at := int(now.x); var q: Dictionary = me.steps[at] if at < me.steps.size() else {what = "gap"}; var what: String = q.what
+	var rows := plan(me); var works := not rows.is_empty(); if "tyres" not in me.jobs: rows.append(["", "Your tyres are fine, they stay on" if not me.came_hot else "Hot tyres cool by themselves", ""] if works else ["NOTHING TO FIX", "" if not me.came_hot else "hot tyres cool down", ""])
+	var w := 420.0 if not touch else 300.0; var top := maxf(rows.size() * 24.0, 46.0) + 24.0; var h := top + (74.0 if works else 0.0)
 	var c := Vector2(z.x * 0.5, z.y * 0.34 - 84.0 if not touch else (z.y * 0.5 - 84.0 if up else 66.0 * _c)); var l := c.x - w * 0.5; var r := c.x + w * 0.5
-	_box(Rect2(l - 20, c.y, w + 40, h), Color(GLASS, 0.8)); _put(_head, Vector2(l, c.y + top * 0.5 + 16), "%.1f" % maxf(me.service - me.clock, 0.0), 44, YELLOW)
+	_box(Rect2(l - 20, c.y, w + 40, h), Color(GLASS, 0.8)); _put(_head, Vector2(l, c.y + top * 0.5 + 16), "%.1f" % maxf(me.service - (me.clock if me.pit == Racer.SERVICE else 0.0), 0.0), 44, YELLOW)
 	var y := c.y + top * 0.5 - rows.size() * 12.0 + 18.0
-	for q: Array in rows:
-		var x := r; if q[1]: x -= _text.get_string_size(q[1], 0, -1, 18).x; _put(_text, Vector2(x, y), q[1], 18, SOFT); x -= 9.0
-		_put(_bold, Vector2(x, y), q[0], 20, WHITE, 2); y += 24.0
-	if not tyres: return
-	y = c.y + top; draw_rect(Rect2(l, y, w, 30), Color(1, 1, 1, 0.18)); draw_rect(Rect2(l + w * 0.605, y, w * 0.23, 30), GREEN); draw_rect(Rect2(l + w * marker(me.clock) - 3, y - 6, 6, 42), WHITE)
-	var many := me.fresh.size(); var hint := "%s in the green" % (controls.hint("tap") if not touch else "Tap"); _put(_text, Vector2(l, y + 60), hint + (" for each wheel" if many > 1 and not touch else ""), 21, WHITE)
-	for i in many: draw_circle(Vector2(r - 12 - (many - 1 - i) * 26, y + 53), 9, YELLOW if i < me.nuts else Color(1, 1, 1, 0.25))
+	for row: Array in rows:
+		var x := r; var left := me.steps.slice(at).any(func(o: Dictionary) -> bool: return o.what == row[2])
+		if row[2]: _mark(Vector2(r - 8, y - 6), 1 if what == row[2] else (0 if left else 2)); x -= 26.0
+		if row[1]: x -= _text.get_string_size(row[1], 0, -1, 18).x; _put(_text, Vector2(x, y), row[1], 18, SOFT); x -= 9.0
+		_put(_bold, Vector2(x, y), row[0], 20, WHITE, 2); y += 24.0
+	if not works: return
+	y = c.y + top; var bar := Rect2(l, y, w, 30); var wheels := me.steps.filter(func(o: Dictionary) -> bool: return o.what == "wheel"); var hint := ""; var tone := WHITE
+	if what == "wheel" or (what == "up" and wheels):
+		var o: Dictionary = q if what == "wheel" else wheels[0]; var on: float = o.get("at", minf(now.y / Race.SWEEP, 1.0)) if what == "wheel" else 0.0; var hit: int = o.hit if on < 1.0 else 2
+		draw_rect(bar, [Color(1, 1, 1, 0.18), Color(GREEN, 0.45), Color(RED, 0.45)][hit]); draw_rect(Rect2(l + w * (o.green - Race.GREEN_HALF), y, w * Race.GREEN_HALF * 2.0, 30), Color(GREEN, 1.0 if hit < 2 else 0.35)); draw_rect(Rect2(l + (w - 6.0) * on, y - 6, 6, 42), WHITE)
+		hint = ["%s in the green" % (controls.hint("tap") if not touch else "Tap"), "Got it!", "Missed"][hit]; if what == "up": hint = "Get ready. " + hint
+		tone = [WHITE, GREEN, SOFT][hit]
+	else:
+		var all := 0.0; var gone := 0.0
+		for i in me.steps.size(): if me.steps[i].what == what: all += me.steps[i].long; gone += me.steps[i].long if i < at else (now.y if i == at else 0.0)
+		var full := what in ["down", "gap"]; draw_rect(bar, Color(1, 1, 1, 0.18)); draw_rect(Rect2(l, y, w * (1.0 if full else (0.0 if what == "up" else gone / all)), 30), GREEN if full else YELLOW)
+		hint = {up = "Up you go", repair = "Fixing the " + PART.get(q.get("which", ""), "bodywork"), fuel = "Filling up", down = "Ready to go", gap = "Letting the others past"}[what]
+	if at > 0 and at < me.steps.size() and now.y < 0.5 and me.steps[at - 1].get("hit") == 1 and q.get("hit", 0) == 0: hint = "Got it!"; tone = GREEN      # Long enough to read
+	_put(_text, Vector2(l, y + 60), hint, 21, tone)
+	if wheels.size() < 2 or at == 0 or at > wheels.size() + int(now.y < 0.5): return      # Only while there are wheels to count
+	for i in wheels.size(): var o: Dictionary = wheels[i]; var past: bool = o.get("on", false) or o.hit > 0; _mark(Vector2(r - 9 - (wheels.size() - 1 - i) * 26, y + 53), (2 if o.hit == 1 else 3) if past else (1 if is_same(o, q) else 0), 9.0)
+
+## Still to do, busy with it, done, and done without a hit.
+func _mark(p: Vector2, how: int, r := 8.0) -> void:
+	draw_circle(p, r, [Color(1, 1, 1, 0.22), YELLOW, GREEN, Color(1, 1, 1, 0.55)][how], true, -1.0, true)
+	if how >= 2: draw_polyline(PackedVector2Array([p + Vector2(-0.45, 0.02) * r, p + Vector2(-0.12, 0.36) * r, p + Vector2(0.46, -0.34) * r]), INK, 2.4, true)

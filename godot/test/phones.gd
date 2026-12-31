@@ -54,7 +54,12 @@ func _go() -> void:
 				"note": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.puncture[3] = 1.0; main.race.flag_me = 2; main.race.flag_for = 4.0; main.hud.tell("TRACK LIMITS", "Warning 2 of 3. Then five seconds.", 1, 4.0); main.hud.said = "Yellow flag, slow down, no overtaking"; main.hud.said_for = 4.0; await wait(0.4)
 				"buttons": main.controls.touch_steer = Controls.BUTTONS; main.controls.auto_gas = true; main.hud.note_for = 0.0; main.hud.said_for = 0.0; main.race.flag_for = 0.0; main.opt.camera = 0; await wait(0.3); main.controls._view.queue_redraw()
 				"gears": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.gears = true; me.sim.gear = 4; main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; main.controls.own_gears = true; main.controls._gears = true; me.ai = null; main.race.flag_for = 0.0; main.hud.note_for = 0.0; await wait(0.3)
-				"pits": main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; var me: Racer = main.race.me; main.opt.camera = 0; me.jobs = []; me.jobs.assign({"tyre": ["tyres", "repairs"], "long": ["tyres", "repairs", "fuel"], "fix": ["repairs"], "none": []}[OS.get_environment("STOP") if OS.has_environment("STOP") else "long"]); me.fresh = []; me.fresh.assign([2] if OS.get_environment("STOP") == "tyre" else [0, 1, 2, 3]); me.why = "burst" if me.fresh.size() == 1 else "stop"; me.broken = []; me.broken.assign(["steering", "bumper"]); me.service = 9.0; me.clock = 2.2; me.nuts = 2; me.box = -1; me.from_pose = main.race._box_pose(me); me.pit = Racer.SERVICE; await wait(0.05)
+				"pits":
+					main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; var me: Racer = main.race.me; main.opt.camera = 0; var stop := OS.get_environment("STOP") if OS.has_environment("STOP") else "long"; var R: Race = main.race; me.sim.repair(); R.long = stop == "long"; me.stops = 0; me.sim.fuel = 6.0
+					if stop in ["fix", "long"]: me.sim.steering = 0.4; me.sim.bumper = 0.3
+					if stop == "tyre": me.sim.puncture[2] = 1.0
+					R._plan(me); me.clock = 2.3 if stop == "long" else 1.1; if stop == "long": me.steps[1].hit = 1
+					me.box = -1; me.from_pose = main.race._box_pose(me); me.pit = Racer.SERVICE; await wait(0.05)
 				"trial": main._trial_page()
 				"online", "online_end":      # A public race with three people and five bots
 					if p == "online": seed(4); main.opt.camera = 0; main._solo(); var them := {2: "Sam", 5: "Priya"}; for r: Racer in main.race.racers: r.id = "c%d" % r.slot if r != main.race.me and r.slot not in them else "player-%d" % r.slot; r.name = them.get(r.slot, r.name)

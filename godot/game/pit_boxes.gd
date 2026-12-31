@@ -5,6 +5,7 @@ extends Node3D
 
 signal gun(r: Racer)      ## A wheel nut comes off or goes on
 
+const OFF := 0.34                                ## Metres a wheel comes off to the side
 const RISE := 0.32                               ## How far the lift goes up, as in Race
 var race: Race
 var light := false
@@ -63,12 +64,13 @@ func update(delta: float, eye: Vector3) -> void:
 		_look = 20; var k := hash(race.racers.map(func(r: Racer) -> Array: return [r.slot, r.livery, r.number, r.get_instance_id()]))
 		if k != _key: _key = k; _build()
 	for t in _teams:
+		var last: Racer = t.get("pulled"); if last and (not is_instance_valid(last.view) or last.pit != Racer.SERVICE):
+			t.pulled = null; if is_instance_valid(last.view): last.view.pulled.fill(0.0)
 		var b: Transform3D = t.box; if b.origin.distance_squared_to(eye) > 8100.0: continue
 		var r: Racer = null
 		for o in race.racers: if o.pit in [Racer.PARKING, Racer.SERVICE] and race.pits.boxes[race.box_of(o)].origin.is_equal_approx(b.origin) and (r == null or o.pit == Racer.SERVICE): r = o
 		var here := r != null and r.pit == Racer.SERVICE and is_instance_valid(r.view) and race.phase != Race.WAITING; t.since = t.since + delta if here else 0.0
-		var u: float = 0.0 if not here else clampf(t.since / 7.0, 0.0, 1.0) if r.who == Racer.REMOTE else clampf(r.clock / maxf(r.service, 0.1), 0.0, 1.0)
-		var wheels: bool = here and (r.who == Racer.REMOTE or "tyres" in r.jobs); var works: bool = here and (wheels or not r.jobs.is_empty()); var ready: bool = here and (u > 0.93 or not works)
+		var known: bool = here and r.who != Racer.REMOTE; var now := r.step_now() if known else Vector2.ZERO; var ready: bool = here and (now.x >= r.steps.size() - 1 if known else t.since > 6.5)      # What a kart from elsewhere needs, only its own browser knows
 		# Red as soon as a kart is on its way in, green when it may go
 		var red := 1.0 if r != null and not ready else 0.0; var green := 1.0 if ready else 0.0; t.red = move_toward(t.red, red, delta * 9.0); t.green = move_toward(t.green, green, delta * 9.0)
 		t.paint.set_shader_parameter("red", t.red); t.paint.set_shader_parameter("green", t.green); t.glow0.set_shader_parameter("on", t.red * 0.8); t.glow1.set_shader_parameter("on", t.green * 0.8)
@@ -76,5 +78,9 @@ func update(delta: float, eye: Vector3) -> void:
 		var high := 0.0; if here: high = clampf(r.view.position.y - race.track.land(b.origin.x, b.origin.z) - KartSim.height(), 0.0, RISE)
 		var bed: Node3D = t.lift.bed; var lie: Vector3 = b.origin; lie.y = race.track.land(b.origin.x, b.origin.z); var base := Basis(b.basis.x, Vector3.UP, b.basis.z); bed.transform = Transform3D(base, lie + Vector3(0, 0.030 + high, 0))
 		for i in 4: var bar: Node3D = t.lift.legs[i]; bar.visible = high > 0.02; bar.transform = Transform3D(base * Basis(Vector3.RIGHT, asin(clampf(high / 0.83, 0.0, 0.9)) * (1.0 if i % 2 else -1.0)), lie + b.basis.x * (0.17 + 0.03 * (i % 2)) * (1.0 if i < 2 else -1.0) + Vector3(0, 0.012 + high * 0.5, 0))
-		var many := 4 if r == null or r.who == Racer.REMOTE else r.fresh.size(); var at := int(u * (many + 1)) if wheels else 0      # One wheel after the other
-		if at != int(t.get("nuts", 0)): t.nuts = at; if at >= 1 and at <= many: gun.emit(r)
+		if not known: continue
+		# One wheel after the other comes off to the side, and a new one goes on
+		var wheel := -1; var off := false; if now.x < r.steps.size() and r.steps[now.x].what == "wheel": wheel = r.steps[now.x].which; off = now.y < r.steps[now.x].long - Race.ON
+		var at := wheel * 2 + int(off) if wheel >= 0 else -1; if at != int(t.get("at", -1)): t.at = at; if at >= 0: gun.emit(r)
+		t.pulled = r
+		for i in 4: r.view.pulled[i] = move_toward(r.view.pulled[i], OFF if i == wheel and off else 0.0, absf(delta) * (1.6 if off else 2.8))
