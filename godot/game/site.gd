@@ -9,8 +9,8 @@ static func _add_on() -> Node: return (Engine.get_main_loop() as SceneTree).root
 static func online() -> bool: return _add_on().available()
 static func rooms() -> Node: return _add_on()
 
-## The save, or null for a new player. `before` is what this device had before there were saves on accounts.
-static func load_save(before: Variant) -> Variant: return await _add_on().load_save({before = before})
+## The save, or null for a new player.
+static func load_save() -> Variant: return await _add_on().load_save()
 ## `where` says which save it is, in a list of them.
 static func save(it: Dictionary, where := "") -> void: _add_on().save(it, {name = where} if where else {})
 
