@@ -26,7 +26,10 @@ func _init() -> void:
 	if "races" in OS.get_cmdline_user_args(): _club()
 	if "street" in OS.get_cmdline_user_args(): _street(int(OS.get_cmdline_user_args()[1]))
 	b = Season.new(); b.career.best = 1; for k in 3: b.start_stage(k); var host: String = Season.STAGES[k].host; check(b.career.series.said.name == host and host in b.career.series.field and b.career.series.field.size() == Season.STAGES[k].field, "%s greets you in the %s and drives there" % [host, b.career.series.name]); check(Season.races_of(k).map(func(q: Dictionary) -> String: return q.track) == b.career.series.rounds.map(func(q: Dictionary) -> String: return q.track), "the races you see before are the ones you get")
-	b.career.minds = {"Slick Ricky": {sore = 1.4, heat = 3.0, met = 3, ahead = 1}}; check(b.hello(1).name == "Slick Ricky", "somebody who is angry speaks first")
+	for from: int in [1, 0]:      # Again, and from another cup
+		b.start_stage(from); s = b.career.series; var foe: String = s.field[0]; for i in s.rounds.size(): s.results.append({order = order(s, s.field.slice(0, 4)), fast = ""})
+		s.minds = {foe: {sore = 1.4, heat = 3.0, met = 3, ahead = 1}}; b._promote(); check(Season.angry(s) == [foe], "%s is angry in the %s" % [foe, s.name])
+		b.start_stage(1); s = b.career.series; check(s.results.is_empty() and s.minds[foe].sore == 0.0 and s.said.name == Season.STAGES[1].host and b.career.best == 1, "and calm when the National Cup starts"); check(foe in s.field and Season.rivals(s.minds) == [foe], "but still drives there")
 	print("all fine" if bad == 0 else "FAIL  %d wrong" % bad); quit(int(bad > 0))
 
 func _club() -> void:

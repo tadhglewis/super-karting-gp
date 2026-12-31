@@ -50,7 +50,7 @@ func _cup_page(k: int) -> void:
 	_rounds(s.rounds if s else Season.races_of(k), s.results if s else [], Callable() if shut else (_go.bind(s) if s else _enter.bind(k)))
 	if shut: menu.words("Finish the %s in the top three to open this one." % _nice({stage = k - 1}), Hud.YELLOW, 18.0)
 	elif s: _next(s)
-	else: _say(all.hello(k)); menu.act("START THE " + stage.name, func() -> void: _enter(k), true)
+	else: _say(Season.hello(k)); menu.act("START THE " + stage.name, func() -> void: _enter(k), true)
 	if s and s.results: _standings(s)
 	menu.head("WHAT YOU WIN")
 	for by: String in ["top", "win"]:
