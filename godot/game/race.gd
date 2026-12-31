@@ -461,7 +461,7 @@ func _sky_talk() -> void:
 # --- the pits
 
 func _pits(r: Racer, delta: float) -> void:
-	var s := r.sim
+	var s := r.sim; if r.pit != Racer.TRACK: s.cool(delta)
 	match r.pit:
 		Racer.TRACK:
 			if r.finished: return
@@ -825,6 +825,7 @@ func _dead(r: Racer, delta: float) -> void:
 	if r.dead_for <= 0.0: r.dead_for = 0.0; s.engine = maxf(s.engine, 0.62); rescue(r)      # The marshals push it on its way, and it limps to the pits
 
 func _came_in(r: Racer) -> void:
+	r.came_hot = r.sim.hot()
 	if r == me: _plan(r); said.emit("pit_in", {})
 	else: _tell_pits(r)
 

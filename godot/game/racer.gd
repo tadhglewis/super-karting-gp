@@ -74,6 +74,7 @@ var jobs: Array[String] = []
 var fresh: Array[int] = [0, 1, 2, 3]      ## The wheels that get a new tyre in the box
 var why := ""            ## Why they do: stop, worn, wet, dry, burst
 var broken: Array[String] = []            ## What gets repaired, the worst first
+var came_hot := false    ## With a hot tyre, when it came into the pits
 var set_at := 0.0        ## Metres into the race where this set of tyres went on
 var nuts := 0
 var next_wets := false   ## The tyres it gets in the box
