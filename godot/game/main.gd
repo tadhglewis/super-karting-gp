@@ -262,10 +262,10 @@ func home() -> void:
 	state = "menu"; hud.visible = false; controls.driving = false; show_kart.visible = true; world.air.look(0, null); race.clear(); effects.dots.visible = false; sound.hush(true); sound.quiet(); world.start_lights(3)
 	menu.show_page("home", "", _notice); _notice = ""
 	if _others():      # First what most people come for, and always who you race against
-		menu.head("WITH REAL PLAYERS")
+		menu.head("MULTIPLAYER")
 		_online = menu.row("RACE ONLINE", _race_online, true, _online_says(), 0.6); _online.upright = 1.0
 		menu.row("RACE FRIENDS", _friends_page, false, "Send a link, or type a code", 0.4).upright = 1.0; _count_in = 0.0
-		menu.head("ON YOUR OWN, AGAINST BOTS")
+		menu.head("SINGLE PLAYER")
 	var go := seasons.tile(); menu.row(go[0], seasons.campaign, not _others(), go[1], 0.6); menu.row("RACE BOTS", _race_page, false, "%s, %d laps" % [Track.ALL.get(opt.track, Track.ALL[Track.FIRST]), opt.laps], 0.4)
 	menu.row("CHAMPIONSHIP", seasons.own, false, seasons.own_says(), 0.6); menu.row("TIME TRIAL", _trial_page, false, "Against the clock", 0.4)
 	menu.act("YOUR KART", _garage_page); menu.act("SETTINGS", _settings_page); menu.focus()
