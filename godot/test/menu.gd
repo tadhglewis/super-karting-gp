@@ -139,6 +139,7 @@ func _wheel() -> void:
 	check(i.slid < 1.0 and i.values[i.at] == v and main.opt.laps == laps, "and back, and picked nothing"); await click(left); await wait(20); check(i.values[i.at] == i.values[0], "without an arrow a click there picks the map")
 
 func _keys() -> void:
+	main.season.career.series = {}
 	for p: Callable in [main.home, main._race_page, main._garage_page, main._settings_page, main.seasons.campaign, main.seasons.cup]:      # Down alone gets to every line, and around
 		p.call(); await wait(4); var seen := {}; var all := menu._all().size()
 		for i in all * 2: await key(KEY_TAB); seen[menu._on] = true
