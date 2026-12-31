@@ -33,7 +33,7 @@ func run() -> void:
 		if not Track.here(c.track): continue
 		main.opt.merge({track = c.track, cars = c.cars, sky = c.sky, hour = c.hour, laps = 5, kind = 0, level = 1, camera = 0, quali = 0}, true); var t := Time.get_ticks_msec(); await main._solo()
 		if main.state != "race": break
-		var ready_in := (Time.get_ticks_msec() - t) / 1000.0; main.race._make_ai(main.race.me); main.hud.tell("SPEED TEST", "The computer drives. Just watch", 0, 4.0)
+		var ready_in := (Time.get_ticks_msec() - t) / 1000.0; main.race._make_ai(main.race.me); main.hud.tell("SPEED TEST", "A bot drives. Just watch", 0, 4.0)
 		var word := "window.kwDrives=" + JSON.stringify("%s, %s" % [c.track, c.says])
 		if not "grid" in main._debug_word:
 			if not await _wait(func() -> bool: return main.race.phase == Race.GREEN): break

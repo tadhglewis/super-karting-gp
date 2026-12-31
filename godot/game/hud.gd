@@ -131,21 +131,23 @@ func _top(m: float, me: Racer, up := false) -> void:
 	for q: Array in parts:
 		_put(_text, Vector2(x + 7, m + 19), q[0], 13, SOFT); _count(_bold, Vector2(x + 7, m + 41), q[1], 24, Color(1.0, 0.42, 0.34) if q[0] == "PENALTY" or (q[0] == "GHOST" and ghost.gap > 0.0) or (q[0] == "TIME" and race.timed() and me.foul) else (Color(0.38, 0.90, 0.48) if q[0] == "GHOST" else WHITE)); x += q[2]
 
+## The mark for a bot, in an online race. p is its upper left corner.
+func _bot(p: Vector2, a: float) -> void: _box(Rect2(p, Vector2(25, 15)), Color(1, 1, 1, 0.18 * a), 3); _put(_bold, p + Vector2(12.5, 12), "BOT", 12, Color(WHITE, 0.85 * a), 1)
 func _names(x: float, y: float, touch: bool) -> void:
-	var list := race.order; var at := list.find(race.me); var show := mini(list.size(), 3 if touch else 5); var from := clampi(at - show / 2, 0, maxi(list.size() - show, 0)); var row := 24.0
-	_box(Rect2(x, y, 206, show * row + 6), Color(GLASS, 0.66 if touch else 0.52))
+	var list := race.order; var at := list.find(race.me); var show := mini(list.size(), 3 if touch else 5); var from := clampi(at - show / 2, 0, maxi(list.size() - show, 0)); var row := 24.0; var wide := 238.0 if list.any(func(r: Racer) -> bool: return r.bot()) else 206.0
+	_box(Rect2(x, y, wide, show * row + 6), Color(GLASS, 0.66 if touch else 0.52))
 	for i in range(from, from + show):
 		var r := list[i]; var mine := r == race.me; var ry := y + 3 + (i - from) * row
-		if mine: _pen.draw_rect(Rect2(x, ry, 206, row), Color(1, 1, 1, 0.13)); _pen.draw_rect(Rect2(x, ry, 3, row), YELLOW)
-		var c := WHITE if mine else Color(WHITE, 0.82); _put(_bold, Vector2(x + 21, ry + 18), str(i + 1), 17, c if mine else SOFT, 1); _pen.draw_rect(Rect2(x + 34, ry + 6, 3, 12), _seen(KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0])); _put(_bold if mine else _text, Vector2(x + 44, ry + 18), r.name.left(17), 17, c)
+		if mine: _pen.draw_rect(Rect2(x, ry, wide, row), Color(1, 1, 1, 0.13)); _pen.draw_rect(Rect2(x, ry, 3, row), YELLOW)
+		var bot := r.bot(); var c := WHITE if mine else Color(WHITE, 0.66 if bot else (0.96 if wide > 206.0 else 0.82)); _put(_bold, Vector2(x + 21, ry + 18), str(i + 1), 17, c if mine else SOFT, 1); _pen.draw_rect(Rect2(x + 34, ry + 6, 3, 12), _seen(KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0])); var to := x + 50 + _put(_bold if mine else _text, Vector2(x + 44, ry + 18), r.name.left(17), 17, c); if bot: _bot(Vector2(to, ry + 5), 1.0)
 		var g := ""
-		if race.session < race.parts and race.session and i >= race.stay: _pen.draw_rect(Rect2(x, ry, 206, row), Color(RED, 0.20))      # Who would drop out now
+		if race.session < race.parts and race.session and i >= race.stay: _pen.draw_rect(Rect2(x, ry, wide, row), Color(RED, 0.20))      # Who would drop out now
 		if race.session: g = "" if r.best_lap == 0.0 else (clock(r.best_lap) if i == 0 else "+%.2f" % (r.best_lap - list[0].best_lap))
 		elif r.pit != Racer.TRACK: g = "PIT"
 		elif r.finished: g = "OUT" if r.out else "FIN"
 		elif not mine and race.phase == Race.GREEN:      # How far from you: what you have to catch, or who is catching you
 			var d := r.done - race.me.done; g = "%+d L" % int(-d / race.track.length) if absf(d) > race.track.length else "%+.1f" % (-d / maxf(race.me.sim.speed() * 0.5 + 9.0, 9.0))
-		_count(_text, Vector2(x + 198, ry + 18), g, 16, SOFT, 2)
+		_count(_text, Vector2(x + wide - 8, ry + 18), g, 16, SOFT, 2)
 
 const PIT := Color(0.16, 0.52, 1.0)
 ## Whether there is something the pits could do for me.
@@ -177,10 +179,10 @@ func _tags(k: float, me: Racer) -> void:
 		var r: Racer = q[2]
 		var p := r.view.global_position; p.y += lerpf(0.72, 1.02, clampf((p.distance_to(cam.global_position) - 2.5) / 5.0, 0.0, 1.0)); var d := p.distance_to(cam.global_position); var m := race.temper.threat(r, me); var near := 4.4 if m == 0 else 1.6      # Who has a score to settle keeps their name on when they are right beside you
 		if d < near or d > 34.0 or cam.is_position_behind(p): continue
-		var a := clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - near) / 1.2, 0.0, 1.0) * 0.92; var at := _on(cam, p); var size_ := int(clampf(19.0 - d * 0.22, 12.0, 18.0)); var n := r.name; var w := _bold.get_string_size(n, 0, -1, size_).x
+		var a := clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - near) / 1.2, 0.0, 1.0) * 0.92; var at := _on(cam, p); var size_ := int(clampf(19.0 - d * 0.22, 12.0, 18.0)); var n := r.name; var bot := 30.0 if r.bot() else 0.0; var w := _bold.get_string_size(n, 0, -1, size_).x + bot
 		var box := Rect2(at + Vector2(-w * 0.5 - 13, -size_ - 3), Vector2(w + 20, size_ + 7))
 		if taken.any(func(q: Rect2) -> bool: return q.intersects(box)): continue      # The nearest one is the one that counts
-		taken.append(box); _box(box, Color(GLASS, 0.50 * a), 4); draw_rect(Rect2(at + Vector2(-w * 0.5 - 8, -size_ + 1), Vector2(4, size_ - 1)), Color(_seen(KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0]), a)); _put(_bold, at + Vector2(-w * 0.5 + 1, 0), n, size_, Color(WHITE, a))
+		taken.append(box); _box(box, Color(GLASS, 0.50 * a), 4); draw_rect(Rect2(at + Vector2(-w * 0.5 - 8, -size_ + 1), Vector2(4, size_ - 1)), Color(_seen(KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0]), a)); _put(_bold, at + Vector2(-w * 0.5 + 1, 0), n, size_, Color(WHITE, a)); if bot: _bot(at + Vector2(w * 0.5 - 23, -size_ * 0.36 - 7.5), a)
 		# Who has a score to settle carries a red mark, which beats when they are on their way
 		if m > 0: var c := at + Vector2(-w * 0.5 - 22, -size_ * 0.36); var b := 1.0 if m == 1 else 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.018); draw_circle(c, 7.5 if m == 1 else 7.5 + 2.0 * b, Color(0.90, 0.09, 0.05, a * (0.8 if m == 1 else b))); _put(_bold, c + Vector2(0, 5), "!", 15, Color(WHITE, a), 1); draw_arc(c, 10.5, -PI / 2, -PI / 2 + TAU * maxf(race.temper.anger(r, me), 0.04), 20, Color(1.0, 0.42, 0.30, a), 2.2, true)
 

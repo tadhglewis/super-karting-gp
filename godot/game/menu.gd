@@ -31,6 +31,9 @@ class Item extends RefCounted:
 	var main_one := false
 	var docked := false
 	var share := 1.0           ## Of the width of the page
+	var upright := 0.0         ## The same on an upright screen, where that is something else
+	var bot := false           ## Marks the name in a table
+	func part_of(up: bool) -> float: return upright if up and upright > 0.0 else share
 	var values: Array = []
 	var at := 0
 	var colour := Color.WHITE
@@ -158,7 +161,7 @@ func table(race: Race) -> void:
 	for i in race.order.size():
 		var r := race.order[i]; var t := lap_of(race, i) if race.session else "did not finish" if r.out else (Hud.clock(r.time + r.penalty) if i == 0 else "+%.2f" % (r.time + r.penalty - race.order[0].time - race.order[0].penalty))
 		if r.penalty > 0 and not r.out: t += "  (+%ds)" % r.penalty
-		entry(i + 1, r.name, t, r == race.me)
+		entry(i + 1, r.name, t, r == race.me); _items[-1].bot = r.bot()
 
 ## In qualifying: the best lap, or how much slower than the first.
 func lap_of(race: Race, i: int) -> String:
@@ -166,6 +169,9 @@ func lap_of(race: Race, i: int) -> String:
 
 ## How much of the width the page takes, 0 to 1.
 func covers() -> float: return clampf(_view.end.x / maxf(size.x, 1.0), 0.0, 1.0)
+
+## The middle of what an upright page leaves free between its list and its dock, from 0 at the top to 1.
+func below() -> float: return clampf((_view.position.y + _items[-1].rect.end.y + _view.end.y) * 0.5 / maxf(size.y, 1.0), 0.6, 0.8) if _items else 0.7
 
 ## For tests in a browser: what is on the page and where, in points of the screen.
 func tell() -> Dictionary:
@@ -247,11 +253,11 @@ func _lay() -> void:
 			var h := 30.0 * _u; var two: bool = not _up and w > (380.0 if i.sub == "" else 500.0) * _u and n > 4 and n * h > _view.size.y - y - 20.0 * _u; var half := ceili(n * 0.5) if two else n; var each := (w - GAP * _u) * 0.5 if two else w
 			for q in n: seen[k + q].rect = Rect2(l * 0.0 + (each + GAP * _u if q >= half else 0.0), y + (q % half) * h, each, h - 2.0 * _u)
 			y += half * h + GAP * _u; k += n; continue
-		line.append(i); sum += i.share; k += 1
-		if sum > 0.99 or k == seen.size() or seen[k].share + sum > 1.01:
+		line.append(i); sum += i.part_of(_up); k += 1
+		if sum > 0.99 or k == seen.size() or seen[k].part_of(_up) + sum > 1.01:
 			var h := 0.0; var x := 0.0; var room := w - GAP * _u * (line.size() - 1)
-			for q in line: h = maxf(h, _high(q, room * q.share))
-			for q in line: q.rect = Rect2(x, y, room * q.share, h); x += room * q.share + GAP * _u
+			for q in line: h = maxf(h, _high(q, room * q.part_of(_up)))
+			for q in line: q.rect = Rect2(x, y, room * q.part_of(_up), h); x += room * q.part_of(_up) + GAP * _u
 			y += h + GAP * _u; line = []; sum = 0.0
 	_tall = y - GAP * _u + ((8.0 * _u) if _up and _dock else z.y - low); _list.position = _view.position; _list.size = _view.size; if _down.is_empty(): _pos = clampf(_pos, 0.0, _most())
 	queue_redraw(); _list.queue_redraw()
@@ -563,6 +569,8 @@ func _put(f: Font, x: float, y: float, t: String, s: float, c: Color, align := 0
 	var px := int(s * _u); var w := f.get_string_size(t, 0, -1, px).x
 	if w > room: px = maxi(int(px * room / w), int(9.0 * _u)); w = f.get_string_size(t, 0, -1, px).x
 	_pen.draw_string(f, Vector2(x - w * align * 0.5, y + (f.get_ascent(px) - f.get_descent(px)) * 0.5), t, HORIZONTAL_ALIGNMENT_LEFT, -1, px, c)
+## The mark for a bot, from x on.
+func _bot(x: float, y: float) -> void: _box(Rect2(x, y - 8.0 * _u, 28.0 * _u, 16.0 * _u), Color(1, 1, 1, 0.16), 3.0); _put(_bold, x + 14.0 * _u, y, "BOT", 12.0, Color(Hud.WHITE, 0.85), 1)
 func _arrow(p: Vector2, d: float, c: Color, s := 6.0) -> void: _pen.draw_polyline(PackedVector2Array([p + Vector2(-d * s * 0.5, -s) * _u, p + Vector2(d * s * 0.5, 0) * _u, p + Vector2(-d * s * 0.5, s) * _u]), c, 2.8 * _u, true)
 
 ## How much something is lit: 1 for the mouse, 2 for a finger or a button that is down.
@@ -600,6 +608,7 @@ func _draw_list() -> void:
 				var ink := Hud.INK if i.main_one else Hud.WHITE; _box(r, Hud.YELLOW if i.main_one else Color(0.13, 0.15, 0.17, 0.92), 4.0); var y := r.get_center().y; var t := _wide_(_text, i.more, 16.0)
 				_put(_big, r.position.x + 20.0 * u, y, str(i.place), 19.0, ink, 1); var room := r.size.x - t - 58.0 * u
 				if i.sub: room = r.size.x - 126.0 * u; _put(_text, r.end.x - 52.0 * u, y, i.sub, 15.0, Color(ink, 0.66), 2)      # Points of the last race, then all of them
+				if i.bot: room -= 36.0 * u; _bot(r.position.x + 46.0 * u + minf(_wide_(_text, i.text, 17.0), room), y); ink = Color(ink, 0.72)
 				if i.over: room -= 46.0 * u; _put(_bold, r.position.x + 46.0 * u + minf(_wide_(_text, i.text, 17.0), room), y, "ANGRY", 13.0, ANGRY)
 				_put(_text, r.position.x + 40.0 * u, y, i.text, 17.0, ink, 0, room); _put(_text if i.sub == "" else _bold, r.end.x - 10.0 * u, y, i.more, 16.0, ink, 2)
 			"cups": _cups(i)

@@ -247,7 +247,7 @@ func _regrid(grid: Array) -> void:
 		r.name = str(g.name); r.livery = int(g.livery); r.number = int(g.number); r.style = int(g.style); r.view.colour(r.livery, r.style, r.number); r.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0)))
 		if _is_computer(r.id):
 			if host() and not r.out: _drive_for(r, was)
-			if not _is_computer(was) and not r.out: news.emit("%s DROPPED OUT" % was_name.to_upper(), "A computer drives on")
+			if not _is_computer(was) and not r.out: news.emit("%s DROPPED OUT" % was_name.to_upper(), "A bot drives on")
 		else:
 			r.who = Racer.REMOTE; r.ai = null; r.way.clear(); _far[r] = FarKart.new(r, race.track, pack(r, now()), now())
 			if g.has("back") and _own.has(r.id): _far[r].own = _own[r.id]

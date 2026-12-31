@@ -1,5 +1,5 @@
 extends SceneTree
-## Every screen on phones and tablets of all sizes. STOP=tyre, fix or none shows other stops in the pits. godot -s test/phones.gd -- <folder> [size names, or all] [screens]. Pictures have two pixels per point.
+## Every screen on phones and tablets of all sizes. STOP=tyre, fix or none shows other stops in the pits. godot -s test/phones.gd -- <folder> [size names, or all] [screens]. online and online_end show a public race. Pictures have two pixels per point.
 const SIZES := {se = [667, 375], big = [932, 430], se_up = [375, 667], big_up = [430, 932], pad = [1180, 820], pad_up = [820, 1180], site = [844, 340], desk = [1280, 720]}
 const EDGES := {big = Vector4(59, 0, 59, 21), big_up = Vector4(0, 59, 0, 34)}      ## A notch
 var main: Node
@@ -21,6 +21,7 @@ func _go() -> void:
 			match p:
 				"home": main.home()
 				"race": main._race_page()
+				"friends": main._friends_page()
 				"garage": main._garage_page()
 				"settings": main._settings_page()
 				"help": main._help_page()
@@ -55,6 +56,12 @@ func _go() -> void:
 				"gears": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.gears = true; me.sim.gear = 4; main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; main.controls.own_gears = true; main.controls._gears = true; me.ai = null; main.race.flag_for = 0.0; main.hud.note_for = 0.0; await wait(0.3)
 				"pits": main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; var me: Racer = main.race.me; main.opt.camera = 0; me.jobs = []; me.jobs.assign({"tyre": ["tyres", "repairs"], "long": ["tyres", "repairs", "fuel"], "fix": ["repairs"], "none": []}[OS.get_environment("STOP") if OS.has_environment("STOP") else "long"]); me.fresh = []; me.fresh.assign([2] if OS.get_environment("STOP") == "tyre" else [0, 1, 2, 3]); me.why = "burst" if me.fresh.size() == 1 else "stop"; me.broken = []; me.broken.assign(["steering", "bumper"]); me.service = 9.0; me.clock = 2.2; me.nuts = 2; me.box = -1; me.from_pose = main.race._box_pose(me); me.pit = Racer.SERVICE; await wait(0.05)
 				"trial": main._trial_page()
+				"online", "online_end":      # A public race with three people and five bots
+					if p == "online": seed(4); main.opt.camera = 0; main._solo(); var them := {2: "Sam", 5: "Priya"}; for r: Racer in main.race.racers: r.id = "c%d" % r.slot if r != main.race.me and r.slot not in them else "player-%d" % r.slot; r.name = them.get(r.slot, r.name)
+					if p == "online": main.race._make_ai(main.race.me); while main.race.time < 9.0: await process_frame
+					else:
+						for i in main.race.order.size(): var r: Racer = main.race.order[i]; r.finished = true; r.time = 180.0 + i * 1.7; r.best_lap = 58.2
+						main._result_page()
 				"pause": main.race.me.pit = Racer.TRACK; main.state = "race"; main.controls.driving = true; main._pressed("pause")
 				"result":
 					main.race.clear(); main._solo(); for r: Racer in main.race.racers: r.finished = true; r.time = 180.0 + r.place * 1.7; r.best_lap = 58.2
