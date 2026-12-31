@@ -100,10 +100,11 @@ var frame := 0.0          ## A bent frame no longer lifts the inside wheel
 var engine := 0.0
 var puncture := PackedFloat32Array([0, 0, 0, 0])   ## 1 when the tyre has burst
 var strain := PackedFloat32Array([0, 0, 0, 0])     ## How close it is to bursting: above WARN it flaps, at 1 it goes. Never by chance
-var cut := [false, false, false, false]            ## A hard knock from the side: this one will go soon
+var cut := [false, false, false, false]            ## A hard knock from the side: this one lasts about a lap if you nurse it, and a third of that if you push
+var push_ := 1.0           ## How hard it has been driven over the last seconds: 1 at the pace of a good driver on this track, 0 when you take it easy
 var bursts := true        ## Off with the damage setting
 const WARN := 0.6
-const HOT := 101.5         ## Degrees from which a tyre is shown as hot. It cools by itself in half a lap, or in the pits
+const HOT := 101.5         ## Degrees from which a tyre is shown as hot. It stays that way while you push: see _tyres()
 const LOOSE := 0.5         ## Bodywork damaged more than this hangs and flaps, and works itself free with speed and kerbs
 const OFF := 0.97          ## and from here it is gone
 var wear_rate := 1.0
@@ -210,7 +211,9 @@ func _pressure_grip(i: int) -> float:
 var _tick := randi() & 3
 var _soft := PackedFloat32Array([1, 1, 1, 1])
 var _heat := PackedFloat32Array([0, 0, 0, 0])
+var _slid := PackedFloat32Array([0, 0, 0, 0])       ## The part of that from a tyre that lost its grip
 var _since := 0.0
+var _rough := PackedFloat32Array([0, 0, 0, 0])      ## What the ground scrapes off each tyre, on top of sliding
 
 ## Moves the kart on by `delta`, in `steps` parts. The tyres are stiff, so it takes at least 120 steps a second.
 func advance(delta: float, steps: int) -> void:
@@ -230,6 +233,7 @@ func advance(delta: float, steps: int) -> void:
 	if on_road: kl = track.kerb_l[at]; kr_ = track.kerb_r[at]; wl = track.half_l[at]; wr = track.half_r[at]
 	var side_lat := right.dot(track.lefts[at]); var fwd_lat := ahead.dot(track.lefts[at])
 	var rainy := wets or (weather != null and not weather.dry()); water = 0.0
+	_rough.fill(0.0)
 	_tick += 1; if not by_itself or _tick & 3 == 0 or wets: for i in 4: _soft[i] = heat_grip(temp[i] + (30.0 if wets else 0.0)) * wear_grip(wear[i]) * _pressure_grip(i)
 	for i in 4:
 		var ox := (-hf if i == 0 else hf) if i < 2 else (-hr if i == 2 else hr); var oz := A if i < 2 else -B
@@ -237,10 +241,10 @@ func advance(delta: float, steps: int) -> void:
 		var s := 1.0; var lat_ := here.y + ox * side_lat + oz * fwd_lat; var edge := maxf(lat_ - wl, -lat_ - wr)
 		match g:
 			Track.ASPHALT: s = grip * (1.0 if absf(here.y + ox * side_lat + oz * fwd_lat - track.line[at]) < 1.8 else 0.955)
-			Track.KERB: s = (0.96 if edge < 0.5 else 0.88) * grip; kerb = maxf(kerb, 0.4)
+			Track.KERB: s = (0.96 if edge < 0.5 else 0.88) * grip; kerb = maxf(kerb, 0.4); _rough[i] = 0.5 if edge < 0.5 else 4.0
 			Track.PAVED: s = 0.88
 			Track.WATER: s = 0.2; pull += 260.0
-			_: s = 0.42; pull += 62.0
+			_: s = 0.42; pull += 62.0; _rough[i] = 3.0
 		if rainy:
 			var rubber := absf(lat_ - track.line[at]) < 1.8; var film := 0.0; var dryness := 1.0 if weather == null else weather.here(rubber, wets) / (1.0 if rubber else 0.955)
 			if weather: film = weather.line if rubber else weather.film
@@ -269,7 +273,7 @@ func advance(delta: float, steps: int) -> void:
 	# Fuel, and an engine that is damaged or empty
 	var power := (1.0 - 0.6 * engine) * (1.0 if fuel > 0.0 else DROPS)
 	var sf := KF * (0.72 + 0.28 * hot_pressure(0) / 0.92); var sr := KR * (0.72 + 0.28 * hot_pressure(2) / 0.92)
-	var heat := PackedFloat32Array([0, 0, 0, 0]); var rough := 0.0; var kick_sum := 0.0; var axle_torque := 0.0
+	var heat := PackedFloat32Array([0, 0, 0, 0]); var slid := PackedFloat32Array([0, 0, 0, 0]); var rough := 0.0; var kick_sum := 0.0; var axle_torque := 0.0
 	var iv := Vector3(1.0 / 15.0, 1.0 / 19.0, 1.0 / 9.5)   # 1 / inertia: pitch, yaw, roll
 	# How easily each corner of the kart moves up when pushed
 	var give := PackedFloat32Array([0, 0, 0, 0])
@@ -339,7 +343,8 @@ func advance(delta: float, steps: int) -> void:
 			force += up * fz + dir * fx + across * fy
 			turn += (arm - top * radius).cross(up * fz + dir * fx + across * fy)
 			if front: moment += fz * half * (1.0 if leftside else -1.0); kick_sum += fy * 0.018 + fx * ox * 0.1
-			heat[i] += (absf(fy * vy) + absf(fx * (omega * radius - vx) if not front else 0.0)) * dt
+			var rubs := (absf(fy * vy) + absf(fx * (omega * radius - vx) if not front else 0.0)) * dt; heat[i] += rubs
+			if rho > 1.0: slid[i] += rubs * minf((rho - 1.0) * 2.0, 1.0)
 		# The frame: twists with what the front wheels carry, and springs back
 		twist_speed += (moment - frame_k * twist - frame_c * twist_speed) / frame_i * dt
 		twist = clampf(twist + twist_speed * dt, -0.09, 0.09)
@@ -386,8 +391,8 @@ func advance(delta: float, steps: int) -> void:
 	g_force = g_force.lerp(Vector3(acc.dot(basis.x), acc.dot(basis.y), acc.dot(-basis.z)) / G, 0.35)
 	kick = lerpf(kick, kick_sum / steps, 0.4)
 	shake = lerpf(shake, rough / steps * 0.25 + kerb * 0.3 * minf(vel.length() * 0.1, 1.0) + bent_axle * 0.5, 0.3)
-	for i in 4: _heat[i] += heat[i]
-	_since += delta; if not by_itself or _tick & 3 == 1: _tyres(_since, _heat); _heat.fill(0.0); _since = 0.0
+	for i in 4: _heat[i] += heat[i]; _slid[i] += slid[i]
+	_since += delta; if not by_itself or _tick & 3 == 1: _tyres(_since, _heat); _heat.fill(0.0); _slid.fill(0.0); _since = 0.0
 	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * thirst, 0.0)
 
 func _belly(delta: float, m: float) -> void:
@@ -411,26 +416,33 @@ func _cooling(i: int, v: float) -> float: return (temp[i] - 27.0) * (0.0085 + v 
 
 ## In the pits the kart rolls along a line without its physics, but the tyres still cool.
 func cool(delta: float) -> void: for i in 4: temp[i] -= _cooling(i, vel.length()) * delta
-func hot() -> bool: return maxf(maxf(temp[0], temp[1]), maxf(temp[2], temp[3])) > HOT
+func hottest() -> float: return maxf(maxf(temp[0], temp[1]), maxf(temp[2], temp[3]))
+func hot() -> bool: return hottest() > HOT
 
+const HELD := 0.03         ## A hot tyre at full pace keeps this part of its cooling,
+const EASED := 0.35        ## and this much when you take it easy
+## A tyre that is hot right through sheds hardly any heat while it works as hard as before, so it stays hot until you ease off. Boiling ones do come down to about 108.
 func _tyres(delta: float, heat: PackedFloat32Array) -> void:
-	var v := vel.length()
+	var v := vel.length(); push_ = lerpf(push_, smoothstep(0.78, 0.95, v / maxf(track.pace(gears)[at], 1.0)), 1.0 - exp(-delta / 3.0)); var keeps := lerpf(EASED, HELD, push_)
 	for i in 4:
 		var low := clampf(1.0 + (0.92 - hot_pressure(i)) * 0.9, 0.7, 1.5)   # A soft tyre bends more, and gets hotter
 		var gain := heat[i] * (0.0060 if i < 2 else 0.0021) * low + v * load[i] * 0.0000062 * low * delta
+		gain *= 1.0 - 0.55 * (smoothstep(78.0, 96.0, temp[i]) - smoothstep(99.0, 104.0, temp[i]))      # Gripping alone warms a tyre up and does not cook it. But one that slid until it was hot stays hot from gripping
+		if _slid[i] > 0.0: gain += _slid[i] * (0.0030 if i < 2 else 0.0036) * low * (1.0 - smoothstep(102.0, 114.0, temp[i]))      # Rubber that slides gets hot faster than rubber that grips
 		var cool := _cooling(i, v) * delta
 		if wets: gain *= 1.0 + 0.25 * (1.0 - water)      # Soft blocks of rubber, which only the water keeps cool
+		if cool > gain: cool = gain + (cool - gain) * lerpf(1.0, keeps, smoothstep(100.0, 105.0, temp[i]) * (1.0 - smoothstep(106.0, 116.0, temp[i])))
 		temp[i] = clampf(temp[i] + gain - cool, 20.0, 160.0)
-		var hot := 1.0 + maxf(temp[i] - 100.0, 0.0) * 0.05
-		wear[i] = minf(wear[i] + heat[i] * 0.00000021 * hot * wear_rate * (2.0 if ground[i] == Track.PAVED else 1.0) * (1.0 + 1.5 * (1.0 - water) if wets else 1.0 - 0.6 * water), 1.0)
+		var hot := 1.0 + maxf(temp[i] - 96.0, 0.0) * 0.08
+		wear[i] = minf(wear[i] + heat[i] * 0.00000021 * hot * wear_rate * (2.0 if ground[i] == Track.PAVED else 1.0) * (1.0 + 1.5 * (1.0 - water) if wets else 1.0 - 0.6 * water) + _rough[i] * v * delta * 0.00001 * hot * maxf(wear_rate, 4.0), 1.0)
 		if bursts and puncture[i] == 0.0: _strain(i, v, delta)
 
 ## A tyre goes when it stays bald for too long, when it is boiled by sliding (sooner if it is worn), or after a hard knock. Let it cool and it holds.
 func _strain(i: int, v: float, delta: float) -> void:
 	var more := 0.0
 	if wear[i] > 0.97: more += v / 25.0 / 26.0
-	if temp[i] > 118.0: more += (temp[i] - 118.0) / 20.0 * (0.35 + wear[i]) / 7.0
-	if cut[i]: more += (0.2 + v / 20.0) / 14.0
+	if temp[i] > 118.0: more += (temp[i] - 118.0) / 20.0 * (0.35 + wear[i]) / 10.0
+	if cut[i]: more += lerpf(0.0032, 0.022, push_) * minf(v / 5.0, 1.0)
 	if more == 0.0: more = -0.03
 	strain[i] = clampf(strain[i] + more * delta, 0.0, 1.0)
 	if strain[i] >= 1.0: blow(i)
@@ -532,7 +544,7 @@ func glide(delta: float) -> void:
 	for i in 4:
 		var way := 1.0 if i & 1 else -1.0; load[i] = maxf(m * G * (0.215 if i < 2 else 0.285) + way * lean * m * (0.105 if i < 2 else 0.145) - (v - was) / delta * m * 0.11 * (1.0 if i < 2 else -1.0), 0.0); _press[i] = load[i]; squash[i] = load[i] / (KF if i < 2 else KR); slip[i] = share * 0.92 + (0.35 * absf(push) / most if i > 1 else 0.0); ground[i] = Track.ASPHALT; _slip_y[i] = -lean / 21.0 * 0.07
 		_light_heat[i] += (load[i] if i > 1 else m * G * 0.28) * WARMS * (share * share * 0.115 * v + (absf(push) / most * 0.03 * v if i > 1 else 0.0)) * delta
-	_light_t += delta
+	_light_t += delta; _rough.fill(0.0)
 	if _light_t > 0.06: _tyres(_light_t, _light_heat); _light_t = 0.0; _light_heat.fill(0.0)
 	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * thirst, 0.0)
 const SCRUB := 0.24       ## How much of the push to the side holds the kart back
