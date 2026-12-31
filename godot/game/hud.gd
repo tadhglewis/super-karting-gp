@@ -73,11 +73,11 @@ static func map_size() -> Vector2: return Vector2(88, 78) if small else Vector2(
 ## Where something in the world is, in the units used here.
 func _on(cam: Camera3D, p: Vector3) -> Vector2: return (Picture.on_screen(cam, p) - _o) / _k
 
-## Everything sits on one grid: 18 from the edge, dark glass, white words, yellow only for you. On a touchscreen it goes by points, keeps out of the notch, leaves the middle of the top to the button of Devs Listened, and only shows your kart when something is wrong with it.
+## Everything sits on one grid: 18 from the edge, dark glass, white words, yellow only for you. The middle of the top is for the round button of Devs Listened, which ends 59 points down. On a touchscreen it goes by points, keeps out of the notch, and only shows your kart when something is wrong with it.
 func _draw() -> void:
 	if race == null or race.me == null: return
 	var me := race.me; var touch := controls.device == Controls.TOUCH; var k := pt * (0.78 if small else 1.05) if touch else 1.0; _o = Vector2(safe.x, safe.y) if touch else Vector2.ZERO; _k = k; _c = pt / k; draw_set_transform(_o, 0.0, Vector2(k, k)); var z := (size - _o - (Vector2(safe.z, safe.w) if touch else Vector2.ZERO)) / k; var m := 18.0; var up := touch and z.y > z.x; var map := map_size() * _c if touch else Vector2(168, 150); var busy := me.pit == Racer.SERVICE
-	_top(m, me, up); _stack = ((66.0 if not up else 130.0) * _c) if touch else 22.0
+	_top(m, me, up); _stack = (66.0 if not up else 130.0) * _c
 	_now_and_then("names", not race.practice and z.y > 420 and not (touch and busy and not up), _names, [m, m + 62, touch])
 	if race.phase != Race.OVER: _tags(k, me); _behind(k, z, me, up); _to_pits(z, k, me)
 	_map.race = race; _map.ghost = ghost; _map.put(Rect2(z.x - map.x - m, m, map.x, map.y), _o, k, pit_wanted(me))
