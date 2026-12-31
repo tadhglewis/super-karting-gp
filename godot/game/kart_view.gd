@@ -25,6 +25,7 @@ static var _made := {}
 static var _model: PackedScene
 static var _light: PackedScene
 
+var pulled := PackedFloat32Array([0, 0, 0, 0])      ## Metres each wheel is off its axle, in the pits
 var kart: Node3D
 var rig: Skeleton3D
 var paint: ShaderMaterial
@@ -327,7 +328,7 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	var jack := 0.128 * sin(deg_to_rad(s.caster)) * sin(steered)
 	turned = fmod(turned + s.wheel_l * delta, TAU); axle_turned = fmod(axle_turned + s.axle * delta, TAU); _rattle += delta * 60.0
 	for i in 4:
-		var front := i < 2; var side := -1.0 if i % 2 == 0 else 1.0; var half := (s.width_f if front else s.width_r) * 0.5; var p: Vector3 = spots[i]; p.x = side * half
+		var front := i < 2; var side := -1.0 if i % 2 == 0 else 1.0; var half := (s.width_f if front else s.width_r) * 0.5; var p: Vector3 = spots[i]; p.x = side * (half + pulled[i])
 		if front: p.y += (s.twist * half - jack) * -side
 		var b := Basis(Vector3.UP, steered if front else 0.0)
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)

@@ -9,7 +9,7 @@ signal ended
 signal lamp(on: int)                            ## Another red light came on
 
 enum { WAITING, LIGHTS, GREEN, OVER }     ## On the grid, lights coming on, racing, done
-const STOP := 21.0       ## Seconds that a stop for tyres costs
+const STOP := 19.0       ## Seconds that a stop for tyres costs
 const LAMP := 0.75       ## Seconds between the red lights
 const ROW := 4.2         ## Metres between the rows of the grid
 const CIRCLES := [-0.46, 0.0, 0.46]
@@ -202,7 +202,7 @@ static func grid_back(slot: int) -> float: return 1.9 + floorf(slot / 2.0) * ROW
 func join_late_from(r: Racer) -> void: var done := r.done; join_late(r); r.done = maxf(done, r.done)
 
 func join_late(r: Racer) -> void:
-	r.sim.reset(pits.boxes[r.slot % pits.boxes.size()].origin, 0.0); r.sim.held = true; r.pit = Racer.SERVICE; r.pit_i = pits.box_at[r.slot % pits.boxes.size()]; r.service = 0.5; r.clock = 0.0; r.from_pose = _box_pose(r); _wearing(r); r.fresh = []; r.s = track.locate(r.sim.pos, track.nearest(r.sim.pos.x, r.sim.pos.z)).x; r.done = r.s - track.length; r.jobs = []
+	r.sim.reset(pits.boxes[r.slot % pits.boxes.size()].origin, 0.0); r.sim.held = true; r.pit = Racer.SERVICE; r.pit_i = pits.box_at[r.slot % pits.boxes.size()]; r.service = 0.5; r.clock = 0.0; r.from_pose = _box_pose(r); _wearing(r); r.fresh = []; r.s = track.locate(r.sim.pos, track.nearest(r.sim.pos.x, r.sim.pos.z)).x; r.done = r.s - track.length; r.jobs = []; r.steps = []
 
 func lights_out() -> void:
 	if phase != LIGHTS: return
@@ -493,17 +493,24 @@ func _pits(r: Racer, delta: float) -> void:
 			var gas := clampf(0.26 * minf(r.way_v / 4.0, 1.0) + push * 0.20, 0.0, 0.9) if push > -0.6 else 0.0; var stop := clampf(-push * 0.15 - 0.08, 0.0, 0.85)
 			r.feet = Vector2(move_toward(r.feet.x, gas, delta * 4.5), move_toward(r.feet.y, stop, delta * 4.5)); s.throttle = r.feet.x; s.brake = r.feet.y; s.limit = 0.0; _roll(r, delta); _rev(r, delta); s.shake = lerpf(s.shake, 0.06 * minf(r.way_v / 10.0, 1.0), 0.1); s.kerb = 0.0
 			match r.pit:
-				Racer.LANE when not r.pit_out: if left < r.way_box: r.pit = Racer.PARKING
+				Racer.LANE when not r.pit_out: if left < r.way_box: r.pit = Racer.PARKING; if r == me: said.emit("pit_box", {})
 				Racer.PARKING:
-					if left < 0.12: r.from_pose = Transform3D(s.basis, s.pos); r.pit = Racer.SERVICE; r.clock = 0.0; _plan(r); if r == me: said.emit("service", {})
+					if left < 0.12: r.from_pose = Transform3D(s.basis, s.pos); r.pit = Racer.SERVICE; r.clock = 0.0; r.steps_done = 0; _plan(r)
 				Racer.LEAVING: if r.way_at > r.way_box: r.pit = Racer.LANE; r.clock = 0.0; r.wants_pit = false
 				Racer.LANE: if left < 0.8 or r.pit_i >= ends + 20 or (r.pit_i > ends and pits.gap(s.pos) < -1.1): _hand_back(r)
 		Racer.SERVICE:
 			var goes := r.service - r.clock; var blip := 0.75 if (goes < 1.05 and goes > 0.80) or (goes < 0.55 and goes > 0.28) else 0.0      # Waits on the brake, and blips the engine twice before it is let go
 			r.feet = Vector2(move_toward(r.feet.x, blip, delta * 7.0), move_toward(r.feet.y, 0.55 if goes > 0.15 else 0.0, delta * 4.5)); s.throttle = r.feet.x; s.brake = r.feet.y; s.rpm = 1800.0; _rev(r, delta)
-			r.clock += delta; var up := minf(minf(r.clock * 1.5, (r.service - r.clock) * 2.0), 1.0); var p := r.from_pose; p.origin.y += 0.32 * smoothstep(0.0, 1.0, maxf(up, 0.0)); s.pos = p.origin; s.basis = p.basis; s.vel = Vector3.ZERO; s.axle = 0.0; s.wheel_l = 0.0
-			if "tyres" in r.jobs:      # One wheel after the other is new
-				for k in r.fresh.size(): var i := r.fresh[k]; if r.clock / r.service > (k + 1.0) / (r.fresh.size() + 1) and s.wear[i] + s.puncture[i] > 0.001: s.wets = r.next_wets; s.new_tyre(i)
+			r.clock += delta; var up := minf(minf(r.clock, r.service - r.clock) / LIFT, 1.0); var p := r.from_pose; p.origin.y += 0.32 * smoothstep(0.0, 1.0, maxf(up, 0.0)); s.pos = p.origin; s.basis = p.basis; s.vel = Vector3.ZERO; s.axle = 0.0; s.wheel_l = 0.0
+			var now := r.step_now()
+			for k in r.steps.size():
+				var q := r.steps[k]; if k > now.x: break
+				var done := k < now.x; var first := done and k >= r.steps_done
+				match q.what:
+					"wheel": if (done or now.y > q.long - ON) and not q.has("on"): q.on = true; s.wets = r.next_wets; s.new_tyre(q.which)
+					"repair": if first: s.dents.clear(); if q.which: s.set(q.which, 0.0)
+					"fuel": s.fuel = lerpf(q.from, q.to, 1.0 if done else now.y / q.long)
+				if first: r.steps_done = k + 1; if r == me: said.emit("pit_step", {what = q.what})
 			if r.clock >= r.service and not _in_the_way(r):
 				if "tyres" in r.jobs: 
 					s.wets = r.next_wets; for i in r.fresh: s.new_tyre(i)
@@ -679,35 +686,46 @@ func _box_pose(r: Racer) -> Transform3D:
 
 ## What the box does, decided when the kart stands in it: only what the kart needs. Tyres stay on unless they burst, are wrong for the weather or won't last to the end.
 ## The one stop of a long race always brings a new set and fuel, because that is what it is for.
+const LIFT := 0.5        ## Seconds up, and down again
+const WHEEL := 1.3       ## For one wheel, when nobody hits the green
+const SWEEP := 1.0       ## The marker's way along the bar
+const GREEN_HALF := 0.115      ## Half the green, as a part of the bar
+const ON := 0.16         ## The last bit of a wheel: the new one goes on
 const PARTS := ["steering", "bent_axle", "engine", "bumper", "frame", "tail", "pod_l", "pod_r"]
 func _plan(r: Racer) -> void:
-	var s := r.sim; r.jobs = []; r.fresh = []; r.broken = []; r.why = ""; r.next_wets = weather.pick(time); var t := 1.0
+	var s := r.sim; r.jobs = []; r.fresh = []; r.broken = []; r.why = ""; r.next_wets = weather.pick(time); r.steps = [{what = "up", which = "", long = LIFT}]; r.saved = 0.0
 	if r.next_wets != s.wets: r.why = "wet" if r.next_wets else "dry"
 	elif long and r.stops == 0: r.why = "stop"
 	elif not tyres_last(r): r.why = "worn"
 	for i in 4:
 		if r.why: r.fresh.append(i)
 		elif s.puncture[i] > 0.5 or s.cut[i] or s.strain[i] > KartSim.WARN: r.fresh.append(i)
-	if r.fresh: r.jobs.append("tyres"); t += 0.5 + r.fresh.size()
+	if r.fresh: r.jobs.append("tyres")
+	for i in r.fresh: r.steps.append({what = "wheel", which = i, long = WHEEL if r.who != Racer.COMPUTER else WHEEL - randf_range(0.1, 0.6), green = 0.50 + 0.26 * fposmod(sin(r.pit_from * 0.37 + i * 4.1) * 437.5, 1.0), hit = 0})
 	if r.fresh and not r.why: r.why = "burst"
 	var hurt := s.bumper + (s.pod_l + s.pod_r + s.tail) * 0.5 + s.steering + s.bent_axle + s.frame + s.engine
 	if hurt > 0.15:
-		r.jobs.append("repairs"); t += 1.5 + hurt * 1.6
+		r.jobs.append("repairs"); var long_ := 1.5 + hurt * 1.6; var all := 0.0
 		for p: String in PARTS: if s.get(p) > 0.08: r.broken.append(p)
 		r.broken.sort_custom(func(a: String, b: String) -> bool: return s.get(a) > s.get(b))
+		for p in r.broken: all += s.get(p)
+		for p in r.broken: r.steps.append({what = "repair", which = p, long = long_ * s.get(p) / all})
+		if r.broken.is_empty(): r.steps.append({what = "repair", which = "", long = long_})
 	var need := _tank(r) - s.fuel
-	if long and (need > 0.1 or r.stops == 0): r.jobs.append("fuel"); t += clampf(0.5 + need * 0.35, 0.5, 2.5)
-	r.service = t; r.nuts = 0; r.saved = 0.0
-	if r.who == Racer.COMPUTER: r.service = maxf(r.service - randf_range(0.0, 0.6) * r.fresh.size(), 1.0)
+	if long and (need > 0.1 or r.stops == 0): r.jobs.append("fuel"); r.steps.append({what = "fuel", which = "", long = clampf(0.5 + need * 0.35, 0.5, 2.5), from = s.fuel, to = _tank(r)})
+	r.steps.append({what = "down", which = "", long = LIFT}); r.service = 0.0; for q in r.steps: r.service += q.long
 
 ## The fuel it leaves with: to the end, and a bit for whoever is heavy on the gas.
 func _tank(r: Racer) -> float: return minf(maxf(r.sim.fuel, laps_left(r) * litres() * 1.2), KartSim.CAPACITY)
 
-## The wheel nuts: hit the button when the marker is in the green and the stop gets shorter.
-func nut(good: bool) -> void:
-	if me and me.pit == Racer.SERVICE and me.nuts < me.fresh.size() and "tyres" in me.jobs:
-		me.nuts += 1
-		if good: me.service = maxf(me.service - 0.75, me.clock + 0.2); me.saved += 0.75
+## The marker crosses the bar once for each new wheel. A tap in the green and the wheel goes on at once: 1. Beside it: 2, and it takes its time. 0 when there is nothing to hit.
+func tap() -> int:
+	if me == null or me.pit != Racer.SERVICE: return 0
+	var now := me.step_now(); if now.x >= me.steps.size(): return 0
+	var q := me.steps[int(now.x)]; if q.what != "wheel" or q.hit != 0 or now.y < 0.12 or now.y > SWEEP: return 0
+	q.at = now.y / SWEEP; q.hit = 1 if absf(q.at - q.green) < GREEN_HALF else 2
+	if q.hit == 1: var less: float = q.long - now.y - ON; q.long -= less; me.service -= less; me.saved += less
+	return q.hit
 
 # --- the computer drivers' heads
 

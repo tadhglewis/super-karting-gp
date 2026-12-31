@@ -374,7 +374,7 @@ func _settings_page() -> void:
 func _help_page() -> void:
 	menu.show_page("help", "HOW TO DRIVE")
 	if controls.device == Controls.TOUCH: menu.words("Slide your left thumb to steer. The pedals are on the right: the tall one is the gas. Settings has buttons, tilting, and gas by itself.\n\nThe round arrow puts you back on the track, the eye changes the view.")
-	else: menu.words("Keyboard: arrows or WASD. Space tightens wheel nuts, C changes the view, R puts you back on the track, keep the brake on when you stand still to push the kart back, T starts the race again, Shift looks back, Esc pauses. With six gears: E up, Q down.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back. With six gears: RB up, LB down, and the right stick looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
+	else: menu.words("Keyboard: arrows or WASD. Space puts on new tyres in the pits, C changes the view, R puts you back on the track, keep the brake on when you stand still to push the kart back, T starts the race again, Shift looks back, Esc pauses. With six gears: E up, Q down.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back. With six gears: RB up, LB down, and the right stick looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
 	menu.words("A kart has no suspension. The frame itself bends, and when you turn, it lifts the inside rear wheel. Brake in a straight line, turn once, and let it roll. Both rear wheels are on one axle, so a kart that slides is a slow kart.", Hud.YELLOW)
 	menu.words("Pits: follow the blue signs into the lane near the last corner. It slows and parks by itself. It fixes only what your kart needs: bent parts, a burst tyre, or tyres that won't last to the end. Good tyres stay on. Hit the green to be quicker.\n\nSprint: tyres and fuel last the whole race, so only stop when something is broken or it rains. Endurance: they run down fast and you must stop once, for four new tyres and fuel. Without that stop you get 40 seconds.\n\nKeep a wheel inside the white lines. Three warnings, then five seconds. Pushing people off, jumping the start and finishing with a hanging front bumper cost time too."); menu.words("The tracks are real places, from the public laser scans of the USGS. Buildings, roads and railway: © OpenStreetMap contributors (Open Database License), Overture Maps, Microsoft and Esri Community Maps contributors. Scanned things: Poly Haven. Made with Godot Engine.", Color(1, 1, 1, 0.6), 14.0); menu.row("BACK", _settings_page); menu.focus()
 
@@ -714,7 +714,7 @@ func _pressed(what: String) -> void:
 		"rescue": if race.phase == Race.GREEN and not race.me.finished and (race.me.sim.speed() < 6.0 or race.me.off_for > 0.0): race.rescue(race.me)
 		"pause": state = "paused"; hud.visible = false; controls.driving = false; if not net.on: sound.hush(true)
 		"tap":
-			if race.me.pit == Racer.SERVICE and race.me.nuts < race.me.fresh.size() and "tyres" in race.me.jobs: var good := Hud.in_green(race.me.clock); race.nut(good); sound.shot("good" if good else "bad", 0.8); if good: sound.shot("gun", 0.7)
+			var hit := race.tap(); if hit: sound.shot("good" if hit == 1 else "bad", 0.8); if hit == 1: controls.shake(0.30, 0.10, 0.07)
 	if what == "pause": _pause_page()
 
 func _resume() -> void: state = "race"; hud.visible = true; controls.driving = true; menu.visible = false; get_viewport().gui_release_focus(); controls._touch.clear(); sound.hush(false); if net.on and net.auto: hud.tell("DRIVING ITSELF", "Press the gas to take the wheel", 0, 4.0)
@@ -772,8 +772,12 @@ func _heard(what: String, more: Dictionary) -> void:
 		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1); sound.say("limits_last")
 		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", safety = "You hit the safety kart", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + ("contact" if more.why == "safety" else str(more.why)), true)
 		"pit_in": hud.tell("PIT LANE", "It steers itself. " + Hud.plan_words(race.me), 0, 4.5); sound.say("pit_in")
-		"service": if "tyres" in race.me.jobs: sound.say("service")
-		"pit_out": hud.tell("ALL YOURS", "You steer again", 0, 2.0); sound.say("pit_out")
+		"pit_box": if "tyres" in race.me.jobs: sound.say("service")
+		"pit_step": if more.what in ["repair", "fuel"]: sound.shot("click", 0.7, 0.8)
+		"pit_go":
+			var me := race.me; sound.say("pit_go"); if me.jobs.is_empty(): return
+			var all := me.fresh.size(); var hits := me.hits(); hud.tell("%.1f SECONDS" % me.service, "All done" if all == 0 else (("%d of %d in the green" % [hits, all] if all > 1 else ("Right in the green" if hits else "You missed the green")) + (", %.1f s saved" % me.saved if hits else "")), 2 if hits == all else 0, 4.0)
+		"pit_out": var me := race.me; hud.tell("ALL YOURS", "You steer again" if race.practice or race.session or race.phase != Race.GREEN else ("P%d. " % me.place + ("You are in the lead" if me.place == 1 else "%s is %.1f s ahead" % [race.order[me.place - 2].name, _gap(race.order[me.place - 2], me)])), 0, 3.6); sound.say("pit_out")
 		"foul": hud.tell("OFF THE TRACK", "This lap won't count", 1, 2.6)
 		"cut": hud.tell("NOT THAT WAY", "Back to where you left the track", 1, 3.0); sound.say("rescue")
 		"no_stop": hud.tell("+%d SECONDS" % n, "You never made your pit stop", 1, 5.0); sound.say("no_stop", true)
