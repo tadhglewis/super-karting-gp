@@ -1,9 +1,9 @@
 class_name Season
 extends RefCounted
 ## Several races that belong together: a championship you put together yourself, or the campaign with its three stages. It keeps the points, what the rivals remember of you and what is still
-## bent on your kart, and saves all of it after every race. It knows nothing of menus. In every list of drivers, "" is me.
+## bent on your kart, and says when there is something to save. It knows nothing of menus. In every list of drivers, "" is me.
 
-static var file := "user://season.json"      ## The tests use one of their own
+signal changed              ## Something in kept() is new
 const POINTS := [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
 const FASTEST := 1          ## For the fastest lap of the race
 const PARTS := ["bumper", "pod_l", "pod_r", "tail", "steering", "bent_axle", "frame", "engine"]
@@ -47,10 +47,9 @@ var on := {}                ## The one of them being raced now
 var _opened := []           ## What the campaign had open and won before this race
 var _was := {}              ## It as it was before this race, so that counting the same race again changes nothing
 
-func _init() -> void:
-	if not FileAccess.file_exists(file): return
-	var it: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
-	if it is not Dictionary: return
+## What to save, and that again from a save.
+func kept() -> Dictionary: return {cup = cup, career = career, last_cup = last_cup}
+func take(it: Dictionary) -> void:
 	if it.get("cup") is Dictionary and _fine(it.cup): cup = it.cup
 	if it.get("career") is Dictionary: career.merge(it.career, true); if not _fine(career.series): career.series = {}
 	if it.get("last_cup") is Dictionary: last_cup.merge(it.last_cup, true)
@@ -58,8 +57,12 @@ func _init() -> void:
 ## A season from an older version, or with a driver who is gone, starts again instead of breaking.
 static func _fine(s: Dictionary) -> bool: return s.is_empty() or (s.has_all(["rounds", "field", "results", "minds", "kits", "harm"]) and s.field.all(func(n: String) -> bool: return PEOPLE.has(n)))
 
-func save() -> void:
-	var f := FileAccess.open(file, FileAccess.WRITE); if f: f.store_string(JSON.stringify({cup = cup, career = career, last_cup = last_cup}))
+func save() -> void: changed.emit()
+
+## Where you are in it, for the list of earlier saves: the one that is on, or "".
+func where() -> String:
+	for s: Dictionary in [on, career.series, cup]: if s and not over(s): return "%s, race %d of %d" % [str(s.name).capitalize(), round_of(s) + 1, s.rounds.size()]
+	return ""
 
 # --- putting one together
 

@@ -1,7 +1,6 @@
 extends Node3D
 ## Holds it all together: loading, menus, the camera, and the steps of a race.
 
-const SAVE := "user://kart.json"
 var opt := {track = "mooresville", name = "", number = 7, livery = 0, style = 0, laps = 3, kind = 0, cars = 7, level = 1, damage = true, safety = true, sky = 0, hour = 0, camera = 0, volume = 8, voice = true, line = true, help = 1, sense = 5, touch_steer = 0, auto_gas = false, swap = false, rumble = true, shake = 5, quality = -1, most = 3, helmet = 0, plate = 0, pressure = 5, sprocket = 78, best = 0.0, races = 0, wins = 0, last = 0, slide = 0.0, ghost = 1, quali = 0, gears = 0, own_gears = false, version = 2}
 var _gear := 0               ## Gear changes I heard
 var ghost := Ghost.new()
@@ -65,7 +64,7 @@ var _fetching := false
 var _test_speed := false
 var _show_race := false     # #watch in the address: a computer drives my kart, to see and measure a race without touching anything
 func _ready() -> void:
-	_read(); _loading(); await get_tree().process_frame; await get_tree().process_frame
+	_tested = get_tree().get_script() != null; _take(_device()); _loading(); _open_save(); await get_tree().process_frame; await get_tree().process_frame
 	light = _is_slow()
 	if OS.has_feature("web"):
 		var q := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('kw-debug')??({'#speed':'1','#watch':'watch','#tracks':'tracks'}[location.hash]??'')"))
@@ -78,6 +77,7 @@ func _ready() -> void:
 		if "karts" in q: opt.cars = int(q.substr(q.find("karts") + 5, 2))
 		if "quick" in q: Engine.max_physics_steps_per_frame = 200; Engine.time_scale = 3.0; Engine.physics_ticks_per_second = 180      # A whole race in a third of the time, on a slow computer too
 	packs = Packs.new(); add_child(packs); var first: String = opt.track if Track.here(opt.track) else Track.FIRST; if not await packs.fetch(first, func(f: float) -> void: _progress(0.1 * f)): first = Track.FIRST
+	while not _opened: await get_tree().process_frame      # The site may have to ask which save they want
 	track = Track.new(first); _progress(0.12); await get_tree().process_frame
 	world = World.new(); add_child(world); var steps := [0]
 	await world.build(track, light, func() -> void: steps[0] += 1; _progress(0.12 + 0.4 * minf(steps[0] / 34.0, 1.0)); await get_tree().process_frame)
@@ -123,15 +123,40 @@ func _is_slow() -> bool:
 	if OS.has_feature("web"): g += str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl'),e=g.getExtension('WEBGL_debug_renderer_info');return String(g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER))}catch{return ''}})()")).to_lower()
 	return "swiftshader" in g or "llvmpipe" in g or "software" in g or "basic render" in g
 
-func _read() -> void:
-	if FileAccess.file_exists(SAVE):
-		var it: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-		if it is Dictionary: for k: String in opt: if it.has(k): opt[k] = type_convert(it[k], typeof(opt[k]))
-		if it is Dictionary and not it.has("version"): opt.level = [1, 2, 4][clampi(int(it.get("level", 0)), 0, 2)]; opt.version = 2      # There were three kinds of rivals once
-	if opt.number == 7 and not FileAccess.file_exists(SAVE): opt.number = randi_range(2, 98); opt.livery = randi() % 12; opt.style = randi() % 5
+var _opened := false      ## The save is here
+var _saving := false
+var _save_was := ""
+var _device_was := ""
+var _tested := false      ## A script in test/ runs the game. It leaves the player's files alone, unless it has a folder of its own
 
+func _device() -> Dictionary:
+	if _tested and Saves.folder == "user://": return {}
+	var it := Saves.device(); if it and not it.has("version"): it.level = [1, 2, 4][clampi(int(it.get("level", 0)), 0, 2)]      # There were three kinds of rivals once
+	return it
+
+func _take(it: Dictionary) -> void: for k: String in opt: if it.has(k) and k != "version": opt[k] = type_convert(it[k], typeof(opt[k]))
+
+func _open_save() -> void:
+	var it: Variant = ({} if Saves.folder == "user://" else Saves.before()) if _tested else await DevsListened.load_save({before = Saves.before()})
+	if it is Dictionary:
+		if it.get("kart") is Dictionary: _take(Saves.mine(it.kart))
+		if it.get("season") is Dictionary: season.take(it.season)
+		if it.get("laps") is Dictionary: ghost.laps = it.laps
+	else: opt.number = randi_range(2, 98); opt.livery = randi() % 12; opt.style = randi() % 5
+	_save_was = JSON.stringify(_save()); season.changed.connect(save); _opened = true
+
+func _save() -> Dictionary: return {kart = Saves.mine(opt), season = season.kept(), laps = ghost.laps}
+
+## Call it after any change in `opt`, the season or the laps. Only what is new goes anywhere, so a setting never makes a new save.
 func save() -> void:
-	var f := FileAccess.open(SAVE, FileAccess.WRITE); if f: f.store_string(JSON.stringify(opt))
+	var text := JSON.stringify(Saves.here(opt)); if text != _device_was and not (_tested and Saves.folder == "user://"): _device_was = text; Saves.keep_device(text)
+	if not _saving: _saving = true; _send_save.call_deferred()      # The end of a race changes several things at once
+
+func _send_save() -> void:
+	_saving = false; var it := _save(); var text := JSON.stringify(it); if text == _save_was: return
+	_save_was = text; var where := season.where(); if where == "" and opt.races > 0: where = "%d race%s driven" % [opt.races, "" if opt.races == 1 else "s"]
+	if _tested: get_window().set_meta("save", [it, where])
+	else: DevsListened.save(it, {name = where} if where else {})
 
 func _apply() -> void:
 	sound.volume = opt.volume / 10.0; sound.voice_on = opt.voice; controls.help = opt.help; controls.sense = 0.6 + opt.sense * 0.08; controls.touch_steer = opt.touch_steer; controls.auto_gas = opt.auto_gas; controls.own_gears = opt.own_gears; ghost.gears = opt.gears == 1; controls.swap = opt.swap; controls.rumble = opt.rumble
@@ -301,7 +326,7 @@ func _time_trial() -> void: _trial = true; await _start_alone()
 
 func _send_lap() -> void:
 	if not my_name(): _ask({title = "Your name", text = "Your friend sees it over your ghost.", fields = [{name = "name", label = "Name", value = "", max = 16}], ok = "Go on"}, func(a: Dictionary) -> void: opt.name = a.name; save(); _send_lap()); return
-	var l := ghost.best(); l.name = my_name(); ghost.keep(l); JavaScriptBridge.eval("Sheet.challenge(%s,%s)" % [JSON.stringify(Ghost.text(l)), JSON.stringify("%s did %s in Super Karting GP. Beat it." % [my_name(), Hud.clock(l.time)])])
+	var l := ghost.best(); l.name = my_name(); ghost.keep(l); save(); JavaScriptBridge.eval("Sheet.challenge(%s,%s)" % [JSON.stringify(Ghost.text(l)), JSON.stringify("%s did %s in Super Karting GP. Beat it." % [my_name(), Hud.clock(l.time)])])
 
 func _paste_lap() -> void:
 	_ask({title = "Race a friend's lap", text = "Paste the link or the code they sent you.", fields = [{name = "lap", label = "Link or code", max = 12000}], ok = "Race it"}, func(a: Dictionary) -> void:

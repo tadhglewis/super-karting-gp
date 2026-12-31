@@ -39,11 +39,12 @@ signal ended(why: String)
 
 ## Which add-on this is. A game's studio page on Devs Listened says when there is a newer one.
 ## What the calls do is in the SDK that every game loads from the site, so this file rarely changes.
-const VERSION := 2
+const VERSION := 4
 
 ## A player's own fields, which set_mine can't write over.
 const OWN := ["id", "name", "role", "away", "isMe", "isHost"]
 
+signal _loaded(save: Variant)
 signal _joined(problem: String)
 signal _answered(question: int, answers: Dictionary)
 
@@ -70,6 +71,35 @@ var _questions := 0
 ## False outside a web export with the SDK, such as in the Godot editor. Then every call does nothing.
 func available() -> bool:
 	return OS.has_feature("web") and JavaScriptBridge.eval("Boolean(window.DevsListenedGodot)", true)
+
+## Where the save is outside a browser, such as in the Godot editor.
+const SAVE_FILE := "user://devslistened-save.json"
+
+## The player's save, or null for a new player. Call it once, when the game starts, and wait for it. before is what the
+## game saved on this device before it used this, and only counts the first time.
+##     var save: Variant = await DevsListened.load_save()
+func load_save(options := {}) -> Variant:
+	if not available():
+		return JSON.parse_string(FileAccess.get_file_as_string(SAVE_FILE)) if FileAccess.file_exists(SAVE_FILE) else options.get("before")
+	_start()
+	# The answer never comes before this function waits for it, as the SDK always takes a moment.
+	_run("loadSave", [options])
+	return await _loaded
+
+## Keeps this as the player's save, in place of the one before: everything at once, without settings that suit one device.
+## Numbers come back as floats, as in any JSON. Call it after load_save, when something worth keeping has happened.
+## name is a few words that tell the player which save this is, such as {name = "Day 3"}.
+func save(value: Variant, options := {}) -> void:
+	if available():
+		_run("save", [value, options])
+		return
+	var file := FileAccess.open(SAVE_FILE + ".new", FileAccess.WRITE)
+	if file == null:
+		push_warning("DevsListened: the save couldn't be written.")
+		return
+	file.store_string(JSON.stringify(value))
+	file.close()
+	DirAccess.rename_absolute(SAVE_FILE + ".new", SAVE_FILE)
 
 ## Joins the room this player was invited to, goes back to the one from before a reload, or opens a new one.
 ## Gives "" once it's open, or why it couldn't, such as "full" or "not-found". The options are those of the JavaScript SDK.
@@ -148,6 +178,14 @@ func ask(question: Dictionary, to: Variant = null) -> Dictionary:
 func smooth(id: String) -> Dictionary:
 	return _run("smooth", [id]) if _bridge else {}
 
+## The same, but where they should be now instead of where they were when they sent it. For racing and other fast games.
+func predicted(id: String) -> Dictionary:
+	return _run("predicted", [id]) if _bridge else {}
+
+## Everything the host has placed, by its id, where it should be now.
+func predicted_things() -> Dictionary:
+	return _run("predictedThings") if _bridge else {}
+
 ## The time in milliseconds, the same for everyone. Share when something ends, not how long is left.
 func now() -> float:
 	return Time.get_unix_time_from_system() * 1000.0 + _ahead
@@ -163,11 +201,6 @@ func leave() -> void:
 ## Opens the site's invite sheet. False when the game isn't played on the site, so show the code yourself.
 func invite() -> bool:
 	return _run("invite") if _bridge else false
-
-## Opens the site's sheet to type a friend's code, for a button of your own. The site's menu has it already, so you don't
-## need one. False when the game isn't played on the site.
-func enter_code() -> bool:
-	return _start() and _run("enterCode")
 
 func _start() -> bool:
 	if _bridge:
