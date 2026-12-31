@@ -6,7 +6,7 @@ func check(ok: bool, what: String) -> void: print("  ", "ok    " if ok else "FAI
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
 	# Only the last pictures before a photo are drawn. That needs --fixed-fps
-	var out := OS.get_cmdline_user_args(); RenderingServer.render_loop_enabled = false; Season.file = "user://test_season_m.json"; var main: Node = load("res://game/main.tscn").instantiate(); root.add_child(main)
+	var out := OS.get_cmdline_user_args(); RenderingServer.render_loop_enabled = false; var main: Node = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
 	main.opt.races = 9; main.opt.cars = 7; main.opt.kind = 0; main.opt.track = OS.get_environment("TRACK") if OS.has_environment("TRACK") else Track.FIRST; seed(4); await main._solo(); var race: Race = main.race; race._make_ai(race.me); var map: Minimap = main.hud._map
 	while race.time < 8.0: await process_frame
