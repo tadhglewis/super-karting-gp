@@ -103,6 +103,7 @@ var strain := PackedFloat32Array([0, 0, 0, 0])     ## How close it is to burstin
 var cut := [false, false, false, false]            ## A hard knock from the side: this one will go soon
 var bursts := true        ## Off with the damage setting
 const WARN := 0.6
+const HOT := 101.5         ## Degrees from which a tyre is shown as hot. It cools by itself in half a lap, or in the pits
 const LOOSE := 0.5         ## Bodywork damaged more than this hangs and flaps, and works itself free with speed and kerbs
 const OFF := 0.97          ## and from here it is gone
 var wear_rate := 1.0
@@ -405,13 +406,19 @@ func push(j: Vector3, p: Vector3) -> void:
 	var l := Vector3(t.dot(basis.x) / 15.0, t.dot(basis.y) / 19.0, t.dot(basis.z) / 9.5)
 	spin += basis * l
 
+## What the air and the water take off a tyre, degrees a second.
+func _cooling(i: int, v: float) -> float: return (temp[i] - 27.0) * (0.0085 + v * 0.00135) * (1.0 + 1.4 * water)
+
+## In the pits the kart rolls along a line without its physics, but the tyres still cool.
+func cool(delta: float) -> void: for i in 4: temp[i] -= _cooling(i, vel.length()) * delta
+func hot() -> bool: return maxf(maxf(temp[0], temp[1]), maxf(temp[2], temp[3])) > HOT
+
 func _tyres(delta: float, heat: PackedFloat32Array) -> void:
 	var v := vel.length()
 	for i in 4:
 		var low := clampf(1.0 + (0.92 - hot_pressure(i)) * 0.9, 0.7, 1.5)   # A soft tyre bends more, and gets hotter
 		var gain := heat[i] * (0.0060 if i < 2 else 0.0021) * low + v * load[i] * 0.0000062 * low * delta
-		var cool := (temp[i] - 27.0) * (0.0085 + v * 0.00135) * delta
-		if water > 0.0: cool *= 1.0 + 1.4 * water
+		var cool := _cooling(i, v) * delta
 		if wets: gain *= 1.0 + 0.25 * (1.0 - water)      # Soft blocks of rubber, which only the water keeps cool
 		temp[i] = clampf(temp[i] + gain - cool, 20.0, 160.0)
 		var hot := 1.0 + maxf(temp[i] - 100.0, 0.0) * 0.05

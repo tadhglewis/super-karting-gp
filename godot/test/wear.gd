@@ -24,6 +24,13 @@ func _init() -> void:
 	k = plan(s, func(q: Racer) -> void: q.sim.wets = true); check(k.fresh.size() == 4 and k.why == "dry", "rain tyres on a dry road: a new set"); k.sim.wets = false
 	s.long = true; k = plan(s, none); check(k.jobs == ["tyres", "fuel"] and k.fresh.size() == 4, "the stop of a long race: tyres and fuel")
 	k = plan(s, func(q: Racer) -> void: q.stops = 1; q.sim.fuel = 8.0; q.sim.steering = 0.4); check(k.jobs == ["repairs"], "a second stop, for bent steering: only that")
+	s.long = false; k = plan(s, func(q: Racer) -> void: q.sim.temp.fill(112.0); q.sim.steering = 0.4; s._came_in(q)); check(k.jobs == ["repairs"] and k.came_hot, "hot tyres stay on, they only need to cool")
+	var h := race(3, false, 1); h.damage = false; var me := h.me; var hot := 0.0
+	while me.stops == 0 or me.pit != Racer.TRACK:
+		h.step(1.0 / 60); if me.lap == 1 and not me.wants_pit and me.stops == 0: me.wants_pit = true; me.sim.steering = 0.4
+		if me.pit == Racer.LANE and hot == 0.0: me.sim.temp.fill(112.0); hot = 112.0
+		if h.time > 200.0: break
+	print("      112 degrees on the way in, %.0f on the way out" % me.sim.temp[2]); check(me.stops == 1 and me.sim.temp[2] < 90.0 and me.sim.temp[2] > 50.0, "they cool in the pits")
 	for q: Array in [[3, false], [6, true]]:      # Without a stop, to see how far a set and a tank go
 		var r := race(q[0], q[1], 2); r.damage = false; var full := r.me.sim.fuel; var used := 0.0
 		while r.me.lap <= r.laps and r.time < 700.0:
