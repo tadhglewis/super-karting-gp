@@ -33,7 +33,7 @@ func _init() -> void:
 	_window.add_child(_me); _road.draw.connect(_draw_road); _flags.draw.connect(_draw_flags)
 	_ghost.draw.connect(func() -> void: _ghost.draw_circle(Vector2.ZERO, 4.2, Color(1, 1, 1, 0.85), false, 1.8, true))
 	_guide.draw.connect(func() -> void: _guide.draw_circle(Vector2.ZERO, 6.5, Color(0.98, 0.62, 0.04), true, -1.0, true); _guide.draw_circle(Vector2.ZERO, 2.8, Hud.INK, true, -1.0, true))
-	_me.draw.connect(func() -> void: for q: Array in [[1.35, RIM], [1.0, Hud.YELLOW]]: var u: float = q[0]; _me.draw_colored_polygon(PackedVector2Array([Vector2(0, -9) * u, Vector2(5.8, 6) * u, Vector2(0, 3) * u, Vector2(-5.8, 6) * u]), q[1]))
+	_me.draw.connect(func() -> void: for q: Array in [[1.35, RIM], [1.0, Hud.YELLOW]]: var u: float = q[0]; var p := PackedVector2Array([Vector2(0, -9) * u, Vector2(5.8, 6) * u, Vector2(0, 3) * u, Vector2(-5.8, 6) * u]); _me.draw_colored_polygon(p, q[1]); p.append(p[0]); _me.draw_polyline(p, q[1], 1.0, true))
 
 func _draw() -> void: draw_style_box(_glass, Rect2(Vector2.ZERO, size))
 
