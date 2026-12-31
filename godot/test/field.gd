@@ -6,15 +6,17 @@ func _init() -> void:
 	for p: Array in it.pit: w.pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
 	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(t, w); var karts := int(o[4]) if o.size() > 4 else 8; var first := int(o[5]) if o.size() > 5 else 0; var show := OS.get_environment("SHOW") != ""
 	var hits := [0, 0, 0, 0]; r.hit.connect(func(_p: Vector3, h: float, k: int, mine: bool) -> void: if k == 4 and h > 2.0: hits[0] += 1; hits[1] += int(h > 3.5); hits[2] += int(mine))
-	var races := int(o[2]); var places := []; var wide := {}; var near := 0; var looks := 0; var passes := 0; var mine_passes := 0; var spins := 0; var off := 0; var ends := []; var to_win := []; var laps := {}; var top := []; var secs := 0.0; var stops := 0
+	var races := int(o[2]); var places := []; var wide := {}; var near := 0; var looks := 0; var passes := 0; var mine_passes := 0; var spins := 0; var off := 0; var ends := []; var to_win := []; var laps := {}; var top := []; var secs := 0.0; var stops := 0; var hot := 0; var driven := 0; var bursts := 0
 	for n in range(first, first + races):
 		seed(100 + n); r.clear(); r.laps = int(o[0]); r.level = int(o[1]); r.ease = float(OS.get_environment("EASE")); r.gears = OS.get_environment("GEARS") == "1"; r.sky = int(OS.get_environment("SKY")); r.seed_ = 100 + n; var names := Race.NAMES.duplicate(); names.shuffle(); var mine := karts / 2
 		for i in karts: r.add(Racer.ME if i == mine else Racer.COMPUTER, "ME" if i == mine else names[i], i + 3, i, i)
-		r.me.talent = float(o[3]); r.line_up(); r._make_ai(r.me); r.me.ai.nerve = 0.5; r.go(); var was := []; var at := 0; var spun := {}; var outs := {}
+		r.me.talent = float(o[3]); r.line_up(); r._make_ai(r.me); r.me.ai.nerve = 0.5; r.go(); var was := []; var at := 0; var spun := {}; var outs := {}; var flats := {}
 		for f in 60 * 60 * 15:
 			r.step(1.0 / 60)
 			for q in r.racers:
 				if q.spun and not spun.get(q, false): spins += 1
+				if f % 60 == 0 and q.pit == Racer.TRACK: driven += 1; hot += int(q.sim.hot())
+				var flat := q.sim.puncture.has(1.0); bursts += int(flat and not flats.get(q, false)); flats[q] = flat
 				spun[q] = q.spun; var gone: bool = r._wheels_out(q) and q.pit == Racer.TRACK
 				if gone and not outs.get(q, false): off += 1
 				outs[q] = gone
@@ -36,4 +38,4 @@ func _init() -> void:
 	print("  first to last, without who had to stop: ", ", ".join(wide.keys().map(func(k: int) -> String: return "%d%% %.0f m" % [k * 10, mean.call(wide[k].map(func(x: Array) -> float: return x[0]))])), ". At the end %.1f s" % mean.call(ends))
 	print("  leader to me: ", ", ".join(wide.keys().map(func(k: int) -> String: return "%d%% %.0f m" % [k * 10, mean.call(wide[k].map(func(x: Array) -> float: return x[1]))])))
 	print("  karts within 40 m of me: ", ", ".join(wide.keys().map(func(k: int) -> String: return "%.1f" % mean.call(wide[k].map(func(x: Array) -> float: return float(x[2]))))))
-	print("  someone within 25 m of me %d%% of the time. In a race: %.1f passes, %.1f with me, %.1f hits over 2 m/s, %.1f over 3.5, %.1f of mine, %.1f spins, %.1f times off, %.1f stops" % [100 * near / maxi(looks, 1), float(passes) / races, float(mine_passes) / races, float(hits[0]) / races, float(hits[1]) / races, float(hits[2]) / races, float(spins) / races, float(off) / races, float(stops) / races]); quit()
+	print("  someone within 25 m of me %d%% of the time. In a race: %.1f passes, %.1f with me, %.1f hits over 2 m/s, %.1f over 3.5, %.1f of mine, %.1f spins, %.1f times off, %.1f stops, %.1f burst tyres, a hot tyre %.1f%% of the time" % [100 * near / maxi(looks, 1), float(passes) / races, float(mine_passes) / races, float(hits[0]) / races, float(hits[1]) / races, float(hits[2]) / races, float(spins) / races, float(off) / races, float(stops) / races, float(bursts) / races, 100.0 * hot / maxi(driven, 1)]); quit()
