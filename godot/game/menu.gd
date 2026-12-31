@@ -156,16 +156,17 @@ func goal(place: String, t: String, got: bool) -> void: var i := _add("goal", t)
 ## The people in the room: the number and colours of their kart, their name, and what they are doing. people is what Lineup makes.
 func lineup(people: Array) -> void: var i := _add("lineup", ""); i.ids = people; i.values = people.map(func(e: Dictionary) -> String: return e.name)
 
-## Results.
+## Results. In a race whoever is still out there stands where they will end up.
 func table(race: Race) -> void:
-	for i in race.order.size():
-		var r := race.order[i]; var t := lap_of(race, i) if race.session else "did not finish" if r.out else (Hud.clock(r.time + r.penalty) if i == 0 else "+%.2f" % (r.time + r.penalty - race.order[0].time - race.order[0].penalty))
+	var list := race.order if race.session else race.homecoming(); var home := list.find_custom(func(r: Racer) -> bool: return r.finished and not r.out)
+	for i in list.size():
+		var r := list[i]; var t := lap_of(race, i) if race.session else "did not finish" if r.out else "still racing" if not r.finished else (Hud.clock(r.time + r.penalty) if i == home else "+%.2f" % (r.time + r.penalty - list[home].time - list[home].penalty))
 		if r.penalty > 0 and not r.out: t += "  (+%ds)" % r.penalty
 		entry(i + 1, r.name, t, r == race.me); _items[-1].bot = r.bot()
 
 ## In qualifying: the best lap, or how much slower than the first.
 func lap_of(race: Race, i: int) -> String:
-	var b := race.order[i].best_lap; var t := "no time" if b == 0.0 else (Hud.clock(b) if i == 0 else "+%.3f" % (b - race.order[0].best_lap)); return t if race.session == race.parts or i < race.stay else t + "  OUT"
+	var b := race.order[i].best_lap; var t := "no time" if b == 0.0 else (Hud.clock(b) if i == 0 else "+%.3f" % (b - race.order[0].best_lap)); return t if race.session == race.parts or i < race.stay or not (race.order[i].finished or race.phase == Race.OVER) else t + "  OUT"
 
 ## How much of the width the page takes, 0 to 1.
 func covers() -> float: return clampf(_view.end.x / maxf(size.x, 1.0), 0.0, 1.0)
@@ -251,6 +252,7 @@ func _lay() -> void:
 		if i.kind == "entry":      # A table goes in two halves when it would not fit under each other
 			var n := 0; while k + n < seen.size() and seen[k + n].kind == "entry": n += 1
 			var h := 30.0 * _u; var two: bool = not _up and w > (380.0 if i.sub == "" else 500.0) * _u and n > 4 and n * h > _view.size.y - y - 20.0 * _u; var half := ceili(n * 0.5) if two else n; var each := (w - GAP * _u) * 0.5 if two else w
+			var fits := (_view.size.y - y - 6.0 * _u) / half; if two and fits < h and fits >= 24.0 * _u: h = fits      # A little closer together, so that nobody is cut off
 			for q in n: seen[k + q].rect = Rect2(l * 0.0 + (each + GAP * _u if q >= half else 0.0), y + (q % half) * h, each, h - 2.0 * _u)
 			y += half * h + GAP * _u; k += n; continue
 		line.append(i); sum += i.part_of(_up); k += 1

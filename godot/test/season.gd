@@ -30,6 +30,9 @@ func _init() -> void:
 		b.start_stage(from); s = b.career.series; var foe: String = s.field[0]; for i in s.rounds.size(): s.results.append({order = order(s, s.field.slice(0, 4)), fast = ""})
 		s.minds = {foe: {sore = 1.4, heat = 3.0, met = 3, ahead = 1}}; b._promote(); check(Season.angry(s) == [foe], "%s is angry in the %s" % [foe, s.name])
 		b.start_stage(1); s = b.career.series; check(s.results.is_empty() and s.minds[foe].sore == 0.0 and s.said.name == Season.STAGES[1].host and b.career.best == 1, "and calm when the National Cup starts"); check(foe in s.field and Season.rivals(s.minds) == [foe], "but still drives there")
+	b.start_stage(1); s = b.career.series; var eases := []; for i in s.rounds.size(): eases.append(Season.ease_of(s)); s.results.append({order = order(s, []), fast = "-"})
+	check(eases[0] > 0.02 and eases[-1] == 0.0 and range(1, eases.size()).all(func(i: int) -> bool: return eases[i] < eases[i - 1]), "the National Cup gets quicker race by race"); b.start_stage(0); check(Season.ease_of(b.career.series) == 0.0 and Season.ease_of(a.cup) == 0.0, "and the others don't"); b.start_stage(2); s = b.career.series; check(Season.quali_left(s) == 1, "one part of qualifying in the Street Cup"); for i in s.rounds.size() - 1: s.results.append({order = order(s, []), fast = "-"})
+	check(Season.quali_left(s) == 3, "and three before its last race")
 	print("all fine" if bad == 0 else "FAIL  %d wrong" % bad); quit(int(bad > 0))
 
 func _club() -> void:

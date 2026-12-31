@@ -183,6 +183,14 @@ func place(s: float, lat: float) -> Vector3:
 func heading(s: float) -> float:
 	var h := heads[int(fposmod(s, length) / step) % n]; return atan2(-h.x, -h.z)
 
+## How much of the time of a lap has gone by at `s`, 0 to 1. Half of the way is not half of the time.
+func gone_by(s: float, gears: bool) -> float:
+	var v := pace(gears); var here := 0.0; var all := 0.0
+	for i in n:
+		var t := 1.0 / maxf(v[i], 1.0); all += t
+		if i * step < s: here += t
+	return here / all
+
 func at(values: PackedFloat32Array, s: float) -> float:
 	s = fposmod(s, length) / step; var i := int(s) % n; return lerpf(values[i], values[(i + 1) % n], s - floorf(s))
 

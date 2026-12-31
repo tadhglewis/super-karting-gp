@@ -8,11 +8,11 @@ const POINTS := [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
 const FASTEST := 1          ## For the fastest lap of the race
 const UP := 3               ## This place or better in the table moves you up
 
-## The campaign: three cups, and the top three of one get into the next. `host` is the one who greets you there. `on` is what kind of track it wants, `races` are [laps, endurance, weather, time of day]. `level` runs from 0, the easiest rivals there are, to 1, the best.
+## The campaign: three cups, and the top three of one get into the next. `host` is the one who greets you there. `on` is what kind of track it wants, `races` are [laps, endurance, weather, time of day]. `level` runs from 0, the easiest rivals there are, to 1, the best. With `climb` they start that much slower, and are there in the last race. `last_quali` is how many parts the qualifying of the last race has.
 const STAGES := [
 	{name = "CLUB CUP", host = "Bruno Brakes", on = "kart", field = 7, level = 0.2, races = [[3, false], [3, false, Weather.DRY, 1], [5, false, Weather.DRY, 3]], about = "Three short races close to home."},
-	{name = "NATIONAL CUP", host = "Marge Overtaker", on = "kart", field = 9, quali = 1, level = 0.4, races = [[5, false, Weather.DRY, 1], [5, false, Weather.CHANGING], [12, true, Weather.DRY, 2], [5, false, Weather.WET], [8, false, Weather.DRY, 4]], about = "Five races against quicker rivals. One is long, with a pit stop."},
-	{name = "STREET CUP", host = "Apex Annie", on = "street", field = 11, quali = 3, level = 0.8, races = [[5, false, Weather.DRY, 1], [8, false, Weather.DRY, 3], [12, true, Weather.DRY, 4]], about = "City streets with a wall on both sides, and the last race at night."},
+	{name = "NATIONAL CUP", host = "Marge Overtaker", on = "kart", field = 9, quali = 1, level = 0.4, climb = 0.03, races = [[5, false, Weather.DRY, 1], [5, false, Weather.CHANGING], [12, true, Weather.DRY, 2], [5, false, Weather.WET], [8, false, Weather.DRY, 4]], about = "Five races against quicker rivals. One is long, with a pit stop."},
+	{name = "STREET CUP", host = "Apex Annie", on = "street", field = 11, quali = 1, last_quali = 3, level = 0.8, races = [[5, false, Weather.DRY, 1], [8, false, Weather.DRY, 3], [12, true, Weather.DRY, 4]], about = "City streets with a wall on both sides, and the last race at night."},
 ]
 
 ## What you can win. None of it makes the kart quicker. `top`: a place in the top three of that stage, `win`: first in it, `cup`: a championship of your own.
@@ -72,7 +72,7 @@ static func title(s: Dictionary) -> String: return STAGES[int(s.stage)].name if 
 
 ## `list` is the races: [laps, endurance, weather, time of day]. The tracks take turns.
 static func make(name: String, rounds: Array, field: Array, level: float, minds := {}, quali := 0) -> Dictionary:
-	return {name = name, rounds = rounds, field = field, level = level, levels = Race.LEVELS.size(), quali = quali, start = {}, minds = minds.duplicate(true), results = [], said = {}}
+	return {name = name, rounds = rounds, field = field, level = level, levels = Race.LEVELS.size(), quali = quali, last_quali = quali, start = {}, minds = minds.duplicate(true), results = [], said = {}}
 
 static func plan(list: Array, on_tracks: Array) -> Array:
 	var rounds := []; for i in list.size(): rounds.append({track = on_tracks[i % on_tracks.size()], laps = list[i][0], long = list[i][1], sky = list[i][2] if list[i].size() > 2 else Weather.DRY, hour = list[i][3] if list[i].size() > 3 else 0, seed = randi() % 100000})
@@ -94,7 +94,7 @@ func start_stage(stage: int) -> void:
 	var s: Dictionary = STAGES[stage]; var names := PEOPLE.keys(); names.shuffle(); var main_ones := rivals(career.minds); names.sort_custom(func(a: String, b: String) -> bool: return _rank(a, main_ones) < _rank(b, main_ones)); var minds: Dictionary = career.minds.duplicate(true)
 	for n: String in minds: minds[n].sore = 0.0
 	var field := names.slice(0, s.field); if not s.host in field: field[-1] = s.host
-	career.stage = stage; career.series = make(s.name, races_of(stage), field, s.level, minds, s.get("quali", 0)); career.series.stage = stage; career.series.said = hello(stage); save()
+	career.stage = stage; career.series = make(s.name, races_of(stage), field, s.level, minds, s.get("quali", 0)); career.series.stage = stage; career.series.last_quali = s.get("last_quali", s.get("quali", 0)); career.series.said = hello(stage); save()
 
 ## What you hear before the first race of a stage, from its host.
 static func hello(stage: int) -> Dictionary: var n: String = STAGES[stage].host; return {name = n, line = PEOPLE[n].hi}
@@ -103,12 +103,14 @@ func _rank(n: String, main_ones: Array) -> int: return main_ones.find(n) if n in
 
 ## Which of the six kinds of rivals. A season begun when there were three keeps what they were.
 static func how_fast(s: Dictionary) -> int: return roundi(float(s.level) * (int(s.levels) - 1)) if s.has("levels") else [1, 2, 4][clampi(roundi(float(s.level) * 2.0), 0, 2)]
+## How much slower than their level they still are in the next race.
+static func ease_of(s: Dictionary) -> float: return float(STAGES[int(s.stage)].get("climb", 0.0)) * (1.0 - float(round_of(s)) / (s.rounds.size() - 1)) if s.has("stage") else 0.0
 static func round_of(s: Dictionary) -> int: return s.results.size()
 static func over(s: Dictionary) -> bool: return round_of(s) >= s.rounds.size()
 static func next(s: Dictionary) -> Dictionary: return s.rounds[mini(round_of(s), s.rounds.size() - 1)]
 
 ## How many parts of qualifying still come before the next race. Once it is driven its order stays, also for starting the race again or another day.
-static func quali_left(s: Dictionary) -> int: return 0 if qualified(s) else int(s.get("quali", 0))
+static func quali_left(s: Dictionary) -> int: return 0 if qualified(s) else int(s.last_quali if s.has("last_quali") and round_of(s) == s.rounds.size() - 1 else s.get("quali", 0))
 static func qualified(s: Dictionary) -> bool: var q: Dictionary = s.get("start", {}); return not q.is_empty() and int(q.round) == round_of(s) and q.order.size() == s.field.size() + 1
 func qualify(s: Dictionary, order: Array) -> void: s.start = {round = round_of(s), order = order}; save()
 
@@ -139,16 +141,10 @@ func racing() -> bool: return not on.is_empty()
 func scored() -> bool: return racing() and on.results.size() > _was.results.size()
 func leave() -> void: on = {}; _was = {}
 
-## The order they finished in. Who is still out there gets the time they would have needed.
-static func finish(race: Race) -> Array[Racer]:
-	var list := race.racers.duplicate(); var t := {}
-	for r: Racer in list: t[r] = (r.time if r.finished and not r.out else race.time + maxf(race.laps * race.track.length - r.done, 0.0) / 17.0) + r.penalty + (40 if race.long and r.stops == 0 and not r.finished else 0)
-	list.sort_custom(func(a: Racer, b: Racer) -> bool: return t[a] < t[b]); return list
-
 ## Counts the race. It may be called as often as you like: when you finish, and again when the others are home too. True when something changed.
 func score(race: Race) -> bool:
 	if not racing(): return false
-	var before := JSON.stringify(on); var list := finish(race); var id := func(r: Racer) -> String: return "" if r == race.me else r.name
+	var before := JSON.stringify(on); var list := race.homecoming(); var id := func(r: Racer) -> String: return "" if r == race.me else r.name
 	var best: Racer = null; for r in list: if r.best_lap > 0.0 and (best == null or r.best_lap < best.best_lap): best = r
 	on.results = _was.results.duplicate(true); on.results.append({order = list.map(id), fast = id.call(best) if best else "-"})
 	on.minds = _was.minds.duplicate(true); var mine := list.find(race.me); var gap := {}

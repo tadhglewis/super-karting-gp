@@ -41,6 +41,8 @@ var stay := 0            ## How many go on to the next part
 var level := 2           ## Of LEVELS
 const LEVELS := ["Rookie", "Easy", "Club", "Quick", "Fast", "Alien"]
 const SKILL := [0.815, 0.865, 0.925, 0.950, 0.972, 0.994]      ## How much of the speed of a corner they dare
+var _shunt := -9.0       ## When I was last fined for pushing
+var ease := 0.0           ## Taken off that, for a race a little easier than its level
 const REACT := [0.42, 0.34, 0.24, 0.20, 0.16, 0.11]            ## Seconds they sleep at the start
 const HELP := [0.045, 0.038, 0.026, 0.012, 0.0, 0.0]            ## How much more or less they dare to keep the race together, see _script()
 const EASY := [0.058, 0.057, 0.054, 0.030, 0.0, 0.0]            ## The same for a good bot that is too far ahead
@@ -93,7 +95,7 @@ func setup(t: Track, w: World) -> void:
 
 func clear() -> void:
 	for r in racers: r.view.queue_free()
-	racers.clear(); _row.clear(); order.clear(); temper.clear(); guide.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; missing = false; free_run = false; touched = Callable(); flag_me = 0; session = 0; parts = 1; _yellow_told = -9.0; _blue_told = -9.0
+	racers.clear(); _row.clear(); order.clear(); temper.clear(); guide.clear(); me = null; phase = WAITING; time = 0.0; clock = 0.0; fastest = null; closing = -1.0; missing = false; free_run = false; touched = Callable(); flag_me = 0; session = 0; parts = 1; _yellow_told = -9.0; _blue_told = -9.0; _shunt = -9.0
 	world.start_lights(0)
 
 func add(who: int, name: String, number: int, livery: int, style: int, id := "") -> Racer:
@@ -130,8 +132,10 @@ func give_to_computer(r: Racer) -> void:
 	if r.pit in [Racer.LANE, Racer.PARKING, Racer.LEAVING] and r.way.is_empty(): join_late_from(r)      # Only their own browser knew the way it was taking in there
 	if phase == GREEN: r.ai.hold = false
 
+func skill_of(r: Racer) -> float: return SKILL[level] - ease + r.talent
+
 func _make_ai(r: Racer) -> void:
-	var c := r.craft; var a := AiDriver.new(r.sim, SKILL[level] + r.talent); r.ai = a
+	var c := r.craft; var a := AiDriver.new(r.sim, skill_of(r)); r.ai = a
 	a.nerve = c.get("nerve", 0.5); a.tight = c.get("tight", 0.0); a.fast = c.get("fast", 0.0); a.late = c.get("late", 0.0); a.steady = c.get("steady", 0.8); a.care = 1.0 + c.get("wet", 0.0); r.fumbles_in = _calm_for(r) * randf_range(0.5, 1.2)
 
 ## About how many seconds a bot goes between two mistakes.
@@ -243,7 +247,9 @@ func step(delta: float) -> void:
 		if r.ghost > 0.0: r.ghost -= delta
 		if r.fresh_hit > 0.0:
 			r.fresh_hit -= delta
-			if r.hit_by == me and me and phase == GREEN and (r.spun or (_wheels_out(r) and r.sim.speed() < 8.0)): r.hit_by = null; r.fresh_hit = 0.0; _fine(me, 5, "contact")
+			if r.hit_by == me and me and phase == GREEN and (r.spun or (_wheels_out(r) and r.sim.speed() < 8.0)):
+				r.hit_by = null; r.fresh_hit = 0.0
+				if time - _shunt > 3.0: _shunt = time; _fine(me, 5, "contact")      # One for each shunt, however many it takes out
 		if phase == WAITING or phase == LIGHTS:
 			if r.ai and r.who != Racer.REMOTE: s.throttle = (0.45 + 0.35 * sin(clock * (3.0 + r.slot * 0.7) + r.slot) if _lamps < 5 else 1.0) if phase == LIGHTS else 0.0; s.steer = 0.0; s.brake = 0.0
 			s.advance(delta, steps); continue
@@ -329,7 +335,7 @@ func _finish(r: Racer) -> void:
 	if closing < 0.0: closing = WAIT
 	if r.ai == null: r.ai = AiDriver.new(r.sim, 0.7); r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 	r.ai.top = 17.0; r.ai.left = 99.0; r.ai.right = -99.0
-	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("finish", {place = _final(r), of = racers.size()})
+	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("finish", {place = homecoming().find(r) + 1, of = racers.size()})
 
 ## The end of the qualifying for this kart: it rolls home beside the line.
 func _stop(r: Racer) -> void:
@@ -339,22 +345,28 @@ func _stop(r: Racer) -> void:
 	r.ai.want_offset = 2.2 if track.at(track.line, r.s) < 0.0 else -2.2; r.ai.top = 17.0; r.ai.left = 99.0; r.ai.right = -99.0
 	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("timed_out", {place = me.place, of = racers.size()})
 
+## Who could still go past me in the qualifying, now that I have stopped.
+func after_me() -> int:
+	return 0 if phase == OVER else racers.filter(func(r: Racer) -> bool: return r.place > me.place and not (r.finished or r.out or r.foul)).size()
+
 ## For whoever is still on a lap when you don't want to wait: the time that lap was going to be.
 func guess_times() -> void:
 	for r in racers:
 		if r.finished or r.lap < 1 or r.foul: continue
-		var gone := clampf(r.done / track.length - (r.lap - 1), 0.0, 1.0); var pace := r.best_lap if r.best_lap > 0.0 else record * 1.02; var t := time - r.lap_from + (1.0 - gone) * pace
+		var gone := track.gone_by(r.done - (r.lap - 1) * track.length, gears); var pace := r.best_lap if r.best_lap > 0.0 else record * 1.02; var t := time - r.lap_from + (1.0 - gone) * pace
 		if gone > 0.15 and pace > 0.0 and (r.best_lap == 0.0 or t < r.best_lap): r.best_lap = t
 	_sort()
 
-## The place it will be once everyone is home: my penalties count, and so does how far the others still have to go.
-func _final(r: Racer) -> int:
-	var mine := r.time + r.penalty; var p := 1
-	for o in racers:
-		if o == r or o.out: continue
-		var t := o.time if o.finished else time + maxf(laps * track.length - o.done, 0.0) / 19.0
-		if t + o.penalty + (40 if long and o.stops == 0 and not o.finished else 0) < mine: p += 1
-	return p
+## When someone is home, penalties and all. Who is still out there gets the time they will need at the pace of their best lap.
+func home_at(r: Racer) -> float:
+	if r.out: return INF
+	if r.finished: return r.time + r.penalty
+	return time + maxf(laps * track.length - r.done, 0.0) * (r.best_lap / track.length if r.best_lap > 0.0 else 1.0 / 18.0) + r.penalty + (40 if long and r.stops == 0 else 0)
+
+## Everybody in the order they will have once all are home.
+func homecoming() -> Array[Racer]:
+	var at := {}; for r in racers: at[r] = home_at(r)
+	var list := order.duplicate(); list.sort_custom(func(a: Racer, b: Racer) -> bool: return at[a] < at[b] if at[a] != at[b] else order.find(a) < order.find(b)); return list
 
 func _sort() -> void:
 	if session: order.sort_custom(func(a: Racer, b: Racer) -> bool: return a.best_lap < b.best_lap if a.best_lap > 0.0 and b.best_lap > 0.0 else (a.best_lap > b.best_lap if a.best_lap + b.best_lap > 0.0 else a.done > b.done))
@@ -801,7 +813,7 @@ func _think(r: Racer, delta: float) -> void:
 			if r.pressed > 5.0 + 11.0 * r.calm: r.pressed = 0.0; a.fumble(AiDriver.LATE, 0.45, -signf(turn)); if hunter == me and randf() < 0.4: said.emit("cracked", {name = r.name})
 			elif r.fumbles_in <= 0.0: r.fumbles_in = _calm_for(r) * randf_range(0.6, 1.4); a.fumble(randi_range(1, 4), randf() * lerpf(1.0, 0.4, a.steady), -signf(turn))
 		var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
-		a.skill = SKILL[level] + r.talent + _script(r) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
+		a.skill = skill_of(r) + _script(r) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
 		if s.puncture[0] + s.puncture[1] > 0.0 or s.steering > 0.7: a.top = minf(a.top, LIMP)
 		var tired := maxf(s.wear[2], s.wear[3])
 		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.40 + 0.25 * a.nerve or s.fuel < 1.4 * litres() or r.lap >= laps - 1 or (racers.size() > pits.boxes.size() and r.lap >= 1 + int(fposmod(r.slot * 0.618, 1.0) * (laps - 1))))) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat): r.wants_pit = true

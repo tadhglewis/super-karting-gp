@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless -s test/field.gd -- <laps> <level> <races> <my pace> [karts] [first]: whole races against a person who drives a little quicker or slower than the level (-0.02 to 0.02).
-## How far apart is the field, is there somebody to race, who wins, and how often do they go past each other, hit each other or make a mistake? TRACK=<id> is another track, GEARS=1 the kart with gears, SKY=2 rain, SHOW=1 prints each race.
+## How far apart is the field, is there somebody to race, who wins, and how often do they go past each other, hit each other or make a mistake? TRACK=<id> is another track, GEARS=1 the kart with gears, SKY=2 rain, EASE=0.03 rivals that much slower, SHOW=1 prints each race.
 func _init() -> void:
 	var o := OS.get_cmdline_user_args(); var t := Track.new(OS.get_environment("TRACK")); var w := World.new(); root.add_child(w); w.track = t; var it: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(t.path("world/world.json"))); w.walls = it.walls; w.boxes = it.boxes
 	for p: Array in it.pit: w.pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
@@ -8,7 +8,7 @@ func _init() -> void:
 	var hits := [0, 0, 0, 0]; r.hit.connect(func(_p: Vector3, h: float, k: int, mine: bool) -> void: if k == 4 and h > 2.0: hits[0] += 1; hits[1] += int(h > 3.5); hits[2] += int(mine))
 	var races := int(o[2]); var places := []; var wide := {}; var near := 0; var looks := 0; var passes := 0; var mine_passes := 0; var spins := 0; var off := 0; var ends := []; var to_win := []; var laps := {}; var top := []; var secs := 0.0; var stops := 0
 	for n in range(first, first + races):
-		seed(100 + n); r.clear(); r.laps = int(o[0]); r.level = int(o[1]); r.gears = OS.get_environment("GEARS") == "1"; r.sky = int(OS.get_environment("SKY")); r.seed_ = 100 + n; var names := Race.NAMES.duplicate(); names.shuffle(); var mine := karts / 2
+		seed(100 + n); r.clear(); r.laps = int(o[0]); r.level = int(o[1]); r.ease = float(OS.get_environment("EASE")); r.gears = OS.get_environment("GEARS") == "1"; r.sky = int(OS.get_environment("SKY")); r.seed_ = 100 + n; var names := Race.NAMES.duplicate(); names.shuffle(); var mine := karts / 2
 		for i in karts: r.add(Racer.ME if i == mine else Racer.COMPUTER, "ME" if i == mine else names[i], i + 3, i, i)
 		r.me.talent = float(o[3]); r.line_up(); r._make_ai(r.me); r.me.ai.nerve = 0.5; r.go(); var was := []; var at := 0; var spun := {}; var outs := {}
 		for f in 60 * 60 * 15:
