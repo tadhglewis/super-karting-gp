@@ -9,7 +9,7 @@ func push(t: String) -> void:
 	check(false, "there is a row " + t)
 func _init() -> void: _go.call_deferred()
 func _go() -> void:
-	var parts := 3 if "3" in OS.get_cmdline_user_args() else 1; Season.file = "user://test_season_q%d.json" % parts; DirAccess.remove_absolute(Season.file); seed(4); main = load("res://game/main.tscn").instantiate(); root.add_child(main)
+	var parts := 3 if "3" in OS.get_cmdline_user_args() else 1; seed(4); main = load("res://game/main.tscn").instantiate(); root.add_child(main)
 	while main.state == "loading": await process_frame
 	main.opt.damage = true; main.season.career.best = 1; await push("CAMPAIGN"); await push("NATIONAL"); var s: Dictionary = main.season.career.series; check(int(s.quali) == 1, "National qualifies in one part"); s.quali = parts; s.harm = {steering = 0.2}; var race: Race = main.race
 	main.seasons.table(s); await push("QUALIFYING")
@@ -24,5 +24,5 @@ func _go() -> void:
 		await push("PART")
 	var first: Racer = race.order[0]; var name := "" if first == race.me else first.name; var whole := race.parts == race.session; await push("TO THE GRID"); check(main.state == "race" and race.session == 0 and race.laps == 5 and race.racers.size() == 10 and main.season.racing(), "on to the race with everybody")
 	check(not whole or race.racers[0].name == (name if name else race.me.name), "the fastest starts first"); var grid := Season.grid(s); check(grid[race.me.slot] == "", "I start where I qualified"); await wait(100); main._pressed("again"); await wait(3); check(race.session == 0 and Season.grid(s) == grid and race.racers.size() == 10, "starting again keeps the grid")
-	main._out(); await push("CAMPAIGN"); check("You start from P%d" % (grid.find("") + 1) in main.menu._sub.text, "the table says where I start"); var b := Season.new(); check(Season.qualified(b.career.series), "and it is saved")
-	DirAccess.remove_absolute(Season.file); print("all fine" if bad == 0 else "FAIL  %d wrong" % bad); quit(int(bad > 0))
+	main._out(); await push("CAMPAIGN"); check("You start from P%d" % (grid.find("") + 1) in main.menu._sub.text, "the table says where I start"); await wait(2); check(Season.qualified(root.get_meta("save")[0].season.career.series), "and it is saved")
+	print("all fine" if bad == 0 else "FAIL  %d wrong" % bad); quit(int(bad > 0))
