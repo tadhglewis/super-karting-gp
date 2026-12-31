@@ -155,7 +155,7 @@ func save() -> void:
 func _send_save() -> void:
 	_saving = false; var it := _save(); var text := JSON.stringify(it); if text == _save_was: return
 	_save_was = text; var where := season.where(); if where == "" and opt.races > 0: where = "%d race%s driven" % [opt.races, "" if opt.races == 1 else "s"]
-	if _tested: get_window().set_meta("save", [it, where])
+	if _tested: get_window().set_meta("save", [JSON.parse_string(text), where])
 	else: DevsListened.save(it, {name = where} if where else {})
 
 func _apply() -> void:
