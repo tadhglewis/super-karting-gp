@@ -18,7 +18,7 @@ func _init() -> void:
 		for q in r.racers: trail[q] = []
 		for f in 60 * 60 * 6:
 			r.step(1.0 / 60)
-			for q in r.racers: trail[q].append("s%5.1f lat %5.2f v%4.1f st %5.2f off %5.2f beta %3.0f yaw %5.2f%s%s" % [q.s, q.lat, q.sim.speed(), q.sim.steer, q.ai.want_offset if q.ai else 0.0, rad_to_deg(atan2(q.sim.vel.dot(q.sim.basis.x), q.sim.vel.dot(-q.sim.basis.z))), q.sim.spin.y, " H" if q.hurry > 0.0 else "", " M" if r.temper._minds.has(q) and r.temper._minds[q].plot > 1 else ""]); if trail[q].size() > 60: trail[q].pop_front()
+			for q in r.racers: trail[q].append("s%5.1f lat %5.2f v%4.1f st %5.2f off %5.2f beta %3.0f yaw %5.2f%s%s" % [q.s, q.lat, q.sim.speed(), q.sim.steer, q.ai.want_offset if q.ai else 0.0, rad_to_deg(atan2(q.sim.vel.dot(q.sim.basis.x), q.sim.vel.dot(-q.sim.basis.z))), q.sim.spin.y, " H" if q.ai and q.ai.slip else "", " M" if r.temper._minds.has(q) and r.temper._minds[q].plot > 1 else ""]); if trail[q].size() > 60: trail[q].pop_front()
 			if r.phase == Race.OVER or r.racers.all(func(q: Racer) -> bool: return q.finished): break
 		secs += r.time
 	print("%.0f s of racing. Touches under 2 m/s %d, to 3.5 %d, to 5.5 %d, harder %d. Hard ones at %s" % [secs, all[0], all[1], all[2], all[3], places]); quit()

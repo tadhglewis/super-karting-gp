@@ -28,7 +28,7 @@ func put(q: Racer, s: float, lat: float, v: float) -> void:
 func ram(q := 0) -> void:
 	for fast: float in [1.0, 5.0, 12.0]:
 		out(); until(func() -> bool: return r.guide.on and not r.guide.car.sim.held and r.guide.car.sim.speed() > 8.0); var c := r.guide.car; var me := r.me; me.ai = null; me.who = Racer.ME; var was := me.penalty; hits.clear()
-		var v := c.sim.speed(); var way := c.sim.forward(); put(me, c.s - 5.0, c.lat, v + fast); me.sim.vel = way * (v + fast); me.sim.pos = c.sim.pos - way * 5.0; me.sim.basis = c.sim.basis; me.fresh_hit = 0.0; var near := 9.0; var ahead := -9.0; var off := 0.0; var kick := 0.0; var stuck := 0.0
+		var v := c.sim.speed(); var way := c.sim.forward(); var from := minf(2.4 + fast, 5.0); put(me, c.s - from, c.lat, v + fast); me.sim.vel = way * (v + fast); me.sim.pos = c.sim.pos - way * from; me.sim.basis = c.sim.basis; me.fresh_hit = 0.0; var near := 9.0; var ahead := -9.0; var off := 0.0; var kick := 0.0; var stuck := 0.0
 		for f in 60 * 6:
 			var v0 := c.sim.vel; if f < 90: AiDriver.new(me.sim).steer_to(c.sim.pos + c.sim.forward() * 0.5, DT); me.sim.throttle = 1.0; me.sim.brake = 0.0; me.sim.vel = me.sim.vel.normalized() * maxf(me.sim.speed(), c.sim.speed() + (fast if hits.is_empty() else 0.0))
 			else: me.sim.throttle = 0.0; me.sim.brake = 0.5

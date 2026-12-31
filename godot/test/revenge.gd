@@ -18,7 +18,7 @@ func _init() -> void:
 		for f in 60 * 60 * 6:
 			r.step(1.0 / 60)
 			for q in r.racers:
-				trail[q].append("%s s%5.1f lat %5.2f v%4.1f st %5.2f off %5.2f beta %3.0f yaw %5.2f dmg %.2f%s" % [q.name.left(5), q.s, q.lat, q.sim.speed(), q.sim.steer, q.ai.want_offset, rad_to_deg(atan2(q.sim.vel.dot(q.sim.basis.x), q.sim.vel.dot(-q.sim.basis.z))), q.sim.spin.y, q.sim.steering, " H" if q.hurry > 0.0 else ""]); if trail[q].size() > 90: trail[q].pop_front()
+				trail[q].append("%s s%5.1f lat %5.2f v%4.1f st %5.2f off %5.2f beta %3.0f yaw %5.2f dmg %.2f%s" % [q.name.left(5), q.s, q.lat, q.sim.speed(), q.sim.steer, q.ai.want_offset, rad_to_deg(atan2(q.sim.vel.dot(q.sim.basis.x), q.sim.vel.dot(-q.sim.basis.z))), q.sim.spin.y, q.sim.steering, " H" if q.ai and q.ai.slip else ""]); if trail[q].size() > 90: trail[q].pop_front()
 				if q != me and hit.size() < 3 and not hit.has(q) and r.time > 12.0 + hit.size() * 9.0 and q.sim.pos.distance_to(me.sim.pos) < 9.0: hit[q] = 1; r.temper.struck(me, q, [3.0, 4.5, 6.5][hit.size() - 1]); if hit.size() == 3: r._breaks(q, me, 6.5)
 			if r.phase == Race.OVER or me.finished: break
 		print("  P%d  %.1f s, best %.2f, spite of those I hit %s" % [me.place, me.time, me.best_lap, hit.keys().map(func(q: Racer) -> String: return "%s %.2f" % [q.name, Temper.spite(q)])])

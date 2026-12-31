@@ -171,9 +171,9 @@ func race() -> void:
 	var s := _coming; var next := Season.next(s); var r: Race = main.race; var o: Dictionary = main.opt; var paint := Season.colours(s, o.livery); main._trial = false; main._by_myself = true; main._beaten = false; if not "quick" in main._debug_word: Engine.max_physics_steps_per_frame = 4
 	r.clear(); r.judge = true; r.practice = false; r.long = next.long; r.laps = int(next.laps); r.level = Season.how_fast(s); r.damage = o.damage; r.gears = o.gears == 1
 	r.sky = _sky(next); r.seed_ = int(next.get("seed", 1)); r.hour = int(next.get("hour", 0))
-	var grid := Season.grid(s).map(func(n: String) -> Dictionary: return {who = Racer.ME, name = _me(), number = o.number, livery = o.livery, style = o.style} if n == "" else {who = Racer.COMPUTER, name = n, number = Season.PEOPLE[n].number, livery = paint[n], style = Season.PEOPLE[n].style, talent = Season.PEOPLE[n].talent})
+	var grid := Season.grid(s).map(func(n: String) -> Dictionary: return {who = Racer.ME, name = _me(), number = o.number, livery = o.livery, style = o.style} if n == "" else {who = Racer.COMPUTER, name = n, number = Season.PEOPLE[n].number, livery = paint[n], style = Season.PEOPLE[n].style})
 	if Season.quali_left(s):
-		main.quali.start(grid, Season.quali_left(s), func(list: Array) -> void: all.qualify(s, list.map(func(g: Dictionary) -> String: return "" if g.who == Racer.ME else g.name)); race(), func() -> void: all.equip(r)); return
+		main.quali.start(grid, Season.quali_left(s), func(list: Array) -> void: all.qualify(s, list.map(func(g: Dictionary) -> String: return "" if g.who == Racer.ME else g.name)); race()); return
 	main.put(grid)
 	main._begin(false); all.begin(s, r); main.hud.tell("%s, RACE %d OF %d" % [Season.title(s), Season.round_of(s) + 1, s.rounds.size()], "%d laps%s. Go when the red lights go out" % [r.laps, ", and you must stop once" if r.long else ""], 0, 5.5)
 

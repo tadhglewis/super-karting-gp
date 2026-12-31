@@ -5,6 +5,7 @@ cd "$(dirname "$0")/../godot"; G=${GODOT:-godot}; o=$(mktemp -d); command -v "$G
 one() { n=$1; shift; timeout 170 "$G" --headless -s "$@" > "$o/$n" 2>&1 || echo "FAIL  did not finish" >> "$o/$n"; }
 one minimap test/minimap.gd --fixed-fps 60 &
 one addon test/addon.gd &
+one craft test/craft.gd &
 one lineup test/lineup.gd --fixed-fps 60 &
 one saves test/saves.gd --fixed-fps 60 &
 one race test/race.gd -- 3 0 2 8 &
