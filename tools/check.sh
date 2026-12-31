@@ -3,6 +3,7 @@
 cd "$(dirname "$0")/../godot"; G=${GODOT:-godot}; o=$(mktemp -d); command -v "$G" > /dev/null || { echo "No Godot: set GODOT"; exit 1; }
 "$G" --headless --import > "$o/import" 2>&1
 one() { n=$1; shift; timeout 170 "$G" --headless -s "$@" > "$o/$n" 2>&1 || echo "FAIL  did not finish" >> "$o/$n"; }
+one minimap test/minimap.gd --fixed-fps 60 &
 one addon test/addon.gd &
 one lineup test/lineup.gd --fixed-fps 60 &
 one race test/race.gd -- 3 0 2 8 &
