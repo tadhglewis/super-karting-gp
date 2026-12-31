@@ -23,9 +23,9 @@ static func _sky(r: Dictionary) -> int: return clampi(int(r.get("sky", 0)), 0, 2
 ## The button for the campaign on the first page: its name, and where you are.
 func tile() -> Array:
 	var c := all.career; var s: Dictionary = c.series
-	if s: return ["CONTINUE CAMPAIGN", "%s: the final table" % _nice(s) if Season.over(s) else "%s, race %d: %s" % [_nice(s), Season.round_of(s) + 1, Track.ALL[Season.next(s).track]]]
+	if s: return ["CAMPAIGN", "%s: the final table" % _nice(s) if Season.over(s) else "%s, race %d: %s" % [_nice(s), Season.round_of(s) + 1, Track.ALL[Season.next(s).track]]]
 	if Season._has(c.won, Season.STAGES.size() - 1): return ["CAMPAIGN", "You won it. Drive any cup again"]
-	return ["CONTINUE CAMPAIGN", "Next: the " + _nice({stage = _last_open()})] if c.top else ["CAMPAIGN", "Three cups to win"]
+	return ["CAMPAIGN", "Next: the " + _nice({stage = _last_open()})] if c.top else ["CAMPAIGN", "Three cups to win"]
 func own_says() -> String: return "Make your own" if all.cup.is_empty() else ("The final table" if Season.over(all.cup) else "Race %d of %d" % [Season.round_of(all.cup) + 1, all.cup.rounds.size()])
 func own() -> void:
 	if all.cup.is_empty(): cup()

@@ -6,6 +6,8 @@ enum { ME, COMPUTER, REMOTE }
 enum { TRACK, LANE, PARKING, SERVICE, LEAVING }
 var id := ""             ## The player's id, or c1, c2...
 var name := ""
+## A bot in an online race. On your own everybody else is one, and nobody needs telling.
+func bot() -> bool: return Net._is_computer(id)
 var who := COMPUTER
 var number := 7
 var livery := 0

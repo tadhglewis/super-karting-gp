@@ -258,7 +258,7 @@ func _draw() -> void:
 ## Whom you watch, top left where the place stands in a race.
 func _who(_z: Vector2) -> void:
 	var r := replay.focus; var y := 18.0; _box(Rect2(18, y, 250, 50), Hud.GLASS); var w := _put(_head, Vector2(31, y + 41), str(maxi(r.place, 1)), 44, Hud.WHITE); var x := 31 + w + 12
-	draw_rect(Rect2(x, y + 10, 3, 30), KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0]); draw_string(_bold, Vector2(x + 10, y + 23), r.name, 0, 250 - x + 4, 20, Hud.WHITE); var lap := "On the grid" if r.lap < 1 else ("Finished" if r.finished else "Lap %d" % r.lap); _put(_text, Vector2(x + 10, y + 42), "%s   %d km/h" % [lap, roundi(r.sim.speed() * 3.6)], 17, Hud.SOFT)
+	draw_rect(Rect2(x, y + 10, 3, 30), KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0]); draw_string(_bold, Vector2(x + 10, y + 23), r.name + ("  (bot)" if r.bot() else ""), 0, 250 - x + 4, 20, Hud.WHITE); var lap := "On the grid" if r.lap < 1 else ("Finished" if r.finished else "Lap %d" % r.lap); _put(_text, Vector2(x + 10, y + 42), "%s   %d km/h" % [lap, roundi(r.sim.speed() * 3.6)], 17, Hud.SOFT)
 	if replay.playing and replay.speed != 3: _box(Rect2(274, y, 62, 50), Hud.GLASS); _put(_bold, Vector2(305, y + 34), Replay.SPEED_NAMES[replay.speed], 26, Hud.YELLOW, 1)
 
 func _bar_draw(_z: Vector2, touch: bool) -> void:
