@@ -461,7 +461,7 @@ func _result_page() -> void:
 	state = "result"; controls.driving = false; hud.visible = false; var me := race.me
 	if race.session and not net.on: quali.page(); return
 	if race.session: menu.show_page("result", "POLE POSITION!" if me.place == 1 else "P%d ON THE GRID" % me.place, "" if me.best_lap > 0.0 else "You have no lap that counts.")
-	else: season.score(race); menu.show_page("result", "YOU WON!" if me.place == 1 else ("P%d" % me.place), _story())
+	else: season.score(race); var place := race.homecoming().find(me) + 1; menu.show_page("result", "YOU WON!" if place == 1 else ("P%d" % place), _story())
 	menu.table(race)
 	if net.on and race.phase != Race.OVER: menu.words("Some are still on a lap." if race.session else "The others are still racing.", Hud.YELLOW, 18.0)
 	elif season.racing(): seasons.after()
@@ -477,17 +477,17 @@ func _result_again() -> void: if not menu.busy(_result_page): _result_page()
 
 ## What there is to tell about the race, and why you should go again.
 func _story() -> String:
-	var me := race.me; var t := ""
+	var me := race.me; var t := ""; var list := race.homecoming(); var place := list.find(me) + 1
 	if race.practice or race.racers.size() < 2: return "Your best lap: %s" % Hud.clock(me.best_lap)
-	if me.penalty > 0 and me.place > 1:
-		var front: Racer = race.order[me.place - 2]
-		if me.time < front.time: return "You crossed the line before %s, but %d seconds of penalties cost you the place." % [front.name, me.penalty]
-	if me.place == 1:
-		var second: Racer = race.order[1]; t = "%.1f seconds ahead of %s" % [second.time + second.penalty - me.time - me.penalty, second.name] if second.finished and not second.out else "Nobody else is even here yet"
+	if me.penalty > 0 and place > 1:
+		var front: Racer = list[place - 2]
+		if not front.finished or me.time < front.time: return "You crossed the line before %s, but %d seconds of penalties cost you the place." % [front.name, me.penalty]
+	if place == 1:
+		var second: Racer = list[1]; t = "%.1f seconds ahead of %s" % [second.time + second.penalty - me.time - me.penalty, second.name] if second.finished and not second.out else "Nobody else is even here yet"
 	else:
-		var front: Racer = race.order[me.place - 2]; t = "%.1f seconds behind %s" % [me.time + me.penalty - front.time - front.penalty, front.name]
-	if me.place < _began_at: t += ". Up %d from the grid" % (_began_at - me.place)
-	elif _worst >= me.place + 2: t += ". You were P%d at one point" % _worst
+		var front: Racer = list[place - 2]; t = "%.1f seconds behind %s" % [me.time + me.penalty - front.time - front.penalty, front.name]
+	if place < _began_at: t += ". Up %d from the grid" % (_began_at - place)
+	elif _worst >= place + 2: t += ". You were P%d at one point" % _worst
 	return t + ". Best lap %s." % Hud.clock(me.best_lap)
 
 func _out() -> void:
@@ -547,7 +547,7 @@ func _start_alone(grid: Array = []) -> void:
 	var on: String = rival.track.trim_suffix(Ghost.GEARS) if _trial and rival else opt.track
 	if not await use_track(on): no_track(on); return
 	season.leave(); seasons.leave(); _beaten = false; _by_myself = true; if not "quick" in _debug_word: Engine.max_physics_steps_per_frame = 4
-	race.clear(); await _lighter(); race.judge = true; race.practice = _trial; race.long = opt.kind == 1 and not _trial; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.damage = opt.damage; race.safety = opt.safety; race.gears = opt.gears == 1; ghost.gears = race.gears; race.sky = opt.sky; race.hour = opt.hour; race.seed_ = randi() % 100000
+	race.clear(); await _lighter(); race.judge = true; race.practice = _trial; race.long = opt.kind == 1 and not _trial; race.laps = opt.laps if not race.practice else 999; race.level = opt.level; race.ease = 0.0; race.damage = opt.damage; race.safety = opt.safety; race.gears = opt.gears == 1; ghost.gears = race.gears; race.sky = opt.sky; race.hour = opt.hour; race.seed_ = randi() % 100000
 	if grid: _grid = grid; put(grid); _begin(false); return
 	_grid = []; var names := Race.NAMES.duplicate(); names.shuffle(); var n: int = 0 if race.practice else opt.cars; var mine := n / 2 + 1 if n > 1 else n     # In the middle, with karts to catch and to hold off
 	for i in n + 1:
@@ -562,7 +562,7 @@ func put(grid: Array) -> void:
 		var r := race.add(g.who, g.name, g.number, g.livery, g.style); r.set_meta("entry", g)
 
 func _net_race(grid: Array, late: bool) -> void:
-	season.leave(); seasons.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.damage = net.cfg.damage; race.safety = bool(net.cfg.get("safety", false)); race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
+	season.leave(); seasons.leave(); _by_myself = false; Engine.max_physics_steps_per_frame = Net.STEPS; race.clear(); race.judge = net.host(); race.practice = false; race.long = net.cfg.long; race.laps = int(net.cfg.laps); race.sky = int(net.cfg.sky); race.hour = int(net.cfg.hour); race.seed_ = net.seed_; race.level = clampi(int(net.cfg.level), 0, LEVELS.size() - 1); race.ease = 0.0; race.damage = net.cfg.damage; race.safety = bool(net.cfg.get("safety", false)); race.gears = bool(net.cfg.get("gears", false)); ghost.gears = race.gears
 	if net.part: race.session = 1; race.parts = 1; race.stay = grid.size(); race.laps = 999; race.long = false
 	for g: Dictionary in grid:
 		var r := race.add(Racer.ME if g.id == net.dl.me.id else (Racer.COMPUTER if str(g.id).begins_with("c") and net.host() else Racer.REMOTE), str(g.name), int(g.number), int(g.livery), int(g.style), str(g.id)); r.view.trophies(int(g.get("helmet", 0)), int(g.get("plate", 0)))
@@ -719,7 +719,7 @@ func _teach() -> void:
 	if race.phase == Race.WAITING or race.phase == Race.LIGHTS:
 		if _learn == 0: _learn = 1; t = "HOLD %s" % ["UP OR W", "THE RIGHT TRIGGER", "GAS"][d]; more = "And go when the red lights go out"
 	elif _learn <= 1 and race.time > 0.9: _learn = 2; t = "STEER"; more = ["Left and right, or A and D. Short presses", "Left stick, gently", "Slide your left thumb"][d]
-	elif _learn == 2 and v > 13.0 and track.at(track.pace(me.sim.gears), me.s + 22.0) < v - 2.0: _learn = 3; t = "BRAKE"; more = "Straight first, then turn. " + ["Down or S", "Left trigger", "The other pedal"][d]
+	elif _learn == 2 and v > 13.0 and track.at(track.pace(me.sim.gears), me.s + maxf(v * 2.2, 22.0)) < v - 2.0: _learn = 3; t = "BRAKE"; more = "Straight first, then turn. " + ["Down or S", "Left trigger", "The other pedal"][d]
 	elif _learn == 3 and s.tow > 0.45 and v > 12.0: _learn = 4; t = "YOU ARE IN THE TOW"; more = "Less wind here. Stay close, then pull out and go past"
 	elif _learn == 4 and me.lap > 1: _learn = 5; t = "USE THE KERBS"; more = "The flat part is quicker. The hump behind it throws you off"
 	elif _learn == 3 and me.lap > 1: _learn = 4

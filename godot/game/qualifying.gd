@@ -34,14 +34,16 @@ func _entry(r: Racer) -> Dictionary: return r.get_meta("entry")
 
 ## The page after a part. It is made again every second while others are still driving.
 func page() -> void:
-	var race: Race = main.race; var menu: Menu = main.menu; var me := race.me; var last := _part == _parts; var safe := me.place <= race.stay; var over := race.phase == Race.OVER
+	var race: Race = main.race; var menu: Menu = main.menu; var me := race.me; var last := _part == _parts; var safe := me.place <= race.stay; var over := race.phase == Race.OVER; var after := race.after_me(); var open := after > 0 and (last or safe and me.place + after > race.stay)
 	var title := ("POLE POSITION!" if me.place == 1 else "P%d ON THE GRID" % me.place) if last else ("THROUGH TO PART %d" % (_part + 1) if safe else "OUT IN PART %d" % _part)
-	var says := "" if last else ("The best %d go on." % race.stay if safe else "You start from P%d." % me.place)
+	if open: title = "P%d SO FAR" % me.place
+	var says := "" if last else ("The best %d go on." % race.stay if safe else "You start from P%d." % me.place if after == 0 else "You start from P%d or lower." % me.place)
 	if me.best_lap == 0.0: says = "You have no lap that counts. " + says
 	menu.show_page("result", title, says.strip_edges())
 	menu.table(race)
-	if not over: menu.words("Some are still on a lap.", Hud.YELLOW, 18.0)
+	if not over: menu.words("%d driver%s still on a lap can beat your time." % [after, "" if after == 1 else "s"] if open else "Some are still on a lap.", Hud.YELLOW, 18.0)
 	if last or not safe: menu.act("TO THE GRID", _finish, true)
+	elif open: menu.act("SEE WHO GOES ON", _settle, true)
 	else: menu.act("PART %d" % (_part + 1), _next, true); menu.act("STRAIGHT TO THE GRID", _finish)
 	menu.act("MENU", main._out); menu.focus()
 
@@ -50,9 +52,11 @@ func _cut() -> Array:
 	if race.phase != Race.OVER: race.guess_times(); race.phase = Race.OVER
 	return race.order.map(_entry)
 
+## For who doesn't want to wait to hear if it was enough.
+func _settle() -> void: _cut(); page()
+
 func _next() -> void:
 	var now := _cut(); var stay: int = main.race.stay
-	if main.race.me.place > stay: page(); return      # Somebody on a last lap was faster after all
 	_out = now.slice(stay) + _out; _in = now.slice(0, stay); _part += 1; _run()
 
 ## To the race. Parts that were not driven are left as the last one ended, a little shaken up for those you didn't race against.
