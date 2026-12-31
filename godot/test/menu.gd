@@ -56,6 +56,7 @@ func _go() -> void:
 	if only and "hands" not in only: _done(); return
 	where = "taps"; root.set_meta("words", 1.0); root.size = Vector2i(932, 430); root.set_meta("edges", SIZES.phone[2]); main.controls.device = Controls.TOUCH; await wait(2); main._window(); await _taps()
 	where = "mouse"; root.size = Vector2i(1280, 720); root.set_meta("edges", Vector4.ZERO); main.controls.device = Controls.KEYS; await wait(2); main._window(); await _mouse(); await _wheel()
+	where = "race cards"; await _race_cards()
 	where = "keys"; await _keys()
 	_done()
 func _table() -> void:
@@ -138,6 +139,25 @@ func _wheel() -> void:
 	await real(0.2); await mouse(right); await click(right); menu.wheel(Vector2(0, 100)); await wait(30); check(menu._pos > 20.0, "a wheel right after the arrow"); await real(0.2); menu.wheel(Vector2(0, -200)); await wait(30); await mouse(left); while i.slid > 1.0 and n < 24: await click(left); await wait(40); n += 1
 	check(i.slid < 1.0 and i.values[i.at] == v and main.opt.laps == laps, "and back, and picked nothing"); await click(left); await wait(20); check(i.values[i.at] == i.values[0], "without an arrow a click there picks the map")
 
+## After each race of a cup the next one has the ring. Pressing it starts it, and the others do nothing. With a mouse, a finger and keys.
+func _race_cards() -> void:
+	for n in 3:
+		main.season.start_stage(0); var s: Dictionary = main.season.career.series; for k in n: s.results.append({order = s.field + [""], fast = ""})
+		s.rounds[n].track = main.track.id
+		for how: String in ["mouse", "finger", "keys"]:
+			main.controls.device = Controls.TOUCH if how == "finger" else Controls.KEYS; main._window(); main.home(); main.seasons.campaign(); await rest(); await wait(12); var i: Menu.Item = menu._items.filter(func(q: Menu.Item) -> bool: return q.kind == "rounds")[0]
+			check(i.at == n and i.ids[n].state == "next" and i.ids.filter(func(e: Dictionary) -> bool: return e.state == "next").size() == 1, "race %d is the next one" % (n + 1))
+			for k in 3:
+				if k == n or how == "keys": continue
+				if how == "mouse": await mouse(at(i, k)); await click(at(i, k))
+				else: await tap(at(i, k))
+				await wait(3); check(main.state == "menu", "%s: race %d can't be started after %d" % [how, k + 1, n])
+			match how:
+				"mouse": await mouse(at(i, n)); check(menu._lit(i) == 1, "the mouse lights it up"); await click(at(i, n))
+				"finger": await tap(at(i, n))
+				"keys": await key(KEY_UP); menu._on = i; await key(KEY_ENTER)
+			await wait(5); check(main.state == "race" and main.season.racing() and Season.round_of(s) == n, "%s: race %d starts from its card" % [how, n + 1]); main._out(); await rest()
+	main.season.career.series = {}; main.season.career.best = 0; main.controls.device = Controls.KEYS; main._window(); main.seasons._cup_page(1); check(not menu._items.any(func(q: Menu.Item) -> bool: return q.kind == "rounds" and q.picks()), "nothing to start in a locked cup"); main.season.career.best = 2
 func _keys() -> void:
 	main.season.career.series = {}
 	for p: Callable in [main.home, main._race_page, main._garage_page, main._settings_page, main.seasons.campaign, main.seasons.cup]:      # Down alone gets to every line, and around

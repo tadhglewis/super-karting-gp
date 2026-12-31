@@ -44,7 +44,7 @@ class Item extends RefCounted:
 	var place := 0
 	var more := ""
 	func valued() -> bool: return kind in ["toggle", "choice", "slide", "steps", "paint", "maps", "cups"]
-	func picks() -> bool: return visible and (kind == "button" or valued())
+	func picks() -> bool: return visible and (kind == "button" or valued() or (kind == "rounds" and run.is_valid()))
 
 var main: Node
 var page := ""
@@ -145,8 +145,8 @@ func points(place: int, who: String, last: String, total: int, angry: bool, mine
 
 ## The cups of the campaign beside each other, to look at one: {name, said, state}, and state is won, top, on, open or locked.
 func cups(them: Array, now: int, change: Callable) -> Item: var i := option("Cup", them.map(func(e: Dictionary) -> String: return e.name), now, change); i.kind = "cups"; i.ids = them; return i
-## The races of a season as cards with their maps: {track, said, state}, and state is done, next or later. Only to look at.
-func rounds(them: Array) -> void: _add("rounds", "").ids = them
+## The races of a season as cards with their maps: {track, said, state}, and state is done, next or later. The next one has a ring, and pressing it is the same as the button that starts it: `run`. The others are only to look at.
+func rounds(them: Array, run := Callable()) -> void: var i := _add("rounds", ""); i.ids = them; i.run = run; i.at = them.find_custom(func(e: Dictionary) -> bool: return e.state == "next"); i.values = them.map(func(e: Dictionary) -> String: return Track.ALL[e.track])
 ## What a place in the table brings, with a tick once you have it.
 func goal(place: String, t: String, got: bool) -> void: var i := _add("goal", t); i.sub = place; i.main_one = got
 
@@ -189,7 +189,7 @@ func find(text: String) -> Item:
 	for i in _all(): if i.text.begins_with(text): return i
 	return null
 func press(i: Item) -> void:
-	if i.kind == "button": main.sound.shot("click", 0.6); i.run.call()
+	if i.kind in ["button", "rounds"]: main.sound.shot("click", 0.6); i.run.call()
 	else: _change(i, posmod(i.at + 1, i.values.size()))
 
 ## Whether a finger is on the page or it still rolls. Whoever wants to build the page again then waits: `then` is called when it has come to rest.
@@ -437,7 +437,7 @@ func _begin(p: Vector2, id: int, finger: bool) -> void:
 	if finger and _now() - _born < 0.2: return      # The second half of a double tap was meant for the page before
 	var rolling := absf(_speed) > 60.0 * _u; _speed = 0.0; _goal = NAN; var i := _what(p); if i and i.kind == "maps": i.goal = NAN
 	if rolling and not (i and (i.docked or i == _back)): i = null      # A finger that stops a rolling page presses nothing
-	_down = {item = i, from = p, last = p, since = _now(), moved = "", id = id, finger = finger, part = _part(i, p) if i and i.valued() else -1, end = _end_at(i, _inside(i, p).x) if i and not finger else 0}; _trail = [Vector2(_now(), p.y)]; _repeat = 0.0
+	_down = {item = i, from = p, last = p, since = _now(), moved = "", id = id, finger = finger, part = _part(i, p) if i and (i.valued() or i.kind == "rounds") else -1, end = _end_at(i, _inside(i, p).x) if i and not finger else 0}; _trail = [Vector2(_now(), p.y)]; _repeat = 0.0
 	if not finger and i and i.kind == "slide" and _down.part == 0: _down.moved = "value"; _slide(i, p)      # A mouse takes hold of a slider at once
 	_paint()
 
@@ -469,6 +469,7 @@ func _end(p: Vector2, cancelled: bool) -> void:
 	var k := _part(i, p) if not d.finger else d.part as int; if k != d.part and i.kind != "toggle": return
 	match i.kind:
 		"toggle": press(i)
+		"rounds": if k == i.at: press(i)
 		"steps": if k >= 0: _change(i, posmod(i.at + (1 if k == 1 else -1), i.values.size()))
 		"slide": if k == 0: _slide(i, p)
 		_: if k >= 0: _change(i, k)
@@ -689,12 +690,14 @@ func _cups(i: Item) -> void:
 		if on and _by == KEYS and _on == i: _ring(p.grow(-4.0 * u), Hud.WHITE, 4.0)
 
 func _rounds(i: Item) -> void:
-	var u := _u
+	var u := _u; var lit := _lit(i); var over: int = _part(i, _at_mouse) if lit == 1 else (_down.part if lit == 2 else -1)
 	for k in i.parts.size():
-		var p := Rect2(i.rect.position + i.parts[k].position, i.parts[k].size); var e: Dictionary = i.ids[k]; var now: bool = e.state == "next"; var c := Color(Hud.WHITE, 1.0 if now else (0.5 if e.state == "done" else 0.8)); _box(p, Color(1, 1, 1, 0.16 if now else 0.06))
+		var p := Rect2(i.rect.position + i.parts[k].position, i.parts[k].size); var e: Dictionary = i.ids[k]; var now: bool = e.state == "next"; var c := Color(Hud.WHITE, 1.0 if now else (0.5 if e.state == "done" else 0.8)); _box(p, Color(1, 1, 1, [0.20, 0.28, 0.38][lit if k == over else 0] if now else 0.06))
 		_map(e.track, Rect2(p.position + Vector2(26, 9) * u, Vector2(p.size.x - 52.0 * u, 36.0 * u)), Hud.YELLOW if now else c, 2.0)
 		_put(_bold, p.get_center().x, p.position.y + 58.0 * u, Track.ALL[e.track], 15.0, c, 1, p.size.x - 10.0 * u); _put(_bold if e.state == "done" else _text, p.get_center().x, p.position.y + 76.0 * u, e.said, 13.5, Hud.YELLOW if e.state == "done" else Color(c, c.a * 0.8), 1, p.size.x - 10.0 * u)
 		_put(_big, p.position.x + 11.0 * u, p.position.y + 13.0 * u, str(k + 1), 15.0, Hud.YELLOW if now else Color(c, c.a * 0.7), 1)
+		if now: _ring(p, Hud.YELLOW)
+		if now and _by == KEYS and _on == i: _ring(p.grow(-4.0 * u), Hud.WHITE, 4.0)
 
 func _cards(i: Item) -> void:
 	var u := _u; var o := i.rect.position; var lit := _lit(i); var over: int = _part(i, _at_mouse) if lit == 1 else (_down.part if lit == 2 else -1); var end := _end_at(i, _inside(i, _at_mouse).x) if lit else 0

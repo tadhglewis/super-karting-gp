@@ -30,10 +30,10 @@ func _go() -> void:
 				"sure": main.seasons._sure(1)
 				"cup": main.seasons.cup()
 				"won": main.season.career.top = [0, 1, 2]; main.season.career.won = [0, 1]; main.season.career.cups = 1; main.opt.livery = 12; main.opt.helmet = 1; main.opt.plate = 2; main._garage_page(); main.show_kart.colour(12, 0, 79); main.show_kart.trophies(1, 2)
-				"grid", "table", "end", "after":
+				"grid", "one", "table", "end", "after":
 					var it: Season = main.season; seed(5); it.start_stage(0); var s: Dictionary = it.career.series; s.field = ["Dizzy Lindqvist", "Marge Overtaker", "Slick Ricky", "Nonna Turbo", "Bruno Brakes", "Two-Stroke Tina", "Wide Load Walt"]
 					s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].hi}; var o: Array = [["Marge Overtaker", "", "Slick Ricky"], ["Nonna Turbo", "", "Marge Overtaker"], ["", "Nonna Turbo", "Marge Overtaker"]]
-					for i in {grid = 0, table = 2, end = 3, after = 1}[p]: s.results.append({order = o[i] + (s.field + [""]).filter(func(q: String) -> bool: return q not in o[i]), fast = ""})
+					for i in {grid = 0, one = 1, table = 2, end = 3, after = 1}[p]: s.results.append({order = o[i] + (s.field + [""]).filter(func(q: String) -> bool: return q not in o[i]), fast = ""})
 					if p == "end": s.prizes = [0, 1]
 					if p == "table": s.minds = {"Marge Overtaker": {sore = 1.0, heat = 3.0, met = 2, ahead = 1}, "Slick Ricky": {sore = 0.7, heat = 2.0, met = 2, ahead = 1}}; s.said = {name = "Marge Overtaker", line = Season.PEOPLE["Marge Overtaker"].sore}
 					if p == "after": await main.seasons._go(s); for i in main.race.racers.size(): var r: Racer = main.race.racers[i]; r.finished = true; r.time = 180.0 + absi(i - 3) * 1.7; r.best_lap = 58.2 + i; main.race._sort()

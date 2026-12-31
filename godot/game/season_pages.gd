@@ -47,7 +47,7 @@ func _cup_page(k: int) -> void:
 	menu.show_page("season", "CAMPAIGN")
 	menu.cups(range(Season.STAGES.size()).map(_cup_card), k, _cup_page)
 	if s.is_empty(): menu.words(stage.about)
-	_rounds(s.rounds if s else Season.races_of(k), s.results if s else [], not shut)
+	_rounds(s.rounds if s else Season.races_of(k), s.results if s else [], Callable() if shut else (_go.bind(s) if s else _enter.bind(k)))
 	if shut: menu.words("Finish the %s in the top three to open this one." % _nice({stage = k - 1}), Hud.YELLOW, 18.0)
 	elif s: _next(s)
 	else: _say(all.hello(k)); menu.act("START THE " + stage.name, func() -> void: _enter(k), true)
@@ -84,8 +84,8 @@ func _sure(k: int) -> void:
 
 # --- what a cup and a championship share
 
-func _rounds(list: Array, results: Array, open := true) -> void:
-	menu.rounds(range(list.size()).map(func(i: int) -> Dictionary: return {track = list[i].track, state = "done" if i < results.size() else ("next" if i == results.size() and open else "later"), said = "You: " + _th(results[i].order.find("") + 1) if i < results.size() else "%d laps%s" % [int(list[i].laps), ", pit stop" if list[i].long else ""]}))
+func _rounds(list: Array, results: Array, start := Callable()) -> void:
+	menu.rounds(range(list.size()).map(func(i: int) -> Dictionary: return {track = list[i].track, state = "done" if i < results.size() else ("next" if i == results.size() and start.is_valid() else "later"), said = "You: " + _th(results[i].order.find("") + 1) if i < results.size() else "%d laps%s" % [int(list[i].laps), ", pit stop" if list[i].long else ""]}), start)
 
 ## What comes next, and the button for it.
 func _next(s: Dictionary) -> void:
@@ -116,7 +116,7 @@ func cup() -> void:
 func table(s: Dictionary) -> void:
 	if Season.over(s): _end(s); return
 	if s.has("stage"): _cup_page(int(s.stage)); return
-	menu.show_page("season", Season.title(s)); _rounds(s.rounds, s.results); _next(s); if s.results: _standings(s)
+	menu.show_page("season", Season.title(s)); _rounds(s.rounds, s.results, _go.bind(s)); _next(s); if s.results: _standings(s)
 	menu.space(); menu.row("END THIS CHAMPIONSHIP", _sure_end); menu.row("BACK", main.home); menu.focus()
 
 func _sure_end() -> void:
