@@ -66,7 +66,7 @@ func take(delta: float) -> void: tape.take(main.race, delta)
 func ready_to_watch() -> bool: return not tape.empty() and (not main.net.on or main.race.phase == Race.OVER)
 
 func open(from: String, picture := false) -> void:
-	var race: Race = main.race; _from = from; _me = race.me; on = true; main.state = "replay"; main.menu.visible = false; main.hud.visible = false; main.controls.driving = false; main.get_viewport().gui_release_focus(); main.sound.quiet(); main.sound._voice.stop(); main.effects.dots.visible = false; Engine.time_scale = 1.0 if not "quick" in main._debug_word else Engine.time_scale
+	var race: Race = main.race; _from = from; _me = race.me; on = true; main.state = "replay"; main.menu.visible = false; main.hud.visible = false; main.controls.driving = false; main.get_viewport().gui_release_focus(); main.sound.quiet(); main.effects.dots.visible = false; Engine.time_scale = 1.0 if not "quick" in main._debug_word else Engine.time_scale
 	_kept.clear()
 	for r in race.racers:
 		var it := {}; for k: String in KEEP: it[k] = r.get(k)
