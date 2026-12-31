@@ -28,7 +28,8 @@ Changed for fun: the gears change by themselves unless you ask for them (E and Q
 ## Changed for fun
 - The way into and out of the pits is 5.6 m wide. In the laser scan it is about 3 m. The boxes and the second lane behind them are ours (`tools/pits.py`).
 - In the pit lane the kart steers itself, along a line that its rear axle follows, so it never slides (`test/pits.gd` measures this).
-- Tyres and fuel run down in minutes, so that a short race has a pit stop. In real sprint racing there is none.
+- In an endurance race tyres and fuel run down in minutes, so that a short one has a pit stop. One set is worn out near the end, and the kart starts with 70% of the fuel it needs. In a sprint both wear as slowly as on a real kart and last to the end (`test/wear.gd` measures this).
+- The pits do only what a kart needs. Tyres stay on unless they burst, are wrong for the weather or won't last to the end. The one stop of an endurance race always brings new tyres and fuel. With an empty tank the engine still pulls a little, so that you can reach the pits.
 - Steering help (Settings) catches slides. "None" is the bare kart.
 - With steering help the kart keeps the pace before the lights by itself.
 - Damage slows you, but marshals can always put you back.

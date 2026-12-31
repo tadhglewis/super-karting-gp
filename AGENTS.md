@@ -13,7 +13,8 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 |---|---|
 | Computer drivers, hits, flags, penalties: `race.gd`, `driver.gd`, `temper.gd` | `$G --headless -s test/race.gd -- 3 0 2 8` |
 | How the kart drives: `kart_sim.gd` | `$G --headless --fixed-fps 60 -s test/gears.gd`, and `test/laps.gd` |
-| Pit stops: `pit_lane.gd`, `pit_boxes.gd` | `$G --headless -s test/pits.gd` |
+| Pit stops: `pit_lane.gd`, `pit_boxes.gd` | `$G --headless -s test/pits.gd`. Pictures of a real stop: `test/realstop.gd` |
+| What the pits do to a kart, tyre wear and fuel: `_plan()` and `rate()` in `race.gd` | `$G --headless -s test/wear.gd` |
 | Campaign and championships: `season.gd` | `$G --headless -s test/season.gd` |
 | What is saved, and old saves: `saves.gd`, `save()` in `main.gd` | `$G --headless --fixed-fps 60 -s test/saves.gd` |
 | Qualifying: `qualifying.gd` | `$G --headless --fixed-fps 60 -s test/quali.gd -- 8 1` |

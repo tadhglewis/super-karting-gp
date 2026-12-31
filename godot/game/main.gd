@@ -379,7 +379,7 @@ func _help_page() -> void:
 	if controls.device == Controls.TOUCH: menu.words("Slide your left thumb to steer. The pedals are on the right: the tall one is the gas. Settings has buttons, tilting, and gas by itself.\n\nThe round arrow puts you back on the track, the eye changes the view.")
 	else: menu.words("Keyboard: arrows or WASD. Space tightens wheel nuts, C changes the view, R puts you back on the track, keep the brake on when you stand still to push the kart back, T starts the race again, Shift looks back, Esc pauses. With six gears: E up, Q down.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back. With six gears: RB up, LB down, and the right stick looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
 	menu.words("A kart has no suspension. The frame itself bends, and when you turn, it lifts the inside rear wheel. Brake in a straight line, turn once, and let it roll. Both rear wheels are on one axle, so a kart that slides is a slow kart.", Hud.YELLOW)
-	menu.words("Pits: follow the blue signs into the lane near the last corner. It slows and parks by itself. New tyres and repairs are only there: getting put back on the track fixes nothing. Hit the green to be quicker.\n\nKeep a wheel inside the white lines. Three warnings, then five seconds. Pushing people off, jumping the start and finishing with a hanging front bumper cost time too."); menu.words("The tracks are real places, from the public laser scans of the USGS. Buildings, roads and railway: © OpenStreetMap contributors (Open Database License), Overture Maps, Microsoft and Esri Community Maps contributors. Scanned things: Poly Haven. Made with Godot Engine.", Color(1, 1, 1, 0.6), 14.0); menu.row("BACK", _settings_page); menu.focus()
+	menu.words("Pits: follow the blue signs into the lane near the last corner. It slows and parks by itself. It fixes only what your kart needs: bent parts, a burst tyre, or tyres that won't last to the end. Good tyres stay on. Hit the green to be quicker.\n\nSprint: tyres and fuel last the whole race, so only stop when something is broken or it rains. Endurance: they run down fast and you must stop once, for four new tyres and fuel. Without that stop you get 40 seconds.\n\nKeep a wheel inside the white lines. Three warnings, then five seconds. Pushing people off, jumping the start and finishing with a hanging front bumper cost time too."); menu.words("The tracks are real places, from the public laser scans of the USGS. Buildings, roads and railway: © OpenStreetMap contributors (Open Database License), Overture Maps, Microsoft and Esri Community Maps contributors. Scanned things: Poly Haven. Made with Godot Engine.", Color(1, 1, 1, 0.6), 14.0); menu.row("BACK", _settings_page); menu.focus()
 
 func _wait_page(t: String) -> void: menu.show_page("wait", "ONE MOMENT", t); menu.row("BACK", func() -> void: net.leave(); home()); menu.focus()
 
@@ -560,7 +560,7 @@ func _begin(late: bool) -> void:
 	if late: pass
 	elif race.practice: hud.tell("TIME TRIAL", ("%s's lap: %s" % [_their_name().capitalize() if not rival.name else rival.name, Hud.clock(rival.time)] if ghost.lap and ghost.lap == rival else ("Your best lap: %s" % Hud.clock(ghost.lap.time) if ghost.lap else "The clock starts at the line")), 0, 4.0)
 	elif race.session: hud.tell("QUALIFYING" if race.parts == 1 else "QUALIFYING, PART %d OF %d" % [race.session, race.parts], "Your best lap decides where you start" if race.session == race.parts else "The slowest %d go no further" % (race.racers.size() - race.stay), 0, 5.0)
-	else: sound.say("lights", true); hud.tell("%s, %d LAP%s" % [["SPRINT", "ENDURANCE"][int(race.long)], race.laps, "S" if race.laps > 1 else ""], "Go when the red lights go out" if not race.me.sim.wets else "You start on rain tyres. Go when the red lights go out", 0, 5.5)
+	else: sound.say("lights", true); hud.tell("%s, %d LAP%s" % [["SPRINT", "ENDURANCE"][int(race.long)], race.laps, "S" if race.laps > 1 else ""], ("You must stop once. " if race.long else "") + ("" if not race.me.sim.wets else "You start on rain tyres. ") + "Go when the red lights go out", 0, 5.5)
 	if opt.camera == 0: race.me.view.bare_head = true
 	race.whole = 4 if light or OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.get_environment("PHONE") else 7
 
@@ -716,7 +716,7 @@ func _pressed(what: String) -> void:
 		"rescue": if race.phase == Race.GREEN and not race.me.finished and (race.me.sim.speed() < 6.0 or race.me.off_for > 0.0): race.rescue(race.me)
 		"pause": state = "paused"; hud.visible = false; controls.driving = false; if not net.on: sound.hush(true)
 		"tap":
-			if race.me.pit == Racer.SERVICE and race.me.nuts < 4 and "tyres" in race.me.jobs: var good := Hud.in_green(race.me.clock); race.nut(good); sound.shot("good" if good else "bad", 0.8); if good: sound.shot("gun", 0.7)
+			if race.me.pit == Racer.SERVICE and race.me.nuts < race.me.fresh.size() and "tyres" in race.me.jobs: var good := Hud.in_green(race.me.clock); race.nut(good); sound.shot("good" if good else "bad", 0.8); if good: sound.shot("gun", 0.7)
 	if what == "pause": _pause_page()
 
 func _resume() -> void: state = "race"; hud.visible = true; controls.driving = true; menu.visible = false; get_viewport().gui_release_focus(); controls._touch.clear(); sound.hush(false); if net.on and net.auto: hud.tell("DRIVING ITSELF", "Press the gas to take the wheel", 0, 4.0)
@@ -773,7 +773,8 @@ func _heard(what: String, more: Dictionary) -> void:
 		"limits": hud.tell("TRACK LIMITS", "Warning %d of 3" % n, 1); sound.say("limits_%d" % n)
 		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1); sound.say("limits_last")
 		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + str(more.why), true)
-		"pit_in": hud.tell("PIT LANE", "Hands off, it steers itself from here", 0, 3.0); sound.say("pit_in")
+		"pit_in": hud.tell("PIT LANE", "It steers itself. " + Hud.plan_words(race.me), 0, 4.5); sound.say("pit_in")
+		"service": if "tyres" in race.me.jobs: sound.say("service")
 		"pit_out": hud.tell("ALL YOURS", "You steer again", 0, 2.0); sound.say("pit_out")
 		"foul": hud.tell("OFF THE TRACK", "This lap won't count", 1, 2.6)
 		"cut": hud.tell("NOT THAT WAY", "Back to where you left the track", 1, 3.0); sound.say("rescue")
@@ -786,6 +787,8 @@ func _heard(what: String, more: Dictionary) -> void:
 		"rain_over": hud.tell("THE RAIN HAS STOPPED", "The racing line dries first. Stay on it", 2, 4.0); sound.say("rain_over")
 		"wets": hud.tell("TIME FOR RAIN TYRES", "They are ready in the pits. Follow the blue signs", 0, 5.0); sound.say("wets")
 		"slicks": hud.tell("DRY ENOUGH FOR SLICKS", "They are ready in the pits. Follow the blue signs", 0, 5.0); sound.say("slicks")
+		"tyres": hud.tell("YOUR TYRES ARE NEARLY GONE", "New ones are in the pits. Follow the blue signs", 0, 5.0); sound.say("tyres")
+		"fuel": hud.tell("FUEL IS LOW", "Fill up in the pits. Follow the blue signs", 1, 5.0)
 		"must_stop": hud.tell("PIT STOP STILL TO DO", "%d laps left. Follow the blue signs" % n, 0, 5.0); sound.say("must_stop")
 		"spin": if _cool("spin", 9.0): sound.say("spin")
 		"bumped": if _cool("bumped", 20.0): sound.say("bumped")
@@ -798,7 +801,7 @@ func _heard(what: String, more: Dictionary) -> void:
 		"calm": hud.tell("%s HAS CALMED DOWN" % str(more.name).to_upper(), "", 2, 1.8)
 		"even": hud.tell("NOW YOU'RE EVEN", "%s feels much better" % str(more.name), 0, 2.4); sound.say("even")
 		"justice": hud.tell("+%d SECONDS FOR %s" % [n, str(more.name).to_upper()], "Race control saw that", 2, 3.4); sound.say("justice")
-		"rival_pits": if _cool("rival_pits", 4.0): hud.tell("%s IS IN THE PITS" % str(more.name).to_upper(), {tyre = "Blown tyre", engine = "You broke the engine" if more.mine else "Engine trouble", steering = "You bent the steering" if more.mine else "Bent steering", axle = "You bent the axle" if more.mine else "Bent axle", bumper = "Bumper hanging off", stop = "New tyres and fuel"}[more.why], 2, 3.0); if more.mine or more.why != "stop": sound.say("rival_pits")
+		"rival_pits": if _cool("rival_pits", 4.0): hud.tell("%s IS IN THE PITS" % str(more.name).to_upper(), {tyre = "Blown tyre", engine = "You broke the engine" if more.mine else "Engine trouble", steering = "You bent the steering" if more.mine else "Bent steering", axle = "You bent the axle" if more.mine else "Bent axle", bumper = "Bumper hanging off", stop = "New tyres and fuel", swap = "New tyres"}[more.why], 2, 3.0); if more.mine or more.why not in ["stop", "swap"]: sound.say("rival_pits")
 		"cracked": if _cool("cracked", 12.0): hud.tell("%s IS CRACKING" % str(more.name).to_upper(), "Your pressure did that. Get in there!", 2, 2.4); sound.say("cracked")
 		_: sound.say(what)
 

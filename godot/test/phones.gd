@@ -1,5 +1,5 @@
 extends SceneTree
-## Every screen on phones and tablets of all sizes. godot -s test/phones.gd -- <folder> [size names, or all] [screens]. Pictures have two pixels per point.
+## Every screen on phones and tablets of all sizes. STOP=tyre, fix or none shows other stops in the pits. godot -s test/phones.gd -- <folder> [size names, or all] [screens]. Pictures have two pixels per point.
 const SIZES := {se = [667, 375], big = [932, 430], se_up = [375, 667], big_up = [430, 932], pad = [1180, 820], pad_up = [820, 1180], site = [844, 340], desk = [1280, 720]}
 const EDGES := {big = Vector4(59, 0, 59, 21), big_up = Vector4(0, 59, 0, 34)}      ## A notch
 var main: Node
@@ -53,7 +53,7 @@ func _go() -> void:
 				"note": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.puncture[3] = 1.0; main.race.flag_me = 2; main.race.flag_for = 4.0; main.hud.tell("TRACK LIMITS", "Warning 2 of 3. Then five seconds.", 1, 4.0); main.hud.said = "Yellow flag, slow down, no overtaking"; main.hud.said_for = 4.0; await wait(0.4)
 				"buttons": main.controls.touch_steer = Controls.BUTTONS; main.controls.auto_gas = true; main.hud.note_for = 0.0; main.hud.said_for = 0.0; main.race.flag_for = 0.0; main.opt.camera = 0; await wait(0.3); main.controls._view.queue_redraw()
 				"gears": var me: Racer = main.race.me; main.opt.camera = 1; me.sim.gears = true; me.sim.gear = 4; main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; main.controls.own_gears = true; main.controls._gears = true; me.ai = null; main.race.flag_for = 0.0; main.hud.note_for = 0.0; await wait(0.3)
-				"pits": main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; var me: Racer = main.race.me; main.opt.camera = 0; me.jobs = ["tyres", "repairs"]; me.service = 9.0; me.clock = 2.2; me.nuts = 2; me.pit = Racer.SERVICE; await wait(0.05)
+				"pits": main.controls.touch_steer = Controls.SLIDE; main.controls.auto_gas = false; var me: Racer = main.race.me; main.opt.camera = 0; me.jobs = []; me.jobs.assign({"tyre": ["tyres", "repairs"], "long": ["tyres", "repairs", "fuel"], "fix": ["repairs"], "none": []}[OS.get_environment("STOP") if OS.has_environment("STOP") else "long"]); me.fresh = []; me.fresh.assign([2] if OS.get_environment("STOP") == "tyre" else [0, 1, 2, 3]); me.why = "burst" if me.fresh.size() == 1 else "stop"; me.broken = []; me.broken.assign(["steering", "bumper"]); me.service = 9.0; me.clock = 2.2; me.nuts = 2; me.box = -1; me.from_pose = main.race._box_pose(me); me.pit = Racer.SERVICE; await wait(0.05)
 				"trial": main._trial_page()
 				"pause": main.race.me.pit = Racer.TRACK; main.state = "race"; main.controls.driving = true; main._pressed("pause")
 				"result":
