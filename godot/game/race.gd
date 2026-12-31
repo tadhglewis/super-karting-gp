@@ -425,9 +425,12 @@ func _trouble(r: Racer, delta: float) -> void:
 		if r.stuck > 3.2: rescue(r)
 	elif upset and r.stuck > 1.6: rescue(r)
 
-## Race control tells you once that a tyre is about to go, and once that it went.
+## Race control tells you once that a tyre is about to go, and once that it went. And that they are hot, once until they have cooled.
 var _tyre_told := [0, 0, 0, 0]
+var _hot_told := false
 func _tyre_talk(r: Racer) -> void:
+	if r.sim.hottest() < 92.0: _hot_told = false
+	elif r.sim.hottest() > KartSim.HOT + 2.0 and not _hot_told: _hot_told = true; said.emit("tyre_hot", {})
 	for i in 4:
 		var now := 2 if r.sim.puncture[i] > 0.5 else (1 if r.sim.strain[i] > KartSim.WARN else (0 if r.sim.strain[i] < 0.45 else mini(_tyre_told[i], 1)))
 		if now > _tyre_told[i]: said.emit("tyre_burst" if now == 2 else "tyre_warn", {tyre = i})
@@ -801,10 +804,10 @@ func _think(r: Racer, delta: float) -> void:
 			if r.pressed > 5.0 + 11.0 * r.calm: r.pressed = 0.0; a.fumble(AiDriver.LATE, 0.45, -signf(turn)); if hunter == me and randf() < 0.4: said.emit("cracked", {name = r.name})
 			elif r.fumbles_in <= 0.0: r.fumbles_in = _calm_for(r) * randf_range(0.6, 1.4); a.fumble(randi_range(1, 4), randf() * lerpf(1.0, 0.4, a.steady), -signf(turn))
 		var flat := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
-		a.skill = SKILL[level] + r.talent + _script(r) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0)
+		a.skill = SKILL[level] + r.talent + _script(r) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0) - 0.12 * smoothstep(KartSim.HOT, 105.0, s.hottest())      # Hot tyres only cool when you ease off
 		if s.puncture[0] + s.puncture[1] > 0.0 or s.steering > 0.7: a.top = minf(a.top, LIMP)
 		var tired := maxf(s.wear[2], s.wear[3])
-		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.40 + 0.25 * a.nerve or s.fuel < 1.4 * litres() or r.lap >= laps - 1 or (racers.size() > pits.boxes.size() and r.lap >= 1 + int(fposmod(r.slot * 0.618, 1.0) * (laps - 1))))) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat): r.wants_pit = true
+		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.40 + 0.25 * a.nerve or s.fuel < 1.4 * litres() or r.lap >= laps - 1 or (racers.size() > pits.boxes.size() and r.lap >= 1 + int(fposmod(r.slot * 0.618, 1.0) * (laps - 1))))) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat or s.cut.has(true)): r.wants_pit = true
 		if guide.on and long and r.stops == 0 and laps - r.lap >= 1 and tired > 0.25 and r.slot % 2 == 0: r.wants_pit = true      # A stop costs less while the others go slowly
 		if not r.wants_pit and not weather.dry() and laps - r.lap >= 1 and weather.swap(s.wets, time, laps - r.lap + 1.0 - r.s / track.length, 8.0 if long and r.stops == 0 else STOP + 3.0, a.nerve): r.wants_pit = true
 	if not r.short: a.drive(delta)
