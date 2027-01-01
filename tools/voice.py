@@ -52,14 +52,21 @@ def pauses(x,sr,keep=.2):
         i=max(j,i+1)
     return np.concatenate(out+[x[at:]])
 def feed(x,sr,*how): return np.frombuffer(subprocess.run(['ffmpeg','-loglevel','error',*how,'-ac','1','-ar',str(sr),'-f','f32le','-'],input=x,capture_output=True,check=True).stdout,np.float32).astype(float)
+Z=dict(p.split('>') for p in 'the>ze this>zis that>zat they>zey them>zem then>zen there>zere their>zere those>zose than>zan with>viz within>vizin nothing>nossing everything>everysing further>furzer smooth>smooz smoother>smoozer what>vot work>verk works>verks worked>verkt word>verd wide>vyde white>vyte watch>votch'.split())
+def german(text):
+    """The engineer's accent: asked for one, the voice hardly has it, so the words are written the way a German says them. The captions stay as they are"""
+    def one(m):
+        w=m[0].lower(); w=Z.get(w) or re.sub('^wh?(?![hr])','v',w) if not w.startswith('who') else w; return w.capitalize() if m[0][0].isupper() else w
+    return re.sub('[A-Za-z]+(?=\'t)|[A-Za-z]+',one,text.replace("won't",'vohnt')).replace('Pit zis','Pit this')
 def say(l):
     """The dry voice. How a line feels goes before it in brackets, and the livelier it is, the freer the voice"""
     feel=[f.strip() for f in re.split('[,.]',l['feeling']) if f.strip() and 'engines' not in f]; free={1:.5,2:.45,3:.42,4:.35,5:.25}[l['energy']]
-    if l['who']=='engineer': free={'calm':.5,'deadpan':.5,'urgent':.35,'thrilled':.3}.get(feel[0],.45)   # steadier than the others, whatever happens
+    text=l['text']
+    if l['who']=='engineer': text=german(text); feel.insert(0,'very thick German accent'); free={'calm':.5,'deadpan':.5,'urgent':.35,'thrilled':.3}.get(feel[1],.45)   # steadier than the others, whatever happens
     else:
         feel=feel[:2 if l['who']=='commentator' else 1]
         if l['energy']>4 or l['who']!='commentator': feel.append('loud' if l['who']=='cool' else 'shouting')
-    body={'text':f"[{', '.join(feel)}] {l['text']}",'model_id':'eleven_v4','seed':100+int(os.environ.get('TAKE','0')),'voice_settings':{'stability':free,'similarity_boost':.75}}
+    body={'text':f"[{', '.join(feel)}] {text}",'model_id':'eleven_v4','seed':100+int(os.environ.get('TAKE','0')),'voice_settings':{'stability':free,'similarity_boost':.75}}
     return urllib.request.urlopen(urllib.request.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{CAST[l['who']]}?output_format=mp3_44100_128",json.dumps(body).encode(),{'content-type':'application/json','xi-api-key':os.environ.get('ELEVENLABS_API_KEY','')}),timeout=90).read()
 def main(only):
     sr=44100
