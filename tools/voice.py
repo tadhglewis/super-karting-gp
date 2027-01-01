@@ -3,7 +3,7 @@ Needs numpy, scipy, ffmpeg and the key of a paid plan in ELEVENLABS_API_KEY. TAK
 The engineer and the commentator are ElevenLabs' own voices. The rivals' were made there from the descriptions in script.json, and copy nobody."""
 import sys,os,re,json,hashlib,subprocess,urllib.request,numpy as np
 O=os.path.dirname(os.path.abspath(__file__))+'/../godot/voice/'
-CAST={'engineer':'FooZN1mRHkZCtjpGNhUO',
+CAST={'engineer':'vt4Tt8bLQV3tWkfXsYd2',
  'commentator':'IhWUE7qgn11G09qBNJtH',
  'hothead':'pep28L5lx4sErnPl5QmW',
  'granny':'9c96MKglycl1JHqlZefT',
@@ -19,12 +19,13 @@ def even(x,sr,q=.35):
     from scipy.signal import sosfilt,butter
     e=np.sqrt(np.maximum(sosfilt(butter(1,9,fs=sr,output='sos'),x**2),1e-9)); t=np.percentile(e,75); return x*np.clip((np.maximum(e,.06*t)/t)**-q,.6,1.9)
 def radio(x,sr,rng):
+    """A team radio: a narrow band, levelled hard, with a little grit. Nothing of the full voice under it, or the engineer sits right at your ear"""
     from scipy.signal import butter,sosfilt
-    x=even(x,sr); x=x/np.abs(x).max(); b=lambda lo,hi,y,n=2: sosfilt(butter(n,[lo,hi],'band',fs=sr,output='sos'),y)
-    y=np.tanh(b(300,3800,x)*2.2)/np.tanh(2.2); y=.50*y+.55*b(110,9000,x)
-    a,z=int(.075*sr),int(.11*sr); y=np.concatenate([np.zeros(a),y,np.zeros(z)]); n=b(500,3600,rng.standard_normal(len(y))); n/=n.std(); e=np.full(len(y),.0025)
-    e[:a]=.05*np.linspace(.35,1,a)**2; e[a:a+int(.03*sr)]=np.linspace(.05,.0045,int(.03*sr)); e[-z:]=.075*np.linspace(1,0,z)**1.6; y=y+n*e
-    for at,g in ((int(.012*sr),.10),(len(y)-z,.14)): k=np.arange(int(.006*sr)); y[at:at+len(k)]+=g*np.sin(2*np.pi*1300*k/sr)*np.exp(-k/(.0014*sr))
+    b=lambda lo,hi,y,n=4: sosfilt(butter(n,[lo,hi],'band',fs=sr,output='sos'),y)
+    y=b(380,3400,even(x,sr,.6)); y=np.tanh(y/np.percentile(np.abs(y),99.5)*2.4)/np.tanh(2.4); y=b(330,3900,y,3); y/=np.abs(y).max()
+    a,z=int(.07*sr),int(.1*sr); y=np.concatenate([np.zeros(a),y,np.zeros(z)]); n=b(600,3400,rng.standard_normal(len(y)),2); n/=n.std(); e=np.full(len(y),.006)
+    e[:a]=.04*np.linspace(.3,1,a); e[-z:]=.05*np.linspace(1,0,z)**1.5; y=y+n*e
+    for at,g in ((int(.01*sr),.12),(len(y)-z,.15)): k=np.arange(int(.006*sr)); y[at:at+len(k)]+=g*np.sin(2*np.pi*1300*k/sr)*np.exp(-k/(.0014*sr))
     return y
 def horn(x,sr,rng):
     from scipy.signal import butter,sosfilt,iirpeak,lfilter,fftconvolve
@@ -53,9 +54,12 @@ def pauses(x,sr,keep=.2):
 def feed(x,sr,*how): return np.frombuffer(subprocess.run(['ffmpeg','-loglevel','error',*how,'-ac','1','-ar',str(sr),'-f','f32le','-'],input=x,capture_output=True,check=True).stdout,np.float32).astype(float)
 def say(l):
     """The dry voice. How a line feels goes before it in brackets, and the livelier it is, the freer the voice"""
-    feel=[f.strip() for f in re.split('[,.]',l['feeling']) if f.strip() and 'engines' not in f][:2 if l['who'] in ('engineer','commentator') else 1]
-    if l['energy']>4 or l['who'] not in ('engineer','commentator'): feel.append('loud' if l['who']=='cool' else 'shouting')
-    body={'text':f"[{', '.join(feel)}] {l['text']}",'model_id':'eleven_v4','seed':100+int(os.environ.get('TAKE','0')),'voice_settings':{'stability':{1:.5,2:.45,3:.42,4:.35,5:.25}[l['energy']],'similarity_boost':.75}}
+    feel=[f.strip() for f in re.split('[,.]',l['feeling']) if f.strip() and 'engines' not in f]; free={1:.5,2:.45,3:.42,4:.35,5:.25}[l['energy']]
+    if l['who']=='engineer': free={'calm':.5,'deadpan':.5,'urgent':.35,'thrilled':.3}.get(feel[0],.45)   # steadier than the others, whatever happens
+    else:
+        feel=feel[:2 if l['who']=='commentator' else 1]
+        if l['energy']>4 or l['who']!='commentator': feel.append('loud' if l['who']=='cool' else 'shouting')
+    body={'text':f"[{', '.join(feel)}] {l['text']}",'model_id':'eleven_v4','seed':100+int(os.environ.get('TAKE','0')),'voice_settings':{'stability':free,'similarity_boost':.75}}
     return urllib.request.urlopen(urllib.request.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{CAST[l['who']]}?output_format=mp3_44100_128",json.dumps(body).encode(),{'content-type':'application/json','xi-api-key':os.environ.get('ELEVENLABS_API_KEY','')}),timeout=90).read()
 def main(only):
     sr=44100
