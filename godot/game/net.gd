@@ -4,7 +4,7 @@ extends Node
 ## The host's browser also drives the computer karts, gives out the seats, and starts and ends the race. If the host goes, the room picks another, and that one takes over the computer karts where they are.
 ##
 ## How it stays fair with a delay (test/net measures all of this):
-## - far_kart.gd shows the others where they are now, not where they were when they said so.
+## - far_kart.gd shows the others where they are now, not where they were when they said so. Those near you run the same physics as your own kart, with the pedals and the wheel as they last were.
 ## - When two karts touch, each browser works out its own half at once. Then both tell each other what they saw, and make up the difference (`_took_hit`).
 ## - Nobody can touch a kart whose player went silent. It drives on by itself and lets others through until they are back.
 ## What others send is never trusted blindly: see FarKart.believe and `_took_hit`.
@@ -28,6 +28,7 @@ const IDLE := 12.0                   ## Seconds without touching anything until 
 const LEAVE := 60.0                  ## And until someone in a public race gives up the seat
 const STEPS := 12                    ## In one frame. Nobody waits for a slow device here, so it has to keep up from 5 frames a second on
 const HIT := 0.35                    ## m/s. Smaller touches aren't worth a message
+const SOFT := 0.06                   ## m/s. And so are many small ones together that don't even reach this
 const SAME := 350.0                  ## Two screens see the same touch at most this many ms apart
 var dl: Node                         ## The connection: the DevsListened add-on, or a stand-in in tests
 var race: Race
@@ -36,7 +37,7 @@ var open_to_all := false
 var look := {}                       ## name, number, livery, style
 var run := 0
 const PLAIN := {laps = 3, long = false, level = 2, damage = true, cars = 0, track = Track.FIRST, sky = 0, hour = 0, gears = false, quali = false, safety = true}
-const VERSION := 3                   ## Goes up when a page from before can't take part in every race any more
+const VERSION := 4                   ## Goes up when a page from before can't take part in every race any more
 var cfg := PLAIN.duplicate()
 var track := Track.FIRST             ## The one this device has ready. Nobody gets a kart on a track that they haven't loaded
 var seed_ := 0                       ## For what has to come out the same on every screen, such as the weather. Made of the start time: a value of its own can arrive after the race has begun
@@ -155,7 +156,7 @@ func _message(name: String, data: Variant, from: Dictionary) -> void:
 	match name:
 		"ping": if host() and (data is float or data is int): dl.send("pong", [data, now()], from.id)
 		"pong": if data is Array and data.size() == 2 and _is_host(from.id): _pong(float(data[0]), float(data[1]))
-		"hit": if data is Array and data.size() == 8 and data.all(func(x: Variant) -> bool: return x is float or x is int): _took_hit(data, from)
+		"hit": if data is Array and data.size() == 9 and data.all(func(x: Variant) -> bool: return x is float or x is int): _took_hit(data, from)
 
 func _is_host(id: String) -> bool: return here().any(func(p: Dictionary) -> bool: return p.id == id and p.isHost)
 
@@ -459,20 +460,20 @@ func _touched(mine: Racer, other: Racer, j: Vector3, at: Vector3, push: Vector3)
 	if f == null: return 1.0
 	var counts := 1.0 - f.had_already(mine, -j, _clock); var rest := j * counts
 	if counts < 1.0: var back := j * (1.0 - counts); mine.sim.vel += back / mine.sim.mass(); mine.sim.spin.y += (at - mine.sim.pos).cross(back).y / 26.0
-	f.nudge(_clock, rest, at - other.sim.pos, push)
+	var turn := f.nudge(_clock, rest, at - other.sim.pos, push)
 	if rest.length_squared() < 0.01: return counts
 	f.felt.append([_clock, mine, -rest])
 	var key := [mine.slot, other.slot]
-	if not _out.has(key): _out[key] = {t = _clock, j = Vector3.ZERO, at = at - other.sim.pos}
-	_out[key].j += rest
+	if not _out.has(key): _out[key] = {t = _clock, j = Vector3.ZERO, at = at - other.sim.pos, turn = 0.0}
+	_out[key].j += rest; _out[key].turn += turn
 	return counts
 
 func _tell_hits() -> void:
-	for key: Array in _out:
-		var h: Dictionary = _out[key]; var r := race.racers[key[1]]
-		if h.j.length() / r.sim.mass() < HIT: continue
-		dl.send("hit", [run, key[0], key[1], roundi(fmod(h.t, 1e9)), roundi(h.j.x), roundi(h.j.z), roundi(h.at.x * 100), roundi(h.at.z * 100)], "host" if _is_computer(r.id) else r.id)
-	_out.clear()
+	for key: Array in _out.keys():
+		var h: Dictionary = _out[key]; var r := race.racers[key[1]]; var hard: float = h.j.length() / r.sim.mass()
+		if hard < HIT and _clock - h.t < 150.0: continue      # Many small pushes are a big one, so they're kept
+		_out.erase(key); if hard < SOFT: continue
+		dl.send("hit", [run, key[0], key[1], roundi(fmod(h.t, 1e9)), roundi(h.j.x), roundi(h.j.z), roundi(h.at.x * 100), roundi(h.at.z * 100), roundi(h.turn * 100)], "host" if _is_computer(r.id) else r.id)
 
 ## Someone says that they touched a kart of ours. Each touch counts once: what we felt of it ourselves comes off, and we take the rest, so both end up with the harder of the two. If we see the same touch a moment later, it has been counted, see `_touched`.
 func _took_hit(d: Array, from: Dictionary) -> void:
@@ -487,9 +488,9 @@ func _took_hit(d: Array, from: Dictionary) -> void:
 	for q: Array in _where.get(r, []): if q[0] <= t - ago: place = q[1]
 	if place.distance_to(f.place_at(t - ago)) > 3.4 + f.trip * 0.004 or j.length() / m > 14.0: f.lies += 2; return
 	var more := f.not_felt(r, j, t - ago); var new := more.length() / maxf(j.length(), 0.01)
-	if more.length() / m < HIT: return
-	more = more.limit_length(m * 8.0); f.given.append([t, r, more]); r.sim.vel += more / m; r.sim.spin.y += clampf(arm.cross(more).y / 26.0, -2.5, 2.5)
-	if new < 0.5: return
+	if more.length() / m < SOFT * 0.5: return
+	more = more.limit_length(m * 8.0); f.given.append([t, r, more]); r.sim.vel += more / m; r.sim.spin.y += clampf(float(d[8]) / 100.0, -FarKart.TWIST, FarKart.TWIST) * minf(new, 1.0)
+	if new < 0.5 or more.length() / m < HIT: return
 	var hard := more.length() / m * 1.7; race.hit.emit(r.sim.pos + arm, hard, 4, r == race.me)
 	if race.damage: r.sim.hurt(r.sim.basis.inverse() * arm.normalized(), hard * 0.62)
 

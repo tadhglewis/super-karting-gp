@@ -861,18 +861,23 @@ func _tow(r: Racer) -> void:
 # --- hitting things
 
 func _walls(r: Racer) -> void:
-	var s := r.sim; var list: Variant = _grid.get(Vector2i(floori(s.pos.x / 6.0), floori(s.pos.z / 6.0)))
-	if list == null or r.pit != Racer.TRACK: return
+	if r.pit == Racer.TRACK: bounce(r.sim, r)
+
+## Keeps a kart out of the walls. Without `r` it's only a guess of where one goes, and nothing breaks or makes a sound.
+func bounce(s: KartSim, r: Racer = null) -> void:
+	var list: Variant = _grid.get(Vector2i(floori(s.pos.x / 6.0), floori(s.pos.z / 6.0)))
+	if list == null: return
 	for w: Array in list:
 		for c: float in CIRCLES:
 			var p := s.pos + s.basis.z * c; var q := Vector2(p.x, p.z); var on := Geometry2D.get_closest_point_to_segment(q, w[0], w[1]); var d := q - on; var l := d.length(); var reach: float = RADIUS + w[3]
 			if l >= reach or l < 0.0001 or s.pos.y - track.land(s.pos.x, s.pos.z) > 1.1: continue
-			r.whole_for = maxf(r.whole_for, 2.0); var n := Vector3(d.x / l, 0, d.y / l); var arm := (s.basis.z * c - n * RADIUS); arm.y = -0.02; var v := s.vel + s.spin.cross(arm); var into := -v.dot(n); s.pos += n * (reach - l) * (0.5 if w[2] == 0 else 0.9)
+			if r: r.whole_for = maxf(r.whole_for, 2.0)
+			var n := Vector3(d.x / l, 0, d.y / l); var arm := (s.basis.z * c - n * RADIUS); arm.y = -0.02; var v := s.vel + s.spin.cross(arm); var into := -v.dot(n); s.pos += n * (reach - l) * (0.5 if w[2] == 0 else 0.9)
 			if into <= 0.0: continue
 			var soft: Array = SOFT[w[2]]; var rn := arm.cross(n); var m := 1.0 / (1.0 / s.mass() + rn.y * rn.y / 19.0); var j: float = into * (1.0 + soft[0]) * m; var slip := v + n * into; slip.y = 0.0; var f := Vector3.ZERO
 			if slip.length() > 0.1: f = -slip.normalized() * minf(j * soft[1], slip.length() * m * 0.5)
 			s.vel += (n * j + f) / s.mass(); s.spin.y += arm.cross(n * j + f).y / 19.0; s.spin.x *= 0.7; s.spin.z *= 0.7
-			if into > 1.0:
+			if r and into > 1.0:
 				hit.emit(p - n * RADIUS, into, w[2], r == me)
 				if damage: var side := s.basis.inverse() * -n; s.hurt(side, into * [0.75, 0.75, 1.0, 0.7][w[2]] * (1.0 if r == me else 0.6))
 
@@ -928,6 +933,13 @@ func _contacts() -> void:
 			var b := _row[k]
 			if b.pit == Racer.TRACK and b.ghost <= 0.0: _meet(a, b)
 	for r in racers: if guide.touches(r): _meet(r, guide.car)
+
+## Is this one of the few karts that my own could touch in the next moment?
+func near(r: Racer) -> bool:
+	if me == null or phase != GREEN or r.pit != Racer.TRACK or r.finished or r.sim.pos.distance_squared_to(me.sim.pos) > 100.0: return false
+	var closer := 0; var d := r.sim.pos.distance_squared_to(me.sim.pos)
+	for o in racers: if o != me and o != r and o.who == Racer.REMOTE and o.sim.pos.distance_squared_to(me.sim.pos) < d: closer += 1
+	return closer < 3
 
 ## Two karts, and whether they touch. `b` can be the safety kart, which is heavier and gives way to nobody.
 func _meet(a: Racer, b: Racer) -> void:

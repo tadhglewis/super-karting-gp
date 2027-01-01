@@ -145,7 +145,7 @@ func cheat() -> void:
 	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(true); run(1.0); b.net.open(true); c.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c)); run(10.0)
 	var far := a.of("Ben"); c.race.me.penalty = 5; run(0.3); c.race.me.penalty = 0; run(0.5); check(a.of("Cat").penalty == 5, "a penalty can't be taken back"); c.race.me.penalty = 5; run(0.5); var d0 := far.done
 	b.race.me.done += 2 * b.race.track.length; run(0.5); check(far.done < d0 + 60.0, "two laps for free: nobody believes it"); b.race.me.finished = true; b.race.me.time = 20.0; run(0.3); check(not far.finished, "nor a finish out of nowhere"); b.race.me.finished = false; b.race.me.time = 0.0; b.race.me.done -= 2 * b.race.track.length; run(2.0)
-	c.link.send("hit", [a.net.run, a.of("Cat").slot, a.race.me.slot, 0, 90000, 90000, 0, 0], "Ada"); var v := a.race.me.sim.speed(); run(0.3); check(absf(a.race.me.sim.speed() - v) < 5.0, "a hit out of nowhere does nothing")
+	c.link.send("hit", [a.net.run, a.of("Cat").slot, a.race.me.slot, 0, 90000, 90000, 0, 0, 0], "Ada"); var v := a.race.me.sim.speed(); run(0.3); check(absf(a.race.me.sim.speed() - v) < 5.0, "a hit out of nowhere does nothing")
 	check(room.members.size() == 3, "nobody is thrown out for a moment's trouble"); b.drive = func(p: TestPlayer) -> void: p.race.me.sim.pos += p.race.me.sim.vel.normalized() * 1.1       # 66 m/s faster than a kart
 	run(12.0); check(not room.members.has("Ben"), "far too fast for long: thrown out")
 
