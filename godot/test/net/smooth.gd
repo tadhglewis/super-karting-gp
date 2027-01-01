@@ -16,9 +16,9 @@ func _go() -> void:
 	while room.time < until:
 		var p: TestPlayer = a if due[a] <= due[b] else b; room.step(maxf(due[p] - room.time, 0.0)); left[p] += took[p]
 		while left[p] >= dt:      # All the steps of one frame run at the same moment
-			left[p] -= dt; for r in p.race.racers: r.set_meta("was", r.sim.pos)
+			left[p] -= dt; for r in p.race.racers: r.set_meta("was", r.pose().origin)
 			p.step(dt)
-		if p == a: var two := [room.time]; for r: Racer in [a.of("Ben"), a.race.me]: two.append((r.get_meta("was", r.sim.pos) as Vector3).lerp(r.sim.pos, left[p] / dt)); seen.append_array([two])
+		if p == a: var two := [room.time]; for r: Racer in [a.of("Ben"), a.race.me]: two.append((r.get_meta("was", r.pose().origin) as Vector3).lerp(r.pose().origin, left[p] / dt)); seen.append_array([two])
 		n[p] += 1; took[p] = FRAMES[n[p] % FRAMES.size()] * dt * randf_range(0.9, 1.1); due[p] += took[p]
 	# How far each place is from a smooth curve through the ones around it
 	var off := [[], []]

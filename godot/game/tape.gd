@@ -88,8 +88,8 @@ static func _b(x: float) -> int: return clampi(roundi(x), 0, 255)
 static func _w(x: float) -> int: return clampi(roundi(x), -32767, 32767)
 
 func _write(b: PackedByteArray, o: int, r: Racer) -> void:
-	var s := r.sim; var q := s.basis.get_rotation_quaternion()
-	b.encode_float(o, s.pos.x); b.encode_float(o + 4, s.pos.y); b.encode_float(o + 8, s.pos.z)
+	var s := r.sim; var at_ := r.pose(); var q := at_.basis.get_rotation_quaternion()
+	b.encode_float(o, at_.origin.x); b.encode_float(o + 4, at_.origin.y); b.encode_float(o + 8, at_.origin.z)
 	b.encode_s16(o + 12, _w(q.x * 32767.0)); b.encode_s16(o + 14, _w(q.y * 32767.0)); b.encode_s16(o + 16, _w(q.z * 32767.0)); b.encode_s16(o + 18, _w(q.w * 32767.0))
 	b.encode_s16(o + 20, _w(s.angle * 1e4)); b.encode_s16(o + 22, _w(s.twist * 1e5)); b.encode_u8(o + 24, _b(s.throttle * 255.0)); b.encode_u8(o + 25, _b(s.brake * 255.0)); b.encode_u16(o + 26, clampi(int(s.rpm), 0, 65535)); b.encode_s16(o + 28, _w(s.axle * 50.0)); b.encode_s16(o + 30, _w(s.wheel_l * 50.0))
 	var under := 0; var burst := 0
@@ -109,7 +109,7 @@ func _where(k: Dictionary, f: int) -> Vector3:
 func put(k: Dictionary, t: float) -> bool:
 	var x := clampf(t * RATE, first, count - 1); var r: Racer = k.r
 	if x < k.first: return false
-	var f := mini(int(x), count - 1); var g := mini(f + 1, count - 1); var u := x - f; var s := r.sim; var p1 := _where(k, f); var p2 := _where(k, g)
+	r.aside = Vector3.ZERO; r.askew = 0.0; var f := mini(int(x), count - 1); var g := mini(f + 1, count - 1); var u := x - f; var s := r.sim; var p1 := _where(k, f); var p2 := _where(k, g)
 	var b: PackedByteArray = k.parts[f / PART - k.part]; var o := f % PART * SIZE; var c: PackedByteArray = k.parts[g / PART - k.part]; var n := g % PART * SIZE
 	if p1.distance_to(p2) > JUMP: u = 0.0; c = b; n = o; s.pos = p1; s.vel = Vector3.ZERO
 	else:

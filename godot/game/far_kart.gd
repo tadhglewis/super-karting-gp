@@ -9,6 +9,7 @@ const SLIDE := 9.0           ## How fast a wrong guess is put right, per second
 const SETTLE := 35.0         ## How fast the tyres stop a kart that was knocked round, per second. test/net/after.gd measures these three
 const HOLD := 23.0           ## The most the tyres can pull it sideways, m/s²
 const GRIP := 5.0            ## How fast a kart that slides goes where its nose points again, per second
+const EASE := 18.0           ## How quickly the picture follows, per second. With less, a hit looks soft. With more, every correction is a jolt. test/net/look.gd measures it
 const TOP := 50.0            ## m/s. Nobody is this fast, even downhill in the tow
 var r: Racer
 var track: Track
@@ -175,6 +176,28 @@ func _hear(n: Array, now: float, then: float, race: Race) -> void:
 	if own and race.phase == Race.GREEN: r.finished = false; r.penalty = int(k[17])      # What the computer did meanwhile isn't theirs: they drove on themselves
 	own = []
 	if int(k[18]) > 0 and not r.finished: r.finished = true; r.time = k[18] / 1000.0; if race.closing < 0.0: race.closing = race.patience()
+
+## Where it's drawn. What we hear comes late, so each word puts right where the kart is, how fast it goes and how it's turned, and in a fight that's a jolt every time. A real kart is too heavy for that.
+## So the picture follows on a spring, and it's never drawn inside another kart. Touching still goes by where the kart is.
+func draw(delta: float, race: Race) -> void:
+	var s := r.sim; var yaw := s.basis.get_euler().y
+	if k.is_empty() or _alone or r.pit != Racer.TRACK or _seen == Vector3.INF or _seen.distance_squared_to(s.pos) > 9.0: _seen = s.pos; _seen_vel = s.vel; _seen_yaw = yaw; _seen_spin = s.spin.y; r.aside = Vector3.ZERO; r.askew = 0.0; return
+	_seen += _seen_vel * delta; var pull := ((s.pos - _seen) * EASE + (s.vel - _seen_vel) * 2.0) * EASE * delta; _seen_vel += pull; _seen += pull * delta; _seen.y = s.pos.y; _seen_vel.y = 0.0
+	_seen_yaw += _seen_spin * delta; var twist := (angle_difference(_seen_yaw, yaw) * EASE + (s.spin.y - _seen_spin) * 2.0) * EASE * delta; _seen_spin += twist; _seen_yaw += twist * delta; r.askew = angle_difference(yaw, _seen_yaw)
+	var back := Basis(Vector3.UP, r.askew) * s.basis.z
+	if r.ghost <= 0.0: for o in race.racers:
+		if o == r or o.ghost > 0.0 or o.pit != Racer.TRACK or o.sim.pos.distance_squared_to(_seen) > 9.0: continue
+		var deep := 0.0; var way := Vector3.ZERO; var there := o.sim.pos + o.aside; var theirs := Basis(Vector3.UP, o.askew) * o.sim.basis.z
+		for a: float in Race.CIRCLES: for b: float in Race.CIRCLES:
+			var d := _seen + back * a - there - theirs * b; d.y = 0.0; var l := d.length()
+			if l > 0.001 and Race.RADIUS * 2.0 - l > deep: deep = Race.RADIUS * 2.0 - l; way = d / l
+		if deep > 0.0: _seen += way * deep; var into := (o.sim.vel - _seen_vel).dot(way); if into > 0.0: _seen_vel += way * into
+	var hit := _wall(_seen, back, s.pos); if hit: _seen += hit[0]
+	r.aside = _seen - s.pos
+var _seen := Vector3.INF
+var _seen_vel := Vector3.ZERO
+var _seen_yaw := 0.0
+var _seen_spin := 0.0
 
 ## What others see and hear of it: the wheel, the pedals, the engine, the tyres.
 func _dress(delta: float) -> void:

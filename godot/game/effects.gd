@@ -90,7 +90,7 @@ func update(full: float, racers: Array[Racer], eye: Vector3) -> void:
 		if water > 0.06 and v > 5.0 and away < 75.0: _spray(s, v, water, away, delta)
 		var side_slip := absf(s.vel.dot(s.basis.x)) / maxf(v, 3.0) / 0.115 if r.who == Racer.REMOTE else 0.0
 		for i in 4:
-			var half := (s.width_f if i < 2 else s.width_r) * 0.5; var at := s.pos + s.basis.x * (-half if i % 2 == 0 else half) - s.basis.z * (KartSim.A if i < 2 else -KartSim.B); at.y = track.land(at.x, at.z) + 0.006
+			var half := (s.width_f if i < 2 else s.width_r) * 0.5; var at := s.pos + r.aside + s.basis.x * (-half if i % 2 == 0 else half) - s.basis.z * (KartSim.A if i < 2 else -KartSim.B); at.y = track.land(at.x, at.z) + 0.006
 			var hard := s.ground[i] in [Track.ASPHALT, Track.KERB, Track.PAVED]; var weight := s.load[i]; var slip := s.slip[i]
 			if r.who == Racer.REMOTE: weight = 420.0; slip = side_slip
 			# The outside front one washes out before it slides: steering a lot at speed scrubs it

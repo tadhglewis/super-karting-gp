@@ -14,6 +14,8 @@ var livery := 0
 var style := 0
 var sim: KartSim
 var view: KartView
+var aside := Vector3.ZERO   ## How far from `sim` it is drawn, and how much it's turned from that. Only for karts driven elsewhere, see FarKart.draw
+var askew := 0.0
 var ai: AiDriver
 var slot := 0
 # How far
@@ -110,6 +112,9 @@ var cover := 0.0         ## The one move it may make to defend, in metres off th
 var cover_for := 0.0
 var passes := 0          ## Karts I went past
 var slip_time := 0.0
+
+## Where it's drawn.
+func pose() -> Transform3D: return Transform3D(Basis(Vector3.UP, askew) * sim.basis, sim.pos + aside)
 
 ## The step it is at in the box, and the seconds into it. After the last one: their number. `ahead`: so much after the last step of the race.
 func step_now(ahead := 0.0) -> Vector2:

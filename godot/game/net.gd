@@ -262,7 +262,7 @@ func _regrid(grid: Array) -> void:
 
 ## This device drives a kart from where it is now.
 func _drive_for(r: Racer, was: String) -> void:
-	_far.erase(r)
+	_far.erase(r); r.aside = Vector3.ZERO; r.askew = 0.0
 	for p: Dictionary in here(): if p.id == was and p.get("w") is Array: _put_wear(r.sim, p.w)
 	r.half = true; race.give_to_computer(r)
 
@@ -446,6 +446,10 @@ func tick(delta: float) -> void:
 		var a := {}; for i in race.racers.size(): if race.racers[i].who == Racer.COMPUTER: a[str(i)] = pack(race.racers[i], t)
 		mine.ai = a
 	dl.set_mine(mine); _tell_hits()
+
+## Runs just after the race moved on by a step: where the karts of others are drawn.
+func draw(delta: float) -> void:
+	for r: Racer in _far: if r.who == Racer.REMOTE: _far[r].draw(delta, race)
 
 # --- touching
 

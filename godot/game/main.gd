@@ -593,7 +593,7 @@ func _begin(late: bool) -> void:
 
 func _physics_process(delta: float) -> void:
 	if state not in ["race", "result"] and not (state == "paused" and net.on): return
-	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos))
+	for r in race.racers: r.set_meta("was", r.pose())
 	if race.guide.car: race.guide.car.set_meta("was", Transform3D(race.guide.car.sim.basis, race.guide.car.sim.pos))
 	if net.on:
 		net.tick(delta)
@@ -605,7 +605,8 @@ func _physics_process(delta: float) -> void:
 	var me := race.me
 	if me.ai == null and state == "race": controls.read(delta, me.sim)
 	elif me.ai == null and state == "paused": me.sim.throttle = 0.0; me.sim.brake = 0.4; me.sim.steer = 0.0
-	race.step(delta); replay.take(delta); if race.me: ghost.note(race.me, race.time)
+	race.step(delta); if net.on: net.draw(delta)
+	replay.take(delta); if race.me: ghost.note(race.me, race.time)
 	if _learn < 6 and not me.finished and state == "race" and Engine.get_physics_frames() % 12 == 0 and hud.note_for < 0.4: _teach()
 	if me.finished and not race.session and not _done_once and me.sim.speed() > 0.0 and state == "race": _done_once = true; opt.races += 1; opt.wins += int(me.place == 1 and not race.practice); opt.last = me.place; save(); season.score(race)
 	if race.phase == Race.GREEN and not me.finished and not race.timed():
@@ -635,7 +636,7 @@ func _process(delta: float) -> void:
 	hud.set_process(moving)      # Its messages wait too
 	if moving:
 		for r in race.racers:
-			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
+			var is_ := r.pose(); var was: Transform3D = r.get_meta("was", is_); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(is_.basis.get_rotation_quaternion(), f)), was.origin.lerp(is_.origin, f))
 		race.guide.show(delta, f, cam.position); _crowd_sees(); world.air.update(delta, cam)
 		boxes.update(delta, cam.position); _camera(delta); ghost.update(race.time - me.lap_from - (1.0 - f) / 60.0, me.done - (me.lap - 1) * track.length, race.practice and me.lap > 0 and me.pit == Racer.TRACK, me.sim.pos, cam.position, delta); effects.update(delta, race.racers, cam.position); backfire.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
 		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.revs()); me.view.show_gear(me.sim); me.view.show_speed(me.sim.speed() * 3.6, maxi(me.lap, 1), delta)
