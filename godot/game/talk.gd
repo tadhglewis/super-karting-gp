@@ -91,7 +91,7 @@ func _init() -> void:
 
 ## A new race: nobody remembers the last one, but no joke comes twice because of that.
 func begin(r: Race) -> void:
-	race = r; quiet(); _at.clear(); _n.clear(); _duels.clear(); _near.clear(); _called.clear(); _tipped.clear(); _won.clear(); _gaps.clear(); _follows = null; _chaser = null; _follow_for = 0.0; _chase_for = 0.0; _gap_lap = 0; _phase = -1; _started = false; _to_pits = INF; _want_pit = ""; _missed_in = 0.0; _mine = false; _wrong = 0.0; _small = now + randf_range(25.0, 45.0)
+	race = r; quiet(); _at.clear(); _n.clear(); _duels.clear(); _near.clear(); _called.clear(); _tipped.clear(); _won.clear(); _gaps.clear(); _follows = null; _chaser = null; _follow_for = 0.0; _chase_for = 0.0; _gap_lap = 0; _phase = -1; _started = false; _to_pits = INF; _want_pit = ""; _missed_in = 0.0; _mine = false; _wrong = 0.0; _mowing = 0.0; _small = now + randf_range(25.0, 45.0)
 	_began = r.me.slot + 1 if r and r.me else 0
 
 func quiet() -> void:
@@ -334,12 +334,14 @@ func watch(delta: float) -> void:
 		_small = now + randf_range(1.0, 2.0)
 		if race.time > 20.0 and race.laps - me.lap >= 1 and not race.guide.on and now - _silent > HUSH and _alone() and _easy() and _need(me) == "" and not me.sim.hot(): _small = now + randf_range(28.0, 50.0); say("crowd" if randf() < 0.35 and me.place <= 3 else "chat")
 
-## Facing the wrong way, or a wheel in the grass.
+## Facing the wrong way, or mowing the lawn: three wheels or more in the grass, and for a while. Two are only past a kerb.
+var _mowing := 0.0
 func _ways(me: Racer) -> void:
 	var back := me.pit == Racer.TRACK and me.sim.forward().dot(race.track.heads[me.sim.at]) < -0.4; _wrong = _wrong + 0.1 if back else 0.0
 	if _wrong > 1.3: say("wrong_way", func() -> bool: return _wrong > 0.0)
 	var off := 0; for g: int in me.sim.ground: off += int(g not in [Track.ASPHALT, Track.KERB, Track.PAVED])
-	if off >= 2 and me.sim.speed() > 8.0 and me.pit == Racer.TRACK and not me.spun: say("lawn")
+	_mowing = _mowing + 0.1 if off >= 3 and me.sim.speed() > 8.0 and me.pit == Racer.TRACK and not me.spun else 0.0
+	if _mowing > 0.35: say("lawn")
 
 ## The karts right around me. Only who comes up from behind is called out: the others you see.
 func _beside(me: Racer) -> void:

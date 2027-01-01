@@ -313,15 +313,15 @@ func _where(r: Racer) -> void:
 		var line := time - clampf((r.done - (now - 1) * track.length) / maxf(r.sim.speed(), 1.0), 0.0, 1.0 / 60.0)      # When it crossed the line, which is somewhere between this step and the last
 		var half := r.half; r.half = false
 		if r.lap > 0 and not half:
-			var t := line - r.lap_from; r.last_lap = t; r.last_foul = r.foul
+			var t := line - r.lap_from; r.last_lap = t; r.last_foul = r.foul; r.last_why = r.foul_why
 			if (r.best_lap == 0.0 or t < r.best_lap) and not (timed() and r.foul): r.best_lap = t
-		r.foul = false; r.lap = now; r.lap_from = line
+		r.foul = false; r.foul_why = ""; r.lap = now; r.lap_from = line
 		if r.lap > 1 and not half:
-			if record == 0.0 or r.last_lap < record: record = r.last_lap; fastest = r
+			if (record == 0.0 or r.last_lap < record) and not (timed() and r.last_foul): record = r.last_lap; fastest = r
 			lap_done.emit(r)
 		if session and time >= until: _stop(r)
 		elif not timed() and r.lap > laps: _finish(r)
-		elif session and r == me and r.lap > 1 and not half and fastest == me: said.emit("fastest", {})
+		elif session and r == me and r.lap > 1 and not half and fastest == me and not r.last_foul: said.emit("fastest", {})
 		elif r == me and r.lap > 1 and not timed():
 			var left := laps - r.lap + 1
 			if left == 1: said.emit("last_lap", {})
@@ -387,9 +387,16 @@ func _fine(r: Racer, seconds: int, why: String) -> void:
 	r.penalty += seconds
 	if r == me: said.emit("penalty", {why = why, n = seconds})
 
+## All four, and the whole of each tyre: one that is still on the edge, with the rest on the kerb, is on the track.
 func _wheels_out(r: Racer) -> bool:
-	var s := r.sim; var side := absf(s.basis.x.dot(track.lefts[s.at])) * 0.5 + absf(s.basis.z.dot(track.lefts[s.at])) * 0.5
-	return r.lat - side > track.half_l[s.at] or r.lat + side < -track.half_r[s.at]
+	var s := r.sim; var x := absf(s.basis.x.dot(track.lefts[s.at])); var z := -s.basis.z.dot(track.lefts[s.at]); var f := x * s.width_f * 0.5 + TYRE; var b := x * s.width_r * 0.5 + TYRE
+	return r.lat + minf(z * KartSim.A - f, -z * KartSim.B - b) > track.half_l[s.at] or r.lat + maxf(z * KartSim.A + f, -z * KartSim.B + b) < -track.half_r[s.at]
+const TYRE := 0.07      ## Half as wide as a tyre
+
+## This lap can't be a best one any more.
+func spoil(r: Racer, why: String) -> void:
+	if not r.foul: r.foul_why = why
+	r.foul = true
 
 func _rules(r: Racer, delta: float) -> void:
 	if r.pit != Racer.TRACK or r.finished: return
@@ -399,7 +406,7 @@ func _rules(r: Racer, delta: float) -> void:
 		r.off_for += delta
 		# Only counts when it did not cost any time: losing speed on the grass is punishment enough
 		if r.off_for > 0.35 and not r.off_counted and v > track.pace(gears)[r.sim.at] * 0.82 and v > r.off_speed * 0.85 and v > 9.0 and pits.away(r.sim.pos, pits.near(r.sim.pos)) > 3.0:
-			r.off_counted = true; r.foul = true
+			r.off_counted = true; spoil(r, "limits")
 			if r == me and timed(): said.emit("foul", {})
 			if r == me and not timed():
 				r.strikes += 1
@@ -454,7 +461,7 @@ func _tyre_talk(r: Racer) -> void:
 ## Two marshals lift the kart back on the track, facing the right way.
 func rescue(r: Racer, why := "rescue") -> void:
 	if r.pit != Racer.TRACK: return
-	r.foul = true; var s := r.sim; var i := int(r.s / track.step) % track.half_l.size(); var lat := clampf(r.lat, -track.half_r[i] + 0.8, track.half_l[i] - 0.8); r.astray = 0.0; s.reset(track.place(r.s, lat), track.heading(r.s)); r.stuck = 0.0; r.ghost = 2.5; r.spun = false; r.off_for = 0.0
+	spoil(r, why); var s := r.sim; var i := int(r.s / track.step) % track.half_l.size(); var lat := clampf(r.lat, -track.half_r[i] + 0.8, track.half_l[i] - 0.8); r.astray = 0.0; s.reset(track.place(r.s, lat), track.heading(r.s)); r.stuck = 0.0; r.ghost = 2.5; r.spun = false; r.off_for = 0.0
 	if r.ai: r.ai.offset = lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 	if r == me: said.emit(why, {})
 
@@ -565,7 +572,7 @@ func _pits(r: Racer, delta: float) -> void:
 
 ## Into the lane: from here the kart steers itself.
 func _enter(r: Racer, near: int, box: int, delta: float) -> void:
-	r.foul = true; r.feet = Vector2(r.sim.throttle, r.sim.brake); r.pit = Racer.LANE; r.pit_from = _frame; r.pit_i = near; r.pit_out = false; r.served = false; r.in_pits = 0.0; r.box = box; _way_to_box(r); _roll(r, delta); _came_in(r)
+	spoil(r, "pits"); r.feet = Vector2(r.sim.throttle, r.sim.brake); r.pit = Racer.LANE; r.pit_from = _frame; r.pit_i = near; r.pit_out = false; r.served = false; r.in_pits = 0.0; r.box = box; _way_to_box(r); _roll(r, delta); _came_in(r)
 
 ## Its own box when that is free. With more karts than boxes: the first free one on the way, or else the one with the fewest karts on their way to it. The boxes of players come last.
 func _pick_box(r: Racer, near: int) -> int:

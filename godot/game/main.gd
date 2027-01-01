@@ -800,8 +800,8 @@ func _cool(k: String, secs: float) -> bool:
 
 func _lap(r: Racer) -> void:
 	if r != race.me: return
-	var l := ghost.finished(r); var mine := ghost.best(); var clean: bool = r.off_for == 0.0 and not r.last_foul and race.weather.dry()
-	if not clean and race.timed(): hud.tell(Hud.clock(r.last_lap), "This one doesn't count", 1, 3.4); return
+	var l := ghost.finished(r); var mine := ghost.best(); var clean: bool = not r.last_foul and race.weather.dry()
+	if r.last_foul and race.timed(): hud.tell(Hud.clock(r.last_lap), "Doesn't count. " + {limits = "You went off the track", pits = "You were in the pits"}.get(r.last_why, "You were put back on the track"), 1, 3.4); return
 	var better: bool = clean and l and (mine == null or l.time < mine.time)
 	if better:
 		ghost.keep(l); opt.best = l.time; save()
@@ -824,7 +824,7 @@ func _heard(what: String, more: Dictionary) -> void:
 		"limits": hud.tell("TRACK LIMITS", "Warning %d of 3" % n, 1)
 		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1)
 		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", safety = "You hit the safety kart", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5)
-		"pit_in": hud.tell("PIT LANE", "It steers itself. " + Hud.plan_words(race.me), 0, 4.5)
+		"pit_in": hud.tell("PIT LANE", "It steers itself. " + ("This lap won't count" if race.timed() else Hud.plan_words(race.me)), 0, 4.5)
 		"pit_step":
 			if more.what in ["repair", "fuel"]: sound.shot("click", 0.7, 0.8)
 		"pit_go":
@@ -832,7 +832,8 @@ func _heard(what: String, more: Dictionary) -> void:
 			var all := me.fresh.size(); var hits := me.hits(); hud.tell("%.1f SECONDS" % me.service, "All done" if all == 0 else (("%d of %d in the green" % [hits, all] if all > 1 else ("Right in the green" if hits else "You missed the green")) + (", %.1f s saved" % me.saved if hits else "")), 2 if hits == all else 0, 4.0)
 		"pit_out": var me := race.me; hud.tell("ALL YOURS", "You steer again" if race.practice or race.session or race.phase != Race.GREEN else ("P%d. " % me.place + ("You are in the lead" if me.place == 1 else "%s is %.1f s ahead" % [race.order[me.place - 2].name, _gap(race.order[me.place - 2], me)])), 0, 3.6)
 		"foul": hud.tell("OFF THE TRACK", "This lap won't count", 1, 2.6)
-		"cut": hud.tell("NOT THAT WAY", "Back to where you left the track", 1, 3.0)
+		"cut": hud.tell("NOT THAT WAY", "This lap won't count" if race.timed() else "Back to where you left the track", 1, 3.0)
+		"rescue": if race.timed(): hud.tell("BACK ON THE TRACK", "This lap won't count", 1, 3.0)
 		"no_stop": hud.tell("+%d SECONDS" % n, "You never made your pit stop", 1, 5.0)
 		"orange": hud.tell("YOUR KART IS BROKEN", "Follow the blue signs to the pits", 1, 6.0)
 		"tyre_hot": hud.tell("YOUR TYRES ARE HOT", "Ease off until they cool. Pushing keeps them hot", 0, 4.0)
