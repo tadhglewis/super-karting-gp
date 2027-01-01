@@ -89,12 +89,3 @@ def pop(seed,secs,low,sharp,tail):
     return np.tanh(y*1.3)*np.minimum(1,(secs-t)*60)
 for i in (1,2,3): save(f'pop{i}',pop(20+i,.32,.35,420,.35),.85)
 save('pop_big',pop(31,.60,1.5,240,1.1),.95)
-# Rain on a helmet and on the road: a hiss far away and thousands of single drops, some of them close. And tyres that throw water: a wide hiss that tears
-W=np.random.default_rng(77)
-def wash(n,shape):
-    f=np.fft.rfftfreq(n,1/SR); s=shape(np.maximum(f,1))*np.exp(2j*np.pi*W.random(len(f))); s[0]=0; x=np.fft.irfft(s,n); return x/np.std(x)
-n=int(SR*3.0); x=wash(n,lambda f:np.exp(-((np.log(f/3800))/1.0)**2)+.12/(1+(f/300)**2))*.30
-for i in range(2600):
-    near=W.random()**6; u=np.arange(int(SR*W.uniform(.002,.012)))/SR; f_=np.exp(W.uniform(np.log(900),np.log(7000))); p=int(W.random()*n); x[(p+np.arange(len(u)))%n]+=(.15+1.9*near)*np.exp(-u*W.uniform(300,1100))*np.sin(2*np.pi*f_*u+W.random()*6)
-save('rain',np.tanh(x*.7),.7)
-n=int(SR*1.5); g=wash(n,lambda f:(f<45)*(f>2)*1.); save('spray',wash(n,lambda f:np.exp(-((np.log(f/2600))/.85)**2)+.25*np.exp(-((np.log(f/420))/.6)**2))*(1+.35*np.clip(g,-2,2)),.8)

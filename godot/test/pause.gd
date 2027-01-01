@@ -11,10 +11,11 @@ func _go() -> void:
 	var s: Sound = main.sound; var v := s._voice; var told: Array[String] = []; s.speaking.connect(func(t: String, _secs: float) -> void: if t: told.append(t))
 	s.quiet(); s.say("rescue"); s.say("pit_out"); while not v.playing: await process_frame
 	await real(0.4); check(v.get_playback_position() > 0.0 and told.size() == 1, "race control speaks, and a line waits"); main.hud.tell("NOT THAT WAY", "", 1, 3.0)
-	main._pressed("pause"); await real(0.2); var at := v.get_playback_position(); var left: float = main.hud.said_for; await real(5.0)
+	main._pressed("pause"); await real(0.2); var at := v.get_playback_position(); var drops: float = main.world.air._clock; var left: float = main.hud.said_for; await real(5.0)
+	check(is_equal_approx(main.world.air._clock, drops) and drops > 0.0, "rain stands still in the air"); check(s._loops.values().all(func(p: AudioStreamPlayer) -> bool: return not p.playing), "and nobody hears it, or anything else")
 	check(main.state == "paused" and is_equal_approx(v.get_playback_position(), at), "it is still while the race is"); check(told.size() == 1, "and so is the line that waits")
 	check(is_equal_approx(main.hud.said_for, left) and main.hud.note_for > 2.0, "the messages wait too")
-	main._resume(); await real(0.4); check(v.playing and v.get_playback_position() > at, "it goes on where it was")
+	main._resume(); await real(0.4); check(v.playing and v.get_playback_position() > at, "it goes on where it was"); check(main.world.air._clock > drops and s._loops.rain.playing, "and so does the rain")
 	var until := Time.get_ticks_msec() + 8000
 	while told.size() < 2 and Time.get_ticks_msec() < until: await process_frame
 	check(told.size() >= 2, "and then comes the line that waited")

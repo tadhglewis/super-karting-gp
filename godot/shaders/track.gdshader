@@ -89,7 +89,10 @@ void fragment() {
 		float damp = smoothstep(0.0, 0.16, water + (low - 0.5) * 0.10 * step(0.004, water)); float film = smoothstep(0.12, 0.75, water + (low - 0.45) * 0.35); float pool = puddle(w, water, low) * mix(1.0, 0.55, on_line * (1.0 - sky_wet.x));
 		ALBEDO *= mix(1.0, 0.46, damp) * mix(1.0, 0.72, pool); ROUGHNESS = mix(mix(ROUGHNESS, 0.50 - 0.22 * film, damp), 0.045, pool); SPECULAR = mix(SPECULAR, mix(0.24, 0.35, pool), max(damp, pool)); AO = mix(AO, 1.0, 0.4 * pool);
 		float still = max(film * 0.72, pool); NORMAL_MAP_DEPTH *= 1.0 - 0.94 * still;
-		if (sky_wet.z > 0.02 && d < 22.0) { vec2 r = (rings(p * 5.0, 0.0) + rings(p.yx * 7.3 + 3.1, 9.0).yx) * smoothstep(22.0, 7.0, d) * smoothstep(0.15, 0.6, max(film, pool)); NORMAL_MAP = vec3(mix(NORMAL_MAP.rg, vec2(0.5), still) + r * 0.32, 1.0); NORMAL_MAP_DEPTH = max(NORMAL_MAP_DEPTH, 0.55 * still); }
+		if (sky_wet.z > 0.02 && d < 22.0) {
+			vec3 r1 = rings(p * 5.0, 0.0, fwidth(p.x * 5.0) + fwidth(p.y * 5.0)); vec3 r2 = rings(p.yx * 7.3 + 3.1, 9.0, fwidth(p.x * 7.3) + fwidth(p.y * 7.3)); vec2 r = (r1.xy + r2.yx) * smoothstep(22.0, 7.0, d) * smoothstep(0.15, 0.6, max(film, pool)); NORMAL_MAP = vec3(mix(NORMAL_MAP.rg, vec2(0.5), still) + r * 0.32, 1.0); NORMAL_MAP_DEPTH = max(NORMAL_MAP_DEPTH, 0.55 * still);
+			EMISSION += daylight * (r1.z + r2.z) * smoothstep(22.0, 9.0, d) * smoothstep(0.0, 0.3, water) * 0.60;
+		}
 		if (sky_day.y > 0.5) {      // Floodlights draw long streaks on a wet road
 			vec3 to = (w - CAMERA_POSITION_WORLD) / d; vec3 n = normalize(vec3((tiny.r - 0.5) * 0.10 + (fine.g - 0.5) * 0.05, 1.0, (tiny.b - 0.5) * 0.10 + (fine.r - 0.5) * 0.05) * vec3(1.0 - 0.7 * pool, 1.0, 1.0 - 0.7 * pool)); vec3 back = reflect(to, n); float shine = 0.0; float edge_ = pow(1.0 - clamp(-to.y, 0.0, 1.0), 4.0);
 			for (int i = 0; i < 12; i++) { vec3 l = heads[i].xyz - w; float far_ = length(l); l /= far_; vec2 flat_ = normalize(l.xz); vec2 off = back.xz - flat_ * dot(back.xz, flat_); float up_ = back.y - l.y; float ahead = step(0.0, dot(back.xz, flat_)); shine += heads[i].w * ahead * exp(-dot(off, off) * mix(900.0, 3500.0, pool)) * exp(-up_ * up_ * mix(9.0, 90.0, pool)) / (1.0 + far_ * far_ * 0.0008); }
