@@ -71,7 +71,7 @@ var missing := false      ## Someone just lost their connection, and may have fi
 var help := 0.6
 var shake_view := 0.0
 var free_run := false
-var touched := Callable()  ## A kart of ours touched one that is driven elsewhere: ours, theirs, the impulse theirs got, where, and how far it is pushed
+var touched := Callable()  ## A kart of ours touched one that is driven elsewhere: ours, theirs, the impulse theirs got, where, and how far it is pushed. It says how much of that counts
 var _grid := {}
 var _lamps := 0
 var _flag_clock := 0.0
@@ -951,7 +951,7 @@ func _meet(a: Racer, b: Racer) -> void:
 	if car: guide.struck(a, into, n)
 	if not fa: a.sim.vel -= j / a.sim.mass(); a.sim.spin.y -= ra.cross(j).y / 26.0
 	if not fb: b.sim.vel += j / (b.sim.mass() * heavy); b.sim.spin.y += rb.cross(j).y / (26.0 * heavy)
-	if fa != fb and not car and touched.is_valid(): touched.call(b if fa else a, a if fa else b, -j if fa else j, at, n * deep * (-share if fa else share))
+	if fa != fb and not car and touched.is_valid(): var counts: float = touched.call(b if fa else a, a if fa else b, -j if fa else j, at, n * deep * (-share if fa else share)); into *= counts; j *= counts
 	if a == me or b == me: _contacts_felt += j.length() / me.sim.mass()
 	if into > 0.7:
 		hit.emit(at, into, 4, a == me or b == me)

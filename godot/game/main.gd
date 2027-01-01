@@ -830,7 +830,7 @@ func _heard(what: String, more: Dictionary) -> void:
 		"fuel": hud.tell("FUEL IS LOW", "Fill up in the pits. Follow the blue signs", 1, 5.0)
 		"must_stop": hud.tell("PIT STOP STILL TO DO", "%d laps left. Follow the blue signs" % n, 0, 5.0); sound.say("must_stop")
 		"spin": if _cool("spin", 9.0): sound.say("spin")
-		"bumped": if _cool("bumped", 20.0): sound.say("bumped")
+		"bumped": var late := Time.get_ticks_msec() + 1200; if _cool("bumped", 20.0): sound.say("bumped", false, func() -> bool: return Time.get_ticks_msec() < late)      # Not about a hit that is long over
 		"safety": hud.tell("SAFETY KART", "Line up behind it. Nobody passes", 0, 4.5); sound.say("safety", true); sound.shot("beep", 0.5, 0.7)
 		"safety_last": sound.say("safety_last", true)
 		"safety_green": hud.big = "GREEN!"; hud.big_for = 1.1; hud.note_for = 0.0; sound.say("safety_green", true); sound.shot("beep", 0.7, 1.3)

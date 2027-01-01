@@ -17,7 +17,9 @@ var t := 0.0                 ## When it was there, on the clock everyone shares
 var heard := 0.0             ## When we last heard something new
 var trip := 60.0             ## How long word takes, in ms
 var lies := 0
-var felt: Array = []         ## What karts of ours got from this one lately: [time, racer, impulse]
+var felt: Array = []         ## What karts of ours got from this one lately, and it hasn't told us about: [time, racer, impulse]
+var given: Array = []        ## The other way round: what it told us about and we took, but haven't seen ourselves
+var walls := {}              ## The race's
 var _pos := Vector3.ZERO
 var _turn := Basis.IDENTITY
 var _vel := Vector3.ZERO
@@ -86,7 +88,22 @@ func _guess(now: float) -> Array:
 		if speed > 0.1:
 			var slide := v.signed_angle_to(nose.rotated(Vector3.UP, yaw), Vector3.UP); if absf(slide) > PI * 0.5: slide = 0.0
 			var way := clampf(ask + slide * GRIP, -most, most); var to := clampf(speed + _pull * h, 0.0, TOP); v = v.rotated(Vector3.UP, way * h * 0.5) * (to / speed); p += v * h; v = v.rotated(Vector3.UP, way * h * 0.5); speed = to
+			if walls and r.pit == Racer.TRACK:
+				var back := Basis(Vector3.UP, yaw) * _turn.z; var hit := _wall(p, back, p - v * h)
+				if hit: p += hit[0]; var into := -v.dot(hit[1]); if into > 0.0: v += hit[1] * into * 1.2; v *= 0.9; speed = v.length()
 	p.y = track.land(p.x, p.z) + h0; return [p, Basis(Vector3.UP, yaw) * _turn, v, w]
+
+## How far a kart at `p` has to move to be out of a wall, and which way that is. `good` is a place on the right side of it, so that it never comes out behind.
+func _wall(p: Vector3, back: Vector3, good: Vector3) -> Array:
+	var list: Variant = walls.get(Vector2i(floori(p.x / 6.0), floori(p.z / 6.0))); if list == null or p.y - track.land(p.x, p.z) > 1.1: return []
+	var most := 0.0; var way := Vector2.ZERO; var g := Vector2(good.x, good.z)
+	for w: Array in list:
+		var a: Vector2 = w[0]; var b: Vector2 = w[1]; var along := b - a; var long := along.length_squared(); if long < 0.0001: continue
+		var n := along.orthogonal().normalized(); if (g - a).dot(n) < 0.0: n = -n
+		for c: float in Race.CIRCLES:
+			var q := Vector2(p.x + back.x * c, p.z + back.z * c); var u := (q - a).dot(along) / long; if u < 0.0 or u > 1.0: continue
+			var deep: float = Race.RADIUS + w[3] - (q - a).dot(n); if deep > most and deep < 6.0: most = deep; way = n
+	return [Vector3(way.x, 0, way.y) * most, Vector3(way.x, 0, way.y)] if most > 0.0 else []
 
 ## Where the last we heard would have led, at another moment.
 func _guess_at(when: float) -> Array: return _guess(maxf(when, t))
@@ -101,6 +118,21 @@ func _forget_felt(without: Vector3) -> void:
 func place_at(when: float) -> Vector3: return r.sim.pos - r.sim.vel * ((heard_at - when) / 1000.0)
 var heard_at := 0.0          ## The time of the last step
 
+## Takes off `list` what is the same push as `j`, and gives back what is left of `j`.
+static func _match(list: Array, mine: Racer, j: Vector3, when: float) -> Vector3:
+	var size := j.length(); if size < 0.01: return Vector3.ZERO
+	var way := j / size
+	for q: Array in list:
+		if q[1] != mine or absf(q[0] - when) > Net.SAME: continue
+		var there: float = (q[2] as Vector3).dot(way); if there <= 0.0: continue
+		var both := minf(there, size); q[2] = (q[2] as Vector3) * (1.0 - both / there); size -= both
+		if size <= 0.01: return Vector3.ZERO
+	return way * size
+
+func not_felt(mine: Racer, j: Vector3, when: float) -> Vector3: return _match(felt, mine, j, when)
+## How much of this touch it told us before we saw it, from 0 to 1.
+func had_already(mine: Racer, j: Vector3, now: float) -> float: return 1.0 - _match(given, mine, j, now).length() / maxf(j.length(), 0.01) if given else 0.0
+
 ## We just touched it. It can't have told us yet, so its picture moves at once.
 func nudge(now: float, j: Vector3, arm: Vector3, push: Vector3) -> void:
 	var dv := j / r.sim.mass(); var dw := clampf(arm.cross(j).y / 26.0, -3.0, 3.0); dv.y = 0.0; r.sim.vel += dv; r.sim.spin.y += dw; _err += push
@@ -111,7 +143,7 @@ func may_claim(now: float) -> bool:
 	_claims = _claims.filter(func(x: float) -> bool: return now - x < 1000.0); _claims.append(now); return _claims.size() <= 24
 
 func step(n: Array, now: float, delta: float, race: Race) -> void:
-	heard_at = now; felt = felt.filter(func(q: Array) -> bool: return now - q[0] < 900.0)
+	heard_at = now; walls = race._grid; felt = felt.filter(func(q: Array) -> bool: return now - q[0] < 900.0); given = given.filter(func(q: Array) -> bool: return now - q[0] < Net.SAME)
 	var s := r.sim
 	if n.size() == SIZE and (k.is_empty() or n[0] != k[0]):
 		if believe(n, now, race): _hear(n, now, now + delta * 1000.0, race)
@@ -120,7 +152,9 @@ func step(n: Array, now: float, delta: float, race: Race) -> void:
 	if age(now) > FAR and race.phase == Race.GREEN and r.pit == Racer.TRACK and (r.who == Racer.REMOTE): _by_itself(delta, race); return
 	# After this step, like our own karts
 	var g := _guess(now + delta * 1000.0); _err *= exp(-delta * SLIDE); _err_turn = _err_turn.slerp(Quaternion.IDENTITY, 1.0 - exp(-delta * SLIDE))
-	s.pos = g[0] + _err; s.basis = (Basis(_err_turn) * (g[1] as Basis)).orthonormalized(); s.vel = g[2]; s.spin = Vector3(0, g[3], 0); _dress(delta)
+	s.pos = g[0] + _err; s.basis = (Basis(_err_turn) * (g[1] as Basis)).orthonormalized(); s.vel = g[2]; s.spin = Vector3(0, g[3], 0)
+	if r.pit == Racer.TRACK: var hit := _wall(s.pos, s.basis.z, g[0]); if hit: s.pos += hit[0]
+	_dress(delta)
 	r.done = k[16] / 10.0 + s.vel.length() * minf(age(now), FAR); r.lap = maxi(floori(r.done / track.length) + 1, 0)
 	if _err.length() > 1.2 or int(k[23]) & 2: r.ghost = maxf(r.ghost, 0.05)
 var _doubted: Variant = null

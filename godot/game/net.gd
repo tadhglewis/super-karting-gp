@@ -28,6 +28,7 @@ const IDLE := 12.0                   ## Seconds without touching anything until 
 const LEAVE := 60.0                  ## And until someone in a public race gives up the seat
 const STEPS := 12                    ## In one frame. Nobody waits for a slow device here, so it has to keep up from 5 frames a second on
 const HIT := 0.35                    ## m/s. Smaller touches aren't worth a message
+const SAME := 350.0                  ## Two screens see the same touch at most this many ms apart
 var dl: Node                         ## The connection: the DevsListened add-on, or a stand-in in tests
 var race: Race
 var on := false
@@ -61,6 +62,7 @@ var _ping_in := 0.0
 var _duty_in := 0.0
 var _merge_in := 0.0
 var _last := 0.0
+var _clock := 0.0                    ## The time of this step of the race, see `_steady`
 var _own := {}                       ## Player whose seat a computer has to the last they said themselves
 var _liars := {}                     ## Player to how much they said that can't be true
 var _asleep := false                 ## The page stood still for so long that a computer has my kart
@@ -133,6 +135,10 @@ func set_look(l: Dictionary) -> void:
 
 ## Milliseconds on the host's clock. The add-on's own is late by the time that a message takes, which would put a kart metres away from where it is.
 func now() -> float: return float(dl.now()) + _off
+
+## The same clock for the race, but it goes on by one step per step. A browser draws its frames unevenly, and the steps of a late frame all run at the same moment. By the real clock, everyone else's kart would stand still for a step and jump in the next.
+func _steady(real: float, delta: float) -> float:
+	_clock += delta * 1000.0; _clock = real if absf(real - _clock) > 120.0 else lerpf(_clock, real, 0.03); return _clock
 
 func _keep_time(delta: float) -> void:
 	_ping_in -= delta; _off = _off_to if absf(_off_to - _off) > 120.0 else lerpf(_off, _off_to, minf(delta * 2.0, 1.0))
@@ -219,7 +225,7 @@ func _shared() -> void:
 	if n > 0 and s.get("grid") is Array:
 		if (n != run or not racing) and busy() and _over != n:
 			if _slot(s.grid, dl.me.id) >= 0 and track == str(cfg.track):
-				run = n; part = int(s.get("part", 0)); _go = s.go; _lights = s.lights; seed_ = int(_go) % 1000000; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _own.clear(); _out.clear(); _where.clear()
+				run = n; part = int(s.get("part", 0)); _go = s.go; _lights = s.lights; seed_ = int(_go) % 1000000; _rolled = false; racing = true; auto = false; _asleep = false; _still = 0.0; _far.clear(); _own.clear(); _out.clear(); _where.clear(); _clock = 0.0
 				var e: Dictionary = s.grid[_slot(s.grid, dl.me.id)]; late_car = e.get("car", {}); race_on.emit(s.grid.duplicate(true), now() > _lights + 1500.0)
 		elif n == run and racing: _regrid(s.grid)
 		if int(s.get("over", 0)) == run and racing and _over != run: _over = run; _ends(s.get("ends")); race.finish_now(); race_over.emit()
@@ -404,7 +410,7 @@ func _safe(take := false) -> void:
 ## Runs just before the race moves on by a step.
 func tick(delta: float) -> void:
 	if not on or not racing or race.me == null: return
-	var t := now(); var gap := t - _last; _last = t
+	var real := now(); var gap := real - _last; _last = real; var t := _steady(real, delta)
 	if gap > 400.0 and race.phase == Race.GREEN and not race.me.finished:     # The page stood still, such as on a locked phone
 		if gap > SILENT: _asleep = true
 		else: _forward(maxf(gap / 1000.0 - STEPS / 60.0, 0.0))      # The next frame makes up for the rest itself
@@ -443,14 +449,19 @@ func tick(delta: float) -> void:
 
 # --- touching
 
-## Two karts touched, and one of them is driven elsewhere. `j` is what the other one got. We did our half already.
-func _touched(mine: Racer, other: Racer, j: Vector3, at: Vector3, push: Vector3) -> void:
+## Two karts touched, and one of them is driven elsewhere. `j` is what the other one got. We did our half already. Gives back how much of it counts: none of it if they told us of this touch before we saw it, as we took it then.
+func _touched(mine: Racer, other: Racer, j: Vector3, at: Vector3, push: Vector3) -> float:
 	var f: FarKart = _far.get(other)
-	if f == null: return
-	var t := now(); f.nudge(t, j, at - other.sim.pos, push); f.felt.append([t, mine, -j])
+	if f == null: return 1.0
+	var counts := 1.0 - f.had_already(mine, -j, _clock); var rest := j * counts
+	if counts < 1.0: var back := j * (1.0 - counts); mine.sim.vel += back / mine.sim.mass(); mine.sim.spin.y += (at - mine.sim.pos).cross(back).y / 26.0
+	f.nudge(_clock, rest, at - other.sim.pos, push)
+	if rest.length_squared() < 0.01: return counts
+	f.felt.append([_clock, mine, -rest])
 	var key := [mine.slot, other.slot]
-	if not _out.has(key): _out[key] = {t = t, j = Vector3.ZERO, at = at - other.sim.pos}
-	_out[key].j += j
+	if not _out.has(key): _out[key] = {t = _clock, j = Vector3.ZERO, at = at - other.sim.pos}
+	_out[key].j += rest
+	return counts
 
 func _tell_hits() -> void:
 	for key: Array in _out:
@@ -459,25 +470,23 @@ func _tell_hits() -> void:
 		dl.send("hit", [run, key[0], key[1], roundi(fmod(h.t, 1e9)), roundi(h.j.x), roundi(h.j.z), roundi(h.at.x * 100), roundi(h.at.z * 100)], "host" if _is_computer(r.id) else r.id)
 	_out.clear()
 
-## Someone says that they touched a kart of ours. If we saw the same, we only make up the difference, so both end up with the same hit. If we saw nothing, we take most of it, as long as it can be true: when we see it a moment later, the rest comes by itself.
+## Someone says that they touched a kart of ours. Each touch counts once: what we felt of it ourselves comes off, and we take the rest, so both end up with the harder of the two. If we see the same touch a moment later, it has been counted, see `_touched`.
 func _took_hit(d: Array, from: Dictionary) -> void:
 	if not racing or int(d[0]) != run or race.phase != Race.GREEN: return
 	var a := int(d[1]); var b := int(d[2])
 	if a < 0 or b < 0 or a >= race.racers.size() or b >= race.racers.size() or a == b: return
 	var them := race.racers[a]; var r := race.racers[b]; var f: FarKart = _far.get(them)
 	if r.who == Racer.REMOTE or f == null or r.ghost > 0.0 or r.pit != Racer.TRACK or not (them.id == from.id or (_is_computer(them.id) and _is_host(from.id))): return
-	var t := now(); var ago: float = fposmod(fmod(t, 1e9) - float(d[3]), 1e9); if ago > 1e9 - 200.0: ago = 0.0
+	var t := _clock; var ago: float = fposmod(fmod(t, 1e9) - float(d[3]), 1e9); if ago > 1e9 - 200.0: ago = 0.0
 	if ago > 900.0 or not f.may_claim(t): return
 	var m := r.sim.mass(); var j := Vector3(d[4], 0, d[5]); var arm := Vector3(d[6] / 100.0, 0, d[7] / 100.0).limit_length(1.3); var place := r.sim.pos
 	for q: Array in _where.get(r, []): if q[0] <= t - ago: place = q[1]
 	if place.distance_to(f.place_at(t - ago)) > 3.4 + f.trip * 0.004 or j.length() / m > 14.0: f.lies += 2; return
-	var had := Vector3.ZERO; for q: Array in f.felt: if q[1] == r and absf(q[0] - (t - ago)) < 260.0: had += q[2]
-	f.felt = f.felt.filter(func(q: Array) -> bool: return q[1] != r or absf(q[0] - (t - ago)) >= 260.0)
-	var seen := had.length() > j.length() * 0.25; var more := (j - had) * (0.5 if seen else 0.6)
+	var more := f.not_felt(r, j, t - ago); var new := more.length() / maxf(j.length(), 0.01)
 	if more.length() / m < HIT: return
-	more = more.limit_length(m * 8.0); r.sim.vel += more / m; r.sim.spin.y += clampf(arm.cross(more).y / 26.0, -2.5, 2.5)
-	if seen: return
-	var hard := j.length() / m * 1.7; race.hit.emit(r.sim.pos + arm, hard, 4, r == race.me)
+	more = more.limit_length(m * 8.0); f.given.append([t, r, more]); r.sim.vel += more / m; r.sim.spin.y += clampf(arm.cross(more).y / 26.0, -2.5, 2.5)
+	if new < 0.5: return
+	var hard := more.length() / m * 1.7; race.hit.emit(r.sim.pos + arm, hard, 4, r == race.me)
 	if race.damage: r.sim.hurt(r.sim.basis.inverse() * arm.normalized(), hard * 0.62)
 
 # --- nobody at the wheel
