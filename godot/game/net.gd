@@ -487,7 +487,7 @@ func _took_hit(d: Array, from: Dictionary) -> void:
 	if ago > 900.0 or not f.may_claim(t): return
 	var m := r.sim.mass(); var j := Vector3(d[4], 0, d[5]); var arm := Vector3(d[6] / 100.0, 0, d[7] / 100.0).limit_length(1.3); var place := r.sim.pos
 	for q: Array in _where.get(r, []): if q[0] <= t - ago: place = q[1]
-	if place.distance_to(f.place_at(t - ago)) > 3.4 + f.trip * 0.004 or j.length() / m > 14.0: f.lies += 2; return
+	if place.distance_to(f.place_at(t - ago)) > 3.4 + f.trip * 0.004 or j.length() / m > 14.0: f.lies += 0 if f.elsewhere else 2; return
 	var more := f.not_felt(r, j, t - ago); var new := more.length() / maxf(j.length(), 0.01)
 	if more.length() / m < SOFT * 0.5 or more.length() / m < LIGHT and not f.beside(r): return
 	more = more.limit_length(m * 8.0); f.given.append([t, r, more]); r.sim.vel += more / m; r.sim.spin.y += clampf(float(d[8]) / 100.0, -FarKart.TWIST, FarKart.TWIST) * minf(new, 1.0)

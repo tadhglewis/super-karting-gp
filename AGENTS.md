@@ -38,7 +38,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | The names over the karts: `_name_them()` in `hud.gd`. The shapes of a wheel from near and far: `_hubbed()` in `kart_view.gd` | `$G --headless --fixed-fps 60 -s test/names.gd` |
 | The view from behind the kart, and how it leans on hills: `_camera()` in `main.gd`, `climb()` and `lean()` in `track.gd` | `$G --headless --fixed-fps 60 -s test/hills.gd`, also with `TRACK=melbourne` before it. The test's top says how to take pictures |
 | The map in the corner: `minimap.gd` | `$G --headless --fixed-fps 60 -s test/minimap.gd`. The test's top says how to take pictures |
-| Playing online: `net.gd`, `far_kart.gd` | `$G --headless -s test/net/rooms.gd -- friends`, and `late`, `drop`, `finish`, `away`, `host`, `public`, `cheat`, `late_cheat`. `test/net/after.gd` shows how others look after a hit |
+| Playing online: `net.gd`, `far_kart.gd` | `$G --headless -s test/net/rooms.gd -- friends`, and `late`, `drop`, `finish`, `away`, `host`, `public`, `cheat`, `late_cheat`, `shortcut`. `test/net/after.gd` shows how others look after a hit |
 
 ## Rules
 

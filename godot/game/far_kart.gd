@@ -21,6 +21,7 @@ var t := 0.0                 ## When it was there, on the clock everyone shares
 var heard := 0.0             ## When we last heard something new
 var trip := 60.0             ## How long word takes, in ms
 var lies := 0
+var elsewhere := false        ## The last we heard is from another part of the track than their metres say
 var felt: Array = []         ## What karts of ours got from this one lately, and it hasn't told us about: [time, racer, impulse]
 var given: Array = []        ## The other way round: what it told us about and we took, but haven't seen ourselves
 var walls := {}              ## The race's
@@ -53,12 +54,16 @@ func _take(n: Array, now: float) -> void:
 
 ## Whether what they say can be true: nobody is faster than a kart, jumps along the lap, or takes a penalty back. What can't be true is ignored, so it's no use to anyone.
 func believe(n: Array, now: float, race: Race) -> bool:
+	elsewhere = false
 	if n.size() != SIZE or not n.all(func(x: Variant) -> bool: return (x is float or x is int) and absf(x) < 2e9): return false
 	if absf(Vector4(n[4], n[5], n[6], n[7]).length() - 2000.0) > 60.0: return false
 	var at := _stamp(n[0], now); var p := Vector3(n[1], n[2], n[3]) / 100.0; var v := Vector2(n[8], n[9]).length() / 100.0
 	if at > now + 250.0 or not Rect2(track.window.x, track.window.y, track.window.z, track.window.w).grow(40.0).has_point(Vector2(p.x, -p.z)) or v > TOP or absf(n[10]) > 2500.0: return false
-	var done: float = n[16] / 10.0; var i := track.nearest(p.x, p.z); var along := track.locate(p, i).x
-	if int(n[20]) == Racer.TRACK and absf(fposmod(along - done + track.length * 0.5, track.length) - track.length * 0.5) > 60.0: return false
+	# We look from where they say they are, like their own game does. On the grass another part of the track can be nearer, and that's no lie
+	var done: float = n[16] / 10.0; var i := track.nearest(p.x, p.z, int(fposmod(done, track.length) / track.step)); var along := track.locate(p, i).x
+	if int(n[20]) == Racer.TRACK and absf(fposmod(along - done + track.length * 0.5, track.length) - track.length * 0.5) > 60.0:
+		# Further out their own game stops counting, and soon puts them back. So metres that stand still are no cheating, and we only don't know where they are
+		elsewhere = not k.is_empty() and absf(done - k[16] / 10.0) < 45.0; return false
 	if race.session and (n[19] > 0 and n[19] / 1000.0 < 40.0 * track.lap or n[18] > 0 and n[18] / 1000.0 < race.until - 1.0): return false
 	if n[18] > 0 and (not r.finished or own and race.phase == Race.GREEN):
 		if not race.session and done < race.laps * track.length - 6.0: return false
@@ -155,7 +160,7 @@ func step(n: Array, now: float, delta: float, race: Race) -> void:
 	var s := r.sim
 	if n.size() == SIZE and (k.is_empty() or n[0] != k[0]):
 		if believe(n, now, race): _hear(n, now, now + delta * 1000.0, race)
-		elif n[0] != _doubted: _doubted = n[0]; lies += 1
+		elif n[0] != _doubted and not elsewhere: _doubted = n[0]; lies += 1
 	if k.is_empty(): return
 	if age(now) > FAR and race.phase == Race.GREEN and r.pit == Racer.TRACK and (r.who == Racer.REMOTE): _by_itself(delta, race); return
 	# After this step, like our own karts

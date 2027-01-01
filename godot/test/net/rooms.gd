@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|full|many|late|loading|qualifying|damage|safety|rain|alone|wreck|drop|finish|away|sleep|host|friends|cheat|late_cheat>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|full|many|late|loading|qualifying|damage|safety|rain|alone|wreck|drop|finish|away|sleep|host|friends|cheat|late_cheat|shortcut>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -148,6 +148,21 @@ func cheat() -> void:
 	c.link.send("hit", [a.net.run, a.of("Cat").slot, a.race.me.slot, 0, 90000, 90000, 0, 0, 0], "Ada"); var v := a.race.me.sim.speed(); run(0.3); check(absf(a.race.me.sim.speed() - v) < 5.0, "a hit out of nowhere does nothing")
 	check(room.members.size() == 3, "nobody is thrown out for a moment's trouble"); b.drive = func(p: TestPlayer) -> void: p.race.me.sim.pos += p.race.me.sim.vel.normalized() * 1.1       # 66 m/s faster than a kart
 	run(12.0); check(not room.members.has("Ben"), "far too fast for long: thrown out")
+
+## Someone slides onto the grass, to where another part of the track is nearer than their own, and stands there. That isn't cheating, so the others go on seeing them, and nobody is thrown out for it.
+func shortcut() -> void:
+	var a := player("Ada"); var b := player("Ben"); a.net.open(true); run(1.0); b.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b)); run(5.0)
+	var tr := b.race.track; var me := b.race.me; var best := INF; var other := 0; var from := 0       # The first place ahead with another part of the track next to it
+	for i in range(tr.nearest(me.sim.pos.x, me.sim.pos.z) + 40, tr.n):
+		for j in range(0, tr.n, 2):
+			var along := absf(j - i) * tr.step; var far := tr.points[i].distance_to(tr.points[j]); if minf(along, tr.length - along) > 120.0 and far < best: best = far; from = i; other = j
+		if best < 23.0: break
+	check(best < 23.0, "two parts of the track are %.0f m apart, at %d m" % [best, from]); run(90.0, func() -> bool: return me.sim.pos.distance_to(tr.points[from]) < 8.0)
+	var there := tr.points[from].lerp(tr.points[other], 0.58)
+	b.drive = func(_p: TestPlayer) -> void:
+		var way := there - me.sim.pos; way.y = 0.0; me.sim.vel = way.limit_length(12.0); me.sim.pos += way.limit_length(12.0 * DT) - me.sim.vel * DT; me.sim.pos.y = tr.land(me.sim.pos.x, me.sim.pos.z) + 0.1
+	run(6.0); check(tr.nearest(me.sim.pos.x, me.sim.pos.z) != tr.nearest(me.sim.pos.x, me.sim.pos.z, from), "Ben stands nearer to the other part"); check(room.members.has("Ben"), "and is still in the room")
+	var off := a.of("Ben").sim.pos.distance_to(me.sim.pos) if a.of("Ben") else INF; check(off < 1.5, "where Ada sees them, off by %.1f m" % off)
 
 ## Two people and two computers, one lap, until Ben is this far from the line
 func _nearly(metres: float) -> void:
