@@ -12,6 +12,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | Change | Test, from the folder `godot` |
 |---|---|
 | Computer drivers, hits, flags, penalties: `race.gd`, `driver.gd`, `temper.gd` | `$G --headless -s test/race.gd -- 3 0 2 8` |
+| A computer driver that spun on a hill: `steer_to()` and `speed_to()` in `driver.gd` | `$G --headless -s test/uphill.gd` |
 | How good each bot is, and how a race unfolds: `craft.gd`, `_script()` and `_think()` in `race.gd` | `$G --headless -s test/craft.gd`, and `test/field.gd -- 5 2 3 0`, which says how far apart they are, whether you can win, and how often they hit each other. Compare it with main |
 | The way home after the finish, and how the engine sounds on it: `go_home()` in `driver.gd` | `$G --headless -s test/home.gd` |
 | The safety kart: `safety.gd` | `$G --headless -s test/safetyhit.gd`, and `test/net/rooms.gd -- safety` |

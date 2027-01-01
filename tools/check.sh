@@ -9,6 +9,7 @@ one addon test/addon.gd &
 one craft test/craft.gd &
 one lineup test/lineup.gd --fixed-fps 60 &
 one saves test/saves.gd --fixed-fps 60 &
+one uphill test/uphill.gd &
 one race test/race.gd -- 3 0 2 8 &
 one wear test/wear.gd &
 one heat test/heat.gd &
