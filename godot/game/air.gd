@@ -22,11 +22,13 @@ var _rain: MultiMeshInstance3D
 var _drops: ShaderMaterial
 var _lamps: MultiMeshInstance3D       ## The glare of the floodlights
 var _step := -1
+var _clock := 0.0         ## Rain goes by this
+var _held := -1.0
 var _was := Vector3.ZERO
 
 func setup(w: World, masts: Array) -> void:
 	world = w; _sky = w.env.sky.sky_material
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = w._tree(); mm.instance_count = 380 if w.light else 1500; var rng := RandomNumberGenerator.new(); rng.seed = 3
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = w._tree(); mm.instance_count = 2200 if w.light else 7000; var rng := RandomNumberGenerator.new(); rng.seed = 3
 	for i in mm.instance_count: mm.set_instance_transform(i, Transform3D()); mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf()))
 	_drops = w.shader("rain"); _rain = MultiMeshInstance3D.new(); _rain.multimesh = mm; _rain.material_override = _drops; _rain.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 400, 1800)); _rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_rain)
 	_floods(masts); look(0, null)
@@ -34,8 +36,8 @@ func setup(w: World, masts: Array) -> void:
 ## Everything on, so that the graphics card sees it before the race.
 func warm(on: bool) -> void: _rain.visible = on or (weather != null and not weather.dry()); _lamps.visible = on or hour == 4
 
-## Drops fall by the time of a replay. Below 0: by the clock, as always.
-func hold(t: float) -> void: _drops.set_shader_parameter("held", t)
+## Drops and the rings they make go by the time of a replay. Below 0: on with the race, as always.
+func hold(t: float) -> void: _held = t
 
 ## Sets the hour, and the weather to follow. Without weather it is dry.
 func look(what: int, sky: Weather) -> void:
@@ -60,7 +62,9 @@ func _grey() -> Vector3:
 		4: return Vector3(0.060, 0.066, 0.080)
 	return Vector3(0.84, 0.84, 0.86)
 
+## Nobody calls this while a race is paused, so the rain stands still in the air. That is why it doesn't go by TIME, which runs on.
 func update(delta: float, cam: Camera3D) -> void:
+	_clock = fmod(_clock + delta, 3600.0) if _held < 0.0 else _held; RenderingServer.global_shader_parameter_set("rain_clock", _clock)
 	if cam: world.look_from(cam.global_position)
 	var h := HOURS[hour]; var c := 0.0; var rain := 0.0; var film := 0.0; var line := 0.0; var env := world.env
 	if weather and not weather.dry(): c = weather.cloud; rain = weather.rain; film = weather.film; line = weather.line

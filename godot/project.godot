@@ -48,6 +48,10 @@ sky_day={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 1)
 }
+rain_clock={
+"type": "float",
+"value": 0.0
+}
 daylight={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
