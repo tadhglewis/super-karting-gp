@@ -333,16 +333,19 @@ func _finish(r: Racer) -> void:
 	if long and r.stops == 0: r.penalty += 40; if r == me: said.emit("no_stop", {n = 40})
 	if r.sim.bumper >= 0.5 and laps >= 2: _fine(r, 5, "fairing")
 	if closing < 0.0: closing = WAIT
-	if r.ai == null: r.ai = AiDriver.new(r.sim, 0.7); r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
-	r.ai.top = 17.0; r.ai.left = 99.0; r.ai.right = -99.0
+	if r.ai == null: r.ai = AiDriver.new(r.sim); r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
+	r.ai.go_home(_limps(r))
 	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("finish", {place = homecoming().find(r) + 1, of = racers.size()})
+
+## The most a kart can do on its way home: no more than a limp with a burst tyre or a broken front end.
+func _limps(r: Racer) -> float: var s := r.sim; return LIMP if s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0 or s.steering > 0.7 else 99.0
 
 ## The end of the qualifying for this kart: it rolls home beside the line.
 func _stop(r: Racer) -> void:
 	r.finished = true; r.time = r.lap_from
 	if closing < 0.0: closing = patience()
-	if r.ai == null: r.ai = AiDriver.new(r.sim, 0.7); r.ai.offset = r.lat - track.at(track.line, r.s)
-	r.ai.want_offset = 2.2 if track.at(track.line, r.s) < 0.0 else -2.2; r.ai.top = 17.0; r.ai.left = 99.0; r.ai.right = -99.0
+	if r.ai == null: r.ai = AiDriver.new(r.sim); r.ai.offset = r.lat - track.at(track.line, r.s)
+	r.ai.want_offset = 2.2 if track.at(track.line, r.s) < 0.0 else -2.2; r.ai.go_home(_limps(r))
 	if r == me: _sort(); flag_me = 7; flag_for = 8.0; said.emit("timed_out", {place = me.place, of = racers.size()})
 
 ## Who could still go past me in the qualifying, now that I have stopped.
