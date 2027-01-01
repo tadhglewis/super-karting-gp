@@ -40,4 +40,4 @@ func step(delta: float) -> void:
 	if frozen: return
 	if net.has_method("duty"): net.duty(delta)
 	if in_race and race.me: drive.call(self); net.tick(delta); if race.me.ai == null: race._make_ai(race.me)
-	if in_race and race.me: race.step(delta)
+	if in_race and race.me: race.step(delta); net.draw(delta)

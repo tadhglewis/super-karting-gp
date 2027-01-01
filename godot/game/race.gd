@@ -12,7 +12,7 @@ enum { WAITING, LIGHTS, GREEN, OVER }     ## On the grid, lights coming on, raci
 const STOP := 23.0       ## Seconds that a stop for tyres costs, with the way in and out (test/sky.gd measures it)
 const LAMP := 0.75       ## Seconds between the red lights
 const ROW := 4.2         ## Metres between the rows of the grid
-const CIRCLES := [-0.46, 0.0, 0.46]
+const CIRCLES := [-0.46, -0.17, 0.12]      ## Against walls a kart is three circles in a row. Its nose is 1.0 m in front of the middle and its bumper 0.72 m behind it
 const RADIUS := 0.60
 const SOFT := [[0.22, 0.45], [0.18, 0.30], [0.34, 0.25], [0.10, 0.35]]   ## How much it bounces and rubs: tyres, plastic, concrete, fence
 const LIMP := 12.0       ## m/s, for a computer driver whose front end is broken
@@ -71,7 +71,7 @@ var missing := false      ## Someone just lost their connection, and may have fi
 var help := 0.6
 var shake_view := 0.0
 var free_run := false
-var touched := Callable()  ## A kart of ours touched one that is driven elsewhere: ours, theirs, the impulse theirs got, where, and how far it is pushed
+var touched := Callable()  ## A kart of ours touched one that is driven elsewhere: ours, theirs, the impulse theirs got, where, and how far it is pushed. It says how much of that counts
 var _grid := {}
 var _lamps := 0
 var _flag_clock := 0.0
@@ -861,18 +861,23 @@ func _tow(r: Racer) -> void:
 # --- hitting things
 
 func _walls(r: Racer) -> void:
-	var s := r.sim; var list: Variant = _grid.get(Vector2i(floori(s.pos.x / 6.0), floori(s.pos.z / 6.0)))
-	if list == null or r.pit != Racer.TRACK: return
+	if r.pit == Racer.TRACK: bounce(r.sim, r)
+
+## Keeps a kart out of the walls. Without `r` it's only a guess of where one goes, and nothing breaks or makes a sound.
+func bounce(s: KartSim, r: Racer = null) -> void:
+	var list: Variant = _grid.get(Vector2i(floori(s.pos.x / 6.0), floori(s.pos.z / 6.0)))
+	if list == null: return
 	for w: Array in list:
 		for c: float in CIRCLES:
 			var p := s.pos + s.basis.z * c; var q := Vector2(p.x, p.z); var on := Geometry2D.get_closest_point_to_segment(q, w[0], w[1]); var d := q - on; var l := d.length(); var reach: float = RADIUS + w[3]
 			if l >= reach or l < 0.0001 or s.pos.y - track.land(s.pos.x, s.pos.z) > 1.1: continue
-			r.whole_for = maxf(r.whole_for, 2.0); var n := Vector3(d.x / l, 0, d.y / l); var arm := (s.basis.z * c - n * RADIUS); arm.y = -0.02; var v := s.vel + s.spin.cross(arm); var into := -v.dot(n); s.pos += n * (reach - l) * (0.5 if w[2] == 0 else 0.9)
+			if r: r.whole_for = maxf(r.whole_for, 2.0)
+			var n := Vector3(d.x / l, 0, d.y / l); var arm := (s.basis.z * c - n * RADIUS); arm.y = -0.02; var v := s.vel + s.spin.cross(arm); var into := -v.dot(n); s.pos += n * (reach - l) * (0.5 if w[2] == 0 else 0.9)
 			if into <= 0.0: continue
 			var soft: Array = SOFT[w[2]]; var rn := arm.cross(n); var m := 1.0 / (1.0 / s.mass() + rn.y * rn.y / 19.0); var j: float = into * (1.0 + soft[0]) * m; var slip := v + n * into; slip.y = 0.0; var f := Vector3.ZERO
 			if slip.length() > 0.1: f = -slip.normalized() * minf(j * soft[1], slip.length() * m * 0.5)
 			s.vel += (n * j + f) / s.mass(); s.spin.y += arm.cross(n * j + f).y / 19.0; s.spin.x *= 0.7; s.spin.z *= 0.7
-			if into > 1.0:
+			if r and into > 1.0:
 				hit.emit(p - n * RADIUS, into, w[2], r == me)
 				if damage: var side := s.basis.inverse() * -n; s.hurt(side, into * [0.75, 0.75, 1.0, 0.7][w[2]] * (1.0 if r == me else 0.6))
 
@@ -929,17 +934,51 @@ func _contacts() -> void:
 			if b.pit == Racer.TRACK and b.ghost <= 0.0: _meet(a, b)
 	for r in racers: if guide.touches(r): _meet(r, guide.car)
 
+## Is this one of the few karts that my own could touch in the next moment?
+func near(r: Racer) -> bool:
+	if me == null or phase != GREEN or r.pit != Racer.TRACK or r.finished or r.sim.pos.distance_squared_to(me.sim.pos) > 100.0: return false
+	var closer := 0; var d := r.sim.pos.distance_squared_to(me.sim.pos)
+	for o in racers: if o != me and o != r and o.who == Racer.REMOTE and o.sim.pos.distance_squared_to(me.sim.pos) < d: closer += 1
+	return closer < 3
+
+## A kart from above, as you see it: the nose, the front wheels, the pods, the rear wheels and the bumper. x is to the right and y to the back, all the way round. Two karts touch where these touch, so there's never air between them when they do.
+const OUTLINE := [Vector2(-0.34, -1.0), Vector2(0.34, -1.0), Vector2(0.52, -0.88), Vector2(0.60, -0.40), Vector2(0.69, 0.25), Vector2(0.69, 0.62), Vector2(0.60, 0.716), Vector2(-0.60, 0.716), Vector2(-0.69, 0.62), Vector2(-0.69, 0.25), Vector2(-0.60, -0.40), Vector2(-0.52, -0.88)]
+static var _faces: Array[Vector3] = []      # Of the outline: which way each side faces, and how far out it is
+
+## How deep two karts are in each other, which way from the first to the second, and where they touch. Empty if they don't.
+## `back` is where the back of a kart points.
+static func overlap(at_a: Vector3, back_a: Vector3, at_b: Vector3, back_b: Vector3) -> Array:
+	if _faces.is_empty(): for i in OUTLINE.size(): var e: Vector2 = OUTLINE[(i + 1) % OUTLINE.size()] - OUTLINE[i]; var o := Vector2(e.y, -e.x).normalized(); _faces.append(Vector3(o.x, o.y, o.dot(OUTLINE[i])))
+	var za := Vector2(back_a.x, back_a.z).normalized(); var zb := Vector2(back_b.x, back_b.z).normalized(); var gap := Vector2(at_b.x - at_a.x, at_b.z - at_a.z)
+	# Seen from the one, where the other is and how it's turned, and the other way round. Between two such shapes there's always air along a side of one of them, if there's any at all
+	var least := INF; var n := Vector2.ZERO
+	for k in 2:
+		var z := za if k == 0 else zb; var z2 := zb if k == 0 else za; var g := gap if k == 0 else -gap; var x := Vector2(z.y, -z.x); var x2 := Vector2(z2.y, -z2.x)
+		g = Vector2(g.dot(x), g.dot(z)); var px := Vector2(x2.dot(x), x2.dot(z)); var pz := Vector2(z2.dot(x), z2.dot(z))
+		for f in _faces:
+			var o := Vector2(f.x, f.y); var far := f.z - g.dot(o)
+			if far > least + 1.2: continue      # It can't be the shallowest
+			var ox := px.dot(o); var oz := pz.dot(o); var low := INF
+			for q: Vector2 in OUTLINE: low = minf(low, q.x * ox + q.y * oz)
+			if far - low <= 0.0: return []
+			if far - low < least: least = far - low; n = (x * f.x + z * f.y) * (1.0 if k == 0 else -1.0)
+	# The stretch where both are: between the corners that are about as far in
+	var t := n.orthogonal(); var from := -INF; var till := INF; var depth := 0.0
+	for k in 2:
+		var z := za if k == 0 else zb; var x := Vector2(z.y, -z.x); var s := 1.0 if k == 0 else -1.0; var g := Vector2.ZERO if k == 0 else gap; var nx := x.dot(n) * s; var nz := z.dot(n) * s; var top := -INF
+		for q: Vector2 in OUTLINE: top = maxf(top, q.x * nx + q.y * nz)
+		var a := INF; var b := -INF
+		for q: Vector2 in OUTLINE: if q.x * nx + q.y * nz > top - least - 0.04: var u := (g + x * q.x + z * q.y).dot(t); a = minf(a, u); b = maxf(b, u)
+		from = maxf(from, a); till = minf(till, b); depth += (top * s + g.dot(n)) * 0.5
+	var c := n * depth + t * (from + till) * 0.5
+	return [least, Vector3(n.x, 0, n.y), Vector3(at_a.x + c.x, (at_a.y + at_b.y) * 0.5, at_a.z + c.y)]
+
 ## Two karts, and whether they touch. `b` can be the safety kart, which is heavier and gives way to nobody.
 func _meet(a: Racer, b: Racer) -> void:
 	var gap := b.sim.pos - a.sim.pos
 	if gap.length_squared() > 4.6: return
-	var az_ := a.sim.basis.z; var bz_ := b.sim.basis.z; var turned := az_.dot(bz_)      # Next to each other or in line, with air between them: the circles can't touch
-	if absf(gap.dot(a.sim.basis.x)) > RADIUS * 2.0 + 0.46 * absf(bz_.dot(a.sim.basis.x)) or absf(gap.dot(az_)) > RADIUS * 2.0 + 0.46 + 0.46 * absf(turned): return
-	var deep := 0.0; var n := Vector3.ZERO; var at := Vector3.ZERO
-	for ca: float in CIRCLES: for cb: float in CIRCLES:
-		var p := a.sim.pos + a.sim.basis.z * ca; var q := b.sim.pos + b.sim.basis.z * cb; var d := q - p; d.y = 0.0; var l := d.length()
-		if l < RADIUS * 2.0 and RADIUS * 2.0 - l > deep and l > 0.001: deep = RADIUS * 2.0 - l; n = d / l; at = (p + q) * 0.5
-	if deep <= 0.0: return
+	var in_ := overlap(a.sim.pos, a.sim.basis.z, b.sim.pos, b.sim.basis.z); if in_.is_empty(): return
+	var deep: float = in_[0]; var n: Vector3 = in_[1]; var at: Vector3 = in_[2]
 	a.whole_for = maxf(a.whole_for, 0.5); b.whole_for = maxf(b.whole_for, 0.5)
 	var fa := a.who == Racer.REMOTE; var fb := b.who == Racer.REMOTE; var car := b == guide.car; var heavy := Safety.HEAVY if car else 1.0; var share := 1.0 if car else 0.5
 	if not fa: a.sim.pos -= n * deep * share
@@ -951,7 +990,7 @@ func _meet(a: Racer, b: Racer) -> void:
 	if car: guide.struck(a, into, n)
 	if not fa: a.sim.vel -= j / a.sim.mass(); a.sim.spin.y -= ra.cross(j).y / 26.0
 	if not fb: b.sim.vel += j / (b.sim.mass() * heavy); b.sim.spin.y += rb.cross(j).y / (26.0 * heavy)
-	if fa != fb and not car and touched.is_valid(): touched.call(b if fa else a, a if fa else b, -j if fa else j, at, n * deep * (-share if fa else share))
+	if fa != fb and not car and touched.is_valid(): var counts: float = touched.call(b if fa else a, a if fa else b, -j if fa else j, at, n * deep * (-share if fa else share)); into *= counts; j *= counts
 	if a == me or b == me: _contacts_felt += j.length() / me.sim.mass()
 	if into > 0.7:
 		hit.emit(at, into, 4, a == me or b == me)

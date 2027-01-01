@@ -593,7 +593,7 @@ func _begin(late: bool) -> void:
 
 func _physics_process(delta: float) -> void:
 	if state not in ["race", "result"] and not (state == "paused" and net.on): return
-	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos))
+	for r in race.racers: r.set_meta("was", r.pose())
 	if race.guide.car: race.guide.car.set_meta("was", Transform3D(race.guide.car.sim.basis, race.guide.car.sim.pos))
 	if net.on:
 		net.tick(delta)
@@ -605,7 +605,8 @@ func _physics_process(delta: float) -> void:
 	var me := race.me
 	if me.ai == null and state == "race": controls.read(delta, me.sim)
 	elif me.ai == null and state == "paused": me.sim.throttle = 0.0; me.sim.brake = 0.4; me.sim.steer = 0.0
-	race.step(delta); replay.take(delta); if race.me: ghost.note(race.me, race.time)
+	race.step(delta); if net.on: net.draw(delta)
+	replay.take(delta); if race.me: ghost.note(race.me, race.time)
 	if _learn < 6 and not me.finished and state == "race" and Engine.get_physics_frames() % 12 == 0 and hud.note_for < 0.4: _teach()
 	if me.finished and not race.session and not _done_once and me.sim.speed() > 0.0 and state == "race": _done_once = true; opt.races += 1; opt.wins += int(me.place == 1 and not race.practice); opt.last = me.place; save(); season.score(race)
 	if race.phase == Race.GREEN and not me.finished and not race.timed():
@@ -635,7 +636,7 @@ func _process(delta: float) -> void:
 	hud.set_process(moving)      # Its messages wait too
 	if moving:
 		for r in race.racers:
-			var was: Transform3D = r.get_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(r.sim.basis.get_rotation_quaternion(), f)), was.origin.lerp(r.sim.pos, f))
+			var is_ := r.pose(); var was: Transform3D = r.get_meta("was", is_); r.view.update(r.sim, delta, r.sim.pos.distance_to(cam.position)); r.view.transform = Transform3D(Basis(was.basis.get_rotation_quaternion().slerp(is_.basis.get_rotation_quaternion(), f)), was.origin.lerp(is_.origin, f))
 		race.guide.show(delta, f, cam.position); _crowd_sees(); world.air.update(delta, cam)
 		boxes.update(delta, cam.position); _camera(delta); ghost.update(race.time - me.lap_from - (1.0 - f) / 60.0, me.done - (me.lap - 1) * track.length, race.practice and me.lap > 0 and me.pit == Racer.TRACK, me.sim.pos, cam.position, delta); effects.update(delta, race.racers, cam.position); backfire.update(delta, race.racers, cam.position); effects.line(me, opt.line and state == "race" and not me.finished and me.pit == Racer.TRACK)
 		hud.inside = opt.camera == 0 and not me.finished; me.view.set_revs(me.sim.revs()); me.view.show_gear(me.sim); me.view.show_speed(me.sim.speed() * 3.6, maxi(me.lap, 1), delta)
@@ -690,6 +691,8 @@ func _camera(delta: float) -> void:
 		2: cam.global_basis = calm * Basis(Vector3.UP, _look * 0.6 + (PI if look_back else 0.0)); cam.position = v.position + kart * Vector3(0, 0.30, -0.62 if not look_back else 1.0) + still + buzz; cam.fov = 86.0
 		3: _jolt = 0.0; _orbit += delta * 0.35; var p := v.position + Vector3(sin(_orbit) * 4.2, 1.3, cos(_orbit) * 4.2); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p; cam.look_at(v.position + Vector3(0, 0.3, 0)); cam.fov = 52.0
 
+	_lurch_v -= (_lurch * SPRING + _lurch_v * 2.0) * SPRING * minf(delta, 0.03); _lurch += _lurch_v * minf(delta, 0.03)
+	if cam_kind < 3: cam.position += _lurch * minf(shake, 1.6) * (1.0 if cam_kind == 1 else 0.35)
 	if _jolt > 0.01: _jolt_t += delta; _jolt *= exp(-delta * 8.0); var j := _jolt * minf(shake, 1.6); cam.rotate_object_local(Vector3.BACK, sin(_jolt_t * 41.0) * 0.050 * j); cam.rotate_object_local(Vector3.RIGHT, -absf(sin(_jolt_t * 29.0)) * 0.045 * j)
 
 ## A slide that you hold and catch counts for something.
@@ -764,15 +767,25 @@ func _lost(where: Vector3, part: int, r: Racer) -> void:
 	if r != race.me or state != "race": return
 	_jolt = maxf(_jolt, 0.35); _jolt_t = 0.0; controls.shake(0.5, 0.4, 0.15); hud.tell(["LEFT SIDE POD GONE", "RIGHT SIDE POD GONE", "REAR BUMPER GONE", "FRONT BUMPER GONE"][part], "It turns in worse now. The pits have a new one" if part == 3 else "The pits have a new one", 1, 3.5)
 
+## The kart is stopped or pushed by a hit, and you aren't: for a moment your head goes on to where the hit came from. This is how far, in metres, for the hardest.
+const LURCH := 0.22
+const SPRING := 22.0
+var _lurch := Vector3.ZERO
+var _lurch_v := Vector3.ZERO
+var _bang := 0.0           ## How loud the last hit was, and until which step lighter ones are part of it
+var _bang_till := 0
 func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 	if hard > 4.5: world.react(where, 2)
 	var near := clampf(1.0 - where.distance_to(cam.position) / 45.0, 0.0, 1.0)
-	if near > 0.0: sound.shot(["hit_soft", "hit_soft", "hit_hard", "hit_hard", "hit_kart"][kind], clampf(hard / 9.0, 0.08, 1.0) * near, randf_range(0.9, 1.15))
+	var loud := clampf(hard / 9.0, 0.08, 1.0) * near; var now := Engine.get_physics_frames(); var again := now < _bang_till and loud < _bang * 1.5      # Two karts that lean on each other touch again in every step. That's one hit to hear
+	if near > 0.0 and not again: _bang = loud; _bang_till = now + 8; sound.shot(["hit_soft", "hit_soft", "hit_hard", "hit_hard", "hit_kart"][kind], loud, randf_range(0.9, 1.15))
 	var by := race.me; for r in race.racers: if r.sim.pos.distance_to(where) < by.sim.pos.distance_to(where): by = r
 	if hard > 2.5 and near > 0.0: effects.sparks(where, hard, by.sim.vel)
 	if hard > 5.0 and near > 0.0: effects.shards(where, hard, race.racers)
 	if mine:
-		_jolt = maxf(_jolt, clampf((hard - 1.0) / 8.0, 0.0, 1.0)); _jolt_t = 0.0
+		var jolt := clampf((hard - 1.0) / 8.0, 0.0, 1.0)
+		if jolt > _jolt:      # A light touch right after a hard one doesn't start it again, or you'd see none of it
+			_jolt = jolt; _jolt_t = 0.0; var to := where - race.me.sim.pos; to.y = 0.0; _lurch_v = to.normalized() * jolt * LURCH * SPRING * exp(1.0)
 		if hard > 4.5 and not net.on and _cool("stop", 2.5): Engine.time_scale = 0.25; get_tree().create_timer(0.045 + 0.05 * clampf(hard / 12.0, 0.0, 1.0), true, false, true).timeout.connect(func() -> void: Engine.time_scale = 1.0)     # Everything holds its breath for a blink
 		controls.shake(clampf(hard / 6.0, 0.2, 1.0), clampf(hard / 8.0, 0.2, 1.0), 0.25)
 		if hard > 5.0 and _cool("crash", 14.0): sound.say("crash", true)
@@ -830,7 +843,7 @@ func _heard(what: String, more: Dictionary) -> void:
 		"fuel": hud.tell("FUEL IS LOW", "Fill up in the pits. Follow the blue signs", 1, 5.0)
 		"must_stop": hud.tell("PIT STOP STILL TO DO", "%d laps left. Follow the blue signs" % n, 0, 5.0); sound.say("must_stop")
 		"spin": if _cool("spin", 9.0): sound.say("spin")
-		"bumped": if _cool("bumped", 20.0): sound.say("bumped")
+		"bumped": var late := Time.get_ticks_msec() + 1200; if _cool("bumped", 20.0): sound.say("bumped", false, func() -> bool: return Time.get_ticks_msec() < late)      # Not about a hit that is long over
 		"safety": hud.tell("SAFETY KART", "Line up behind it. Nobody passes", 0, 4.5); sound.say("safety", true); sound.shot("beep", 0.5, 0.7)
 		"safety_last": sound.say("safety_last", true)
 		"safety_green": hud.big = "GREEN!"; hud.big_for = 1.1; hud.note_for = 0.0; sound.say("safety_green", true); sound.shot("beep", 0.7, 1.3)

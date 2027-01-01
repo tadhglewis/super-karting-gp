@@ -48,8 +48,8 @@ func puff(pos: Vector3, vel: Vector3, size: float, grow: float, life: float, c: 
 func sparks(pos: Vector3, hard: float, vel := Vector3.ZERO) -> void:
 	# Bumpers are plastic: most knocks only rub off some dust. Steel meets steel or concrete when it is hard, and that throws thin glowing streaks along the way it was going
 	var going := vel * 0.55
-	for i in clampi(int((hard - 3.5) * 6.0), 0, 32):
-		puff(pos + Vector3(randfn(0, 0.05), randf_range(0.03, 0.12), randfn(0, 0.05)), going + Vector3(randfn(0, 2.3), absf(randfn(0.9, 1.5)), randfn(0, 2.3)), randf_range(0.0022, 0.0045), 0.0, randf_range(0.2, 0.75), Color(1, 1, 1, 1)); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
+	for i in clampi(int((hard - 2.5) * 7.0), 0, 40):
+		puff(pos + Vector3(randfn(0, 0.05), randf_range(0.03, 0.12), randfn(0, 0.05)), vel * randf_range(0.6, 1.0) + Vector3(randfn(0, 3.2), absf(randfn(1.2, 1.5)), randfn(0, 3.2)), randf_range(0.003, 0.0065), 0.0, randf_range(0.2, 0.75), Color(1, 1, 1, 1)); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
 	for i in clampi(int(hard * 0.8), 1, 5): puff(pos + Vector3(randfn(0, 0.12), 0.12, randfn(0, 0.12)), going * 0.7 + Vector3(randfn(0, 0.5), 0.4, randfn(0, 0.5)), 0.10, 0.9, randf_range(0.35, 0.8), Color(0.62, 0.60, 0.58, 0.20))
 
 ## Glowing crumbs of soot out of the exhaust.
@@ -90,7 +90,7 @@ func update(full: float, racers: Array[Racer], eye: Vector3) -> void:
 		if water > 0.06 and v > 5.0 and away < 75.0: _spray(s, v, water, away, delta)
 		var side_slip := absf(s.vel.dot(s.basis.x)) / maxf(v, 3.0) / 0.115 if r.who == Racer.REMOTE else 0.0
 		for i in 4:
-			var half := (s.width_f if i < 2 else s.width_r) * 0.5; var at := s.pos + s.basis.x * (-half if i % 2 == 0 else half) - s.basis.z * (KartSim.A if i < 2 else -KartSim.B); at.y = track.land(at.x, at.z) + 0.006
+			var half := (s.width_f if i < 2 else s.width_r) * 0.5; var at := s.pos + r.aside + s.basis.x * (-half if i % 2 == 0 else half) - s.basis.z * (KartSim.A if i < 2 else -KartSim.B); at.y = track.land(at.x, at.z) + 0.006
 			var hard := s.ground[i] in [Track.ASPHALT, Track.KERB, Track.PAVED]; var weight := s.load[i]; var slip := s.slip[i]
 			if r.who == Racer.REMOTE: weight = 420.0; slip = side_slip
 			# The outside front one washes out before it slides: steering a lot at speed scrubs it
