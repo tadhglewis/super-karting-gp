@@ -31,7 +31,11 @@ func _go() -> void:
 	check(main.menu.find("START RACE 2") != null, "and the next race is ready"); await push("START RACE 2"); check(main.race.me.sim.steering == 0.0 and main.race.me.sim.dents.is_empty(), "the kart is whole"); await wait(300); main._out()
 	main.season.career.best = 1; await push("CAMPAIGN"); main.menu._change(main.menu.find("Cup") if main.menu.find("Cup") else main.menu._items.filter(func(i: Menu.Item) -> bool: return i.kind == "cups")[0], 1); await wait(3); await push("START THE NATIONAL CUP"); check(main.state == "menu" and s.results.size() == 1 and is_same(main.season.career.series, s), "another cup asks before the points go"); await push("KEEP MY POINTS"); check(main.menu.find("START RACE 2") != null, "and they can stay")
 	await push("START THIS CUP AGAIN"); await push("START AGAIN"); s = main.season.career.series; check(s.results.is_empty() and main.menu.find("START RACE 1") != null, "started again"); main.season.career.series = {}; main.home()
-	await push("CHAMPIONSHIP"); await push("START"); await push("START RACE 1"); check(main.race.racers.size() == main.season.last_cup.cars + 1, "a championship of my own"); main._out()
+	await push("CHAMPIONSHIP"); await push("START"); check(main.state == "race" and main.race.racers.size() == main.season.last_cup.cars + 1, "a championship of my own"); main._out()
+	await push("SETTINGS"); var long: int = main.menu._items.size(); for i in 2: await push("Racing line")
+	check(main.menu._items.size() == long, "a page stays as long as it was when something on it is changed"); main._trial_page(); await wait(5); check(main.opt.ghost == 1, "the time trial still races your best lap once there is one")
+	main.season.start_stage(0); s = main.season.career.series; for r: Dictionary in s.rounds: s.results.append({order = [""] + s.field, fast = ""})
+	s.prizes = [0, 1]; main.seasons.table(s); await wait(3); check(main.menu._title.text == "CHAMPION!", "the cup is won"); await push("YOUR KART"); check(main.menu.page == "garage", "what you won can be put on at once"); main.menu.press(main.menu._back); await wait(3); check(main.menu._title.text == "CHAMPION!", "and back leads to the cup again"); main.season.career.series = {}; main.home()
 	main.season.career.best = 2; main.season.start_stage(2); main.season.career.series.quali = 0; main.seasons.table(main.season.career.series); _hurry = true; await push("START RACE"); _hurry = false; main.seasons._go(main.season.career.series)      # The second press comes while the track changes
 	for i in 6000:
 		if main.state == "race": break

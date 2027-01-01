@@ -76,14 +76,15 @@ func _on(cam: Camera3D, p: Vector3) -> Vector2: return (Picture.on_screen(cam, p
 ## Everything sits on one grid: 18 from the edge, dark glass, white words, yellow only for you. The middle of the top is for the round button of Devs Listened, which ends 59 points down. On a touchscreen it goes by points, keeps out of the notch, and only shows your kart when something is wrong with it.
 func _draw() -> void:
 	if race == null or race.me == null: return
-	var me := race.me; var touch := controls.device == Controls.TOUCH; var k := pt * (0.78 if small else 1.05) if touch else 1.0; _o = Vector2(safe.x, safe.y) if touch else Vector2.ZERO; _k = k; _c = pt / k; draw_set_transform(_o, 0.0, Vector2(k, k)); var z := (size - _o - (Vector2(safe.z, safe.w) if touch else Vector2.ZERO)) / k; var m := 18.0; var up := touch and z.y > z.x; var map := map_size() * _c if touch else Vector2(168, 150); var busy := in_box(me)
+	var me := race.me; var touch := controls.device == Controls.TOUCH; var k := pt * (0.78 if small else 1.05) if touch else 1.0; _o = Vector2(safe.x, safe.y) if touch else Vector2.ZERO; _k = k; _c = pt / k; draw_set_transform(_o, 0.0, Vector2(k, k)); var z := (size - _o - (Vector2(safe.z, safe.w) if touch else Vector2.ZERO)) / k; var m := 18.0; var up := touch and z.y > z.x; var map := map_size() * _c if touch else Vector2(168, 150); var busy := in_box(me); _taken = _covered; _covered = []
 	_top(m, me, up); _stack = (66.0 if not up else 130.0) * _c
 	_now_and_then("names", not race.practice and z.y > 420 and not (touch and busy and not up), _names, [m, m + 62, touch])
+	_covered.append(Rect2(0, 0, 300, 140 if touch else 206)); _covered.append(Rect2(z.x - map.x - m, m, map.x, map.y))
 	if race.phase != Race.OVER: _tags(k, me); _behind(k, z, me, up); _to_pits(z, k, me)
 	_map.race = race; _map.ghost = ghost; _map.put(Rect2(z.x - map.x - m, m, map.x, map.y), _o, k, pit_wanted(me))
 	if race.weather and not race.weather.dry(): _sky(Rect2(z.x - map.x - m - 60, m, 54, 50) if not touch else Rect2(m + 212, m + 62, 54, 50), me)      # On a touch screen the buttons are beside the map
-	_now_and_then("kart", not touch or race.long or _trouble(me.sim), _kart, [Vector2(z.x - m - 44, z.y - 78), me, false] if not touch else [Vector2(z.x - m - 44, m + map.y + 84) if not up else Vector2(m + 46, m + (207 if not race.practice else 119)), me, up])
-	if not inside and not busy: _speed(Vector2(z.x * 0.5 - (34.0 if up and me.sim.gears else 0.0), z.y - (26.0 if not up else 116.0 * _c)), me)
+	_now_and_then("kart", not touch or (race.long or _trouble(me.sim)) and not (up and note_for > 0.0 and not busy), _kart, [Vector2(z.x - m - 44, z.y - 78), me, false] if not touch else [Vector2(z.x - m - 44, m + map.y + 84) if not up else Vector2(m + 46, m + (207 if not race.practice else 119)), me, up])
+	if not inside and not busy and not me.finished: _speed(Vector2(z.x * 0.5 - (34.0 if up and me.sim.gears else 0.0), z.y - (26.0 if not up else 116.0 * _c)), me)
 	_messages(z, me, touch, up)
 	if busy: _in_box(z, me, touch, up)
 
@@ -113,11 +114,15 @@ func _trouble(s: KartSim) -> bool:
 	for i in 4: if s.wear[i] > 0.58 or s.temp[i] > KartSim.HOT or s.puncture[i] > 0.5 or s.strain[i] > KartSim.WARN: return true
 	return false
 
+## What the rest of it covered in the last picture. No name goes there.
+var _covered: Array[Rect2] = []
+var _taken: Array[Rect2] = []
+
 ## Place, lap and time in one line.
 func _top(m: float, me: Racer, up := false) -> void:
 	var x := m; var h := 50.0; var parts := []; var t := maxf(race.time - me.lap_from, 0.0) if race.phase == Race.GREEN and me.lap > 0 else 0.0
 	parts.append(["LAP", str(maxi(me.lap, 1)) if race.practice else "%d/%d" % [clampi(me.lap, 1, race.laps), race.laps], 58.0]); if not up or race.practice: parts.append(["TIME", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
-	if race.session: var left := race.until - race.time; parts = [["PART", "%d/%d" % [race.session, race.parts], 48.0], ["ENDS IN" if left > 0.0 else "LAST LAP", "%d:%02d" % [maxf(left, 0.0) / 60, int(maxf(left, 0.0)) % 60], 78.0]]; if not up: parts.append(["TIME", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
+	if race.session: var left := race.until - race.time if race.phase != Race.WAITING else race.quali_time(); parts = [["PART", "%d/%d" % [race.session, race.parts], 48.0]] if race.parts > 1 else []; parts.append_array([["ENDS IN" if left > 0.0 else "LAST LAP", "%d:%02d" % [maxf(left, 0.0) / 60, int(maxf(left, 0.0)) % 60], 78.0]]); if not up: parts.append(["TIME", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
 	if up and race.practice: parts.remove_at(0)      # Upright there is only room for one thing beside your place
 	if me.best_lap > 0.0 and controls.device != Controls.TOUCH: parts.append(["BEST", clock(me.best_lap), 98.0])
 	if race.practice and ghost and ghost.showing and me.lap > 0: parts.append(["GHOST", "%+.2f" % clampf(ghost.gap, -99.0, 99.0), 78.0])
@@ -168,8 +173,8 @@ func _to_pits(z: Vector2, k: float, me: Racer) -> void:
 
 ## Who that is in front of you.
 func _tags(k: float, me: Racer) -> void:
-	if race.phase == Race.LIGHTS: return
-	var cam: Camera3D = race.world.eye.get_camera_3d(); var list := []; var taken: Array[Rect2] = []; var eye := cam.global_position; var ahead := -cam.global_basis.z
+	if race.phase == Race.LIGHTS or me.finished: return
+	var cam: Camera3D = race.world.eye.get_camera_3d(); var list := []; var taken := _taken; var eye := cam.global_position; var ahead := -cam.global_basis.z
 	for r in race.racers:
 		if r == me: continue
 		var to := r.view.position - eye; var far := to.length_squared()
@@ -244,13 +249,15 @@ func _messages(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
 	if note_for > 0.0 and not busy and not (on and race._lamps > 0):      # Nothing in front of the lights once they start
 		var a := clampf(note_for * 4.0, 0, 1); var w := maxf(_head.get_string_size(note, 0, -1, 28).x, _text.get_string_size(note_sub, 0, -1, 18).x) + 40; var h := 40.0 + (22.0 if note_sub else 0.0); var tone: Color = [YELLOW, RED, GREEN][note_kind]
 		var under := y; if touch and not up: mid = 18.0 + w * 0.5; y = 172.0      # On its side the middle is for the road and the lights
-		_box(Rect2(mid - w * 0.5, y, w, h), Color(GLASS, GLASS.a * a)); draw_rect(Rect2(mid - w * 0.5, y + h - 3, w, 3), Color(tone, a)); _put(_head, Vector2(mid, y + 29), note, 28, Color(WHITE, a), 1)
+		_covered.append(Rect2(mid - w * 0.5, y, w, h)); _box(_covered[-1], Color(GLASS, GLASS.a * a)); draw_rect(Rect2(mid - w * 0.5, y + h - 3, w, 3), Color(tone, a)); _put(_head, Vector2(mid, y + 29), note, 28, Color(WHITE, a), 1)
 		if note_sub: _put(_text, Vector2(mid, y + 51), note_sub, 18, Color(WHITE, 0.78 * a), 1)
 		y = under + (h + 8.0 if up else 0.0); if touch and not up and mid + w * 0.5 > z.x * 0.5 - _text.get_string_size(said, 0, -1, 19).x * 0.5 - 30.0: y = maxf(y, 172.0 + h + 8.0)
 	mid = z.x * 0.5
-	if big_for > 0.0: var a := clampf(big_for * 3.0, 0, 1); var s := 104; draw_string_outline(_head, Vector2(mid - _head.get_string_size(big, 0, -1, s).x * 0.5, z.y * 0.38), big, 0, -1, s, 10, Color(INK, a * 0.55)); _put(_head, Vector2(mid, z.y * 0.38), big, s, Color(WHITE, a), 1)
+	if big_for > 0.0:      # Under the flag, and what is said goes under it
+		var a := clampf(big_for * 3.0, 0, 1); var s := 104; var w := _head.get_string_size(big, 0, -1, s).x; var low := maxf(z.y * 0.38, y + 88.0); draw_string_outline(_head, Vector2(mid - w * 0.5, low), big, 0, -1, s, 10, Color(INK, a * 0.55)); _put(_head, Vector2(mid, low), big, s, Color(WHITE, a), 1)
+		y = low + 18.0; _covered.append(Rect2(mid - w * 0.5, low - 80.0, w, 90))
 	if said_for > 0.0:
-		var a := clampf(said_for * 4.0, 0, 1); var w := _text.get_string_size(said, 0, -1, 19).x + 48; var by := y if touch else (z.y - 118.0 if not inside else z.y - 44.0); _box(Rect2(mid - w * 0.5, by, w, 30), Color(GLASS, GLASS.a * a), 15)
+		var a := clampf(said_for * 4.0, 0, 1); var w := _text.get_string_size(said, 0, -1, 19).x + 48; var by := y if touch else (z.y - 118.0 if not inside else z.y - 44.0); _covered.append(Rect2(mid - w * 0.5, by, w, 30)); _box(_covered[-1], Color(GLASS, GLASS.a * a), 15)
 		for i in 3: var b := 4.0 + 7.0 * absf(sin(Time.get_ticks_msec() * 0.011 + i * 1.3)); draw_rect(Rect2(mid - w * 0.5 + 15 + i * 5, by + 15 - b * 0.5, 3, b), Color(YELLOW, a))      # Somebody is talking
 		_put(_text, Vector2(mid - w * 0.5 + 36, by + 21), said, 19, Color(WHITE, a))
 	if watch: _put(_bold, Vector2(mid, z.y - 40), watch, 26, WHITE, 1)
@@ -305,7 +312,7 @@ func _in_box(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
 	var rows := plan(me); var works := not rows.is_empty(); if "tyres" not in me.jobs: rows.append(["", "Your tyres are fine, they stay on" if not me.came_hot else "Hot tyres cool by themselves", ""] if works else ["NOTHING TO FIX", "" if not me.came_hot else "hot tyres cool down", ""])
 	var w := 420.0 if not touch else 300.0; var top := maxf(rows.size() * 24.0, 46.0) + 24.0; var h := top + (74.0 if works else 0.0)
 	var c := Vector2(z.x * 0.5, z.y * 0.34 - 84.0 if not touch else (z.y * 0.5 - 84.0 if up else 66.0 * _c)); var l := c.x - w * 0.5; var r := c.x + w * 0.5
-	_box(Rect2(l - 20, c.y, w + 40, h), Color(GLASS, 0.8)); _put(_head, Vector2(l, c.y + top * 0.5 + 16), "%.1f" % maxf(me.service - (me.clock if me.pit == Racer.SERVICE else 0.0), 0.0), 44, YELLOW)
+	_covered.append(Rect2(l - 20, c.y, w + 40, h)); _box(_covered[-1], Color(GLASS, 0.8)); _put(_head, Vector2(l, c.y + top * 0.5 + 16), "%.1f" % maxf(me.service - (me.clock if me.pit == Racer.SERVICE else 0.0), 0.0), 44, YELLOW)
 	var y := c.y + top * 0.5 - rows.size() * 12.0 + 18.0
 	for row: Array in rows:
 		var x := r; var left := me.steps.slice(at).any(func(o: Dictionary) -> bool: return o.what == row[2])

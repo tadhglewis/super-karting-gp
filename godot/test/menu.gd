@@ -103,7 +103,7 @@ func _swipes(again: Callable) -> void:
 func _taps() -> void:
 	main._race_page(); await rest(); await wait(10); var o: Dictionary = main.opt; o.laps = 3; o.cars = 7; o.kind = 0; main._race_page(); await rest(); await wait(10)
 	await tap(at(menu.find("Laps"), 2)); check(o.laps == 8, "a tap on 8 laps gives %d" % o.laps); await tap(at(menu.find("Kind"), 1)); check(o.kind == 1, "endurance")
-	var s := menu.find("Other karts"); var t := s.parts[0]; var p := at(s, 0); var x0 := p.x - t.size.x * 0.5; await swipe(Vector2(x0 + t.size.x * 0.34, p.y), Vector2(x0 + t.size.x, p.y + 4.0)); check(o.cars == 19, "the slider goes to the end: %d" % o.cars)
+	var s := menu.find("Bots"); var t := s.parts[0]; var p := at(s, 0); var x0 := p.x - t.size.x * 0.5; await swipe(Vector2(x0 + t.size.x * 0.34, p.y), Vector2(x0 + t.size.x, p.y + 4.0)); check(o.cars == 19, "the slider goes to the end: %d" % o.cars)
 	await tap(Vector2(x0 + 1.0, p.y)); check(o.cars == 1, "a tap on the start of the slider: %d" % o.cars); await swipe(p, p + Vector2(0, -80) * Hud.pt); check(o.cars == 1, "an upward swipe over the slider leaves it alone"); await still()
 	menu._pos = 0.0; var m := menu.find("Track"); var was := m.at; await swipe(at(m), at(m) - Vector2(200, 5) * Hud.pt); check(m.slid > 100.0 * Hud.pt and m.at == was, "the maps slide and none is picked: %s" % [[m.slid, m.at, was, m.rect, menu._speed]]); m.slid = 0.0; await tap(at(m, 1)); check(o.track == Track.ALL.keys().filter(Track.here)[1], "a tap picks a track"); o.track = Track.FIRST
 	var b := menu.find("Damage"); menu._show(b); await still(); var d: bool = o.damage; await tap(at(b)); check(o.damage != d, "a switch"); await tap(at(b))
