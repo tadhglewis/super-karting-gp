@@ -985,7 +985,8 @@ func _meet(a: Racer, b: Racer) -> void:
 	if not fb and not car: b.sim.pos += n * deep * share
 	var ra := at - a.sim.pos; var rb := at - b.sim.pos; ra.y = 0.0; rb.y = 0.0; var v := (b.sim.vel + b.sim.spin.cross(rb)) - (a.sim.vel + a.sim.spin.cross(ra)); var into := -v.dot(n)
 	if into <= 0.0: return
-	var na := ra.cross(n); var nb := rb.cross(n); var m := 1.0 / (1.0 / a.sim.mass() + 1.0 / (b.sim.mass() * heavy) + (na.y * na.y + nb.y * nb.y / heavy) / 26.0); var j := n * into * 1.18 * m; var slip := v + n * into; slip.y = 0.0
+	var na := ra.cross(n); var nb := rb.cross(n); var m := 1.0 / (1.0 / a.sim.mass() + 1.0 / (b.sim.mass() * heavy) + (na.y * na.y + nb.y * nb.y / heavy) / 26.0); var j := n * into * lerpf(1.18, 1.40, clampf((into - 2.0) / 4.0, 0.0, 1.0)) * m;      # A hard hit bounces off more than a push, so you see them come apart
+	var slip := v + n * into; slip.y = 0.0
 	if slip.length() > 0.1: j -= slip.normalized() * minf(into * m * 0.18, slip.length() * m * 0.3)
 	if car: guide.struck(a, into, n)
 	if not fa: a.sim.vel -= j / a.sim.mass(); a.sim.spin.y -= ra.cross(j).y / 26.0

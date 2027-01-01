@@ -178,6 +178,7 @@ func pose(step: float) -> void:
 	for h in tape.hits:
 		if h.at <= _was or h.at > t: continue
 		var d: float = h.where.distance_to(cam.position); if d > 70.0: continue
+		Effects.knock(h.where, h.hard, race.racers)
 		if h.hard > 2.5: fx.sparks(h.where, h.hard, h.vel)
 		if h.hard > 5.0: fx.shards(h.where, h.hard, race.racers); if camera != TV and h.where.distance_to(focus.sim.pos) < 1.5: _shake = clampf(h.hard / 10.0, 0.0, 1.0)
 		if h.hard > 4.5: race.world.react(h.where, 2)

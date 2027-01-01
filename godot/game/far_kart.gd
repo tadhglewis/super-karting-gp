@@ -221,9 +221,9 @@ func _hear(n: Array, now: float, then: float, race: Race) -> void:
 func draw(delta: float, race: Race) -> void:
 	var s := r.sim; var yaw := s.basis.get_euler().y
 	if k.is_empty() or _alone or r.pit != Racer.TRACK or _seen == Vector3.INF or _seen.distance_squared_to(s.pos) > 9.0: _seen = s.pos; _seen_vel = s.vel; _seen_yaw = yaw; _seen_spin = s.spin.y; r.aside = Vector3.ZERO; r.askew = 0.0; return
-	_seen += _seen_vel * delta; var pull := ((s.pos - _seen) * EASE + (s.vel - _seen_vel) * 2.0) * EASE * delta; _seen_vel += pull; _seen += pull * delta; _seen.y = s.pos.y; _seen_vel.y = 0.0
+	_seen += _seen_vel * delta; var pull := ((s.pos + _meet - _seen) * EASE + (s.vel - _seen_vel) * 2.0) * EASE * delta; _seen_vel += pull; _seen += pull * delta; _seen.y = s.pos.y; _seen_vel.y = 0.0
 	_seen_yaw += _seen_spin * delta; var twist := (angle_difference(_seen_yaw, yaw) * EASE + (s.spin.y - _seen_spin) * 2.0) * EASE * delta; _seen_spin += twist; _seen_yaw += twist * delta; r.askew = angle_difference(yaw, _seen_yaw)
-	var back := Basis(Vector3.UP, r.askew) * s.basis.z
+	var back := Basis(Vector3.UP, r.askew) * s.basis.z; _meet *= exp(-delta * 7.0)
 	if r.ghost <= 0.0: for o in race.racers:
 		if o == r or o.ghost > 0.0 or o.pit != Racer.TRACK or o.sim.pos.distance_squared_to(_seen) > 9.0: continue
 		var in_ := Race.overlap(o.sim.pos + o.aside, Basis(Vector3.UP, o.askew) * o.sim.basis.z, _seen, back); if in_.is_empty(): continue
@@ -231,6 +231,19 @@ func draw(delta: float, race: Race) -> void:
 	var hit := _wall(_seen, back, s.pos); if hit: _seen += hit[0]
 	r.aside = _seen - s.pos
 var _seen := Vector3.INF
+var _meet := Vector3.ZERO
+
+## Whether `o` touches it in the picture, or nearly.
+func beside(o: Racer) -> bool:
+	var way := o.sim.pos - r.sim.pos - r.aside; way.y = 0.0; way = way.normalized() * 0.15
+	return not Race.overlap(r.sim.pos + r.aside + way, Basis(Vector3.UP, r.askew) * r.sim.basis.z, o.sim.pos, o.sim.basis.z).is_empty()
+
+## It says that it touched `o`, and we didn't see that: on our screen there's still air between them. So its picture comes over to where they touch, and goes back, or `o` would be shoved by nobody.
+func meet(o: Racer) -> void:
+	if _seen == Vector3.INF: return
+	var way := o.sim.pos - _seen; way.y = 0.0; way = way.normalized(); var back := Basis(Vector3.UP, r.askew) * r.sim.basis.z
+	for i in range(0, 9):
+		if Race.overlap(_seen + way * i * 0.1, back, o.sim.pos, o.sim.basis.z): _meet = way * i * 0.1 * 1.6; return      # More than the gap, because the spring takes a moment
 var _seen_vel := Vector3.ZERO
 var _seen_yaw := 0.0
 var _seen_spin := 0.0

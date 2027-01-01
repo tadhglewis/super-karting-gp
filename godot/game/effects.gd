@@ -47,10 +47,11 @@ func puff(pos: Vector3, vel: Vector3, size: float, grow: float, life: float, c: 
 
 func sparks(pos: Vector3, hard: float, vel := Vector3.ZERO) -> void:
 	# Bumpers are plastic: most knocks only rub off some dust. Steel meets steel or concrete when it is hard, and that throws thin glowing streaks along the way it was going
-	var going := vel * 0.55
+	# Both go along with the karts. Dust that stood still would fly through your own kart, right at the camera
+	var going := vel * 0.93
 	for i in clampi(int((hard - 2.5) * 7.0), 0, 40):
-		puff(pos + Vector3(randfn(0, 0.05), randf_range(0.03, 0.12), randfn(0, 0.05)), vel * randf_range(0.6, 1.0) + Vector3(randfn(0, 3.2), absf(randfn(1.2, 1.5)), randfn(0, 3.2)), randf_range(0.003, 0.0065), 0.0, randf_range(0.2, 0.75), Color(1, 1, 1, 1)); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
-	for i in clampi(int(hard * 0.8), 1, 5): puff(pos + Vector3(randfn(0, 0.12), 0.12, randfn(0, 0.12)), going * 0.7 + Vector3(randfn(0, 0.5), 0.4, randfn(0, 0.5)), 0.10, 0.9, randf_range(0.35, 0.8), Color(0.62, 0.60, 0.58, 0.20))
+		puff(pos + Vector3(randfn(0, 0.05), randf_range(0.03, 0.12), randfn(0, 0.05)), vel * randf_range(0.8, 1.05) + Vector3(randfn(0, 3.2), absf(randfn(1.6, 1.5)), randfn(0, 3.2)), randf_range(0.003, 0.0065), 0.0, randf_range(0.15, 0.5), Color(1, 1, 1, 1)); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
+	for i in clampi(int(hard * 0.8), 1, 5): puff(pos + Vector3(randfn(0, 0.12), 0.12, randfn(0, 0.12)), going + Vector3(randfn(0, 1.2), 0.5, randfn(0, 1.2)), 0.08, 0.8, randf_range(0.20, 0.45), Color(0.62, 0.60, 0.58, 0.16))
 
 ## Glowing crumbs of soot out of the exhaust.
 func glow(pos: Vector3, vel: Vector3, n: int, wide := 0.7) -> void:
@@ -150,13 +151,22 @@ func _spray(s: KartSim, v: float, water: float, away: float, delta: float) -> vo
 		if randf() < delta * (22.0 if away < 30.0 else 12.0) * much: puff(at + Vector3(randfn(0, 0.05), randf_range(0.0, 0.10), randfn(0, 0.05)), s.vel * randf_range(0.45, 0.72) + s.basis.x * side * randf_range(0.0, 0.9) + Vector3(randfn(0, 0.3), randf_range(0.7, 1.7), randfn(0, 0.3)), 0.16, 1.25 + 0.6 * much, randf_range(0.55, 1.05), Color(0.74, 0.78, 0.83, 0.17 + 0.24 * much))
 		if away < 16.0 and randf() < delta * 26.0 * much: puff(at + Vector3(0, 0.08, 0), s.vel * randf_range(0.5, 0.8) + s.basis.x * side * randf_range(0.0, 1.6) + Vector3(randfn(0, 0.5), randf_range(1.0, 3.4), randfn(0, 0.5)), randf_range(0.007, 0.018), 0.0, randf_range(0.3, 0.6), Color(0.80, 0.86, 0.92, 0.55))
 
+## Whoever was there gets knocked: see KartView.knock.
+static func knock(where: Vector3, hard: float, racers: Array[Racer]) -> void:
+	if hard < 1.5: return
+	for r in racers:
+		var away := r.sim.pos - where; away.y = 0.0
+		if away.length_squared() < 2.0: r.view.knock(r.sim.basis.inverse() * away.normalized() * minf(hard, 10.0) * 0.55)
+
 ## Bits of bodywork in the colours of whoever was there, and a slap of dust.
 func shards(where: Vector3, hard: float, racers: Array[Racer]) -> void:
+	var going := Vector3.ZERO
 	for r in racers:
 		if r.sim.pos.distance_to(where) > 2.2: continue
+		going = r.sim.vel * 0.9
 		var c: Color = KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0].srgb_to_linear()
 		for n in clampi(int((hard - 4.5) * 1.2), 0, 7): puff(where + Vector3(randfn(0, 0.15), 0.15, randfn(0, 0.15)), r.sim.vel * randf_range(0.3, 0.9) + Vector3(randfn(0, 2.0), randf_range(1.0, 4.5), randfn(0, 2.0)), randf_range(0.012, 0.038), 0.0, randf_range(0.8, 1.8), Color(c * randf_range(0.6, 0.9), 1.0) if n % 3 else Color(0.02, 0.02, 0.022))
-	for n in 6: puff(where + Vector3(randfn(0, 0.2), 0.08, randfn(0, 0.2)), Vector3(randfn(0, 1.2), 0.6, randfn(0, 1.2)), 0.22, 1.2, randf_range(0.6, 1.1), Color(0.56, 0.52, 0.45, 0.30))
+	for n in 6: puff(where + Vector3(randfn(0, 0.2), 0.08, randfn(0, 0.2)), going + Vector3(randfn(0, 1.4), 0.6, randfn(0, 1.4)), 0.16, 1.0, randf_range(0.25, 0.5), Color(0.56, 0.52, 0.45, 0.18))
 
 ## The rim on asphalt: fine sparks that leave backwards, low along the road, and glow out within a few metres.
 func _rim(at: Vector3, s: KartSim, side: float, v: float, delta: float) -> void:
