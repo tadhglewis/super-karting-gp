@@ -12,6 +12,7 @@ one saves test/saves.gd --fixed-fps 60 &
 one uphill test/uphill.gd &
 one race test/race.gd -- 3 0 2 8 &
 one talk test/talk.gd --fixed-fps 60 -- 3 0 7 2 &
+one feud test/feud.gd &
 one wear test/wear.gd &
 one sky test/sky.gd &
 one heat test/heat.gd &

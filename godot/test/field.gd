@@ -6,6 +6,7 @@ func _init() -> void:
 	for p: Array in it.pit: w.pit.append(Vector3(p[0], t.land(p[0], -p[1]), -p[1]))
 	var r := Race.new(); root.add_child(r); w._lights(it); r.setup(t, w); var karts := int(o[4]) if o.size() > 4 else 8; var first := int(o[5]) if o.size() > 5 else 0; var show := OS.get_environment("SHOW") != ""
 	var hits := [0, 0, 0, 0]; r.hit.connect(func(_p: Vector3, h: float, k: int, mine: bool) -> void: if k == 4 and h > 2.0: hits[0] += 1; hits[1] += int(h > 3.5); hits[2] += int(mine))
+	var feuds := [0, 0, 0]; r.said.connect(func(k: String, _m: Dictionary) -> void: if k.begins_with("feud"): feuds[["feud", "feud_back", "feud_even"].find(k)] += 1)
 	var races := int(o[2]); var places := []; var wide := {}; var near := 0; var looks := 0; var passes := 0; var mine_passes := 0; var spins := 0; var off := 0; var ends := []; var to_win := []; var laps := {}; var top := []; var secs := 0.0; var stops := 0; var hot := 0; var driven := 0; var bursts := 0
 	for n in range(first, first + races):
 		seed(100 + n); r.clear(); r.laps = int(o[0]); r.level = int(o[1]); r.ease = float(OS.get_environment("EASE")); r.gears = OS.get_environment("GEARS") == "1"; r.sky = int(OS.get_environment("SKY")); r.seed_ = 100 + n; var names := Race.NAMES.duplicate(); names.shuffle(); var mine := karts / 2
@@ -35,6 +36,7 @@ func _init() -> void:
 		if show: print("race %d: " % n, ", ".join(r.order.map(func(q: Racer) -> String: return "%s +%.1f (%.1f)" % [q.name, q.time - t0, q.best_lap])))
 	var mean := func(a: Array) -> float: return a.reduce(func(x: float, y: float) -> float: return x + y, 0.0) / maxf(a.size(), 1)
 	print("%s level %s, me %s: my places %s, mean %.1f. Me to the winner (or second to me) %s" % [t.id, o[1], o[3], places, mean.call(places), to_win.map(func(x: float) -> float: return snappedf(x, 0.1))])
+	print("  two bots fell out %.1f times a race, %.1f tried to get it back, %.1f did" % [float(feuds[0]) / races, float(feuds[1]) / races, float(feuds[2]) / races])
 	print("  first to last, without who had to stop: ", ", ".join(wide.keys().map(func(k: int) -> String: return "%d%% %.0f m" % [k * 10, mean.call(wide[k].map(func(x: Array) -> float: return x[0]))])), ". At the end %.1f s" % mean.call(ends))
 	print("  leader to me: ", ", ".join(wide.keys().map(func(k: int) -> String: return "%d%% %.0f m" % [k * 10, mean.call(wide[k].map(func(x: Array) -> float: return x[1]))])))
 	print("  karts within 40 m of me: ", ", ".join(wide.keys().map(func(k: int) -> String: return "%.1f" % mean.call(wide[k].map(func(x: Array) -> float: return float(x[2]))))))

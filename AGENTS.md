@@ -29,6 +29,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | Menus: `menu.gd` and the pages in `main.gd`, `season_pages.gd` | `$G --headless --fixed-fps 60 -s test/menu.gd -- phone,upright,desk,hands`. The test's top lists the other screens |
 | Who is in a room, on its page and behind it: `lineup.gd` | `$G --headless --fixed-fps 60 -s test/lineup.gd`. Pictures: `ROOM=5 $G --fixed-fps 60 -s test/phones.gd -- <folder> desk,big,big_up room` |
 | Who says what, and when: `talk.gd`. The lines themselves: `tools/script.py`, which writes `voice/script.json` | `$G --headless --fixed-fps 60 -s test/talk.gd -- 4 0 7 2` prints everything said in a race. Read it: does it make sense, is it fun? The test's top says how to make more go wrong |
+| Who is angry with whom, and what they do about it: `temper.gd` | `$G --headless -s test/feud.gd` for two bots who fall out with each other, `test/revenge.gd` for those I hit |
 | The clips, and what waits while the race is paused: `sound.gd` | `$G --headless -s test/pause.gd` |
 | The names over the karts: `_name_them()` in `hud.gd`. The shapes of a wheel from near and far: `_hubbed()` in `kart_view.gd` | `$G --headless --fixed-fps 60 -s test/names.gd` |
 | The map in the corner: `minimap.gd` | `$G --headless --fixed-fps 60 -s test/minimap.gd`. The test's top says how to take pictures |
