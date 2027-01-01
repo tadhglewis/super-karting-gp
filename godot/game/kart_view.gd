@@ -107,7 +107,7 @@ func driver_setup(livery: int, style: int, number: int) -> void:
 	var body: MeshInstance3D = rig.get_node("driver"); body.owner = null; body.material_override = suit; helmet.material_override = shell; body.lod_bias = 1.2; helmet.lod_bias = 1.0; d.free()
 	for b in rig.get_bone_count(): _rest.append(rig.get_bone_global_rest(b))
 	for q in ["L", "R"]: for n in ["upperarm_", "forearm_", "hand_", "twist1_", "twist2_"]: _bone.append(rig.find_bone(n + q))
-	_chest = rig.find_bone("chest"); _learn_hand()
+	_chest = rig.find_bone("chest"); _learn_hands()
 	_dress(livery, style, number)
 
 func _dress(livery: int, style: int, number: int) -> void:
@@ -363,7 +363,7 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 	var fair: Node3D = kart.get_node("fairing"); fair.transform = _bend(s, -0.8) * Transform3D(Basis(), Vector3(0, 0.1, -0.8))
 	paint.set_shader_parameter("twist", s.twist); paint.set_shader_parameter("run", fposmod(axle_turned / TAU * 39.0, 1.0)); _damage(s)
 	if distance > 60.0: _far = true; return
-	_far = false; _driver(s, delta); if s.gears: _show_kit(distance)
+	_far = false; _close_by = distance < FINGERS; _driver(s, delta); if s.gears: _show_kit(distance)
 
 ## Bodywork that is bent, hangs loose or is gone. Each part swings on what still holds it: the air gets under it, bumps and corners throw it about, and it knocks on the road. The shader moves it, on the whole kart and on the light one.
 const PIECES := ["piece_pod_l", "piece_pod_r", "piece_tail"]
@@ -448,21 +448,21 @@ func _driver(s: KartSim, delta: float) -> void:
 	rig.set_bone_global_pose(_chest, b * _rest[_chest])
 	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
 	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.visible = not (bare_head and _plain); if not _plain: helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	for a in 2: _arm(a, b, turn)
+	_feel(s, angle, delta); for a in 2: _arm(a, b, turn)
 
 ## One arm. The hand stays where it holds the rim, and the arm follows it: the elbow hangs down and out, the shoulder gives when
 ## the hand is far off, the closed hand rolls round the rim to spare the wrist, and the forearm takes the turn of the hand along its length.
 func _arm(a: int, b: Transform3D, turn: Basis) -> void:
 	var u := _bone[a * 5]; var f := _bone[a * 5 + 1]; var w := _bone[a * 5 + 2]; var side := -1.0 if a == 0 else 1.0; var s0 := _rest[u].origin; var e0 := _rest[f].origin; var h0 := _rest[w].origin
 	var l1 := s0.distance_to(e0); var l2 := e0.distance_to(h0); var sh := b * s0
-	var out := (h0 - WHEEL) - COLUMN * COLUMN.dot(h0 - WHEEL); var g0 := WHEEL + out.normalized() * RIM; var grip := WHEEL + turn * (g0 - WHEEL); var along := (turn * COLUMN.cross(out)).normalized()
+	var mid: Transform3D = _mid[a]; var along := (turn * mid.basis.x).normalized(); var on := Transform3D()
 	var at_lever := reach if a == 1 else 0.0; var hold_way := Basis(); var hold_at := Vector3.ZERO; var palm := Vector3.ZERO
 	if at_lever > 0.0:      # How the hand holds the lever: the same fist, round the grip instead of the rim, with the wrist towards the elbow
 		var swing := Basis(GearKit.AXIS.normalized(), -lever * GearKit.STROKE); var d := swing * GearKit.GRIP_WAY.normalized(); var n := Vector3(0.10, 0.02, 1.0); n = (n - d * n.dot(d)).normalized()
 		hold_way = Basis(d, n, d.cross(n)) * _fist.basis.inverse(); hold_at = GearKit.PIVOT + swing * (GearKit.GRIP - GearKit.PIVOT) + d * HOLD.x + n * HOLD.y + d.cross(n) * HOLD.z + hold_way * (h0 - _fist.origin); palm = d.cross(n)
 	var roll := 0.0; var hand := Vector3.ZERO; var e := Vector3.ZERO; var hb := turn; var pole := Vector3.ZERO
 	for k in 4:
-		hb = Basis(along, roll) * turn; hand = grip + hb * (h0 - g0)
+		on = _on_rim(a, roll); hb = turn * on.basis; hand = WHEEL + turn * (on * h0 - WHEEL)
 		if at_lever > 0.0:      # From the rim to the lever: off the rim, over the top of the lever with the palm down, and onto the grip from above
 			var u_ := smoothstep(0.0, 1.0, at_lever); hb = Basis(hb.get_rotation_quaternion().slerp(hold_way.get_rotation_quaternion(), smoothstep(0.05, 0.60, at_lever))); hb = Basis(Vector3.BACK, ROLL * (smoothstep(0.05, 0.40, at_lever) - smoothstep(0.55, 0.95, at_lever))) * hb; hand = hand.bezier_interpolate(hand.lerp(h0, 0.7) + OFF_RIM, hold_at + GearKit.GRIP_WAY.normalized() * TO_GRIP.x + Vector3(TO_GRIP.y, 0, TO_GRIP.z), hold_at, u_)
 		var to := hand - sh; var far := to.length(); if k == 0: sh += to / far * clampf((far - (l1 + l2) * 0.93) * 0.8, 0.0, 0.07); to = hand - sh; far = to.length()
@@ -470,7 +470,7 @@ func _arm(a: int, b: Transform3D, turn: Basis) -> void:
 		pole = Vector3(side * 0.62, -0.80, 0.10); pole = (pole - dir * pole.dot(dir)).normalized(); e = sh + dir * x + pole * y
 		# How far the forearm has bent away from the hand, seen along the rim: the hand rolls round the rim by most of that
 		var was := turn * (h0 - e0); var now := hand - e; was -= along * was.dot(along); now -= along * now.dot(along)
-		roll = lerpf(roll, 0.6 * tanh(was.signed_angle_to(now, along) * 0.75 / 0.6), 0.7)
+		roll = lerpf(roll, 0.6 * tanh((was.signed_angle_to(now, along) * 0.75 + _press) / 0.6), 0.7)
 	var n0 := (e0 - s0).cross(h0 - e0); var n1 := (e - sh).cross(hand - e)
 	rig.set_bone_global_pose(u, Transform3D(_frame(e - sh, n1) * _frame(e0 - s0, n0).inverse() * _rest[u].basis, sh))
 	var fore := _frame(hand - e, n1) * _frame(h0 - e0, n0).inverse(); var axis := (h0 - e0).normalized(); var rel := (fore.inverse() * hb).orthonormalized().get_rotation_quaternion()
@@ -479,9 +479,56 @@ func _arm(a: int, b: Transform3D, turn: Basis) -> void:
 	for i in 2:
 		var t := _bone[a * 5 + 3 + i]; var part := Basis(axis, twist * (0.38 + 0.38 * i)); rig.set_bone_global_pose(t, Transform3D(fore * part * _rest[t].basis, e + fore * (_rest[t].origin - e0)))
 	rig.set_bone_global_pose(w, Transform3D(hb * _rest[w].basis, hand))
-	if a == 1: _fingers(at_lever)
+	_fingers(a, at_lever, on, roll)
 
-# --- the fingers of the right hand
+# --- how the hands hold the steering wheel
+
+## On film of real karts the hands are never frozen to the wheel. They lag behind it: the palm turns on the rim and slides along it a little. The thumb lies across the rim with its tip hooked inside. It hooks deeper on the hand
+## that goes over the top, and lies flatter along the rim on the hand that goes down. The fingers stay where they hold the rim while the palm moves, close when the kart shakes and get loose on a straight.
+const FINGERS := 4.0         ## Metres from the camera within which the fingers move
+const LAG := 0.17            ## How far the palm turns on the rim at full lock, rad
+const SLIDE := 0.050         ## and how far it slides along it, rad round the steering wheel: eight millimetres
+const THUMBS := [[Vector3(76, 45, 55), Vector3(97, 28.5, 82), Vector3(124, 26.5, 101)], [Vector3(80, 44, 54), Vector3(108, 28, 77), Vector3(150, 26.5, 90)], [Vector3(83, 43, 53), Vector3(117, 27, 73), Vector3(166, 25.5, 85)]]      ## The two joints and the tip of the thumb on the hand that is low, in the middle, and over the top: degrees round the rim, mm from its middle, mm along it
+var _close_by := true
+var _mid: Array[Transform3D] = []      ## The middle of each fist on the rim: x along the rim, y up the column
+var _ends: Array = []                  ## Of each hand, five fingers with three joints and a tip
+var _wraps: Array = []                 ## and where they are round the rim: radians round it, metres from its middle, radians round the steering wheel
+var _lag := 0.0
+var _slide := 0.0
+var _press := 0.0            ## The palms roll over the rim while the driver is pushed forward
+var _clench := 0.0           ## 0 is loose, 1 is tight
+var _thumb := [0.0, 0.0]     ## -1 to 1, through THUMBS
+var _was := 0.0
+var _idle := 0.0
+func _feel(s: KartSim, angle: float, delta: float) -> void:
+	if delta <= 0.0: return
+	var rate := clampf((angle - _was) / delta, -8.0, 8.0); _was = angle; _idle += delta
+	_lag = lerpf(_lag, LAG * tanh(angle * 1.1) + 0.012 * rate, 1.0 - exp(-delta * 9.0)); _slide = lerpf(_slide, SLIDE * tanh(angle * 0.9), 1.0 - exp(-delta * 2.6))      # It turns at once, and slides only when the wheel stays there
+	_press = lerpf(_press, clampf(s.g_force.z, -1.2, 1.2) * 0.07, 1.0 - exp(-delta * 7.0))
+	var work := clampf(absf(angle) * 0.5 + absf(rate) * 0.12 + absf(s.g_force.x) * 0.16 + minf(s.shake, 1.0) * 0.5, 0.0, 1.0); _clench = lerpf(_clench, work, 1.0 - exp(-delta * (14.0 if work > _clench else 1.6)))
+	for a in 2:
+		var side := -1.0 if a == 0 else 1.0; var rest := (1.0 - _clench) * (0.16 * sin(_idle * 0.83 + a * 2.1) + 0.10 * sin(_idle * 1.9 + a * 4.0) - 0.12)
+		_thumb[a] = lerpf(_thumb[a], clampf(tanh(angle * side * 1.7) + 0.05 * rate * side + rest, -1.0, 1.0), 1.0 - exp(-delta * 11.0))
+
+## Where a hand is that has turned and slid on the rim, for a steering wheel that stands straight.
+func _on_rim(a: int, roll: float) -> Transform3D:
+	var m: Transform3D = _mid[a]; var b := Basis(COLUMN, -_lag) * Basis(m.basis.x, roll); var back := Basis(COLUMN, -_slide); var t := Transform3D(back * b, Vector3.ZERO); t.origin = WHEEL + back * (m.origin - b * m.origin - WHEEL); return t
+
+func _round_rim(a: int, q: Vector3) -> Vector3:
+	var out := ((_rest[_bone[a * 5 + 2]].origin - WHEEL) - COLUMN * COLUMN.dot(_rest[_bone[a * 5 + 2]].origin - WHEEL)).normalized(); return WHEEL + out.rotated(COLUMN, q.z) * (RIM + q.y * cos(q.x)) + COLUMN * q.y * sin(q.x)
+
+## The turns of all fifteen joints that keep the fingers on the rim under a hand that has moved on it.
+func _wrap_rim(a: int, on: Transform3D, roll: float) -> Array:
+	var back := on.affine_inverse(); var side := -1.0 if a == 0 else 1.0; var all := []; var t: float = _thumb[a]; var from: Array = THUMBS[1]; var to: Array = THUMBS[2 if t > 0.0 else 0]; var spots_ := []
+	for j in 3: var q: Vector3 = (from[j] as Vector3).lerp(to[j], absf(t)); spots_.append(back * _round_rim(a, Vector3(deg_to_rad(q.x) - roll * 0.5, (q.y + 1.5 * (1.0 - _clench)) * 0.001, q.z * 0.001 / RIM * side - _slide)))
+	all.append_array(_aim(a * 5, _ends[a][0], spots_, false))
+	for f in range(1, 5):
+		var loose := (1.0 - _clench) * (1.0 if f == 1 else 0.45); spots_ = []
+		for j in range(1, 4): var q: Vector3 = _wraps[a][f][j]; spots_.append(back * _round_rim(a, Vector3(q.x - roll * 0.6 + loose * 0.05 * j, maxf(q.y, 0.0245) + loose * 0.0011 * j, q.z - _slide)))
+		all.append_array(_aim(a * 5 + f, _ends[a][f], spots_, false))
+	return all
+
+# --- the right hand and the gear lever
 
 ## Three bones in each finger, thumb first. As they are modelled they go round the rim of the steering wheel. Two other shapes are worked out from that once: open, on the way, and closed round the grip of the lever, with the thumb over it.
 const HOLD := Vector3(-0.006, 0.0, 0.0)            ## Metres that the fist sits off the middle of the grip: along it, to the driver, to the palm
@@ -490,26 +537,32 @@ const TO_GRIP := Vector3(0.259, 0.061, -0.018)      ## and from where it comes d
 const ROLL := 0.9       ## On the way the back of the hand is up, as when you reach for any gear stick
 const LOOSE := 0.30     ## and the fingers are only loose. Straight ones look as if they fly about
 var _fist := Transform3D()
-static var _shapes: Array = []       ## [open, grip]: fifteen turns each
+static var _shapes: Array = []       ## [open, grip, left on the rim, right on the rim]: fifteen turns each
 var _finger: Array[int] = []
-var _shut := -1.0
-func _learn_hand() -> void:
-	for f in 5: for j in 3: _finger.append(rig.find_bone("finger%d%d_R" % [f + 1, j + 1]))
+var _shut := [-1.0, -1.0]
+func _learn_hands() -> void:
+	for a in 2:
+		for f in 5: for j in 3: _finger.append(rig.find_bone("finger%d%d_%s" % [f + 1, j + 1, "LR"[a]]))
+		var h := _rest[_bone[a * 5 + 2]].origin - WHEEL; var out_ := (h - COLUMN * COLUMN.dot(h)).normalized(); var m := out_.rotated(COLUMN, (0.040 if a == 1 else -0.040) / RIM); var x := COLUMN.cross(m); _mid.append(Transform3D(Basis(x, COLUMN, x.cross(COLUMN)), WHEEL + m * RIM)); var hand := []; var wraps := []
+		for f in 5:
+			var at := []; for j in 3: at.append(_rest[_finger[a * 15 + f * 3 + j]].origin)
+			at.append(at[2] + _rest[_finger[a * 15 + f * 3 + 2]].basis.y.normalized() * (0.021 if f else 0.024)); hand.append(at); var w := []
+			for p: Vector3 in at: var r := p - WHEEL; var up := r.dot(COLUMN); var flat := r - COLUMN * up; var off := flat.length() - RIM; var round_ := atan2(up, off); w.append(Vector3(round_, Vector2(off, up).length(), atan2(flat.dot(COLUMN.cross(out_)), flat.dot(out_))))
+			for j in range(1, 4): w[j].x = w[j - 1].x + wrapf(w[j].x - w[j - 1].x, -PI, PI)
+			wraps.append(w)
+		_ends.append(hand); _wraps.append(wraps)
 	var h0 := _rest[_bone[7]].origin; var out := ((h0 - WHEEL) - COLUMN * COLUMN.dot(h0 - WHEEL)).normalized().rotated(COLUMN.normalized(), 0.040 / RIM); var g0 := WHEEL + out * RIM; var al := COLUMN.cross(out).normalized()
 	_fist = Transform3D(Basis(al, COLUMN, al.cross(COLUMN)), g0)      # The middle of what the fist holds. The rim bends and the grip does not, so this is under the middle finger
 	var spot := func(degrees: float, r: float, along: float) -> Vector3: return g0 + (out * cos(deg_to_rad(degrees)) + COLUMN * sin(deg_to_rad(degrees))) * r * 0.001 + al * along * 0.001      # Round what the hand holds: 0 is away from the wheel, 90 to the driver, 180 inside
-	var open := []; var grip := []; var ends := []
-	for f in 5:
-		var at := []; for j in 3: at.append(_rest[_finger[f * 3 + j]].origin)
-		at.append(at[2] + (_rest[_finger[f * 3 + 2]].basis.y).normalized() * (0.021 if f else 0.024)); ends.append(at)
+	var open := []; var grip := []; var ends: Array = _ends[1]
 	for f in 5:
 		var at: Array = ends[f]
 		if f == 0:
-			open.append_array(_aim(f, at, [COLUMN * 0.55 + al * 0.70 + out * 0.35, COLUMN * 0.35 + al * 0.95 + out * 0.10, COLUMN * 0.10 + al * 1.0 - out * 0.10], true))
-			grip.append_array(_aim(f, at, THUMB.map(func(q: Vector3) -> Vector3: return spot.call(q.x, q.y, q.z)), false))
+			open.append_array(_aim(5 + f, at, [COLUMN * 0.55 + al * 0.70 + out * 0.35, COLUMN * 0.35 + al * 0.95 + out * 0.10, COLUMN * 0.10 + al * 1.0 - out * 0.10], true))
+			grip.append_array(_aim(5 + f, at, THUMB.map(func(q: Vector3) -> Vector3: return spot.call(q.x, q.y, q.z)), false))
 		else:
-			var fan := (f - 2.4) * -0.07; open.append_array(_aim(f, at, [-COLUMN * 0.93 + out * 0.36 + al * fan, -COLUMN * 0.98 + out * 0.10 + al * fan, -COLUMN * 0.95 - out * 0.22 + al * fan], true)); grip.append_array([Quaternion.IDENTITY, Quaternion.IDENTITY, Quaternion.IDENTITY])
-	_shapes = [open, grip]
+			var fan := (f - 2.4) * -0.07; open.append_array(_aim(5 + f, at, [-COLUMN * 0.93 + out * 0.36 + al * fan, -COLUMN * 0.98 + out * 0.10 + al * fan, -COLUMN * 0.95 - out * 0.22 + al * fan], true)); grip.append_array([Quaternion.IDENTITY, Quaternion.IDENTITY, Quaternion.IDENTITY])
+	_shapes = [open, grip, _wrap_rim(0, Transform3D(), 0.0), _wrap_rim(1, Transform3D(), 0.0)]
 const THUMB := [Vector3(100, 33, 12), Vector3(165, 26, 18), Vector3(235, 25, 18)]      ## Where the two joints and the tip of the thumb go round the grip: degrees, mm from the middle, mm along it
 
 ## The turns that point the three bones of a finger at these places, or along these ways.
@@ -521,11 +574,14 @@ func _aim(f: int, at: Array, to: Array, ways: bool) -> Array:
 		var g := _rest[_finger[f * 3 + j]].basis.get_rotation_quaternion(); all.append(g.inverse() * (was.inverse() * q) * g)
 	return all
 
-func _fingers(u: float) -> void:
-	if u == _shut or _finger[0] < 0: return
-	_shut = u; var open := LOOSE * smoothstep(0.0, 0.20, u); var close := smoothstep(0.65, 1.0, u)
+## The fingers of one hand, `u` of the way from the rim to the lever. Far from the camera they keep still and cost nothing.
+func _fingers(a: int, u: float, on: Transform3D, roll: float) -> void:
+	if _finger[0] < 0 or (not _close_by and u == _shut[a]): return
+	_shut[a] = u if not _close_by else -1.0; var open := LOOSE * smoothstep(0.0, 0.20, u); var close := smoothstep(0.65, 1.0, u); var hold: Array = _wrap_rim(a, on, roll) if _close_by and u < 1.0 else _shapes[2 + a]
 	for i in 15:
-		var q: Quaternion = Quaternion.IDENTITY.slerp(_shapes[0][i], open).slerp(_shapes[1][i], close); rig.set_bone_pose_rotation(_finger[i], rig.get_bone_rest(_finger[i]).basis.get_rotation_quaternion() * q)
+		var q: Quaternion = hold[i]
+		if u > 0.0: q = q.slerp(_shapes[0][i], open).slerp(_shapes[1][i], close)
+		var n := _finger[a * 15 + i]; rig.set_bone_pose_rotation(n, rig.get_bone_rest(n).basis.get_rotation_quaternion() * q)
 
 static func _frame(way: Vector3, across: Vector3) -> Basis:
 	var x := way.normalized(); var z := (across - x * across.dot(x)).normalized(); return Basis(x, z.cross(x), z)
