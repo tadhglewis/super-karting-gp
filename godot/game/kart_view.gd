@@ -79,10 +79,10 @@ func setup(livery: int, style: int, number: int) -> void:
 	paint = material(); colour(livery, style, number)
 	for n: Node in kart.find_children("*", "MeshInstance3D", true, false): (n as MeshInstance3D).material_override = paint; (n as MeshInstance3D).lod_bias = 0.6
 	driver_setup(livery, style, number)
-	var f: Node3D = kart.get_node("wheel_front"); var r: Node3D = kart.get_node("wheel_rear")
+	var f: MeshInstance3D = kart.get_node("wheel_front"); var r: MeshInstance3D = kart.get_node("wheel_rear"); f.mesh = _hubbed("wheel_front", f.mesh); r.mesh = _hubbed("wheel_rear", r.mesh)
 	for i in 4:
 		var w: MeshInstance3D = (f if i < 2 else r).duplicate(); var m := rubber(i < 2); w.material_override = m; tyre_paint.append(m); kart.add_child(w); w.position = spots[i]; wheels.append(w)
-	_whole = [(f as MeshInstance3D).mesh, (r as MeshInstance3D).mesh]; f.free(); r.free()
+	_whole = [f.mesh, r.mesh]; f.free(); r.free()
 	for q: String in PIECES: var n: MeshInstance3D = kart.get_node(q); _made[q] = n.mesh; n.free()
 	_made.piece_nose = (kart.get_node("fairing") as MeshInstance3D).mesh
 	if _light == null: _light = Packed.model("kart_far")
@@ -148,6 +148,21 @@ func _shade(plain: bool) -> void:
 		if n == _caster or n in _thins: continue
 		if _plain: n.set_meta("shadow", n.cast_shadow); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif n.has_meta("shadow"): n.cast_shadow = n.get_meta("shadow")
+
+## The third shape of a wheel had lost the bright hub in the middle, and in the fourth the rim lay over it, so it blinked black whenever a kart came closer or fell back.
+## So the third gets the hub of the second and does the work of the fourth as well. Those after it are for wheels of a few pixels.
+static func _hubbed(name_: String, m: ArrayMesh) -> ArrayMesh:
+	var key := "hubbed_" + name_
+	if not _made.has(key):
+		var all: Array = m.get("_surfaces"); var at := m.surface_get_arrays(0); var points: PackedVector3Array = at[Mesh.ARRAY_VERTEX]; var kinds: PackedColorArray = at[Mesh.ARRAY_COLOR]; var hub := PackedByteArray(); hub.resize(points.size())
+		for i in points.size(): var p := points[i]; hub[i] = int(roundi(kinds[i].a * 16.0) == 13 and p.x > 0.0 and p.y * p.y + p.z * p.z < 0.046 * 0.046)
+		var lods: Array = all[0].lods; lods[3] = _pick(lods[3], hub, false) + _pick(lods[1], hub, true); all[0].lods = lods.slice(0, 4) + lods.slice(6)      # [how coarse, its corners, ...]
+		var out := ArrayMesh.new(); out.set("_surfaces", all); _made[key] = out
+	return _made[key]
+static func _pick(corners: PackedByteArray, hub: PackedByteArray, want: bool) -> PackedByteArray:
+	var out := PackedByteArray()
+	for t in range(0, corners.size(), 6): if (hub[corners.decode_u16(t)] + hub[corners.decode_u16(t + 2)] + hub[corners.decode_u16(t + 4)] == 3) == want: out.append_array(corners.slice(t, t + 6))
+	return out
 
 ## Nobody sees in a shadow what the finest shape of a part has more than the next ones.
 func _thick(n: MeshInstance3D, what: String) -> void:

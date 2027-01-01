@@ -41,15 +41,19 @@ var _pulse := 0.0
 var _up := true
 var _sb := StyleBoxFlat.new()
 
-func _ready() -> void: set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE; _map.show_behind_parent = true; add_child(_map)
+func _ready() -> void: set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE; _over.show_behind_parent = true; _over.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_over); _map.show_behind_parent = true; add_child(_map)
 
 func tell(text: String, sub := "", kind := 0, secs := 3.6) -> void: note = text; note_sub = sub; note_kind = kind; note_for = secs
 
 var _odd := false
+var _hangs := false      ## The sign over the way into the pits is in view
 func _process(delta: float) -> void:
 	note_for -= delta; said_for -= delta; big_for -= delta
 	_odd = not _odd
-	if visible and _odd: queue_redraw()      # Every other picture is enough, and it is a third of what the game itself has to do for one
+	if not visible: return
+	if _odd or _hangs: queue_redraw()      # Every other picture is enough, and it is a third of what the game itself has to do for one. Not for a sign that hangs in the world: it would lag behind
+	_over.visible = race != null and race.me != null and race.phase not in [Race.LIGHTS, Race.OVER] and not race.me.finished
+	if _over.visible: _name_them(delta)
 
 static func clock(t: float) -> String:
 	if t <= 0.0: return "–:––.–––"
@@ -80,7 +84,7 @@ func _draw() -> void:
 	_top(m, me, up); _stack = (66.0 if not up else 130.0) * _c
 	_now_and_then("names", not race.practice and z.y > 420 and not (touch and busy and not up), _names, [m, m + 62, touch])
 	_covered.append(Rect2(0, 0, 300, 140 if touch else 206)); _covered.append(Rect2(z.x - map.x - m, m, map.x, map.y))
-	if race.phase != Race.OVER: _tags(k, me); _behind(k, z, me, up); _to_pits(z, k, me)
+	if race.phase != Race.OVER: _behind(k, z, me, up); _to_pits(z, k, me)
 	_map.race = race; _map.ghost = ghost; _map.put(Rect2(z.x - map.x - m, m, map.x, map.y), _o, k, pit_wanted(me))
 	if race.weather and not race.weather.dry(): _sky(Rect2(z.x - map.x - m - 60, m, 54, 50) if not touch else Rect2(m + 212, m + 62, 54, 50), me)      # On a touch screen the buttons are beside the map
 	_now_and_then("kart", not touch or (race.long or _trouble(me.sim)) and not (up and note_for > 0.0 and not busy), _kart, [Vector2(z.x - m - 44, z.y - 78), me, false] if not touch else [Vector2(z.x - m - 44, m + map.y + 84) if not up else Vector2(m + 46, m + (207 if not race.practice else 119)), me, up])
@@ -162,34 +166,46 @@ func pit_wanted(r: Racer) -> bool:
 
 ## The way into the pits: a sign that hangs over the entry and says how far, only while you need it.
 func _to_pits(z: Vector2, k: float, me: Racer) -> void:
-	if me.pit != Racer.TRACK or not pit_wanted(me): return
+	_hangs = false; if me.pit != Racer.TRACK or not pit_wanted(me): return
 	var cam: Camera3D = race.world.eye.get_camera_3d(); var way := fposmod(race.pits.from - me.s, race.track.length); if way > race.track.length - 25.0: way = 0.0
 	var gate := race.pits.path[mini(race.pits.leaves + 4, race.pits.path.size() - 1)] + Vector3(0, 0.9, 0); var p := _on(cam, gate); var behind := cam.is_position_behind(gate); var here := not behind and Rect2(Vector2(60, 90), z - Vector2(120, 260)).has_point(p)
 	var words := "PITS %d m" % (roundi(way / 10.0) * 10) if way > 15.0 else "PITS, NOW"; var w := _bold.get_string_size(words, 0, -1, 24).x + 58.0; var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
-	if not here or way > 160.0: p = Vector2(z.x * 0.5, _stack + 40.0); _stack += 44.0
+	_hangs = here and way <= 160.0; if not _hangs: p = Vector2(z.x * 0.5, _stack + 40.0); _stack += 44.0
 	var r := Rect2(p - Vector2(w * 0.5, 40), Vector2(w, 34)); _box(r, Color(PIT.darkened(0.35), 0.92), 6); draw_rect(Rect2(r.position + Vector2(6, 5), Vector2(24, 24)), WHITE); _put(_head, r.position + Vector2(18, 26), "P", 26, PIT.darkened(0.3), 1); _put(_bold, r.position + Vector2(40, 26), words, 24, WHITE)
-	if here and way <= 160.0: draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -4), p + Vector2(9, -4), p + Vector2(0, 8)]), Color(PIT, beat))
+	if _hangs: draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -4), p + Vector2(9, -4), p + Vector2(0, 8)]), Color(PIT, beat))
 	elif way < 120.0: var c := r.position + Vector2(-20, 17); draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(6, -10), c + Vector2(6, 10)]), Color(PIT, beat))
 
-## Who that is in front of you.
-func _tags(k: float, me: Racer) -> void:
-	if race.phase == Race.LIGHTS or me.finished: return
-	var cam: Camera3D = race.world.eye.get_camera_3d(); var list := []; var taken := _taken; var eye := cam.global_position; var ahead := -cam.global_basis.z
-	for r in race.racers:
-		if r == me: continue
-		var to := r.view.position - eye; var far := to.length_squared()
-		if far < 1300.0 and to.dot(ahead) > 0.0: list.append([far, r.slot, r])
+## Who that is in front of you. Every name has a sheet of its own, which moves with its kart in every picture and is only drawn again when it looks different.
+## Drawn with the rest, in every other picture, a name lagged behind its kart, and its letters jumped from one whole pixel to the next.
+var _over := Control.new()
+var _tags: Array[Dictionary] = []      ## One for each racer: on: its sheet; look: what is drawn on it; size: of its letters; free: whether it has room; fade: 0 to 1
+func _name_them(delta: float) -> void:
+	var me := race.me; var cam: Camera3D = race.world.eye.get_camera_3d(); var list := []; var taken := _taken.duplicate(); var eye := cam.global_position; var ahead := -cam.global_basis.z
+	while _tags.size() < race.racers.size():
+		var c := Control.new(); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; _over.add_child(c); var t := {on = c, look = [], size = 0, free = false, fade = 0.0}; _tags.append(t)
+		c.draw.connect(func() -> void: if t.look: _pen = c; _tag.callv(t.look); _pen = self)
+	for i in _tags.size():
+		var t := _tags[i]; t.on.visible = false; if i >= race.racers.size() or race.racers[i] == me: continue
+		var r := race.racers[i]; var far := r.view.global_position.distance_to(eye)
+		if far < 36.0 and (r.view.global_position - eye).dot(ahead) > 0.0: list.append([far * (0.9 if t.free else 1.0), i])      # Of two side by side, the one that has its name on keeps it
+		else: t.fade = 0.0; t.free = false
 	list.sort()
 	for q: Array in list:
-		var r: Racer = q[2]
-		var p := r.view.global_position; p.y += lerpf(0.72, 1.02, clampf((p.distance_to(cam.global_position) - 2.5) / 5.0, 0.0, 1.0)); var d := p.distance_to(cam.global_position); var m := race.temper.threat(r, me); var near := 4.4 if m == 0 else 1.6      # Who has a score to settle keeps their name on when they are right beside you
-		if d < near or d > 34.0 or cam.is_position_behind(p): continue
-		var a := clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - near) / 1.2, 0.0, 1.0) * 0.92; var at := _on(cam, p); var size_ := int(clampf(19.0 - d * 0.22, 12.0, 18.0)); var n := r.name; var bot := 30.0 if r.bot() else 0.0; var w := _bold.get_string_size(n, 0, -1, size_).x + bot
-		var box := Rect2(at + Vector2(-w * 0.5 - 13, -size_ - 3), Vector2(w + 20, size_ + 7))
-		if taken.any(func(q: Rect2) -> bool: return q.intersects(box)): continue      # The nearest one is the one that counts
-		taken.append(box); _box(box, Color(GLASS, 0.50 * a), 4); draw_rect(Rect2(at + Vector2(-w * 0.5 - 8, -size_ + 1), Vector2(4, size_ - 1)), Color(_seen(KartView.LIVERIES[r.livery % KartView.LIVERIES.size()][0]), a)); _put(_bold, at + Vector2(-w * 0.5 + 1, 0), n, size_, Color(WHITE, a)); if bot: _bot(at + Vector2(w * 0.5 - 23, -size_ * 0.36 - 7.5), a)
-		# Who has a score to settle carries a red mark, which beats when they are on their way
-		if m > 0: var c := at + Vector2(-w * 0.5 - 22, -size_ * 0.36); var b := 1.0 if m == 1 else 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.018); draw_circle(c, 7.5 if m == 1 else 7.5 + 2.0 * b, Color(0.90, 0.09, 0.05, a * (0.8 if m == 1 else b))); _put(_bold, c + Vector2(0, 5), "!", 15, Color(WHITE, a), 1); draw_arc(c, 10.5, -PI / 2, -PI / 2 + TAU * maxf(race.temper.anger(r, me), 0.04), 20, Color(1.0, 0.42, 0.30, a), 2.2, true)
+		var r := race.racers[q[1]]; var t := _tags[q[1]]; var p := r.view.global_position; p.y += lerpf(0.72, 1.02, clampf((p.distance_to(eye) - 2.5) / 5.0, 0.0, 1.0)); var d := p.distance_to(eye); var m := race.temper.threat(r, me); var near := 4.4 if m == 0 else 1.6      # Who has a score to settle keeps their name on when they are right beside you
+		if d < near or d > 34.0 or cam.is_position_behind(p): t.fade = 0.0; t.free = false; continue
+		var at := _on(cam, p); var exact := clampf(19.0 - d * 0.22, 12.0, 18.0); if absf(exact - t.size) > 0.7: t.size = roundi(exact)
+		var w := _tag_wide(r.name, r.bot(), t.size); var box := Rect2(at + Vector2(-w * 0.5 - 13, -t.size - 3), Vector2(w + 20, t.size + 7)).grow(-4.0 if t.free else 2.0)
+		t.free = not taken.any(func(o: Rect2) -> bool: return o.intersects(box))      # The nearest one is the one that counts
+		if t.free: taken.append(box)
+		t.fade = move_toward(t.fade, float(t.free), delta * 7.0); if t.fade == 0.0: continue
+		var c: Control = t.on; c.visible = true; c.position = _o + at * _k; c.scale = Vector2.ONE * (_k * exact / t.size); c.modulate.a = clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - near) / 1.2, 0.0, 1.0) * 0.92 * t.fade
+		var look := [r.name, r.bot(), t.size, r.livery, m, race.temper.anger(r, me) if m > 0 else 0.0]
+		if look != t.look or m == 2: t.look = look; c.queue_redraw()
+func _tag_wide(n: String, bot: bool, size_: int) -> float: return _bold.get_string_size(n, 0, -1, size_).x + (30.0 if bot else 0.0)
+func _tag(n: String, bot: bool, size_: int, livery: int, m: int, anger: float) -> void:
+	var w := _tag_wide(n, bot, size_); _box(Rect2(-w * 0.5 - 13, -size_ - 3, w + 20, size_ + 7), Color(GLASS, 0.50), 4); _pen.draw_rect(Rect2(-w * 0.5 - 8, -size_ + 1, 4, size_ - 1), _seen(KartView.LIVERIES[livery % KartView.LIVERIES.size()][0])); _put(_bold, Vector2(-w * 0.5 + 1, 0), n, size_, WHITE); if bot: _bot(Vector2(w * 0.5 - 23, -size_ * 0.36 - 7.5), 1.0)
+	# Who has a score to settle carries a red mark, which beats when they are on their way
+	if m > 0: var c := Vector2(-w * 0.5 - 22, -size_ * 0.36); var b := 1.0 if m == 1 else 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.018); _pen.draw_circle(c, 7.5 if m == 1 else 7.5 + 2.0 * b, Color(0.90, 0.09, 0.05, 0.8 if m == 1 else b)); _put(_bold, c + Vector2(0, 5), "!", 15, WHITE, 1); _pen.draw_arc(c, 10.5, -PI / 2, -PI / 2 + TAU * maxf(anger, 0.04), 20, Color(1.0, 0.42, 0.30), 2.2, true)
 
 ## Who is coming for you and can't be seen yet: a red arrow at the bottom, on the side they are on.
 func _behind(_unused: float, z: Vector2, me: Racer, up: bool) -> void:
