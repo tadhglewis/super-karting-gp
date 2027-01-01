@@ -12,6 +12,7 @@ one saves test/saves.gd --fixed-fps 60 &
 one uphill test/uphill.gd &
 one race test/race.gd -- 3 0 2 8 &
 one wear test/wear.gd &
+one sky test/sky.gd &
 one heat test/heat.gd &
 for k in friends host drop finish many; do one "room-$k" test/net/rooms.gd -- $k & done; wait
 for k in public sleep alone away cheat late_cheat; do one "room-$k" test/net/rooms.gd -- $k & done; one bump test/net/bump.gd -- behind & one after test/net/after.gd -- 55 18 8 0.5 side & one pause test/pause.gd & wait
