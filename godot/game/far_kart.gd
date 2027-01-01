@@ -165,5 +165,5 @@ func sit() -> void:
 func _by_itself(delta: float, race: Race) -> void:
 	var s := r.sim
 	if _alone == null: var y := s.pos.y - track.land(s.pos.x, s.pos.z); s.twist = 0.0; s.twist_speed = 0.0; s.held = false; _alone = AiDriver.new(s, 0.82); var here := track.locate(s.pos, s.at); _alone.offset = clampf(here.y - track.at(track.line, here.x), -4.0, 4.0); if y < 0.1: s.pos.y += 0.2
-	if r.finished: _alone.top = 17.0
+	if r.finished: _alone.go_home()
 	_alone.drive(delta); s.advance(delta, 2); race._walls(r); r.done += maxf(s.vel.dot(track.heads[s.at]), 0.0) * delta; r.lap = maxi(floori(r.done / track.length) + 1, 0); r.ghost = maxf(r.ghost, 0.3); _err = Vector3.ZERO
