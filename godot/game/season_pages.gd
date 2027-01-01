@@ -110,14 +110,16 @@ func _standings(s: Dictionary) -> void:
 ## A championship you put together yourself.
 func cup() -> void:
 	var o := all.last_cup; var levels: Array = main.LEVELS; var at := Season.tracks().map(func(id: String) -> String: return Track.ALL[id])
-	menu.show_page("cup", "CHAMPIONSHIP", "Points after every race, most points wins. " + ("All of it at %s." % at[0] if at.size() == 1 else "The tracks take turns: %s." % ", ".join(at)))
-	menu.act("START", func() -> void: all.start_cup(); table(all.cup), true)
-	menu.option("Races", HOW_MANY, maxi(HOW_MANY.find(int(o.rounds)), 0), func(i: int) -> void: o.rounds = HOW_MANY[i]; all.save()); menu.option("Laps", LAPS, maxi(LAPS.find(int(o.laps)), 0), func(i: int) -> void: o.laps = LAPS[i]; all.save())
-	menu.option("Kind", KINDS, int(o.kind), func(i: int) -> void: o.kind = i; all.save()); menu.option("Other karts", range(1, Season.PEOPLE.size()), int(o.cars) - 1, func(i: int) -> void: o.cars = i + 1; all.save())
+	menu.show_page("cup", "CHAMPIONSHIP", "Points after every race. Whoever has the most at the end wins.")
+	menu.act("START", func() -> void: all.start_cup(); _go(all.cup), true)
+	var tour := func() -> String: return "%s." % _list(at.slice(0, int(o.rounds))) + ("" if int(o.rounds) <= at.size() else " Then from the start again.")
+	var where: Array[Menu.Item] = []
+	menu.option("Races", HOW_MANY, maxi(HOW_MANY.find(int(o.rounds)), 0), func(i: int) -> void: o.rounds = HOW_MANY[i]; where[0].text = tour.call(); all.save()); where.append(menu.words(tour.call())); menu.option("Laps", LAPS, maxi(LAPS.find(int(o.laps)), 0), func(i: int) -> void: o.laps = LAPS[i]; all.save())
+	menu.option("Kind", KINDS, int(o.kind), func(i: int) -> void: o.kind = i; all.save()); menu.option("Bots", range(1, Season.PEOPLE.size()), int(o.cars) - 1, func(i: int) -> void: o.cars = i + 1; all.save()); menu.option("Bot speed", levels, roundi(float(o.level) * (levels.size() - 1)), func(i: int) -> void: o.level = float(i) / (levels.size() - 1); all.save())
 	menu.option("Qualifying", ["Off", "One part", "Three parts"], int(o.quali), func(i: int) -> void: o.quali = i; all.save())
 	if Season.rains: menu.option("Weather", ["Dry", "Mixed", "Rain"], int(o.sky), func(i: int) -> void: o.sky = i; all.save())
 	menu.option("Time of day", Weather.HOURS + ["Mixed"], int(o.hour), func(i: int) -> void: o.hour = i; all.save())
-	menu.option("They are", levels, roundi(float(o.level) * (levels.size() - 1)), func(i: int) -> void: o.level = float(i) / (levels.size() - 1); all.save()); menu.row("BACK", main.home); menu.focus()
+	menu.row("BACK", main.home); menu.focus()
 
 ## Where a season stands, whichever it is.
 func table(s: Dictionary) -> void:
@@ -145,13 +147,14 @@ func _end(s: Dictionary) -> void:
 	elif mine and p == 1: menu.words("That was the last cup. You won the campaign!", Hud.YELLOW, 20.0)
 	elif mine: menu.words("Win this cup to win the campaign.", Hud.YELLOW, 20.0)
 	var got: Array = s.get("prizes", []).map(func(i: Variant) -> String: return Season.PRIZES[int(i)].name)
-	if got: menu.goal("NEW", _list(got) + ". Put %s on in YOUR KART." % ("them" if got.size() > 1 or got[0].ends_with("s") else "it"), false)
+	if got: menu.goal("NEW", _list(got), false)
 	_rounds(s.rounds, s.results); _say(s.said); _standings(s)
 	var again := func() -> void:
 		if mine: all.start_stage(st); table(all.career.series)
 		else: _drop(s); cup()
 	if up or (mine and p == 1): menu.act("NEXT: " + Season.STAGES[st + 1].name if up else "DONE", func() -> void: _drop(s); _cup_page(st + 1 if up else st), true); menu.act("DRIVE IT AGAIN", again)
 	else: menu.act("TRY AGAIN" if mine else "NEW CHAMPIONSHIP", again, true); menu.act("DONE", func() -> void: _drop(s); (campaign if mine else main.home).call())
+	if got: menu.act("YOUR KART", func() -> void: main._garage_page(table.bind(s)))
 	menu.focus()
 
 # --- into a race and back
@@ -180,5 +183,5 @@ func race() -> void:
 ## Under the result of a race: what it was worth. The others may still be on their way, and going on counts them as they are.
 func after() -> void:
 	var s := all.on; var p := Season.place(s); var got := Season.points(s.results[-1], ""); var fast: bool = s.results[-1].fast == ""
-	menu.words("%d point%s%s. You are %s overall." % [got, "" if got == 1 else "s", ", one of them for the fastest lap" if fast and got > 1 else "", _th(p)], Hud.YELLOW, 18.0)
+	menu.words("%d point%s%s. %s overall." % [got, "" if got == 1 else "s", ", 1 for the fastest lap" if fast and got > 1 else "", _th(p)], Hud.YELLOW, 18.0)
 	menu.act("CONTINUE", func() -> void: main.home(); table(s), true)

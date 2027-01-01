@@ -251,7 +251,7 @@ func _show_cam(delta: float) -> void:
 		d = d * (1.15 if up else clampf(0.95 / ((1.0 - menu.covers()) * seen.x / seen.y), 1.0, 1.4)) + lineup.out(); p += lineup.middle()
 	cam.fov = 42.0; var at := p + show_sim.basis * Vector3(sin(a) * d, 0.62 + 0.18 * sin(_orbit * 1.7) + (lineup.high() if room else 0.0), -cos(a) * d); cam.position = at; cam.look_at(p + Vector3(0, 0.12, 0))
 	# The kart stands in the room that the page leaves: to the right of it, or on an upright screen below it, and above it where you change the kart
-	var half := d * tan(deg_to_rad(21.0)); cam.h_offset = 0.0 if up else -half * seen.x / seen.y * menu.covers() * 0.86; cam.v_offset = (half * (menu.below() * 2.0 - 1.0) if menu.page == "home" else 0.95) if up and not near and not room else (-half * 0.24 if room and not up else 0.0)
+	var half := d * tan(deg_to_rad(21.0)); cam.h_offset = 0.0 if up else -half * seen.x / seen.y * menu.covers() * 0.86; cam.v_offset = half * (menu.below() * 2.0 - 1.0) if up and not near and not room else (-half * 0.24 if room and not up else 0.0)
 	if up and (near or room): cam.rotate_object_local(Vector3.RIGHT, -0.145 if near else -0.17)
 	show_sim.steer = 0.5 * sin(_orbit * 3.0); show_sim.angle = show_sim.steer * 0.4; show_kart.update(show_sim, delta); if room: lineup.names()
 
@@ -272,7 +272,7 @@ func home() -> void:
 
 func _race_online() -> void: _name_then(func() -> void: _wait_page("Looking for a race…"); await use_track(Track.FIRST); net.open(true))
 func _friends_page() -> void:
-	menu.show_page("friends", "RACE FRIENDS", "Everyone races in one room. You pick the track, and bots can fill the grid."); menu.row("OPEN A ROOM", func() -> void: _name_then(func() -> void: _wait_page("Opening a room…"); net.open(false)), true, "You get a link and a code to send")
+	menu.show_page("friends", "RACE FRIENDS", "One room for all of you. Pick the track, and add bots if you like."); menu.row("OPEN A ROOM", func() -> void: _name_then(func() -> void: _wait_page("Opening a room…"); net.open(false)), true, "You get a link and a code to send")
 	menu.row("JOIN WITH A CODE", _code, false, "A friend has opened a room"); menu.row("BACK", home); menu.focus()
 
 var _online: Menu.Item
@@ -303,7 +303,7 @@ func _picked(what: String, value: Variant) -> void:
 
 const LAPS := [3, 5, 8, 10, 12, 20]
 const KINDS := ["Sprint", "Endurance"]
-const KIND_SAYS := ["No stop. Straight to it.", "Tyres and fuel run down fast. You must stop once."]
+const KIND_SAYS := ["Tyres and fuel last the whole race. No stop needed.", "Tyres and fuel run down fast. You must stop once."]
 const LEVELS := Race.LEVELS
 const DRIVING := ["Arcade", "Realistic", "Simulator"]
 const DRIVING_SAYS := ["Arcade: it steers and brakes along with you.", "Realistic: a light hand on the wheel, and brakes that don't lock.", "Simulator: the bare kart. Too much brake and it spins."]
@@ -311,7 +311,7 @@ const DRIVING_SAYS := ["Arcade: it steers and brakes along with you.", "Realisti
 func _race_page() -> void:
 	menu.show_page("race", "RACE BOTS", KIND_SAYS[opt.kind]); menu.act("START", _solo, true); track_row(func() -> void: pass)
 	menu.option("Kind", KINDS, opt.kind, func(i: int) -> void: opt.kind = i; save(); menu._sub.text = KIND_SAYS[i])
-	menu.option("Laps", LAPS, LAPS.find(opt.laps), func(i: int) -> void: opt.laps = LAPS[i]; save()); menu.option("Other karts", range(1, 20), opt.cars - 1, func(i: int) -> void: opt.cars = i + 1; save()); menu.option("They are", LEVELS, opt.level, func(i: int) -> void: opt.level = i; save())
+	menu.option("Laps", LAPS, LAPS.find(opt.laps), func(i: int) -> void: opt.laps = LAPS[i]; save()); menu.option("Bots", range(1, 20), opt.cars - 1, func(i: int) -> void: opt.cars = i + 1; save()); menu.option("Bot speed", LEVELS, opt.level, func(i: int) -> void: opt.level = i; save())
 	menu.option("Qualifying", ["Off", "One part", "Three parts"], opt.quali, func(i: int) -> void: opt.quali = i; save())
 	menu.option("Weather", Weather.KINDS, opt.sky, func(i: int) -> void: opt.sky = i; save()); menu.option("Time of day", Weather.HOURS, opt.hour, func(i: int) -> void: opt.hour = i; save())
 	menu.option("Damage", ["Off", "On"], int(opt.damage), func(i: int) -> void: opt.damage = i == 1; save()); menu.option("Safety kart", ["Off", "On"], int(opt.safety), func(i: int) -> void: opt.safety = i == 1; save()); menu.row("BACK", home); menu.focus()
@@ -323,8 +323,8 @@ func _trial_page() -> void:
 	var mine := ghost.best(); menu.show_page("trial", "TIME TRIAL" if rival == null else "BEAT %s" % _their_name().to_upper(), _trial_says(mine)); menu.act("START", _time_trial, true); if rival == null: track_row(_trial_soon)
 	var names := ["Nobody"]; if mine: names.append("Your best lap")
 	if rival: names.append(_their_name() + "  " + Hud.clock(rival.time))
-	opt.ghost = clampi(opt.ghost, 0, names.size() - 1) if rival == null else (0 if opt.ghost == 0 else names.size() - 1)
-	if names.size() > 1: menu.option("Race against", names, opt.ghost, func(i: int) -> void: opt.ghost = i; save())
+	if rival: opt.ghost = 0 if opt.ghost == 0 else names.size() - 1
+	if names.size() > 1: menu.option("Race against", names, mini(opt.ghost, names.size() - 1), func(i: int) -> void: opt.ghost = i; save())
 	menu.option("Damage", ["Off", "On"], int(opt.damage), func(i: int) -> void: opt.damage = i == 1; save())
 	if mine and _others(): menu.row("SEND YOUR LAP TO A FRIEND", _send_lap)
 	if _others(): menu.row("RACE A FRIEND'S LAP", _paste_lap)
@@ -340,7 +340,7 @@ func _their_name() -> String: return rival.name if rival.name else "your friend"
 
 func _trial_says(mine: Ghost.Lap) -> String:
 	if rival: return "%s did %s here. %s" % [rival.name if rival.name else "Your friend", Hud.clock(rival.time), "You never set a lap." if mine == null else ("Your best is %s." % Hud.clock(mine.time) if mine.time > rival.time else "You already have %s." % Hud.clock(mine.time))]
-	return "Your best is %s." % Hud.clock(mine.time) if mine else "Set a lap, and next time you race yourself."
+	return "Your best is %s." % Hud.clock(mine.time) if mine else "Set a lap, and from then on you race against it."
 
 func _time_trial() -> void: _trial = true; await _start_alone()
 
@@ -366,7 +366,8 @@ func _challenged(l: Ghost.Lap) -> void:
 	if show_sim: show_sim.gears = l.gears(); show_kart.update(show_sim, 0.016)
 	opt.ghost = 1; _trial_page()
 
-func _garage_page() -> void:
+## `back`: the page it was opened from.
+func _garage_page(back := home) -> void:
 	menu.show_page("garage", "YOUR KART"); var look := func() -> void: show_kart.colour(opt.livery, opt.style, opt.number); show_kart.trophies(opt.helmet, opt.plate); save()
 	var paints := KartView.OPEN + season.yours("livery").slice(1); var helmets := season.yours("helmet"); var plates := season.yours("plate"); var left := Season.PRIZES.size() - season.prizes().size()
 	menu.paints("Colours", ["Red and white", "Blue and yellow", "Orange and black", "Green and white", "White and red", "Lime and black", "Purple and gold", "Teal and white", "Yellow and blue", "Black and orange", "Pink and white", "Sky blue", "Maroon and gold", "Silver and red", "Navy and orange", "Mint and pink", "Brown and cream", "Lavender", "Coral and navy", "Olive and yellow"] + paints.slice(KartView.OPEN.size()).map(func(i: int) -> String: return ["Midnight and lime", "Candy red", "Gold and black"][i - KartView.FREE]), paints.map(func(i: int) -> Array: return KartView.LIVERIES[i]), paints.find(opt.livery), func(i: int) -> void: opt.livery = paints[i]; look.call()); menu.option("Pattern", ["Stripes", "Split", "Racing stripe", "Checks", "Half and half"], opt.style, func(i: int) -> void: opt.style = i; look.call()); menu.option("Number", range(0, 100), opt.number, func(i: int) -> void: opt.number = i; look.call())
@@ -376,28 +377,37 @@ func _garage_page() -> void:
 	menu.head("HOW IT DRIVES"); menu.option("Tyre pressure", range(0, 11).map(func(i: int) -> String: return "%.2f bar" % (0.52 + i * 0.02)), opt.pressure, func(i: int) -> void: opt.pressure = i; save()); menu.option("Rear sprocket", range(72, 85), opt.sprocket - 72, func(i: int) -> void: opt.sprocket = 72 + i; save())
 	menu.option("Kart", ["One gear", "Six gears"], opt.gears, func(i: int) -> void: opt.gears = i; rival = null; _apply(); show_sim.gears = i == 1; show_kart.update(show_sim, 0.016); save())
 	menu.option("Gears change", ["By themselves", "When you say"], int(opt.own_gears), func(i: int) -> void: opt.own_gears = i == 1; _apply(); save())
-	menu.words("More pressure warms the tyres sooner, and overheats them sooner. A bigger sprocket pulls harder but tops out earlier."); menu.row("BACK", home); menu.focus()
+	menu.words("More pressure warms the tyres sooner, and overheats them sooner. A bigger sprocket pulls harder but tops out earlier."); menu.row("BACK", back); menu.focus()
 
 var _driving_says: Menu.Item
 func _settings_page() -> void:
-	menu.show_page("settings", "SETTINGS"); var done := func() -> void: _apply(); save(); menu.head("DRIVING")
-	menu.option("Driving", DRIVING, 2 - opt.help, func(i: int) -> void: opt.help = 2 - i; _driving_says.text = DRIVING_SAYS[i]; done.call()); _driving_says = menu.words(DRIVING_SAYS[2 - opt.help], Color(0.80, 0.80, 0.78), 15.0)
-	menu.option("Steering strength", range(1, 11), opt.sense - 1, func(i: int) -> void: opt.sense = i + 1; done.call()); menu.option("Racing line", ["Off", "On"], int(opt.line), func(i: int) -> void: opt.line = i == 1; done.call())
+	menu.show_page("settings", "SETTINGS"); menu.head("DRIVING")
+	var done := func() -> void: _apply(); save()
+	menu.option("Driving style", DRIVING, 2 - opt.help, func(i: int) -> void: opt.help = 2 - i; _driving_says.text = DRIVING_SAYS[i]; done.call()); _driving_says = menu.words(DRIVING_SAYS[2 - opt.help], Color(0.80, 0.80, 0.78), 15.0)
+	menu.option("Steering strength", range(1, 11), opt.sense - 1, func(i: int) -> void: opt.sense = i + 1; done.call()); menu.option("Racing line", ["Off", "On"], int(opt.line), func(i: int) -> void: opt.line = i == 1; done.call()); menu.row("HOW TO DRIVE", _help_page)
 	if controls.device == Controls.TOUCH or DisplayServer.is_touchscreen_available():
 		menu.head("TOUCH"); menu.option("Steer with", ["Slide", "Buttons", "Tilt"], opt.touch_steer, func(i: int) -> void: opt.touch_steer = i; if i == 2: controls.ask_tilt(); done.call()); menu.option("Pedals on the", ["Left", "Right"], 0 if opt.swap else 1, func(i: int) -> void: opt.swap = i == 0; done.call()); menu.option("Gas by itself", ["Off", "On"], int(opt.auto_gas), func(i: int) -> void: opt.auto_gas = i == 1; done.call())
 	menu.head("PICTURE"); menu.option("View", ["Helmet", "Behind", "Nose"], opt.camera, func(i: int) -> void: opt.camera = i; done.call()); menu.option("Shaking", range(0, 11), opt.shake, func(i: int) -> void: opt.shake = i; done.call())
 	menu.option("Graphics", ["Automatic", "Low", "Medium", "High", "Ultra"], opt.quality + 1, func(i: int) -> void: opt.quality = i - 1; opt.most = 3; save(); _look_soon()); menu.words("Now: " + picture.label(), Color(0.70, 0.70, 0.68), 14.0)
-	menu.head("SOUND"); menu.option("Volume", range(0, 11), opt.volume, func(i: int) -> void: opt.volume = i; done.call()); menu.option("Race control speaks", ["Off", "On"], int(opt.voice), func(i: int) -> void: opt.voice = i == 1; done.call()); menu.option("Vibration", ["Off", "On"], int(opt.rumble), func(i: int) -> void: opt.rumble = i == 1; done.call())
-	menu.head("HELP"); menu.row("HOW TO DRIVE", _help_page)
 	if race.me == null and not net.on: menu.row("SPEED TEST", speed.run)
+	menu.head("SOUND"); menu.option("Volume", range(0, 11), opt.volume, func(i: int) -> void: opt.volume = i; done.call()); menu.option("Race control speaks", ["Off", "On"], int(opt.voice), func(i: int) -> void: opt.voice = i == 1; done.call()); menu.option("Vibration", ["Off", "On"], int(opt.rumble), func(i: int) -> void: opt.rumble = i == 1; done.call())
 	menu.row("BACK", func() -> void: _pause_page() if race.me else home()); menu.focus()
 
+## What to press on what you are holding, and the few things that make you quick.
 func _help_page() -> void:
-	menu.show_page("help", "HOW TO DRIVE")
-	if controls.device == Controls.TOUCH: menu.words("Slide your left thumb to steer. The pedals are on the right: the tall one is the gas. Settings has buttons, tilting, and gas by itself.\n\nThe round arrow puts you back on the track, the eye changes the view.")
-	else: menu.words("Keyboard: arrows or WASD. Space puts on new tyres in the pits, C changes the view, R puts you back on the track, keep the brake on when you stand still to push the kart back, T starts the race again, Shift looks back, Esc pauses. With six gears: E up, Q down.\n\nController: right trigger is gas, left trigger is brake, left stick steers. A tightens nuts, Y changes the view, View puts you back, RB looks back. With six gears: RB up, LB down, and the right stick looks back.\n\nTouch: slide your left thumb to steer, pedals on the right. Settings has buttons, tilt and gas by itself.")
-	menu.words("A kart has no suspension. The frame itself bends, and when you turn, it lifts the inside rear wheel. Brake in a straight line, turn once, and let it roll. Both rear wheels are on one axle, so a kart that slides is a slow kart.\n\nSliding heats the tyres. Hot ones hold less and wear faster, and they only cool when you ease off for a while. Grass and the hump behind the kerbs wear them too.", Hud.YELLOW)
-	menu.words("Pits: follow the blue signs into the lane near the last corner. It slows and parks by itself. It fixes only what your kart needs: bent parts, a burst tyre, or tyres that won't last to the end. Good tyres stay on. Hit the green to be quicker.\n\nSprint: tyres and fuel last the whole race, so only stop when something is broken or it rains. Endurance: they run down fast and you must stop once, for four new tyres and fuel. Without that stop you get 40 seconds.\n\nKeep a wheel inside the white lines. Three warnings, then five seconds. Pushing people off, jumping the start and finishing with a hanging front bumper cost time too."); menu.words("The tracks are real places, from the public laser scans of the USGS. Buildings, roads and railway: © OpenStreetMap contributors (Open Database License), Overture Maps, Microsoft and Esri Community Maps contributors. Scanned things: Poly Haven. Made with Godot Engine.", Color(1, 1, 1, 0.6), 14.0); menu.row("BACK", _settings_page); menu.focus()
+	menu.show_page("help", "HOW TO DRIVE"); menu.head("CONTROLS"); var keys: Array = [
+		[["WASD", "Gas, brake and steer. The arrows do the same"], ["SPACE", "Hit the green in the pits"], ["R", "Back on the track"], ["T", "Start the race again"], ["C", "Change the view"], ["SHIFT", "Look back"], ["ESC", "Pause"], ["E  Q", "Gear up and down, with six gears"]],
+		[["RT", "Gas"], ["LT", "Brake"], ["STICK", "The left one steers"], ["A", "Hit the green in the pits"], ["VIEW", "Back on the track"], ["Y", "Change the view"], ["RB", "Look back"], ["MENU", "Pause"]] + ([["RB  LB", "Gear up and down. The right stick looks back"]] if opt.gears else []),
+		[["STEER", _steer_says()], ["GAS", "The tall pedal" if not opt.auto_gas else "It does that by itself"], ["BRAKE", "The wide pedal"]]][controls.device]
+	if opt.gears and controls.device == Controls.PAD: keys = keys.filter(func(k: Array) -> bool: return k[0] != "RB")
+	for k: Array in keys: menu.goal(k[0], k[1], false)
+	menu.words("Stuck? Hold the brake when you stand still, and you roll back." if controls.device != Controls.TOUCH else "The round arrow puts you back on the track, and the eye changes the view. Settings has other ways to steer.")
+	menu.head("QUICK LAPS"); menu.words("Brake in a straight line, turn once, and let it roll. A kart that slides is a slow kart.")
+	menu.head("TYRES"); menu.words("Sliding heats them. Hot tyres hold less and wear faster, and they only cool when you ease off for a while. Grass and the hump behind the kerbs wear them too.")
+	menu.head("PITS"); menu.words("Follow the blue signs into the lane near the last corner. The kart steers and parks by itself. Only what needs it gets fixed, and good tyres stay on. Hit the green to be quicker.\n\nIn a sprint you only stop when something is broken or it rains. In an endurance race you must stop once, or you get 40 seconds.")
+	menu.head("RULES"); menu.words("Keep a wheel inside the white lines. You get three warnings, then 5 seconds. Pushing people off, jumping the start and finishing with a hanging front bumper cost time too.")
+	menu.head("THE TRACKS"); menu.words("They are real places, from the public laser scans of the USGS. Buildings, roads and railway: © OpenStreetMap contributors (Open Database License), Overture Maps, Microsoft and Esri Community Maps contributors. Scanned things: Poly Haven. Made with Godot Engine.", Color(1, 1, 1, 0.6), 14.0)
+	menu.row("BACK", _settings_page); menu.focus()
 
 func _wait_page(t: String) -> void: menu.show_page("wait", "ONE MOMENT", t); menu.row("BACK", func() -> void: net.leave(); home()); menu.focus()
 
@@ -408,6 +418,7 @@ func _room_says() -> String:
 	if not net.open_to_all: return "A race is on. You are in the next one." if net.busy() else "Friends open your link, or pick JOIN WITH A CODE and type %s." % net.code()
 	return "Next race in %d" % ceili(net.next_in()) if net.next_in() > 0.0 else "Your race is about to start."
 
+var _bot_speed: Menu.Item
 const GRIDS := [0, 4, 6, 8, 12, 16, 20]
 func _room_page() -> void:
 	var mine: bool = net.host() and not net.open_to_all and not net.lined_up(); var c := net.cfg.duplicate(); var kind := 1 if c.long else 0; var full := int(c.cars)
@@ -418,7 +429,7 @@ func _room_page() -> void:
 	lineup.cards(menu)
 	if mine:
 		var ids := Track.ALL.keys().filter(Track.here); if ids.size() > 1: menu.maps(ids.map(func(id: String) -> String: return Track.ALL[id]), ids, maxi(ids.find(c.track), 0), func(k: int) -> void: c.track = ids[k]; net.set_cfg(c); _room_track_soon())
-		menu.option("Bots", ["None"] + GRIDS.slice(1).map(func(n: int) -> String: return "Fill up to %d" % n), maxi(GRIDS.find(full), 0), func(k: int) -> void: c.cars = GRIDS[k]; net.set_cfg(c)); menu.option("They are", LEVELS, int(c.level), func(k: int) -> void: c.level = k; net.set_cfg(c))
+		menu.option("Bots", ["None"] + GRIDS.slice(1).map(func(n: int) -> String: return "Fill up to %d" % n), maxi(GRIDS.find(full), 0), func(k: int) -> void: c.cars = GRIDS[k]; _bot_speed.visible = k > 0; net.set_cfg(c)); _bot_speed = menu.option("Bot speed", LEVELS, int(c.level), func(k: int) -> void: c.level = k; net.set_cfg(c)); _bot_speed.visible = full > 1
 		menu.option("Kind", ["Sprint", "Endurance"], kind, func(k: int) -> void: c.long = k == 1; net.set_cfg(c)); menu.option("Laps", LAPS, maxi(LAPS.find(int(c.laps)), 0), func(k: int) -> void: c.laps = LAPS[k]; net.set_cfg(c)); menu.option("Damage", ["Off", "On"], int(c.damage), func(k: int) -> void: c.damage = k == 1; net.set_cfg(c))
 		menu.option("Safety kart", ["Off", "On"], int(c.safety), func(k: int) -> void: c.safety = k == 1; net.set_cfg(c))
 		menu.option("Qualifying", ["Off", "On"], int(c.quali), func(k: int) -> void: c.quali = k == 1; net.set_cfg(c))
@@ -450,10 +461,9 @@ func _room_track() -> void:
 	await use_track(id); if net.on and state == "menu": _room_page(); _room_track()
 
 func _pause_page() -> void:
-	menu.show_page("pause", "PAUSED" if not net.on else "MENU", "" if not net.on else "The race goes on. Your kart drives itself meanwhile."); menu.row("CARRY ON", _resume, true)
+	menu.show_page("pause", "PAUSED" if not net.on else "MENU", "The race goes on. Your kart drives itself meanwhile." if net.on else "The pit lane is on the left before the last corner." if race.long or race.me.orange_lap >= 0 else ""); menu.row("CARRY ON", _resume, true)
 	if not net.on: menu.row("START AGAIN", _again)
 	if race.practice and ghost.best() and _others(): menu.row("SEND YOUR LAP TO A FRIEND", _send_lap)
-	if race.long or race.me.orange_lap >= 0: menu.words("The pit lane is on the left before the last corner.")
 	if replay.ready_to_watch(): menu.row("TAKE A PHOTO", func() -> void: replay.open("pause", true)); menu.row("WATCH THE REPLAY", func() -> void: replay.open("pause"))
 	menu.row("SETTINGS", _settings_page); menu.row("LEAVE THE RACE", _out if net.on else seasons.out); menu.focus()
 
@@ -467,8 +477,8 @@ func _result_page() -> void:
 	elif season.racing(): seasons.after()
 	elif net.on: _next = menu.words("", Hud.YELLOW, 18.0); _next.visible = net.open_to_all or net.lined_up(); menu.act("BACK TO THE ROOM", _to_room, true)
 	else:
-		menu.act("RACE AGAIN" if me.place == 1 else "GET THEM BACK", _again, true)
-		if me.place == 1 and opt.level < LEVELS.size() - 1: menu.act("FASTER RIVALS", func() -> void: opt.level += 1; save(); _solo())
+		menu.act("RACE AGAIN", _again, true)
+		if race.homecoming()[0] == me and opt.level < LEVELS.size() - 1: menu.act("FASTER RIVALS", func() -> void: opt.level += 1; save(); _solo())
 	if replay.ready_to_watch(): menu.act("WATCH THE REPLAY", func() -> void: replay.open("result"))
 	menu.act("MENU", _out); menu.focus()
 
@@ -713,13 +723,16 @@ func _passed(me: Racer) -> void:
 
 static func _gap(front: Racer, back: Racer) -> float: return maxf(front.done - back.done, 0.0) / maxf(back.sim.speed(), 8.0)
 
+## How you steer on a touchscreen, as it is set.
+func _steer_says() -> String: return ["Slide your %s thumb" % ("right" if opt.swap else "left"), "The two arrows", "Tilt your phone"][opt.touch_steer]
+
 ## The first two races teach by doing: one short line, just before you need it.
 func _teach() -> void:
 	var me := race.me; var s := me.sim; var v := s.speed(); var d := controls.device; var t := ""; var more := ""
 	if race.phase == Race.WAITING or race.phase == Race.LIGHTS:
-		if _learn == 0: _learn = 1; t = "HOLD %s" % ["UP OR W", "THE RIGHT TRIGGER", "GAS"][d]; more = "And go when the red lights go out"
-	elif _learn <= 1 and race.time > 0.9: _learn = 2; t = "STEER"; more = ["Left and right, or A and D. Short presses", "Left stick, gently", "Slide your left thumb"][d]
-	elif _learn == 2 and v > 13.0 and track.at(track.pace(me.sim.gears), me.s + maxf(v * 2.2, 22.0)) < v - 2.0: _learn = 3; t = "BRAKE"; more = "Straight first, then turn. " + ["Down or S", "Left trigger", "The other pedal"][d]
+		if _learn == 0: _learn = 1; var self_ := d == Controls.TOUCH and controls.auto_gas; t = "GET READY" if self_ else "HOLD %s" % ["UP OR W", "THE RIGHT TRIGGER", "THE TALL PEDAL"][d]; more = "It goes by itself when the red lights go out" if self_ else "That is the gas. Go when the red lights go out"
+	elif _learn <= 1 and race.time > 0.9: _learn = 2; t = "STEER"; more = ["Left and right, or A and D. Short presses", "Left stick, gently", _steer_says()][d]
+	elif _learn == 2 and v > 13.0 and track.at(track.pace(me.sim.gears), me.s + maxf(v * 2.2, 22.0)) < v - 2.0: _learn = 3; t = "BRAKE"; more = "Straight first, then turn. " + ["Down or S", "Left trigger", "The wide pedal"][d]
 	elif _learn == 3 and s.tow > 0.45 and v > 12.0: _learn = 4; t = "YOU ARE IN THE TOW"; more = "Less wind here. Stay close, then pull out and go past"
 	elif _learn == 4 and me.lap > 1: _learn = 5; t = "USE THE KERBS"; more = "The flat part is quicker. The hump behind it throws you off"
 	elif _learn == 3 and me.lap > 1: _learn = 4
@@ -777,6 +790,7 @@ func _lap(r: Racer) -> void:
 		ghost.keep(l); opt.best = l.time; save()
 		if race.practice and opt.ghost > 0 and rival == null: ghost.show_lap(l)      # From now on you race this one
 	if race.practice and rival and ghost.lap == rival and l and clean and l.time < rival.time and not _beaten: _beaten = true; hud.tell("YOU BEAT %s" % _their_name().to_upper(), "%s, %.3f quicker. Pause to send yours back" % [Hud.clock(l.time), rival.time - l.time], 2, 6.0); sound.say("best"); return
+	if not better and not race.timed() and (r.pit != Racer.TRACK or r.lap > race.laps): return      # The stop, or where you ended, says more
 	hud.tell(Hud.clock(r.last_lap), "Your best lap ever" if better else (("Best lap of all so far" if race.session else "Best lap of this race") if r.last_lap == r.best_lap else "%+.3f on your best" % (r.last_lap - r.best_lap)), 2 if r.last_lap == r.best_lap else 0, 3.4)
 	if race.practice and r.last_lap == r.best_lap and r.lap > 2: sound.say("best")
 
