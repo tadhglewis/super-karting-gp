@@ -536,7 +536,7 @@ func _pits(r: Racer, delta: float) -> void:
 			var gas := clampf(0.26 * minf(r.way_v / 4.0, 1.0) + push * 0.20, 0.0, 0.9) if push > -0.6 else 0.0; var stop := clampf(-push * 0.15 - 0.08, 0.0, 0.85)
 			r.feet = Vector2(move_toward(r.feet.x, gas, delta * 4.5), move_toward(r.feet.y, stop, delta * 4.5)); s.throttle = r.feet.x; s.brake = r.feet.y; s.limit = 0.0; _roll(r, delta); _rev(r, delta); s.shake = lerpf(s.shake, 0.06 * minf(r.way_v / 10.0, 1.0), 0.1); s.kerb = 0.0
 			match r.pit:
-				Racer.LANE when not r.pit_out: if left < r.way_box: r.pit = Racer.PARKING; if r == me: said.emit("pit_box", {})
+				Racer.LANE when not r.pit_out: if left < r.way_box: r.pit = Racer.PARKING
 				Racer.PARKING:
 					if left < 0.12: r.from_pose = Transform3D(s.basis, s.pos); r.pit = Racer.SERVICE; r.clock = 0.0; r.steps_done = 0; _plan(r)
 				Racer.LEAVING: if r.way_at > r.way_box: r.pit = Racer.LANE; r.clock = 0.0; r.wants_pit = false
@@ -733,6 +733,7 @@ const LIFT := 0.5        ## Seconds up, and down again
 const WHEEL := 1.3       ## For one wheel, when nobody hits the green
 const SWEEP := 1.0       ## The marker's way along the bar
 const GREEN_HALF := 0.115      ## Half the green, as a part of the bar
+const FIRST := 0.64      ## The first green is never earlier than this: it only shows when the lift is up, and you have to see it first
 const ON := 0.16         ## The last bit of a wheel: the new one goes on
 const PARTS := ["steering", "bent_axle", "engine", "bumper", "frame", "tail", "pod_l", "pod_r"]
 func _plan(r: Racer) -> void:
@@ -744,7 +745,7 @@ func _plan(r: Racer) -> void:
 		if r.why: r.fresh.append(i)
 		elif s.puncture[i] > 0.5 or s.cut[i] or s.strain[i] > KartSim.WARN: r.fresh.append(i)
 	if r.fresh: r.jobs.append("tyres")
-	for i in r.fresh: r.steps.append({what = "wheel", which = i, long = WHEEL if r.who != Racer.COMPUTER else WHEEL - randf_range(0.1, 0.6), green = 0.50 + 0.26 * fposmod(sin(r.pit_from * 0.37 + i * 4.1) * 437.5, 1.0), hit = 0})
+	for i in r.fresh: r.steps.append({what = "wheel", which = i, long = WHEEL if r.who != Racer.COMPUTER else WHEEL - randf_range(0.1, 0.6), green = lerpf(0.50 if i != r.fresh[0] else FIRST, 0.76, fposmod(sin(r.pit_from * 0.37 + i * 4.1) * 437.5, 1.0)), hit = 0})
 	if r.fresh and not r.why: r.why = "burst"
 	var hurt := s.bumper + (s.pod_l + s.pod_r + s.tail) * 0.5 + s.steering + s.bent_axle + s.frame + s.engine
 	if hurt > 0.15:
@@ -761,10 +762,13 @@ func _plan(r: Racer) -> void:
 ## The fuel it leaves with: to the end, and a bit for whoever is heavy on the gas.
 func _tank(r: Racer) -> float: return minf(maxf(r.sim.fuel, laps_left(r) * litres() * 1.2), KartSim.CAPACITY)
 
+## Seconds since the last step of the race. A picture is hardly ever drawn right at one.
+static func since() -> float: return Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second
+
 ## The marker crosses the bar once for each new wheel. A tap in the green and the wheel goes on at once: 1. Beside it: 2, and it takes its time. 0 when there is nothing to hit.
 func tap() -> int:
 	if me == null or me.pit != Racer.SERVICE: return 0
-	var now := me.step_now(); if now.x >= me.steps.size(): return 0
+	var now := me.step_now(since()); if now.x >= me.steps.size(): return 0      # Where the marker was in the picture you saw
 	var q := me.steps[int(now.x)]; if q.what != "wheel" or q.hit != 0 or now.y < 0.12 or now.y > SWEEP: return 0
 	q.at = now.y / SWEEP; q.hit = 1 if absf(q.at - q.green) < GREEN_HALF else 2
 	if q.hit == 1: var less: float = q.long - now.y - ON; q.long -= less; me.service -= less; me.saved += less

@@ -51,7 +51,7 @@ func _process(delta: float) -> void:
 	note_for -= delta; said_for -= delta; big_for -= delta
 	_odd = not _odd
 	if not visible: return
-	if _odd or _hangs: queue_redraw()      # Every other picture is enough, and it is a third of what the game itself has to do for one. Not for a sign that hangs in the world: it would lag behind
+	if _marker() or _odd or _hangs: queue_redraw()      # Every other picture is enough, and it is a third of what the game itself has to do for one. Not for a sign that hangs in the world: it would lag behind
 	_over.visible = race != null and race.me != null and race.phase not in [Race.LIGHTS, Race.OVER] and not race.me.finished
 	if _over.visible: _name_them(delta)
 
@@ -324,7 +324,7 @@ static func plan_words(r: Racer) -> String:
 
 ## In the box: how long it still takes, what is done and what is still to do, and under it the bar. For a wheel that is the green to hit, for the rest how far it is.
 func _in_box(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
-	var now := me.step_now() if me.pit == Racer.SERVICE else Vector2.ZERO; var at := int(now.x); var q: Dictionary = me.steps[at] if at < me.steps.size() else {what = "gap"}; var what: String = q.what
+	var now := me.step_now(Race.since()) if me.pit == Racer.SERVICE else Vector2.ZERO; var at := int(now.x); var q: Dictionary = me.steps[at] if at < me.steps.size() else {what = "gap"}; var what: String = q.what
 	var rows := plan(me); var works := not rows.is_empty(); if "tyres" not in me.jobs: rows.append(["", "Your tyres are fine, they stay on" if not me.came_hot else "Hot tyres cool by themselves", ""] if works else ["NOTHING TO FIX", "" if not me.came_hot else "hot tyres cool down", ""])
 	var w := 420.0 if not touch else 300.0; var top := maxf(rows.size() * 24.0, 46.0) + 24.0; var h := top + (74.0 if works else 0.0)
 	var c := Vector2(z.x * 0.5, z.y * 0.34 - 84.0 if not touch else (z.y * 0.5 - 84.0 if up else 66.0 * _c)); var l := c.x - w * 0.5; var r := c.x + w * 0.5
@@ -336,21 +336,35 @@ func _in_box(z: Vector2, me: Racer, touch: bool, up: bool) -> void:
 		if row[1]: x -= _text.get_string_size(row[1], 0, -1, 18).x; _put(_text, Vector2(x, y), row[1], 18, SOFT); x -= 9.0
 		_put(_bold, Vector2(x, y), row[0], 20, WHITE, 2); y += 24.0
 	if not works: return
-	y = c.y + top; var bar := Rect2(l, y, w, 30); var wheels := me.steps.filter(func(o: Dictionary) -> bool: return o.what == "wheel"); var hint := ""; var tone := WHITE
-	if what == "wheel" or (what == "up" and wheels):
-		var o: Dictionary = q if what == "wheel" else wheels[0]; var on: float = o.get("at", minf(now.y / Race.SWEEP, 1.0)) if what == "wheel" else 0.0; var hit: int = o.hit if on < 1.0 else 2
-		draw_rect(bar, [Color(1, 1, 1, 0.18), Color(GREEN, 0.45), Color(RED, 0.45)][hit]); draw_rect(Rect2(l + w * (o.green - Race.GREEN_HALF), y, w * Race.GREEN_HALF * 2.0, 30), Color(GREEN, 1.0 if hit < 2 else 0.35)); draw_rect(Rect2(l + (w - 6.0) * on, y - 6, 6, 42), WHITE)
-		hint = ["%s in the green" % (controls.hint("tap") if not touch else "Tap"), "Got it!", "Missed"][hit]; if what == "up": hint = "Get ready. " + hint
+	y = c.y + top; var bar := Rect2(l, y, w, 30); _bar = bar; var wheels := me.steps.filter(func(o: Dictionary) -> bool: return o.what == "wheel"); var hint := ""; var tone := WHITE
+	if what == "wheel":
+		var hit := _hit(q, now.y)
+		draw_rect(bar, [Color(1, 1, 1, 0.18), Color(GREEN, 0.45), Color(RED, 0.45)][hit]); draw_rect(Rect2(l + w * (q.green - Race.GREEN_HALF), y, w * Race.GREEN_HALF * 2.0, 30), Color(GREEN, 1.0 if hit < 2 else 0.35))
+		hint = ["%s in the green" % (controls.hint("tap") if not touch else "Tap"), "Got it!", "Missed"][hit]
 		tone = [WHITE, GREEN, SOFT][hit]
 	else:
 		var all := 0.0; var gone := 0.0
 		for i in me.steps.size(): if me.steps[i].what == what: all += me.steps[i].long; gone += me.steps[i].long if i < at else (now.y if i == at else 0.0)
 		var full := what in ["down", "gap"]; draw_rect(bar, Color(1, 1, 1, 0.18)); draw_rect(Rect2(l, y, w * (1.0 if full else (0.0 if what == "up" else gone / all)), 30), GREEN if full else YELLOW)
-		hint = {up = "Up you go", repair = "Fixing the " + PART.get(q.get("which", ""), "bodywork"), fuel = "Filling up", down = "Ready to go", gap = "Letting the others past"}[what]
+		hint = {up = "Into your box" if me.pit == Racer.PARKING else ("Get ready" if wheels else "Up you go"), repair = "Fixing the " + PART.get(q.get("which", ""), "bodywork"), fuel = "Filling up", down = "Ready to go", gap = "Letting the others past"}[what]
 	if at > 0 and at < me.steps.size() and now.y < 0.5 and me.steps[at - 1].get("hit") == 1 and q.get("hit", 0) == 0: hint = "Got it!"; tone = GREEN      # Long enough to read
 	_put(_text, Vector2(l, y + 60), hint, 21, tone)
 	if wheels.size() < 2 or at == 0 or at > wheels.size() + int(now.y < 0.5): return      # Only while there are wheels to count
 	for i in wheels.size(): var o: Dictionary = wheels[i]; var past: bool = o.get("on", false) or o.hit > 0; _mark(Vector2(r - 9 - (wheels.size() - 1 - i) * 26, y + 53), (2 if o.hit == 1 else 3) if past else (1 if is_same(o, q) else 0), 9.0)
+
+## The marker on the bar moves in every picture, so it is a sheet of its own that is drawn once and then only moved. Says whether the bar under it has to be new.
+var _bar := Rect2()
+var _hand: Control
+var _bar_was := Vector2i(-1, 0)
+func _marker() -> bool:
+	var me := race.me if race else null; var now := me.step_now(Race.since()) if me and me.pit == Racer.SERVICE else Vector2(-1, 0); var at := int(now.x); var on: bool = at >= 0 and at < me.steps.size() and me.steps[at].what == "wheel"
+	if _hand == null: _hand = Control.new(); _hand.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_hand); _hand.draw.connect(func() -> void: _hand.draw_rect(Rect2(0, -6, 6, 42), WHITE))
+	_hand.visible = on
+	if on: var q := me.steps[at]; _hand.scale = Vector2(_k, _k); _hand.position = _o + _k * (_bar.position + Vector2((_bar.size.x - 6.0) * float(q.get("at", minf(now.y / Race.SWEEP, 1.0))), 0))
+	var is_ := Vector2i(at, _hit(me.steps[at], now.y) if on else 0); var new := is_ != _bar_was; _bar_was = is_; return new
+
+## How a wheel goes: 0 nobody hit it yet, 1 in the green, 2 beside it or too late.
+static func _hit(q: Dictionary, secs: float) -> int: return q.hit if q.has("at") or secs < Race.SWEEP else 2
 
 ## Still to do, busy with it, done, and done without a hit.
 func _mark(p: Vector2, how: int, r := 8.0) -> void:
