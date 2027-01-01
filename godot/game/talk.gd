@@ -32,14 +32,14 @@ const HEAR := 13.0         ## Metres. A rival further off than this isn't heard
 const ANSWER := 0.15       ## Seconds until someone answers
 ## Who sounds like what. The same driver is always the same person, with a voice that fits how they drive and what they say in the campaign (PEOPLE in Season)
 const VOICES := {
-	hothead = ["Two-Stroke Tina", "Full Send Fiona", "Rosa Redline", "Tyre Wall Tess"],
+	hothead = ["Two-Stroke Tina", "Fiona Flint", "Rosa Delgado", "Tyre Wall Tess"],
 	granny = ["Marge Overtaker", "Drift Doris"],
 	nonna = ["Nonna Turbo"],
-	cool = ["Apex Annie", "Hairpin Hana", "Vera Veloce", "Greta Grip", "Box Box Bea", "Slipstream Sue", "Penny Podium"],
-	scatty = ["Dizzy Lindqvist", "Late Lena", "Understeer Uma"],
-	grumbler = ["Wide Load Walt", "Barry Blowout", "Clutch Clive", "Monty Marbles", "Oily Olaf"],
-	jolly = ["Bruno Brakes", "Colin Kerb", "Gravel Gus", "Pit Lane Pete"],
-	show_off = ["Slick Ricky", "Lockup Larry", "Sideways Sid", "Throttle Theo", "Kingpin Kai", "Chicane Chad"],
+	cool = ["Professor Annie", "Hana Okabe", "Vera Veloce", "Greta Holm", "Bea Bexley", "Slipstream Sue", "Penny Farthing"],
+	scatty = ["Dizzy Lindqvist", "Late Lena", "Uma Strand"],
+	grumbler = ["Wide Load Walt", "Barry Patch", "Clive Pemberton", "Monty Marbles", "Oily Olaf"],
+	jolly = ["No-Brakes Bruno", "Colin Kerb", "Gravel Gus", "Pit Lane Pete"],
+	show_off = ["Slick Ricky", "Larry Locke", "Sideways Sid", "Theo Swift", "Kai Kingsley", "Chad Sterling"],
 }
 static var rehearse := false      ## Lines without a clip count too, as long as they would take to say. For tests: test/talk.gd
 var play := func(_line: Dictionary, _from: Racer) -> void: pass      ## Sound puts on the clip
@@ -47,6 +47,7 @@ var stop := func() -> void: pass                                     ## and take
 var race: Race
 var now := 0.0             ## Seconds in which the race wasn't paused
 var lines := {}            ## Event to its lines
+var _busy := 0.0            ## How much of the last half minute somebody was talking, 0 to 1. After a lot of it, small news needs a longer silence
 var saying := {}           ## What is being said, or empty: {key, rank, from, line, then}
 var until := 0.0           ## and when it is over
 var _queue: Array[Dictionary] = []
@@ -130,7 +131,7 @@ static func voice_of(r: Racer) -> String:
 	return ""
 
 func step(delta: float) -> void:
-	now += delta
+	now += delta; _busy += ((1.0 if saying else 0.0) - _busy) * minf(delta / 30.0, 1.0)
 	if saying and now >= until:
 		var was := saying; saying = {}; _silent = now; var then: Array = was.then if was.then else ([was.line.then] if was.line.then else [])
 		for key: String in then:      # The answer comes at once, unless something urgent waits
@@ -150,7 +151,7 @@ func _may(q: Dictionary) -> bool:
 	match q.rank:
 		SHOUT: return since >= 0.05
 		NEWS: return since >= AIR
-		INFO: return since >= (AIR if q.from else REST) and (q.from != null or _easy() or q.until - now < 0.8)      # Sooner in a corner than never
+		INFO: return since >= (AIR if q.from else REST) + maxf(_busy - 0.2, 0.0) * 20.0 and (q.from != null or _easy() or q.until - now < 0.8)      # Sooner in a corner than never
 	return since >= HUSH and _easy() and _alone()
 
 func _start(q: Dictionary) -> void:
