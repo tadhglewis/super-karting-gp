@@ -9,7 +9,7 @@ signal ended
 signal lamp(on: int)                            ## Another red light came on
 
 enum { WAITING, LIGHTS, GREEN, OVER }     ## On the grid, lights coming on, racing, done
-const STOP := 19.0       ## Seconds that a stop for tyres costs
+const STOP := 23.0       ## Seconds that a stop for tyres costs, with the way in and out (test/sky.gd measures it)
 const LAMP := 0.75       ## Seconds between the red lights
 const ROW := 4.2         ## Metres between the rows of the grid
 const CIRCLES := [-0.46, 0.0, 0.46]
@@ -136,7 +136,7 @@ func skill_of(r: Racer) -> float: return SKILL[level] - ease + r.talent
 
 func _make_ai(r: Racer) -> void:
 	var c := r.craft; var a := AiDriver.new(r.sim, skill_of(r)); r.ai = a
-	a.nerve = c.get("nerve", 0.5); a.tight = c.get("tight", 0.0); a.fast = c.get("fast", 0.0); a.late = c.get("late", 0.0); a.steady = c.get("steady", 0.8); a.care = 1.0 + c.get("wet", 0.0); r.fumbles_in = _calm_for(r) * randf_range(0.5, 1.2)
+	a.nerve = c.get("nerve", 0.5); a.tight = c.get("tight", 0.0); a.fast = c.get("fast", 0.0); a.late = c.get("late", 0.0); a.steady = c.get("steady", 0.8); a.care = 1.0 + c.get("wet", 0.0); r.fumbles_in = _calm_for(r) * randf_range(0.5, 1.2); r.hunch = 1.0 + (1.2 * fposmod(sin(seed_ * 0.61 + r.slot * 2.3) * 437.5, 1.0) - 0.7) * (1.2 - a.steady)
 
 ## About how many seconds a bot goes between two mistakes.
 func _calm_for(r: Racer) -> float: return lerpf(24.0, 130.0, r.ai.steady) * CAREFUL[level]
@@ -488,9 +488,20 @@ func _sky_talk() -> void:
 	if weather.rain > 0.10 and not _sky_told.has("rain") and time > 2.0: _sky_told.rain = true; if _sky_told.has("soon"): said.emit("rain", {})
 	if weather.rain < 0.05 and _sky_told.has("rain") and weather.film > 0.3: _sky_told = {}; if time > 6.0: said.emit("rain_over", {})
 	var key := "slicks" if me.sim.wets else "wets"
-	if not me.wants_pit and not _sky_told.has(key) and time > 8.0 and laps - me.lap >= 1 and weather.swap(me.sim.wets, time, laps - me.lap + 1.0 - me.s / track.length, 8.0 if long and me.stops == 0 else STOP + 3.0, 0.2): _sky_told[key] = true; said.emit(key, {})
+	var secs := _to_box(me).x      # Said a few corners before the pits, when the clouds show what it will be like in the box. Sooner, a short shower could be over by then
+	if not me.wants_pit and not _sky_told.has(key) and time > 8.0 and secs < 25.0 and secs > 15.0 and laps - me.lap >= 1 and _sky_stop(me, 0.2): _sky_told[key] = true; said.emit(key, {})
 
 # --- the pits
+
+## Until it would stand in the box: seconds, and the laps that are left from there.
+func _to_box(r: Racer) -> Vector2:
+	var way := 0.0 if r.pit != Racer.TRACK else fposmod(pits.from - r.s, track.length) / track.length; return Vector2(way * 58.0 * track.lap + 12.0, maxf(laps_left(r) - way, 0.0))
+
+## Seconds that the other kind of tyre would win from the box on. Drivers and the crew go by the same number, so nobody comes in for tyres that they then don't get.
+func _sky_gain(r: Racer) -> float: var b := _to_box(r); return weather.gain(r.sim.wets, time, b.y, b.x)
+
+## Whether the other kind of tyre is worth a stop. The one stop of a long race has to be made anyway.
+func _sky_stop(r: Racer, nerve: float) -> bool: var b := _to_box(r); return weather.swap(r.sim.wets, time, b.y, 8.0 if long and r.stops == 0 else (STOP + 3.0) * r.hunch, nerve, b.x)
 
 func _pits(r: Racer, delta: float) -> void:
 	var s := r.sim; if r.pit != Racer.TRACK: s.cool(delta)
@@ -725,7 +736,7 @@ const GREEN_HALF := 0.115      ## Half the green, as a part of the bar
 const ON := 0.16         ## The last bit of a wheel: the new one goes on
 const PARTS := ["steering", "bent_axle", "engine", "bumper", "frame", "tail", "pod_l", "pod_r"]
 func _plan(r: Racer) -> void:
-	var s := r.sim; r.jobs = []; r.fresh = []; r.broken = []; r.why = ""; r.next_wets = weather.pick(time); r.steps = [{what = "up", which = "", long = LIFT}]; r.saved = 0.0
+	var s := r.sim; r.jobs = []; r.fresh = []; r.broken = []; r.why = ""; r.steps = [{what = "up", which = "", long = LIFT}]; r.saved = 0.0
 	if r.next_wets != s.wets: r.why = "wet" if r.next_wets else "dry"
 	elif long and r.stops == 0: r.why = "stop"
 	elif not tyres_last(r): r.why = "worn"
@@ -822,9 +833,11 @@ func _think(r: Racer, delta: float) -> void:
 		a.skill = skill_of(r) + _script(r) + mood.brave + (0.006 if last else 0.0) - 0.10 * maxf(s.steering, s.bent_axle) - (0.17 if flat else 0.0) - 0.12 * smoothstep(KartSim.HOT, 105.0, s.hottest())      # Hot tyres only cool when you ease off
 		if s.puncture[0] + s.puncture[1] > 0.0 or s.steering > 0.7: a.top = minf(a.top, LIMP)
 		var tired := maxf(s.wear[2], s.wear[3])
+		if not r.wants_pit: r.for_sky = false
+		elif r.for_sky and fposmod(pits.from - r.s, track.length) > pits.leaves + 40.0 and _sky_gain(r) < 6.0: r.wants_pit = false      # The weather turned again on the way: stay out
 		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.40 + 0.25 * a.nerve or s.fuel < 1.4 * litres() or r.lap >= laps - 1 or (racers.size() > pits.boxes.size() and r.lap >= 1 + int(fposmod(r.slot * 0.618, 1.0) * (laps - 1))))) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat or s.cut.has(true)): r.wants_pit = true
 		if guide.on and long and r.stops == 0 and laps - r.lap >= 1 and tired > 0.25 and r.slot % 2 == 0: r.wants_pit = true      # A stop costs less while the others go slowly
-		if not r.wants_pit and not weather.dry() and laps - r.lap >= 1 and weather.swap(s.wets, time, laps - r.lap + 1.0 - r.s / track.length, 8.0 if long and r.stops == 0 else STOP + 3.0, a.nerve): r.wants_pit = true
+		if not r.wants_pit and not weather.dry() and laps - r.lap >= 1 and _sky_stop(r, a.nerve): r.wants_pit = true; r.for_sky = true
 	if not r.short: a.drive(delta)
 	elif _odd(r): a.drive(delta * 2.0)      # Far away, thirty times a second is plenty
 
@@ -882,7 +895,7 @@ func _dead(r: Racer, delta: float) -> void:
 	if r.dead_for <= 0.0: r.dead_for = 0.0; s.engine = maxf(s.engine, 0.62); rescue(r)      # The marshals push it on its way, and it limps to the pits
 
 func _came_in(r: Racer) -> void:
-	r.came_hot = r.sim.hot()
+	r.came_hot = r.sim.hot(); r.next_wets = r.sim.wets != (_sky_gain(r) > 0.0)
 	if r == me: _plan(r); said.emit("pit_in", {})
 	else: _tell_pits(r)
 

@@ -78,19 +78,19 @@ func pool(x: float, z: float) -> float:
 ## Seconds that a lap takes longer than a dry one on slicks (measured with test/rain.gd).
 static func cost(water: float, wets: bool) -> float: return 2.7 + 2.4 * absf(water - 0.35) if wets else 22.0 * smoothstep(0.10, 1.05, water)
 
-## Seconds that the other kind of tyre would win over the laps that are left. Everyone sees a minute ahead, by the clouds; after that it stays as it is.
-func gain(wets: bool, time: float, laps: float) -> float:
+## Seconds that the other kind of tyre would win over this many laps, fitted `ahead` seconds from now. Everyone sees a minute ahead, by the clouds; after that it stays as it is.
+func gain(wets: bool, time: float, laps: float, ahead := 0.0) -> float:
 	if kind == DRY: return 0.0
 	var sum := 0.0; var one := 58.0 * track.lap
-	for i in ceili(laps): var x := _read(_line, time + minf(i * one + one * 0.5, 60.0)); sum += (cost(x, wets) - cost(x, not wets)) * minf(laps - i, 1.0) * track.lap
+	for i in ceili(laps): var x := _read(_line, time + minf(ahead + i * one + one * 0.5, 60.0)); sum += (cost(x, wets) - cost(x, not wets)) * minf(laps - i, 1.0) * track.lap
 	return sum
 
-## The right tyres for the start, or for a stop now.
+## The right tyres for the start.
 func pick(time: float) -> bool: return kind != DRY and gain(false, time, 2.0) > 0.0
 
 ## Whether a computer driver comes in for the other kind of tyre. Careful ones go before it is needed, brave ones wait and see, so they are not all in the pits at once.
-func swap(wets: bool, time: float, laps: float, price: float, nerve: float) -> bool:
-	if kind == DRY or gain(wets, time, laps) < price: return false
+func swap(wets: bool, time: float, laps: float, price: float, nerve: float, ahead := 0.0) -> bool:
+	if kind == DRY or gain(wets, time, laps, ahead) < price: return false
 	return line < 0.27 - 0.22 * nerve if wets else _read(_line, time + 15.0) > 0.10 + 0.55 * nerve
 
 ## Seconds until it starts to rain, or -1 when it does already or won't within a minute.
