@@ -178,24 +178,27 @@ func _to_pits(z: Vector2, k: float, me: Racer) -> void:
 ## Who that is in front of you. Every name has a sheet of its own, which moves with its kart in every picture and is only drawn again when it looks different.
 ## Drawn with the rest, in every other picture, a name lagged behind its kart, and its letters jumped from one whole pixel to the next.
 var _over := Control.new()
-var _tags: Array[Dictionary] = []      ## One for each racer: on: its sheet; look: what is drawn on it; size: of its letters; free: whether it has room; fade: 0 to 1
+var _tags: Array[Dictionary] = []      ## One for each racer: on: its sheet; look: what is drawn on it; size: of its letters; free: whether it shows; held: how long it should have been the other way; since: how long it is as it is; near: from how far it shows; fresh: just came into view; fade: 0 to 1
 func _name_them(delta: float) -> void:
 	var me := race.me; var cam: Camera3D = race.world.eye.get_camera_3d(); var list := []; var taken := _taken.duplicate(); var eye := cam.global_position; var ahead := -cam.global_basis.z
 	while _tags.size() < race.racers.size():
-		var c := Control.new(); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; _over.add_child(c); var t := {on = c, look = [], size = 0, free = false, fade = 0.0}; _tags.append(t)
+		var c := Control.new(); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; _over.add_child(c); var t := {on = c, look = [], size = 0, free = false, held = 0.0, since = 0.0, near = 4.4, fresh = true, fade = 0.0}; _tags.append(t)
 		c.draw.connect(func() -> void: if t.look: _pen = c; _tag.callv(t.look); _pen = self)
 	for i in _tags.size():
 		var t := _tags[i]; t.on.visible = false; if i >= race.racers.size() or race.racers[i] == me: continue
 		var r := race.racers[i]; var far := r.view.global_position.distance_to(eye)
-		if far < 36.0 and (r.view.global_position - eye).dot(ahead) > 0.0: list.append([far * (0.9 if t.free else 1.0), i])      # Of two side by side, the one that has its name on keeps it
-		else: t.fade = 0.0; t.free = false
+		if far < 36.0 and (r.view.global_position - eye).dot(ahead) > 0.0: list.append([far * (0.75 if t.free else 1.0), i])      # Of two that are about as far, the one that has its name on keeps it
+		else: t.fade = 0.0; t.free = false; t.fresh = true
 	list.sort()
 	for q: Array in list:
-		var r := race.racers[q[1]]; var t := _tags[q[1]]; var p := r.view.global_position; p.y += lerpf(0.72, 1.02, clampf((p.distance_to(eye) - 2.5) / 5.0, 0.0, 1.0)); var d := p.distance_to(eye); var m := race.temper.threat(r, me); var near := 4.4 if m == 0 else 1.6      # Who has a score to settle keeps their name on when they are right beside you
-		if d < near or d > 34.0 or cam.is_position_behind(p): t.fade = 0.0; t.free = false; continue
+		var r := race.racers[q[1]]; var t := _tags[q[1]]; var p := r.view.global_position; p.y += lerpf(0.72, 1.02, clampf((p.distance_to(eye) - 2.5) / 5.0, 0.0, 1.0)); var d := p.distance_to(eye); var m := race.temper.threat(r, me); t.near = move_toward(t.near, 4.4 if m == 0 else 1.6, delta * 8.0); var near: float = t.near      # Who has a score to settle keeps their name on when they are right beside you
+		if d < near or d > 34.0 or cam.is_position_behind(p): continue
 		var at := _on(cam, p); var exact := clampf(19.0 - d * 0.22, 12.0, 18.0); if absf(exact - t.size) > 0.7: t.size = roundi(exact)
-		var w := _tag_wide(r.name, r.bot(), t.size); var box := Rect2(at + Vector2(-w * 0.5 - 13, -t.size - 3), Vector2(w + 20, t.size + 7)).grow(-4.0 if t.free else 2.0)
-		t.free = not taken.any(func(o: Rect2) -> bool: return o.intersects(box))      # The nearest one is the one that counts
+		var w := _tag_wide(r.name, r.bot(), t.size); var box := Rect2(at + Vector2(-w * 0.5 - 13, -t.size - 3), Vector2(w + 20, t.size + 7)).grow(-4.0 if t.free else 8.0)
+		var room := not taken.any(func(o: Rect2) -> bool: return o.intersects(box))      # The nearest one is the one that counts
+		# Karts in a pack pass over each other all the time. A name goes only if that lasts, stays for a moment once it is there, and comes back after it has had room for a while, or it would blink
+		t.held = t.held + delta if room != t.free else 0.0; t.since += delta
+		if t.fresh or (t.held > 0.25 and t.since > 0.8 if t.free else t.held > 0.7): t.free = room; t.held = 0.0; t.since = 0.0; t.fresh = false
 		if t.free: taken.append(box)
 		t.fade = move_toward(t.fade, float(t.free), delta * 7.0); if t.fade == 0.0: continue
 		var c: Control = t.on; c.visible = true; c.position = _o + at * _k; c.scale = Vector2.ONE * (_k * exact / t.size); c.modulate.a = clampf((34.0 - d) / 8.0, 0.0, 1.0) * clampf((d - near) / 1.2, 0.0, 1.0) * 0.92 * t.fade

@@ -67,6 +67,8 @@ var astray := 0.0       ## Seconds next to another part of the track than its ow
 var way_max := PackedFloat32Array()     ## The speed for each point of the way
 var way_box := 0.0       ## Metres of it that belong to the box
 var wants_pit := false
+var for_sky := false      ## and only for the other kind of tyre
+var hunch := 1.0          ## What a bot thinks a stop costs, next to what it does: some come in too readily, some stay out too long
 var stops := 0
 var clock := 0.0
 var service := 0.0
@@ -80,7 +82,7 @@ var why := ""            ## Why they do: stop, worn, wet, dry, burst
 var broken: Array[String] = []            ## What gets repaired, the worst first
 var came_hot := false    ## With a hot tyre, when it came into the pits
 var set_at := 0.0        ## Metres into the race where this set of tyres went on
-var next_wets := false   ## The tyres it gets in the box
+var next_wets := false   ## The tyres it gets in the box, chosen on the way in
 # Trouble
 var stuck := 0.0
 var slow_for := 0.0

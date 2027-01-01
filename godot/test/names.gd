@@ -12,8 +12,9 @@ func after() -> void:
 	if main == null or main.state != "race" or main.race.phase != Race.GREEN: return
 	var h: Hud = main.hud
 	for i in h._tags.size():
-		var on: Control = h._tags[i].on; var free: bool = h._tags[i].free; if _was.has(i) and _was[i][0] != free: blinks += int(Engine.get_process_frames() - _was[i][1] < 6); _was[i] = [free, Engine.get_process_frames()]
-		if not _was.has(i): _was[i] = [free, -99]
+		var t: Dictionary = h._tags[i]; var on: Control = t.on; if t.fresh: _was.erase(i); continue      # Out of view
+		if not _was.has(i): _was[i] = [t.free, -99]
+		if _was[i][0] != t.free: blinks += int(Engine.get_process_frames() - _was[i][1] < 30); _was[i] = [t.free, Engine.get_process_frames()]
 		if not on.visible: continue
 		var v: Vector3 = main.race.racers[i].view.global_position; var d := main.cam.global_position.distance_to(v) as float; if d < 9.0: continue
 		looked += 1; worst = maxf(worst, on.position.distance_to(h._o + h._on(main.cam, v + Vector3(0, 1.02, 0)) * h._k))
@@ -31,7 +32,7 @@ func _go() -> void:
 		check(hubs.min() > hubs[0] * 0.75 and hubs[0] > 20.0, "the %s wheel keeps its hub: %s cm2" % [["front", "rear"][k], hubs.map(func(x: float) -> String: return "%.0f" % x)])
 	v.queue_free()
 	main = load("res://game/main.tscn").instantiate(); root.add_child(main); while main.state == "loading": await process_frame
-	main.opt.races = 9; main.opt.cars = 7; main.opt.camera = 1; seed(5); await main._solo(); main.race._make_ai(main.race.me); var n := After.new(); n.t = self; n.process_priority = 1000; root.add_child(n)
-	while main.race.time < 25.0: await process_frame
-	check(looked > 300 and worst < 0.1, "a name is over its kart in every picture: %d looked at, %.2f off at worst" % [looked, worst]); check(blinks == 0, "no name blinks (%d)" % blinks)
+	main.opt.races = 9; main.opt.cars = 7; main.opt.camera = 1; seed(4); await main._solo(); main.race._make_ai(main.race.me); var n := After.new(); n.t = self; n.process_priority = 1000; root.add_child(n)
+	while main.race.time < 40.0: await process_frame
+	check(looked > 300 and worst < 0.1, "a name is over its kart in every picture: %d looked at, %.2f off at worst" % [looked, worst]); check(blinks == 0, "no name comes and goes within half a second (%d)" % blinks)
 	quit(mini(bad, 1))
