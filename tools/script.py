@@ -15,8 +15,8 @@ How they talk:
 import json,os
 NEAR='Shouted from a kart next to you, over the engines, from where it is'
 WHO={
-'engineer':dict(name='Your race engineer',heard='On the radio in your helmet, only by you',age='about 40',gender='man',accent='Strong German, in good English that is always easy to understand',voice='Firm and clear, at a normal distance from the microphone. Calm, exact and brisk, like a real race engineer. Blunt and a bit impatient, and funny without noticing.',
-  never='Never breathy, soft, warm or whispering. Never a cartoon German. No small talk.'),
+'engineer':dict(name='Your race engineer',heard='On the radio in your helmet, only by you',age='about 55',gender='man',accent='Very strong German, but every word can be understood',voice='Rough, a little gravelly and loud enough, at a normal distance from the microphone. Exact and brisk, like a real race engineer. Blunt, grumpy and impatient, and funny without noticing.',
+  never='Never breathy, soft, warm or whispering. No small talk.'),
 'commentator':dict(name='The track commentator',heard='On the loudspeakers round the track, by everybody',age='about 50',gender='man',accent='British',voice='Warm, a bit rough, full of life. Close to panic when it gets tight. Words tumble out. He treats a kart race like a world final.',
   never='Never flat at the end of a sentence: the last word is as loud as the first.'),
 'hothead':dict(name='A rival with a short fuse',heard=NEAR,age='about 28',gender='woman',accent='British, quick',voice='Fast, fiery and loud. Zero to furious in a second, and enjoys it. She has sat next to engines too long and shouts even when it is quiet.',

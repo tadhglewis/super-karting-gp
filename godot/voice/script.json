@@ -4,11 +4,11 @@
   "engineer": {
    "name": "Your race engineer",
    "heard": "On the radio in your helmet, only by you",
-   "age": "about 40",
+   "age": "about 55",
    "gender": "man",
-   "accent": "Strong German, in good English that is always easy to understand",
-   "voice": "Firm and clear, at a normal distance from the microphone. Calm, exact and brisk, like a real race engineer. Blunt and a bit impatient, and funny without noticing.",
-   "never": "Never breathy, soft, warm or whispering. Never a cartoon German. No small talk."
+   "accent": "Very strong German, but every word can be understood",
+   "voice": "Rough, a little gravelly and loud enough, at a normal distance from the microphone. Exact and brisk, like a real race engineer. Blunt, grumpy and impatient, and funny without noticing.",
+   "never": "Never breathy, soft, warm or whispering. No small talk."
   },
   "commentator": {
    "name": "The track commentator",

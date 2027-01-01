@@ -3,7 +3,7 @@ Needs numpy, scipy, ffmpeg and the key of a paid plan in ELEVENLABS_API_KEY. TAK
 The engineer and the commentator are ElevenLabs' own voices. The rivals' were made there from the descriptions in script.json, and copy nobody."""
 import sys,os,re,json,hashlib,subprocess,urllib.request,numpy as np
 O=os.path.dirname(os.path.abspath(__file__))+'/../godot/voice/'
-CAST={'engineer':'vt4Tt8bLQV3tWkfXsYd2',
+CAST={'engineer':'KypcHJtNFxodpv986jFu',
  'commentator':'IhWUE7qgn11G09qBNJtH',
  'hothead':'pep28L5lx4sErnPl5QmW',
  'granny':'9c96MKglycl1JHqlZefT',
@@ -52,12 +52,12 @@ def pauses(x,sr,keep=.2):
         i=max(j,i+1)
     return np.concatenate(out+[x[at:]])
 def feed(x,sr,*how): return np.frombuffer(subprocess.run(['ffmpeg','-loglevel','error',*how,'-ac','1','-ar',str(sr),'-f','f32le','-'],input=x,capture_output=True,check=True).stdout,np.float32).astype(float)
-Z=dict(p.split('>') for p in 'the>ze this>zis that>zat they>zey them>zem then>zen there>zere their>zere those>zose than>zan with>viz within>vizin nothing>nossing everything>everysing further>furzer smooth>smooz smoother>smoozer what>vot work>verk works>verks worked>verkt word>verd wide>vyde white>vyte watch>votch'.split())
+Z=dict(p.split('>') for p in 'are>arr brave>brafe close>klohs drive>drife everything>efferysink field>fielt five>fife further>furzer give>giff good>goot had>hatt has>hass have>haff hold>holt inside>insite is>iss joke>choke lead>leet leave>leaf need>neet never>neffer nothing>nossink of>off outside>outsite over>ofer position>posizion smooth>smooz smoother>smoozer than>zan that>zat the>ze their>zere them>zem then>zen there>zere they>zey third>third this>zis those>zose through>sroo very>ferry was>vass watch>votch what>vot white>vyte wide>vyde with>viz within>vizin word>verd work>verk worked>verkt works>verks your>yourr'.split())
 def german(text):
-    """The engineer's accent: asked for one, the voice hardly has it, so the words are written the way a German says them. The captions stay as they are"""
+    """The engineer's accent: asked for one, the voice hardly has it, so the words are written the way a German says them. The captions stay as they are. Not every word: a German 'second' or 'one' is hard to understand on a radio"""
     def one(m):
-        w=m[0].lower(); w=Z.get(w) or re.sub('^wh?(?![hr])','v',w) if not w.startswith('who') else w; return w.capitalize() if m[0][0].isupper() else w
-    return re.sub('[A-Za-z]+(?=\'t)|[A-Za-z]+',one,text.replace("won't",'vohnt')).replace('Pit zis','Pit this')
+        w=m[0].lower(); w=Z.get(w) or re.sub('^r(?=[aeiou])','rr',re.sub('(?<=..)ing$','ink',re.sub('^th','s',w if w.startswith('who') else re.sub('^wh?(?![hr])','v',w)))); return w.capitalize() if m[0][0].isupper() else w
+    return re.sub(r"\b(?<!')[A-Za-z]+",one,text.replace("won't",'vohnt')).replace('Pit zis','Pit this')
 def say(l):
     """The dry voice. How a line feels goes before it in brackets, and the livelier it is, the freer the voice"""
     feel=[f.strip() for f in re.split('[,.]',l['feeling']) if f.strip() and 'engines' not in f]; free={1:.5,2:.45,3:.42,4:.35,5:.25}[l['energy']]
