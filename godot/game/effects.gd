@@ -104,7 +104,7 @@ func update(full: float, racers: Array[Racer], eye: Vector3) -> void:
 			else:
 				if down: dark = 0.42 + 0.3 * smoothstep(0.6, 1.5, slip); mud = 1.0; dirt[i] = minf(dirt[i] + v * delta * 0.10, 1.0)
 			if s.puncture[i] > 0.5:
-				if not _flat.has([r, i]): _flat[[r, i]] = 0.0; _burst(at, s, i)
+				if not _flat.has([r, i]): _flat[[r, i]] = 0.0; _burst(at, s, i); wreck.tread(r, i, eye)
 				_flat[[r, i]] += delta; var since: float = _flat[[r, i]]
 				if hard and v > 4.0 and away < 75.0 and (weight > 15.0 or s.load[i ^ 1] > 60.0): _rim(at, s, 1.0 if i & 1 else -1.0, v, delta * (1.0 if away < 35.0 else 0.5))
 				if hard and down:
@@ -163,11 +163,11 @@ func _rim(at: Vector3, s: KartSim, side: float, v: float, delta: float) -> void:
 
 func _spark(at: Vector3, vel: Vector3, size: float, life: float) -> void: puff(at, vel, size, 0.0, life, Color.WHITE); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
 
-## The bang: the air blows dust off the road and out of the tyre, low and to the side, and throws crumbs and a few strips of rubber.
+## The bang: the air blows dust off the road and out of the tyre, low and to the side, and throws crumbs and scraps of rubber. The strip of tread is in wreck.gd.
 func _burst(at: Vector3, s: KartSim, i: int) -> void:
 	var out := s.basis.x * (-1.0 if i % 2 == 0 else 1.0)
 	for n in 26: puff(at + Vector3(randfn(0, 0.07), randf_range(0.05, 0.16), randfn(0, 0.07)), s.vel * randf_range(0.55, 0.95) + out * randf_range(0.5, 4.5) + Vector3(randfn(0, 0.7), randf_range(0.1, 1.3), randfn(0, 0.7)), randf_range(0.10, 0.20), randf_range(0.9, 1.8), randf_range(0.4, 1.7), Color(0.47, 0.45, 0.42, randf_range(0.26, 0.50)))
-	for n in 34: puff(at + Vector3(0, 0.10, 0), s.vel * randf_range(0.5, 1.0) + out * randf_range(-0.6, 4.0) + Vector3(randfn(0, 1.3), randf_range(0.3, 3.6), randfn(0, 1.3)), randf_range(0.004, 0.013) if n % 9 else randf_range(0.018, 0.028), 0.0, randf_range(0.8, 2.4), Color(0.030, 0.029, 0.028, 1.0))
+	for n in 34: puff(at + Vector3(0, 0.10, 0), s.vel * randf_range(0.5, 1.0) + out * randf_range(-0.6, 4.0) + Vector3(randfn(0, 1.3), randf_range(0.3, 3.6), randfn(0, 1.3)), randf_range(0.004, 0.013) if n % 5 else randf_range(0.022, 0.050), 0.0, randf_range(0.8, 2.4), Color(0.030, 0.029, 0.028, 1.0))
 
 ## The kart is too far away or gone: its marks end where they are.
 func _lift(r: Racer) -> void:
