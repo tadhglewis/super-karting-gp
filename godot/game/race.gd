@@ -12,7 +12,7 @@ enum { WAITING, LIGHTS, GREEN, OVER }     ## On the grid, lights coming on, raci
 const STOP := 23.0       ## Seconds that a stop for tyres costs, with the way in and out (test/sky.gd measures it)
 const LAMP := 0.75       ## Seconds between the red lights
 const ROW := 4.2         ## Metres between the rows of the grid
-const CIRCLES := [-0.46, 0.0, 0.46]
+const CIRCLES := [-0.46, -0.17, 0.12]      ## Against walls a kart is three circles in a row. Its nose is 1.0 m in front of the middle and its bumper 0.72 m behind it
 const RADIUS := 0.60
 const SOFT := [[0.22, 0.45], [0.18, 0.30], [0.34, 0.25], [0.10, 0.35]]   ## How much it bounces and rubs: tyres, plastic, concrete, fence
 const LIMP := 12.0       ## m/s, for a computer driver whose front end is broken
@@ -941,17 +941,44 @@ func near(r: Racer) -> bool:
 	for o in racers: if o != me and o != r and o.who == Racer.REMOTE and o.sim.pos.distance_squared_to(me.sim.pos) < d: closer += 1
 	return closer < 3
 
+## A kart from above, as you see it: the nose, the front wheels, the pods, the rear wheels and the bumper. x is to the right and y to the back, all the way round. Two karts touch where these touch, so there's never air between them when they do.
+const OUTLINE := [Vector2(-0.34, -1.0), Vector2(0.34, -1.0), Vector2(0.52, -0.88), Vector2(0.60, -0.40), Vector2(0.69, 0.25), Vector2(0.69, 0.62), Vector2(0.60, 0.716), Vector2(-0.60, 0.716), Vector2(-0.69, 0.62), Vector2(-0.69, 0.25), Vector2(-0.60, -0.40), Vector2(-0.52, -0.88)]
+static var _faces: Array[Vector3] = []      # Of the outline: which way each side faces, and how far out it is
+
+## How deep two karts are in each other, which way from the first to the second, and where they touch. Empty if they don't.
+## `back` is where the back of a kart points.
+static func overlap(at_a: Vector3, back_a: Vector3, at_b: Vector3, back_b: Vector3) -> Array:
+	if _faces.is_empty(): for i in OUTLINE.size(): var e: Vector2 = OUTLINE[(i + 1) % OUTLINE.size()] - OUTLINE[i]; var o := Vector2(e.y, -e.x).normalized(); _faces.append(Vector3(o.x, o.y, o.dot(OUTLINE[i])))
+	var za := Vector2(back_a.x, back_a.z).normalized(); var zb := Vector2(back_b.x, back_b.z).normalized(); var gap := Vector2(at_b.x - at_a.x, at_b.z - at_a.z)
+	# Seen from the one, where the other is and how it's turned, and the other way round. Between two such shapes there's always air along a side of one of them, if there's any at all
+	var least := INF; var n := Vector2.ZERO
+	for k in 2:
+		var z := za if k == 0 else zb; var z2 := zb if k == 0 else za; var g := gap if k == 0 else -gap; var x := Vector2(z.y, -z.x); var x2 := Vector2(z2.y, -z2.x)
+		g = Vector2(g.dot(x), g.dot(z)); var px := Vector2(x2.dot(x), x2.dot(z)); var pz := Vector2(z2.dot(x), z2.dot(z))
+		for f in _faces:
+			var o := Vector2(f.x, f.y); var far := f.z - g.dot(o)
+			if far > least + 1.2: continue      # It can't be the shallowest
+			var ox := px.dot(o); var oz := pz.dot(o); var low := INF
+			for q: Vector2 in OUTLINE: low = minf(low, q.x * ox + q.y * oz)
+			if far - low <= 0.0: return []
+			if far - low < least: least = far - low; n = (x * f.x + z * f.y) * (1.0 if k == 0 else -1.0)
+	# The stretch where both are: between the corners that are about as far in
+	var t := n.orthogonal(); var from := -INF; var till := INF; var depth := 0.0
+	for k in 2:
+		var z := za if k == 0 else zb; var x := Vector2(z.y, -z.x); var s := 1.0 if k == 0 else -1.0; var g := Vector2.ZERO if k == 0 else gap; var nx := x.dot(n) * s; var nz := z.dot(n) * s; var top := -INF
+		for q: Vector2 in OUTLINE: top = maxf(top, q.x * nx + q.y * nz)
+		var a := INF; var b := -INF
+		for q: Vector2 in OUTLINE: if q.x * nx + q.y * nz > top - least - 0.04: var u := (g + x * q.x + z * q.y).dot(t); a = minf(a, u); b = maxf(b, u)
+		from = maxf(from, a); till = minf(till, b); depth += (top * s + g.dot(n)) * 0.5
+	var c := n * depth + t * (from + till) * 0.5
+	return [least, Vector3(n.x, 0, n.y), Vector3(at_a.x + c.x, (at_a.y + at_b.y) * 0.5, at_a.z + c.y)]
+
 ## Two karts, and whether they touch. `b` can be the safety kart, which is heavier and gives way to nobody.
 func _meet(a: Racer, b: Racer) -> void:
 	var gap := b.sim.pos - a.sim.pos
 	if gap.length_squared() > 4.6: return
-	var az_ := a.sim.basis.z; var bz_ := b.sim.basis.z; var turned := az_.dot(bz_)      # Next to each other or in line, with air between them: the circles can't touch
-	if absf(gap.dot(a.sim.basis.x)) > RADIUS * 2.0 + 0.46 * absf(bz_.dot(a.sim.basis.x)) or absf(gap.dot(az_)) > RADIUS * 2.0 + 0.46 + 0.46 * absf(turned): return
-	var deep := 0.0; var n := Vector3.ZERO; var at := Vector3.ZERO
-	for ca: float in CIRCLES: for cb: float in CIRCLES:
-		var p := a.sim.pos + a.sim.basis.z * ca; var q := b.sim.pos + b.sim.basis.z * cb; var d := q - p; d.y = 0.0; var l := d.length()
-		if l < RADIUS * 2.0 and RADIUS * 2.0 - l > deep and l > 0.001: deep = RADIUS * 2.0 - l; n = d / l; at = (p + q) * 0.5
-	if deep <= 0.0: return
+	var in_ := overlap(a.sim.pos, a.sim.basis.z, b.sim.pos, b.sim.basis.z); if in_.is_empty(): return
+	var deep: float = in_[0]; var n: Vector3 = in_[1]; var at: Vector3 = in_[2]
 	a.whole_for = maxf(a.whole_for, 0.5); b.whole_for = maxf(b.whole_for, 0.5)
 	var fa := a.who == Racer.REMOTE; var fb := b.who == Racer.REMOTE; var car := b == guide.car; var heavy := Safety.HEAVY if car else 1.0; var share := 1.0 if car else 0.5
 	if not fa: a.sim.pos -= n * deep * share

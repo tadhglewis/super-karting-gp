@@ -14,9 +14,10 @@ func pct(a: Array, q: float) -> float:
 func between(r: Racer, f: float) -> Transform3D: var now := r.pose(); return (r.get_meta("was", now) as Transform3D).interpolate_with(now, f)
 func flat(v: Vector3) -> Vector3: v.y = 0.0; return v
 func deep(p: Transform3D, q: Transform3D) -> float:
-	var most := -9.0
-	for a: float in Race.CIRCLES: for b: float in Race.CIRCLES: most = maxf(most, Race.RADIUS * 2.0 - flat(p * Vector3(0, 0, a) - q * Vector3(0, 0, b)).length())
-	return most
+	# With air between them: how far they'd have to move together
+	var in_ := Race.overlap(p.origin, p.basis.z, q.origin, q.basis.z); if in_: return in_[0]
+	var to := flat(q.origin - p.origin); for i in range(1, 9): if Race.overlap(p.origin + to.normalized() * i * 0.1, p.basis.z, q.origin, q.basis.z): return -i * 0.1 + 0.05
+	return -9.0
 func _go() -> void:
 	OS.set_environment("TRACK", "melbourne")      # It has a long straight
 	var o := OS.get_cmdline_user_args(); if o.size() > 1: lag = Vector2(float(o[0]), float(o[1])) / 1000.0

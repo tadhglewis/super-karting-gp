@@ -226,11 +226,8 @@ func draw(delta: float, race: Race) -> void:
 	var back := Basis(Vector3.UP, r.askew) * s.basis.z
 	if r.ghost <= 0.0: for o in race.racers:
 		if o == r or o.ghost > 0.0 or o.pit != Racer.TRACK or o.sim.pos.distance_squared_to(_seen) > 9.0: continue
-		var deep := 0.0; var way := Vector3.ZERO; var there := o.sim.pos + o.aside; var theirs := Basis(Vector3.UP, o.askew) * o.sim.basis.z
-		for a: float in Race.CIRCLES: for b: float in Race.CIRCLES:
-			var d := _seen + back * a - there - theirs * b; d.y = 0.0; var l := d.length()
-			if l > 0.001 and Race.RADIUS * 2.0 - l > deep: deep = Race.RADIUS * 2.0 - l; way = d / l
-		if deep > 0.0: _seen += way * deep; var into := (o.sim.vel - _seen_vel).dot(way); if into > 0.0: _seen_vel += way * into
+		var in_ := Race.overlap(o.sim.pos + o.aside, Basis(Vector3.UP, o.askew) * o.sim.basis.z, _seen, back); if in_.is_empty(): continue
+		var way: Vector3 = in_[1]; _seen += way * in_[0]; var into := (o.sim.vel - _seen_vel).dot(way); if into > 0.0: _seen_vel += way * into
 	var hit := _wall(_seen, back, s.pos); if hit: _seen += hit[0]
 	r.aside = _seen - s.pos
 var _seen := Vector3.INF
