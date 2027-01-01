@@ -3,8 +3,8 @@ Needs numpy, scipy, ffmpeg and the key of a paid plan in ELEVENLABS_API_KEY. TAK
 The engineer and the commentator are ElevenLabs' own voices. The rivals' were made there from the descriptions in script.json, and copy nobody."""
 import sys,os,re,json,hashlib,subprocess,urllib.request,numpy as np
 O=os.path.dirname(os.path.abspath(__file__))+'/../godot/voice/'
-CAST={'engineer':'JBFqnCBsd6RMkjVDRZzb',
- 'commentator':'onwK4e9ZLuTAKqWW03F9',
+CAST={'engineer':'FooZN1mRHkZCtjpGNhUO',
+ 'commentator':'IhWUE7qgn11G09qBNJtH',
  'hothead':'pep28L5lx4sErnPl5QmW',
  'granny':'9c96MKglycl1JHqlZefT',
  'nonna':'0XIpK8iwylsy5wL6DMZr',
