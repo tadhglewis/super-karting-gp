@@ -91,7 +91,7 @@ func _write(b: PackedByteArray, o: int, r: Racer) -> void:
 	var s := r.sim; var at_ := r.pose(); var q := at_.basis.get_rotation_quaternion()
 	b.encode_float(o, at_.origin.x); b.encode_float(o + 4, at_.origin.y); b.encode_float(o + 8, at_.origin.z)
 	b.encode_s16(o + 12, _w(q.x * 32767.0)); b.encode_s16(o + 14, _w(q.y * 32767.0)); b.encode_s16(o + 16, _w(q.z * 32767.0)); b.encode_s16(o + 18, _w(q.w * 32767.0))
-	b.encode_s16(o + 20, _w(s.angle * 1e4)); b.encode_s16(o + 22, _w(s.twist * 1e5)); b.encode_u8(o + 24, _b(s.throttle * 255.0)); b.encode_u8(o + 25, _b(s.brake * 255.0)); b.encode_u16(o + 26, clampi(int(s.rpm), 0, 65535)); b.encode_s16(o + 28, _w(s.axle * 50.0)); b.encode_s16(o + 30, _w(s.wheel_l * 50.0))
+	b.encode_s16(o + 20, _w(s.angle * 1e4)); b.encode_s16(o + 22, _w(s.twist * 1e5)); b.encode_u8(o + 24, _b(s.gas() * 255.0)); b.encode_u8(o + 25, _b(s.brake * 255.0)); b.encode_u16(o + 26, clampi(int(s.rpm), 0, 65535)); b.encode_s16(o + 28, _w(s.axle * 50.0)); b.encode_s16(o + 30, _w(s.wheel_l * 50.0))
 	var under := 0; var burst := 0
 	for i in 4:
 		b.encode_u8(o + 32 + i, _b(s.slip[i] * 60.0)); b.encode_u8(o + 36 + i, _b(s.load[i] / 8.0)); b.encode_u8(o + 40 + i, _b(s.squash[i] * 8000.0)); b.encode_u8(o + 54 + i, _b(s.wear[i] * 255.0)); b.encode_u8(o + 58 + i, _b(s.temp[i])); b.encode_u8(o + 62 + i, _b(s.strain[i] * 150.0))

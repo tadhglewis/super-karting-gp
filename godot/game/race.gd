@@ -526,6 +526,7 @@ func _pits(r: Racer, delta: float) -> void:
 		Racer.LANE, Racer.PARKING, Racer.LEAVING:
 			var way := pits.out if r.pit_out else pits.path; var ends := pits.out_joins if r.pit_out else pits.joins; r.pit_i = pits.near(s.pos, r.pit_i if r.pit != Racer.LEAVING else -1, way); var left := r.way.size() * PitLane.STEP - r.way_at
 			var v := r.way_max[mini(int(r.way_at / PitLane.STEP), r.way_max.size() - 1)]
+			if is_equal_approx(v, PitLane.LIMIT): v += 0.50 * sin(time * 2.3 + r.slot) + 0.25 * sin(time * 3.7 + r.slot * 2.0)      # A foot that holds the limit, now a little over and now a little under it. Just as quick in all, and the engine doesn't stay on one note
 			var hard := 6.5
 			if r.pit != Racer.PARKING:
 				var q := _queue(r); if q < v: v = q; hard = 13.0      # Someone stops right ahead: on the brake with all it has
@@ -780,7 +781,7 @@ func _think(r: Racer, delta: float) -> void:
 	var a := r.ai; var s := r.sim; var v := s.speed()
 	var every := 6 if r.short and r != me else 3      # Far from everybody it makes up its mind ten times a second, near you twenty
 	if phase == GREEN and not r.finished and _frame % every == r.slot % every:
-		var best: Racer = null; var gap := 99.0; a.top = 99.0; var left := 9.0; var right := -9.0; var hunter: Racer = null; var back := 11.0; var edge_l := track.at(track.half_l, r.s) - 0.75; var edge_r := -track.at(track.half_r, r.s) + 0.75
+		var best: Racer = null; var gap := 99.0; a.top = 99.0; a.even = false; var left := 9.0; var right := -9.0; var hunter: Racer = null; var back := 11.0; var edge_l := track.at(track.half_l, r.s) - 0.75; var edge_r := -track.at(track.half_r, r.s) + 0.75
 		var aside := 1.45 if not gears else 1.80
 		var mood := temper.think(r, delta * every); var foe: Racer = temper.mind(r).at if temper._minds.has(r) else null
 		var s0 := r.s; var round_ := track.length
@@ -824,7 +825,7 @@ func _think(r: Racer, delta: float) -> void:
 		else: r.pressed = maxf(r.pressed - delta * every * 0.5, 0.0)
 		if r.cover_for > 0.0 and best == null and absf(track.at(track.curve, r.s + 6.0)) < 0.05: want = r.cover
 		if not is_nan(mood.side): want = mood.side; r.cover_for = 0.0
-		if guide.on: want = want if best and best.sim.speed() < 5.0 else 0.0; r.cover_for = 0.0; r.pressed = 0.0; a.top = minf(guide.cap(r), 99.0)      # In line behind the safety kart
+		if guide.on: want = want if best and best.sim.speed() < 5.0 else 0.0; r.cover_for = 0.0; r.pressed = 0.0; a.top = minf(guide.cap(r), 99.0); a.even = guide._on(r.s, guide.car.s) > 50.0      # In line behind the safety kart, and straight to it
 		a.left = maxf(left, edge_r) if left < 9.0 else 99.0; a.right = minf(right, edge_l) if right > -9.0 else -99.0      # Pushed to the edge it stays on the road
 		var target := clampf(line + want, maxf(edge_r, right), minf(edge_l, left)) if maxf(edge_r, right) < minf(edge_l, left) else r.lat
 		a.want_offset = move_toward(a.want_offset, target - line, delta * every * (6.0 if left < 9.0 or right > -9.0 else 3.6))      # Nobody changes their mind faster than a kart can go

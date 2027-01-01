@@ -15,6 +15,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | A computer driver that spun on a hill: `steer_to()` and `speed_to()` in `driver.gd` | `$G --headless -s test/uphill.gd` |
 | How good each bot is, and how a race unfolds: `craft.gd`, `_script()` and `_think()` in `race.gd` | `$G --headless -s test/craft.gd`, and `test/field.gd -- 5 2 3 0`, which says how far apart they are, whether you can win, and how often they hit each other. Compare it with main |
 | The way home after the finish, and how the engine sounds on it: `go_home()` in `driver.gd` | `$G --headless -s test/home.gd` |
+| The engine where something else holds your speed: `_limits()` in `kart_sim.gd`, `top` in `driver.gd`, the pit lane in `race.gd` | `$G --headless -s test/held.gd`. Nothing may stay on one note |
 | The safety kart: `safety.gd` | `$G --headless -s test/safetyhit.gd`, and `test/net/rooms.gd -- safety` |
 | How the kart drives: `kart_sim.gd` | `$G --headless --fixed-fps 60 -s test/gears.gd`, and `test/laps.gd` |
 | The driver's hands on the wheel and the gear lever: `_arm()`, `_feel()` and what follows in `kart_view.gd` | `$G --headless --fixed-fps 60 -s test/hold.gd`, and `test/grip.gd` for the lever. Pictures, also of a real lap: `test/hold.gd`'s top says how |

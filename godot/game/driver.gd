@@ -12,6 +12,7 @@ var hold := false          ## Keep to a lane and a speed: rolling start, slow pr
 var hold_lat := 0.0
 var hold_speed := 0.0
 var top := 99.0
+var even := false         ## Holds `top` exactly, like the safety kart, which has to be at the same place on every screen
 var left := 99.0           ## Someone is right beside it, so it stays this side of here, wherever the line goes: metres to the left of the middle
 var right := -99.0
 var care := 1.0            ## How much of the grip in the rain it trusts
@@ -81,7 +82,7 @@ func drive(delta: float) -> void:
 			for d: float in [2.0, 8.0, 15.0, 23.0]:
 				var k := track.at(track.curve, here.x + d); if absf(k) < 0.02: continue
 				var bend := absf(k) / maxf(1.0 - (here.y if d < 9.0 else lat) * k, 0.3); want = minf(want, sqrt(HOLDS * g * g * skill * skill / bend + 2.0 * 5.5 * maxf(d - 3.0, 0.0)))
-		want = minf(want, top)
+		if want > top: want = top - (0.0 if even else minf(top * 0.08, 1.2) * (0.5 + 0.5 * sin(_wobble * 2.8 + 1.3 * sin(_wobble * 0.7))))      # Nobody's foot holds one exact speed, and the engine would hold one note
 	speed_to(want, delta)
 	if slip == LAZY and slip_for < 1.0 and v > 9.0: sim.throttle = minf(sim.throttle, 0.45 - 0.35 * slip_big)
 

@@ -70,7 +70,7 @@ func update(delta: float, inside: bool) -> void:
 	talk.step(delta); if _shouts and is_instance_valid(_shouts.view): _shout.position = _shouts.sim.pos
 	if race.me == null: return
 	_duck = move_toward(_duck, 0.42 if _voice.playing or _shout.playing else 1.0, delta * 3.0)
-	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, 0.0 if s.shifting > 0.0 else (s.throttle if s.rpm < s.most_revs() else 0.3), delta * (9.0 if not s.gears else 26.0)); _drift = lerpf(_drift, randf_range(-1.0, 1.0), minf(delta * 5.0, 1.0)); _rev = lerpf(_rev, s.revs(), 1.0 - exp(-delta * (16.0 if not s.gears else 38.0))); var rpm := _rev * DEEP * (1.0 + 0.012 * _drift)      # No engine holds one exact note
+	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, 0.0 if s.shifting > 0.0 else (s.gas() if s.rpm < s.most_revs() else 0.3), delta * (9.0 if not s.gears else 26.0)); _drift = lerpf(_drift, randf_range(-1.0, 1.0), minf(delta * 5.0, 1.0)); _rev = lerpf(_rev, s.revs(), 1.0 - exp(-delta * (16.0 if not s.gears else 38.0))); var rpm := _rev * DEEP * (1.0 + lerpf(0.045, 0.012, smoothstep(1800.0, 7000.0, _rev)) * _drift)      # No engine holds one exact note, least of all a two-stroke at rest
 	if s.engine > 0.4: rpm *= 1.0 - 0.06 * s.engine * maxf(0.0, sin(race.time * 31.0) * sin(race.time * 7.3))
 	var fast := clampf(v / 30.0, 0.0, 1.0); var loud := _duck * volume * (0.62 if inside else 0.52) * (0.62 + 0.45 * clampf(rpm / DEEP / KartSim.RPM_MAX, 0.0, 1.0))     # It gets louder as it revs, and everything else as it gets faster
 	for i in REV.size():
@@ -104,7 +104,7 @@ func update(delta: float, inside: bool) -> void:
 	for r: Racer in _others: sum += pow(clampf(3.0 / maxf(r.sim.pos.distance_to(s.pos), 1.5), 0.0, 1.0), 2.0)
 	_near = lerpf(_near, minf(1.0, 0.75 / sqrt(maxf(sum, 0.01))), minf(delta * 6.0, 1.0)); var theirs := _duck * volume * 0.30 * _near
 	for r: Racer in _others:
-		var o: Array = _others[r]; var q := r.sim.revs() * DEEP; var hi := clampf((q - 4600.0) / 4200.0, 0.0, 1.0); var on := 0.55 + 0.45 * r.sim.throttle
+		var o: Array = _others[r]; var q := r.sim.revs() * DEEP; var hi := clampf((q - 4600.0) / 4200.0, 0.0, 1.0); var on := 0.55 + 0.45 * r.sim.gas()
 		var way := r.sim.pos - s.pos; q *= 1.0 + clampf((s.vel - r.sim.vel).dot(way.normalized()) / 343.0, -0.16, 0.16) * smoothstep(2.0, 8.0, way.length())      # Higher as they come, lower as they go
 		o[0].pitch_scale = clampf(q / 4200.0, 0.4, 2.2); o[1].pitch_scale = clampf(q / 10200.0, 0.4, 1.5); o[0].volume_db = db(theirs * sqrt(1.0 - hi) * on); o[1].volume_db = db(theirs * sqrt(hi) * on)
 		var skid := clampf(maxf(maxf(r.sim.slip[1], r.sim.slip[2]), r.sim.slip[3]) - 0.85, 0.0, 1.0) * clampf(r.sim.speed() / 9.0, 0.0, 1.0) if r.pit == Racer.TRACK else 0.0; o[2].volume_db = lerpf(o[2].volume_db, db(theirs * 0.7 * skid), 0.3); o[2].pitch_scale = 0.84 + 0.006 * r.sim.speed()

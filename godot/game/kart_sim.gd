@@ -68,7 +68,11 @@ var steer := 0.0          ## -1 right to 1 left
 var throttle := 0.0
 var brake := 0.0
 var held := false         ## Held on the grid or in the pit box
-var limit := 0.0          ## Pit limiter, m/s. 0 is off
+var limit := 0.0          ## Limiter, m/s: behind the safety kart. 0 is off
+var _lets := 1.0          ## How much of the gas the limiter lets through
+var _shuts := false
+var _opens := 0.0
+var _dips := 1.0
 # What everyone can see
 var load := PackedFloat32Array([400, 400, 500, 500])
 var slip := PackedFloat32Array([0, 0, 0, 0])      ## 1 is the most grip, above it slides
@@ -182,8 +186,20 @@ func reset(p: Vector3, heading: float) -> void:
 func revs() -> float:
 	var turning := maxf(axle, 0.0) * ratio() * 9.5493
 	if turning >= CLUTCH or gear > 1: return rpm
-	var x := turning / CLUTCH; var driven := maxf(lerpf(lerpf(1900.0, CLUTCH, x), lerpf(4300.0, CLUTCH, x), throttle), 1800.0)
+	var x := turning / CLUTCH; var driven := maxf(lerpf(lerpf(1900.0, CLUTCH, x), lerpf(4300.0, CLUTCH, x), gas()), 1800.0)
 	return driven if not held else lerpf(lerpf(1800.0, 5600.0, clampf((rpm - 1800.0) / (CLUTCH - 1800.0), 0.0, 1.0)), driven, smoothstep(0.5, 6.0, vel.length()))      # The pits roll it with the same engine: no leap where they let go of it
+
+## The gas that reaches the engine: yours, and what the limiter leaves of it.
+func gas() -> float: return throttle * _lets if limit > 0.0 else throttle
+
+## A limiter that cuts at one exact speed would hold the engine on one note. This one does what a foot does: off the gas at the limit, roll until it is a little slower, and squeeze it on again. Never twice the same.
+func _limits(delta: float) -> void:
+	if limit <= 0.0: _lets = 1.0; _shuts = false; return
+	var v := speed()
+	if not _shuts and v > limit - 0.1: _shuts = true; _opens = 0.4; _dips = 0.5 + 0.9 * fposmod(_phase * 0.37, 1.0)
+	elif _shuts and v < limit - _dips: _shuts = false
+	if not _shuts: _opens = minf(_opens + delta * 0.5, 1.0)      # More and more, for a hill
+	_lets = move_toward(_lets, 0.0 if _shuts else (_opens if v > limit - 2.5 else 1.0), delta * 5.0)
 
 func torque(r: float) -> float:
 	if gears:
@@ -221,6 +237,7 @@ func advance(delta: float, steps: int) -> void:
 		shifting = maxf(shifting - delta, 0.0)
 		if by_itself: _pick(delta)
 		elif gear > 1 and speed() < 1.2: gear = 1      # Nobody has to start in fifth
+	_limits(delta); var fed := gas()
 	var dt := delta / steps; var m := mass(); var inv_m := 1.0 / m
 	at = track.nearest(pos.x, pos.z, at)
 	var here := track.locate(pos, at); var road := here.y
@@ -349,18 +366,18 @@ func advance(delta: float, steps: int) -> void:
 		twist_speed += (moment - frame_k * twist - frame_c * twist_speed) / frame_i * dt
 		twist = clampf(twist + twist_speed * dt, -0.09, 0.09)
 		# Engine, clutch and brake all work on the one axle
-		var want := torque(rpm) * throttle * power - (1.0 - throttle) * (0.6 + rpm * 0.00016)
+		var want := torque(rpm) * fed * power - (1.0 - fed) * (0.6 + rpm * 0.00016)
 		if rpm > most: want = -3.0
 		if shifting > 0.0: want = 0.0
 		if limit > 0.0 and v2 > limit: want = minf(want, -2.0)
 		var turning := axle * r * 9.5493
 		var drive := 0.0
 		# A dry centrifugal clutch: out of slow corners and off the line it slips and holds the engine where it pulls hardest
-		var hold := lerpf(1800.0, CLUTCH if gear == 1 else 5200.0, minf(throttle * 1.15, 1.0))
+		var hold := lerpf(1800.0, CLUTCH if gear == 1 else 5200.0, minf(fed * 1.15, 1.0))
 		if turning > hold and turning > 3600.0: rpm = turning; drive = want * r * 0.92
 		else:
 			rpm = lerpf(rpm, maxf(turning, hold), minf(dt * 11.0, 1.0))
-			drive = maxf(want, 0.0) * r * 1.15 * clampf((rpm - 2600.0) / 2400.0, 0.0, 1.0) if throttle > 0.02 else (want * r * 0.92 if turning > 3600.0 else 0.0)
+			drive = maxf(want, 0.0) * r * 1.15 * clampf((rpm - 2600.0) / 2400.0, 0.0, 1.0) if fed > 0.02 else (want * r * 0.92 if turning > 3600.0 else 0.0)
 		var stop := brake_force * 0.62
 		axle_torque = drive - long_rear
 		axle += axle_torque * dt / (i_axle + stiff * dt)
@@ -393,7 +410,7 @@ func advance(delta: float, steps: int) -> void:
 	shake = lerpf(shake, rough / steps * 0.25 + kerb * 0.3 * minf(vel.length() * 0.1, 1.0) + bent_axle * 0.5, 0.3)
 	for i in 4: _heat[i] += heat[i]; _slid[i] += slid[i]
 	_since += delta; if not by_itself or _tick & 3 == 1: _tyres(_since, _heat); _heat.fill(0.0); _slid.fill(0.0); _since = 0.0
-	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + throttle * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * thirst, 0.0)
+	if fuel > 0.0: fuel = maxf(fuel - delta * (0.0002 + fed * rpm / 15900.0 * (0.00245 if not gears else 0.0036)) * thirst, 0.0)
 
 func _belly(delta: float, m: float) -> void:
 	var tilt := basis.y.y
