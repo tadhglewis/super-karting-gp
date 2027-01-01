@@ -26,6 +26,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | Campaign and championships: `season.gd` | `$G --headless -s test/season.gd` |
 | What is saved: `saves.gd`, `save()` in `main.gd` | `$G --headless --fixed-fps 60 -s test/saves.gd` |
 | Qualifying: `qualifying.gd` | `$G --headless --fixed-fps 60 -s test/quali.gd -- 8 1` |
+| What makes a lap not count, and what you hear and see about it: `spoil()` and `_wheels_out()` in `race.gd`, `_lap()` in `main.gd` | `$G --headless --fixed-fps 60 -s test/deleted.gd`, and `test/edge.gd`, which runs along the kerbs of every track |
 | Menus: `menu.gd` and the pages in `main.gd`, `season_pages.gd` | `$G --headless --fixed-fps 60 -s test/menu.gd -- phone,upright,desk,hands`. The test's top lists the other screens |
 | Who is in a room, on its page and behind it: `lineup.gd` | `$G --headless --fixed-fps 60 -s test/lineup.gd`. Pictures: `ROOM=5 $G --fixed-fps 60 -s test/phones.gd -- <folder> desk,big,big_up room` |
 | Who says what, and when: `talk.gd`. The lines themselves: `tools/script.py`, which writes `voice/script.json` | `$G --headless --fixed-fps 60 -s test/talk.gd -- 4 0 7 2` prints everything said in a race. Read it: does it make sense, is it fun? The test's top says how to make more go wrong |

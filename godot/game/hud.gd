@@ -127,6 +127,10 @@ func _top(m: float, me: Racer, up := false) -> void:
 	var x := m; var h := 50.0; var parts := []; var t := maxf(race.time - me.lap_from, 0.0) if race.phase == Race.GREEN and me.lap > 0 else 0.0
 	parts.append(["LAP", str(maxi(me.lap, 1)) if race.practice else "%d/%d" % [clampi(me.lap, 1, race.laps), race.laps], 58.0]); if not up or race.practice: parts.append(["TIME", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
 	if race.session: var left := race.until - race.time if race.phase != Race.WAITING else race.quali_time(); parts = [["PART", "%d/%d" % [race.session, race.parts], 48.0]] if race.parts > 1 else []; parts.append_array([["ENDS IN" if left > 0.0 else "LAST LAP", "%d:%02d" % [maxf(left, 0.0) / 60, int(maxf(left, 0.0)) % 60], 78.0]]); if not up: parts.append(["TIME", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
+	if race.timed() and me.foul and me.lap > 0 and not me.finished:      # Until the line, so that nobody hears it only there
+		if up and race.session: parts.pop_back()      # Upright there is no room for both
+		var gone := parts.find_custom(func(q: Array) -> bool: return q[0] == "TIME"); if gone >= 0: parts.remove_at(gone)
+		parts.append(["WON'T COUNT", (clock(t) if t > 0.0 else "0:00.000"), 98.0])
 	if up and race.practice: parts.remove_at(0)      # Upright there is only room for one thing beside your place
 	if me.best_lap > 0.0 and controls.device != Controls.TOUCH: parts.append(["BEST", clock(me.best_lap), 98.0])
 	if race.practice and ghost and ghost.showing and me.lap > 0: parts.append(["GHOST", "%+.2f" % clampf(ghost.gap, -99.0, 99.0), 78.0])
@@ -138,7 +142,7 @@ func _top(m: float, me: Racer, up := false) -> void:
 		if me.place != _was: _pulse = 1.0 if _was > 0 else 0.0; _up = me.place < _was; _was = me.place
 		var c := WHITE.lerp(GREEN if _up else RED, _pulse); var w2 := _put(_head, Vector2(x + 13, m + 43), str(me.place), 50, c); _put(_bold, Vector2(x + 18 + w2, m + 43), "/%d" % race.racers.size(), 21, SOFT); x += first; draw_rect(Rect2(x - 6, m + 11, 1, h - 22), Color(1, 1, 1, 0.16))
 	for q: Array in parts:
-		_put(_text, Vector2(x + 7, m + 19), q[0], 13, SOFT); _count(_bold, Vector2(x + 7, m + 41), q[1], 24, Color(1.0, 0.42, 0.34) if q[0] == "PENALTY" or (q[0] == "GHOST" and ghost.gap > 0.0) or (q[0] == "TIME" and race.timed() and me.foul) else (Color(0.38, 0.90, 0.48) if q[0] == "GHOST" else WHITE)); x += q[2]
+		_put(_text, Vector2(x + 7, m + 19), q[0], 13, SOFT); _count(_bold, Vector2(x + 7, m + 41), q[1], 24, Color(1.0, 0.42, 0.34) if q[0] == "PENALTY" or (q[0] == "GHOST" and ghost.gap > 0.0) or q[0] == "WON'T COUNT" else (Color(0.38, 0.90, 0.48) if q[0] == "GHOST" else WHITE)); x += q[2]
 
 ## The mark for a bot, in an online race. p is its upper left corner.
 func _bot(p: Vector2, a: float) -> void: _box(Rect2(p, Vector2(25, 15)), Color(1, 1, 1, 0.18 * a), 3); _put(_bold, p + Vector2(12.5, 12), "BOT", 12, Color(WHITE, 0.85 * a), 1)
