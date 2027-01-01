@@ -32,7 +32,7 @@ func _go() -> void:
 				for i in seen.size():
 					var q: Array = seen[i]; var mine: Transform3D = q[0]; var far: Transform3D = q[1]; var truth: Transform3D = q[3]; off.append(flat(far.origin - truth.origin).length()); inside.append(maxf(deep(mine, far), 0.0))
 					var t := rad_to_deg(absf(angle_difference(far.basis.get_euler().y, truth.basis.get_euler().y))); turn.append(t); if t > worst[0]: worst = [t, n, q[2] - seen[0][2]]
-					if q[4] > 0.0 and deep(mine, far) < -0.15: nowhere += q[4]
+					if q[4] > 0.0 and range(maxi(i - 2, 0), mini(i + 8, seen.size())).all(func(x: int) -> bool: return deep(seen[x][0], seen[x][1]) < -0.15): nowhere += q[4]      # Nobody touches it then, or within a tenth of a second
 					if i == 0: continue
 					var dt: float = q[2] - seen[i - 1][2]; var now: Vector3 = flat(far.origin - seen[i - 1][1].origin) / dt; var is_ := flat(truth.origin - seen[i - 1][3].origin) / dt
 					if v != Vector3.INF: jolt.append((now - v).length()); real.append((is_ - w).length())

@@ -783,6 +783,7 @@ func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 	var loud := clampf(hard / 9.0, 0.08, 1.0) * near; var now := Engine.get_physics_frames(); var again := now < _bang_till and loud < _bang * 1.5      # Two karts that lean on each other touch again in every step. That's one hit to hear
 	if near > 0.0 and not again: _bang = loud; _bang_till = now + 8; sound.shot(["hit_soft", "hit_soft", "hit_hard", "hit_hard", "hit_kart"][kind], loud, randf_range(0.9, 1.15))
 	var by := race.me; for r in race.racers: if r.sim.pos.distance_to(where) < by.sim.pos.distance_to(where): by = r
+	Effects.knock(where, hard, race.racers)
 	if hard > 2.5 and near > 0.0: effects.sparks(where, hard, by.sim.vel)
 	if hard > 5.0 and near > 0.0: effects.shards(where, hard, race.racers)
 	if mine:

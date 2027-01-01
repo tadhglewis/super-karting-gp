@@ -29,6 +29,7 @@ const LEAVE := 60.0                  ## And until someone in a public race gives
 const STEPS := 12                    ## In one frame. Nobody waits for a slow device here, so it has to keep up from 5 frames a second on
 const HIT := 0.35                    ## m/s. Smaller touches aren't worth a message
 const SOFT := 0.06                   ## m/s. And so are many small ones together that don't even reach this
+const LIGHT := 1.5                   ## m/s. Word of a push like this can come when we have parted already. Then it's let go, or you'd be pushed by nobody
 const SAME := 350.0                  ## Two screens see the same touch at most this many ms apart
 var dl: Node                         ## The connection: the DevsListened add-on, or a stand-in in tests
 var race: Race
@@ -488,8 +489,9 @@ func _took_hit(d: Array, from: Dictionary) -> void:
 	for q: Array in _where.get(r, []): if q[0] <= t - ago: place = q[1]
 	if place.distance_to(f.place_at(t - ago)) > 3.4 + f.trip * 0.004 or j.length() / m > 14.0: f.lies += 2; return
 	var more := f.not_felt(r, j, t - ago); var new := more.length() / maxf(j.length(), 0.01)
-	if more.length() / m < SOFT * 0.5: return
+	if more.length() / m < SOFT * 0.5 or more.length() / m < LIGHT and not f.beside(r): return
 	more = more.limit_length(m * 8.0); f.given.append([t, r, more]); r.sim.vel += more / m; r.sim.spin.y += clampf(float(d[8]) / 100.0, -FarKart.TWIST, FarKart.TWIST) * minf(new, 1.0)
+	if more.length() / m >= LIGHT: f.meet(r)
 	if new < 0.5 or more.length() / m < HIT: return
 	var hard := more.length() / m * 1.7; race.hit.emit(r.sim.pos + arm, hard, 4, r == race.me)
 	if race.damage: r.sim.hurt(r.sim.basis.inverse() * arm.normalized(), hard * 0.62)

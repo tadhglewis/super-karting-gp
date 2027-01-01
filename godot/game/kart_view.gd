@@ -394,11 +394,22 @@ var _gust := 0.0
 ## On a bare rim the kart hangs to that corner a bit further than the physics lets it.
 const DIP := 0.0085
 var _dip := Vector2.ZERO
+## A hit moves the kart, and what's loose stays behind for a moment: the driver's back and head, and the kart itself tips on its tyres. Sideways and backwards, rad, on a spring.
+const KNOCK := 2.0
+const TIPS := 0.18         ## How much of it the kart does
+var _knock := Vector2.ZERO
+var _knock_v := Vector2.ZERO
+## `push` is how the hit changed its speed, as the kart sees it, m/s.
+func knock(push: Vector3) -> void: _knock_v = (_knock_v + Vector2(push.x, -push.z) * KNOCK).limit_length(12.0)
 func _lean(s: KartSim, delta: float) -> void:
 	var to := Vector2(s.puncture[0] + s.puncture[2] - s.puncture[1] - s.puncture[3], s.puncture[0] + s.puncture[1] - s.puncture[2] - s.puncture[3]) * DIP
-	if to == _dip: return
+	var still := _knock == Vector2.ZERO and _knock_v == Vector2.ZERO
+	if to == _dip and still: return
+	if not still:
+		for i in 2: var h := minf(delta, 0.05) * 0.5; _knock_v -= (_knock * 256.0 + _knock_v * 14.0) * h; _knock += _knock_v * h
+		if _knock.length() < 0.001 and _knock_v.length() < 0.02: _knock = Vector2.ZERO; _knock_v = Vector2.ZERO
 	_dip = _dip.lerp(to, minf(delta * 14.0, 1.0)); if _dip.distance_to(to) < 0.0002: _dip = to
-	kart.basis = Basis.from_euler(Vector3(-_dip.y / 0.52, 0, _dip.x / 0.55))
+	var tip := _knock * TIPS; kart.basis = Basis.from_euler(Vector3(tip.y - _dip.y / 0.52, 0, tip.x + _dip.x / 0.55)); kart.position.y = absf(tip.y) * 0.5 + absf(tip.x) * 0.6 - KartSim.height()      # It tips over the wheels that stay down
 
 func _flap(s: KartSim, delta: float, distance: float) -> void:
 	var worst := maxf(maxf(s.bumper, s.tail), maxf(s.pod_l, s.pod_r))
@@ -462,9 +473,9 @@ func _driver(s: KartSim, delta: float) -> void:
 	var angle := steered * LOCK + s.kick * 0.000015; var turn := Basis(COLUMN, angle); _linkage(s, angle, delta); (kart.get_node("steering") as Node3D).basis = turn
 	# Hips and legs are held by the seat. Only the back leans a little, and the arms do the steering
 	lean = lean.lerp(Vector2(clampf(-s.g_force.x, -2.2, 2.2) * 0.055, clampf(-s.g_force.z, -1.2, 1.2) * -0.045), minf(delta * 6.0, 1.0)); look = lerpf(look, steered * 1.1, minf(delta * 5.0, 1.0))
-	var o := _rest[_chest].origin; var jolt := minf(s.shake, 1.0) * 0.0022 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.BACK, lean.x * 0.6) * Basis(Vector3.RIGHT, lean.y * 0.7 + jolt), Vector3.ZERO); b.origin = o - b.basis * o
+	var o := _rest[_chest].origin; var jolt := minf(s.shake, 1.0) * 0.0022 * sin(_rattle * 1.7); var b := Transform3D(Basis(Vector3.BACK, lean.x * 0.6 + _knock.x * 0.7) * Basis(Vector3.RIGHT, lean.y * 0.7 + _knock.y * 0.8 + jolt), Vector3.ZERO); b.origin = o - b.basis * o
 	rig.set_bone_global_pose(_chest, b * _rest[_chest])
-	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look) * Basis(Vector3.BACK, -lean.x * 0.7) * Basis(Vector3.RIGHT, -lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
+	var h := b * _rest[1]; h.basis = Basis(Vector3.UP, look) * Basis(Vector3.BACK, _knock.x * 0.6 - lean.x * 0.7) * Basis(Vector3.RIGHT, _knock.y * 0.7 - lean.y * 1.2 + jolt) * h.basis; rig.set_bone_global_pose(1, h)
 	var helmet: MeshInstance3D = kart.get_node("helmet"); helmet.transform = h * _rest[1].affine_inverse() * Transform3D(Basis.IDENTITY, _rest[1].origin); helmet.visible = not (bare_head and _plain); if not _plain: helmet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if bare_head else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_feel(s, angle, delta); for a in 2: _arm(a, b, turn)
 
