@@ -1,8 +1,18 @@
-"""Records placeholders for godot/voice/script.json. python tools/voice.py <folder for takes> <clip of the engineer> <clip of the commentator> [id ...]
-Needs voxcpm, soundfile, scipy, ffmpeg. Several takes of each lively line; the one with the highest and liveliest voice that stays up to its end is kept."""
-import sys,os,json,subprocess,numpy as np,torch,soundfile as sf
-if not hasattr(torch.jit,"script"): torch.jit.script=lambda f=None,**k: f if f else (lambda g:g)
-HERE=os.path.dirname(os.path.abspath(__file__)); O=HERE+'/../godot/voice/'
+"""Records the lines in godot/voice/script.json with ElevenLabs: python tools/voice.py [id ...]   Without ids: every line that has no clip yet.
+Needs numpy, scipy, ffmpeg and the key of a paid plan in ELEVENLABS_API_KEY. TAKE=1 gives another try at a line. Listen to what comes out: a word can go wrong.
+The engineer and the commentator are ElevenLabs' own voices. The rivals' were made there from the descriptions in script.json, and copy nobody."""
+import sys,os,re,json,hashlib,subprocess,urllib.request,numpy as np
+O=os.path.dirname(os.path.abspath(__file__))+'/../godot/voice/'
+CAST={'engineer':'JBFqnCBsd6RMkjVDRZzb',
+ 'commentator':'onwK4e9ZLuTAKqWW03F9',
+ 'hothead':'pep28L5lx4sErnPl5QmW',
+ 'granny':'9c96MKglycl1JHqlZefT',
+ 'nonna':'0XIpK8iwylsy5wL6DMZr',
+ 'cool':'G7KHAujqHmVVkVUVy8cP',
+ 'scatty':'e1w1LCPVbiPZh6GWGLq0',
+ 'grumbler':'3vWyi8WiTorvGb3V7RBd',
+ 'jolly':'botj6WZ1AAtMlugHOZ2H',
+ 'show_off':'0JeWwe8LsHGP01380NDc'}
 # ---- the radio and the horn
 def even(x,sr,q=.35):
     """Holds loud and quiet closer together, slowly enough to leave the life in it"""
@@ -17,12 +27,12 @@ def radio(x,sr,rng):
     for at,g in ((int(.012*sr),.10),(len(y)-z,.14)): k=np.arange(int(.006*sr)); y[at:at+len(k)]+=g*np.sin(2*np.pi*1300*k/sr)*np.exp(-k/(.0014*sr))
     return y
 def horn(x,sr,rng):
-    from scipy.signal import butter,sosfilt,iirpeak,lfilter
+    from scipy.signal import butter,sosfilt,iirpeak,lfilter,fftconvolve
     x=even(x,sr); x=x/np.abs(x).max(); y=sosfilt(butter(2,[260,6200],'band',fs=sr,output='sos'),x)
     for f,q,g in ((1150,1.6,.30),(2500,2.2,.35)): c,d=iirpeak(f,q,fs=sr); y=y+g*lfilter(c,d,y)
     y=np.tanh(y/np.abs(y).max()*1.6)/np.tanh(1.6); y=.82*y+.18*x; y=np.concatenate([y,np.zeros(int(.42*sr))]); o=y.copy(); far=sosfilt(butter(1,2600,fs=sr,output='sos'),y)
     for ms,g in ((97,.17),(163,.10),(241,.055)): d=int(ms/1000*sr); o[d:]+=g*far[:-d]
-    t=np.arange(int(.35*sr))/sr; h=rng.standard_normal(len(t))*np.exp(-t/.09)*(t>.02); h/=np.sqrt((h**2).sum()); o+=.07*np.convolve(far,h)[:len(o)]
+    t=np.arange(int(.35*sr))/sr; h=rng.standard_normal(len(t))*np.exp(-t/.09)*(t>.02); h/=np.sqrt((h**2).sum()); o+=.07*fftconvolve(far,h)[:len(o)]
     o[-int(.12*sr):]*=np.linspace(1,0,int(.12*sr)); return o
 def level(y,sr,to=.155):
     """The same loudness for every line, with the peaks held softly"""
@@ -30,22 +40,31 @@ def level(y,sr,to=.155):
 def trim(x,sr,th=.02,pre=.06,post=.12):
     e=np.sqrt(np.convolve(x**2,np.ones(int(sr*.02))/int(sr*.02),'same')); on=np.nonzero(e>th*e.max())[0]; return x[max(0,on[0]-int(pre*sr)):on[-1]+int(post*sr)]
 def ogg(y,sr,f): subprocess.run(['ffmpeg','-y','-loglevel','error','-f','f32le','-ar',str(sr),'-ac','1','-i','-','-ac','1','-ar','24000','-c:a','libvorbis','-q:a','3',f],input=y.astype(np.float32).tobytes(),check=True)
-def life(x,sr):
-    """How high and lively the voice is, and whether the second half keeps up with the first"""
-    n=int(.04*sr); f=[];e=[]
-    for i in range(0,len(x)-n,n//2):
-        w=x[i:i+n]; w=w-w.mean(); r=np.correlate(w,w,'full')[n-1:]; a,b=int(sr/450),int(sr/70); k=a+int(np.argmax(r[a:b])); e.append(np.sqrt((w**2).mean()))
-        if r[0]>1e-4*n*.1 and r[k]/r[0]>.45: f.append(np.log2(sr/k))
-    f=np.array(f) if len(f)>5 else np.zeros(6); h=len(e)//2; keep=np.mean(e[h:])/max(np.mean(e[:h]),1e-6); half=len(f)//2
-    return float(np.median(f)+.8*np.std(f)+.5*min(np.median(f[half:])-np.median(f[:half]),.1)+.3*min(np.log2(max(keep,.05)),0))
-def main(T,refs,only):
-    from voxcpm import VoxCPM
-    os.makedirs(T,exist_ok=True); torch.set_num_threads(4); m=VoxCPM.from_pretrained("openbmb/VoxCPM2",load_denoiser=False); sr=m.tts_model.sample_rate
-    for i,l in enumerate(json.load(open(O+'script.json'))['lines']):
-        if only and l['id'] not in only or not only and os.path.exists(f"{T}/{l['id']}.done"): continue
-        best=None
-        for k in range(2 if l['energy']>3 else 1):
-            torch.manual_seed(100+k+int(os.environ.get('SEED','0'))); x=np.asarray(m.generate(text=f"({l['feeling']}, {l['pace']} pace, natural){l['text']}",reference_wav_path=refs[l['who']],cfg_value=2.0,inference_timesteps=8),dtype=np.float64); x=trim(x,sr); s=life(x,sr)-.4*max(0,len(x)/sr-.6-.095*len(l['text']))
-            if best is None or s>best[0]: best=(s,x)
-        x=best[1]; k=int(.008*sr); x[:k]*=np.linspace(0,1,k); k=int(.05*sr); x[-k:]*=np.linspace(1,0,k); ogg(level((radio if l['who']=='engineer' else horn)(x,sr,np.random.default_rng(i)),sr),sr,O+l['id']+'.ogg'); open(f"{T}/{l['id']}.done",'w').write(str(best[0])); print(l['id'],round(best[0],2),round(len(x)/sr,1),flush=True)
-if __name__=='__main__': main(sys.argv[1],dict(engineer=sys.argv[2],commentator=sys.argv[3]),set(sys.argv[4:]))
+def pauses(x,sr,keep=.2):
+    """Shortens the gaps between phrases"""
+    h=int(.01*sr); e=np.sqrt(np.array([np.mean(x[i:i+h]**2) for i in range(0,len(x)-h,h)])); low=e<.025*e.max(); out=[]; at=i=0
+    while i<len(low):
+        j=i
+        while j<len(low) and low[j]: j+=1
+        gap=(j-i)*.01
+        if gap>keep and i>0 and j<len(low): left=keep+.35*(gap-keep); out.append(x[at:i*h+int(left/2*sr)]); at=j*h-int(left/2*sr)
+        i=max(j,i+1)
+    return np.concatenate(out+[x[at:]])
+def feed(x,sr,*how): return np.frombuffer(subprocess.run(['ffmpeg','-loglevel','error',*how,'-ac','1','-ar',str(sr),'-f','f32le','-'],input=x,capture_output=True,check=True).stdout,np.float32).astype(float)
+def say(l):
+    """The dry voice. How a line feels goes before it in brackets, and the livelier it is, the freer the voice"""
+    feel=[f.strip() for f in re.split('[,.]',l['feeling']) if f.strip() and 'engines' not in f][:2 if l['who'] in ('engineer','commentator') else 1]
+    if l['energy']>4 or l['who'] not in ('engineer','commentator'): feel.append('loud' if l['who']=='cool' else 'shouting')
+    body={'text':f"[{', '.join(feel)}] {l['text']}",'model_id':'eleven_v4','seed':100+int(os.environ.get('TAKE','0')),'voice_settings':{'stability':{1:.5,2:.45,3:.42,4:.35,5:.25}[l['energy']],'similarity_boost':.75}}
+    return urllib.request.urlopen(urllib.request.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{CAST[l['who']]}?output_format=mp3_44100_128",json.dumps(body).encode(),{'content-type':'application/json','xi-api-key':os.environ.get('ELEVENLABS_API_KEY','')}),timeout=90).read()
+def main(only):
+    sr=44100
+    for l in json.load(open(O+'script.json'))['lines']:
+        if only and l['id'] not in only or not only and os.path.exists(f"{O}{l['id']}.ogg"): continue
+        clean=l['who'] not in ('engineer','commentator'); x=trim(feed(say(l),sr,'-i','-'),sr,pre=.03 if clean else .06,post=.05 if clean else .12)
+        # Calls in a race are short: first the pauses, then up to 15% faster
+        want=(len(l['text'])/15+.5 if l['energy']>2 else len(l['text'])/13+1)*1.08
+        if len(x)/sr>want: x=pauses(x,sr); x=feed(x.astype(np.float32).tobytes(),sr,'-f','f32le','-ar',str(sr),'-ac','1','-i','-','-af',f"atempo={min(max(len(x)/sr/want,1),1.15):.3f}")
+        rng=np.random.default_rng(int(hashlib.sha1(l['id'].encode()).hexdigest()[:8],16)); y=level(x if clean else (radio if l['who']=='engineer' else horn)(x,sr,rng),sr)
+        k=int(.006*sr); y[:k]*=np.linspace(0,1,k); y[-k:]*=np.linspace(1,0,k); ogg(y,sr,f"{O}{l['id']}.ogg"); print(l['id'],round(len(y)/sr,1),flush=True)
+if __name__=='__main__': main(set(sys.argv[1:]))
