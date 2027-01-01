@@ -35,6 +35,7 @@ var _spots_of: Track
 var _spot := -1
 var _aim := Vector3.ZERO
 var _way := 0.0
+var _hill := 0.0
 var _was := 0.0
 var _lamps := -1
 var _flags: Variant = null
@@ -211,7 +212,7 @@ func film(delta: float) -> void:
 			var d := at.distance_to(p); var want := clampf(rad_to_deg(2.0 * atan(2.0 / d)), 9.0, 58.0); cam.fov = want if cut or fresh else lerpf(cam.fov, want, 1.0 - exp(-real * 3.5))
 			var hand := Vector3(sin(t * 1.7) + 0.5 * sin(t * 3.9), 0.7 * sin(t * 2.3 + 1.0), cos(t * 1.9)) * 0.0022 * d; cam.look_at_from_position(at, _aim + hand)
 		BEHIND:
-			_spot = 0; var b := Basis(Vector3.UP, _way); var q := p + b * Vector3(0, 0.95, 2.9); q.y = maxf(q.y, track.land(q.x, q.z) + 0.4); cam.look_at_from_position(q, p + b * Vector3(0, 0.15, -2.0)); cam.fov = 60.0
+			_spot = 0; var b := Basis(Vector3.UP, _way); var hill := track.climb(p, -b.z); _hill = hill if fresh else lerpf(_hill, hill, 1.0 - exp(-real * 4.0)); b = b * Track.lean(_hill); var q := p + b * Vector3(0, 0.95, 2.9); q.y = maxf(q.y, track.land(q.x, q.z) + 0.4); cam.look_at_from_position(q, p + b * Vector3(0, 0.15, -2.0)); cam.fov = 60.0
 		HELMET:
 			_spot = 0; cam.fov = 82.0; cam.global_transform = Transform3D(kart * Basis(Vector3.RIGHT, -0.10), focus.view.eye())
 		FRONT:

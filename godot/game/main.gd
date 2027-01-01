@@ -52,6 +52,7 @@ var _end_cam := 0.0
 var _next: Menu.Item              ## When the next public race starts
 var _by_myself := true        ## This race is mine alone
 var _drift := 0.0
+var _hill := 0.0          ## How steep the road is under the view from behind: metres up for each metre on
 var _notice := ""
 var _tests := false
 var _debug_word := ""
@@ -581,7 +582,7 @@ func _net_race(grid: Array, late: bool) -> void:
 func _begin(late: bool) -> void:
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.Sheet&&Sheet.close()")
 	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; lineup.clear(); hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; picture.fresh(); _end_cam = 0.0; replay.begin(); ghost.forget(); ghost.show_lap(null if not race.practice or opt.ghost == 0 else (rival if rival else ghost.best())); race.line_up(); world.air.look(race.hour, race.weather); effects.clear_marks(); backfire.clear(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
-	race.me.view.trophies(opt.helmet, opt.plate); var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; cam.v_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.big_for = 0.0; hud.watch = ""; sound.begin(); sound.talk.begin(race); controls.centre_tilt()
+	race.me.view.trophies(opt.helmet, opt.plate); var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; cam.v_offset = 0.0; _basis = s.basis; _hill = 0.0; hud.note_for = 0.0; hud.big_for = 0.0; hud.watch = ""; sound.begin(); sound.talk.begin(race); controls.centre_tilt()
 	if not _by_myself: net.begin(late); _basis = s.basis; _place = race.me.place; _began_at = _place if late else _began_at
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)
 	if late: pass
@@ -690,6 +691,8 @@ func _camera(delta: float) -> void:
 			# Halfway between where the kart points and where it goes, so you see the back hanging out when it slides
 			var points := Vector3(-_basis.z.x, 0, -_basis.z.z).normalized(); var goes := Vector3(s.vel.x, 0, s.vel.z); var out := points.signed_angle_to(goes.normalized(), Vector3.UP) if speed > 5.0 and goes.dot(points) > 0.0 else 0.0
 			_drift = lerpf(_drift, clampf(out, -0.7, 0.7) * smoothstep(0.06, 0.16, absf(out)) * 0.65, 1.0 - exp(-delta * 3.5)); var b := Basis.looking_at(points.rotated(Vector3.UP, _drift)); if look_back: b = b * Basis(Vector3.UP, PI)
+			# The view leans with the road, also when you look back
+			_hill = lerpf(_hill, track.climb(v.position, points), 1.0 - exp(-delta * 4.0)); b = b * Track.lean(-_hill if look_back else _hill)
 			var p := v.position + b * Vector3(0, 1.15, 2.9 + speed * 0.018); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p + still + buzz * 0.8 + b * Vector3(0, 0, -_head.z * 0.10) * sway; cam.look_at(v.position + still + Vector3(0, 0.42, 0) - b.z * 2.0); cam.rotate_object_local(Vector3.BACK, _head.x * 0.010 * sway); cam.fov = 62.0 + clampf(speed * 0.45, 0.0, 16.0) + _head.z * 2.6 * sway
 		2: cam.global_basis = calm * Basis(Vector3.UP, _look * 0.6 + (PI if look_back else 0.0)); cam.position = v.position + kart * Vector3(0, 0.30, -0.62 if not look_back else 1.0) + still + buzz; cam.fov = 86.0
 		3: _jolt = 0.0; _orbit += delta * 0.35; var p := v.position + Vector3(sin(_orbit) * 4.2, 1.3, cos(_orbit) * 4.2); p.y = maxf(p.y, track.land(p.x, p.z) + 0.5); cam.position = p; cam.look_at(v.position + Vector3(0, 0.3, 0)); cam.fov = 52.0

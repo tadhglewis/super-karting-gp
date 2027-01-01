@@ -194,5 +194,12 @@ func gone_by(s: float, gears: bool) -> float:
 func at(values: PackedFloat32Array, s: float) -> float:
 	s = fposmod(s, length) / step; var i := int(s) % n; return lerpf(values[i], values[(i + 1) % n], s - floorf(s))
 
+## How steep the land is around `p`, going `way`: metres up for each metre on. It looks a bit ahead, so that a view turns in time.
+func climb(p: Vector3, way: Vector3) -> float:
+	var on := p + way * 8.0; var back := p - way * 3.0; return clampf((land(on.x, on.z) - land(back.x, back.z)) / 11.0, -0.35, 0.35)
+
+## How a view from behind a kart leans on such a hill. Level on a way down, it would hang low and the kart would hide the road. On a way up half of it is enough: from a bit higher you see more.
+static func lean(hill: float) -> Basis: return Basis(Vector3.RIGHT, atan(hill if hill < 0.0 else hill * 0.5))
+
 func normal(x: float, z: float) -> Vector3:
 	return Vector3(land(x - 0.6, z) - land(x + 0.6, z), 1.2, land(x, z - 0.6) - land(x, z + 0.6)).normalized()
