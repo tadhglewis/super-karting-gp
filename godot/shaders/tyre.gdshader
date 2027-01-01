@@ -9,6 +9,9 @@ uniform float worn = 0.0;      // 0 new to 1 gone
 uniform float hot = 0.0;       // 0 cold to 1 far too hot
 uniform float blister = 0.0;
 uniform float burst = 0.0;     // 1 when it has blown: then only the rim is left of this model, and rags.gd has the rest
+uniform float hurt = 0.0;      // How badly it is torn while it still holds, 0 to 1. At 1 it goes
+uniform float swell = 0.0;     // How near it is to going right now: that bulges
+uniform float side = 1.0;      // -1 for a wheel on the left: the same model turned round
 uniform float dirt = 0.0;
 uniform float grooved = 0.0;   // 1 for a rain tyre
 uniform float soaked = 0.0;    // Water on it
@@ -18,19 +21,30 @@ uniform vec2 down = vec2(-1.0, 0.0);   // the way to the ground, as the wheel se
 uniform float squash = 0.0;    // how deep it is pressed in, metres
 uniform float push = 0.0;      // how far its foot is dragged sideways, metres
 varying vec3 p; varying vec4 mat; varying float rubber; varying vec3 tint; varying vec3 axis; varying float far; varying float rag;
+// Where it comes apart, as SPOTS in rags.gd has it: the middle and half the length round the tyre, the same across it
+const vec4 SPOTS[3] = vec4[3](vec4(0.5, 0.60, 0.44, 0.44), vec4(2.7, 0.44, -0.46, 0.42), vec4(4.6, 0.54, 0.12, 0.46)); const vec3 WHEN = vec3(0.02, 0.28, 0.52);
+float from_spot(float angle, float middle) { return (fract((angle * side - middle) / TAU + 0.5) - 0.5) * TAU; }
 void vertex() { p = VERTEX; mat = CUSTOM0; tint = COLOR.rgb; rubber = abs(COLOR.a * 16.0 - 6.0) < 0.5 ? 1.0 : 0.0; axis = (MODELVIEW_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz; far = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	if (rubber > 0.5 && burst < 0.5) {
-		float d = dot(p.yz, down); float rim = radius * 0.55; float wall = smoothstep(rim, radius * 0.98, length(p.yz)); float foot = smoothstep(0.0, radius, d);
+		if (swell > 0.0) {      // The carcass gives: an egg that gets bigger, most of it on the outer wall
+			float a = from_spot(atan(p.y, p.z), 0.75); float b = from_spot(atan(p.y, p.z), 3.9); float up = exp(-a * a * 3.2); float up2 = exp(-b * b * 6.0) * smoothstep(0.45, 1.0, swell) * 0.6; float r = length(p.yz); vec2 way = p.yz / max(r, 0.001); float out_ = smoothstep(radius * 0.60, radius * 0.92, r); float outer = smoothstep(-half_width, half_width, p.x); float most = swell * (0.35 + 0.65 * swell);
+			float high = (up + up2) * most * out_; VERTEX.yz += way * high * 0.020 * (0.55 + 0.45 * outer); VERTEX.x += sign(p.x) * high * 0.024 * (0.3 + 0.7 * outer) * (1.0 - smoothstep(0.90, 1.0, r / radius) * 0.6);
+			vec2 round_ = vec2(way.y, -way.x); NORMAL.yz += round_ * (a * 6.4 * up + b * 12.0 * up2) * most * 0.15 * out_ * side; NORMAL = normalize(NORMAL);
+		}
+		float d = dot(VERTEX.yz, down); float rim = radius * 0.55; float wall = smoothstep(rim, radius * 0.98, length(p.yz)); float foot = smoothstep(0.0, radius, d);
 		float over = max(d - (radius - squash) + 0.0004, 0.0); VERTEX.yz -= down * over;
 		float near = smoothstep(radius * 0.45, radius * 0.95, d); VERTEX.x += sign(p.x) * squash * 0.9 * near * (1.0 - smoothstep(0.85, 1.0, wall)) * smoothstep(0.0, 0.3, wall) + push * wall * foot * foot;
 	}
 	rag = abs(COLOR.a * 16.0 - 7.0) < 0.5 ? 1.0 : 0.0;
 	if (rubber > 0.5 && burst > 0.5) VERTEX = vec3(0.0);      // The whole tyre makes way for what rags.gd made
+	if (rag > 0.5 && burst < 0.5) {      // A tongue of tread lifts as its spot opens
+		float when = fract(tint.b / 0.55) * 0.55 / 0.45; if (tint.b <= 0.5) when = tint.b / 0.45; float open = smoothstep(when, when + 0.34, hurt); VERTEX = open > 0.0 ? mix(CUSTOM0.xyz * vec3(1.0, 1.006, 1.006), VERTEX, open) : vec3(0.0);
+	}
 	if (rag > 0.5) {      // Loose ends hang down when it stands. Rolling throws them out and behind, and the road beats them flat every time round
 		rubber = 1.0; p = CUSTOM0.xyz; float loose = CUSTOM0.w; float r = length(VERTEX.yz); vec2 way = VERTEX.yz / max(r, 0.001); float goes = smoothstep(0.08, 0.55, abs(spin)); float under = dot(way, down);
 		float beat = sin(atan(VERTEX.y, VERTEX.z) * 3.0 + TIME * 47.0) * 0.5 + sin(TIME * 71.0 + VERTEX.x * 30.0) * 0.5;
 		VERTEX.yz += loose * loose * mix(down * 0.055 * (1.0 - 0.5 * max(-under, 0.0)), way * (0.030 + 0.014 * beat), goes); VERTEX.x += loose * goes * 0.012 * beat;
-		float over = max(dot(VERTEX.yz, down) - (radius - 0.034 - squash), 0.0); VERTEX.yz -= down * over; VERTEX.x += sign(VERTEX.x) * min(over, 0.03) * 0.5;
+		float over = max(dot(VERTEX.yz, down) - (radius - 0.034 * burst - squash), 0.0); VERTEX.yz -= down * over; VERTEX.x += sign(VERTEX.x) * min(over, 0.03) * 0.5;
 	}
 }
 vec4 look(sampler2D t, vec2 u, vec2 dx, vec2 dy, vec2 size) { return textureGrad(t, u * size, dx * size, dy * size); }
@@ -70,6 +84,19 @@ void fragment() {
 		c = mix(wall, c, tread); rough = mix(wall_rough, rough, tread);
 		// Grass and dust stick to warm rubber
 		float muck = clamp(dirt * 1.35 * smoothstep(0.75 - 0.75 * dirt, 1.0, mid.b * 0.6 + fine.r * 0.35 + 0.35 * tread), 0.0, 0.92); c = mix(c, mix(vec3(0.150, 0.118, 0.074), vec3(0.075, 0.092, 0.030), step(0.62, fine.b)), muck); rough = mix(rough, 0.96, muck);
+		if (rag < 0.5 && hurt > 0.0) {      // Coming apart: the tread lifts off in spots and shows brown cord, and the outer wall splits and loses its paint
+			float turn = a * TAU; float s0 = p.x / half_width; float near = smoothstep(3.5, 0.6, far) * (1.0 - fast); float weave = mix(0.5, 0.5 + 0.5 * sin(p.x * 1700.0 + turn * 150.0) * sin(p.x * 1700.0 - turn * 150.0), near); vec3 cord = mix(vec3(0.105, 0.082, 0.056), vec3(0.300, 0.235, 0.155), weave) * (0.65 + 0.7 * fine.g);
+			float open = -1.0; float band = 0.0;
+			for (int k = 0; k < 3; k++) { vec4 q = SPOTS[k]; float g = smoothstep(WHEN[k] - 0.05, WHEN[k] + 0.30, hurt); float way = from_spot(turn, q.x) / (q.y * 1.12); float over = (s0 - q.z) / (q.w * (0.55 + 0.45 * g)); open = max(open, (g > 0.0 ? 1.0 : 0.0) * (g - max(abs(way), abs(over)) + (mid.r - 0.5) * 0.45 + (fine.g - 0.5) * 0.22)); band += g * q.y / PI * smoothstep(1.05, 0.85, abs(over)); }
+			cord *= 1.0 + 0.5 * fast; float patch_ = mix(smoothstep(0.0, 0.07, open), min(band * 2.6, 0.85), fast) * tread; float lip = smoothstep(0.10, 0.0, abs(open + 0.02)) * tread * (1.0 - fast) * step(-0.5, open);
+			if (grooved > 0.5) {      // Whole blocks go missing between the grooves
+				vec2 block = vec2(mod(floor(a * 26.0 + abs(s0) * 0.95 + step(0.0, s0) * 0.5 + 0.5), 26.0), step(0.0, s0)); float gone = step(fract(sin(dot(block, vec2(12.99, 78.23))) * 43758.5), hurt * 0.38) * smoothstep(0.30, 0.34, abs(s0) + (fine.r - 0.5) * 0.06) * tread; gone = mix(gone, hurt * 0.38, fast * step(0.3, abs(s0))); c = mix(c, mix(vec3(0.016), cord * 0.55, 0.25 + 0.6 * mid.b), gone); h = mix(h, -1.9 + fine.b * 0.5, gone * (1.0 - fast)); }
+			c = mix(c, vec3(0.004), lip * 0.85); c = mix(c, cord, patch_); rough = mix(rough, 0.92, patch_); h = mix(h, weave * 0.5 - 1.3, patch_); ao *= 1.0 - 0.3 * lip;
+			float scuffed = (1.0 - tread) * smoothstep(0.0, 1.0, hurt) * smoothstep(0.75 - 0.55 * hurt, 0.95 - 0.35 * hurt, mid.b * 0.6 + fine.r * 0.4); c = mix(c, vec3(0.070, 0.066, 0.060) * (0.6 + 0.8 * fine.b), scuffed * 0.85); rough = mix(rough, 0.92, scuffed);
+			float arc = 0.45 + 1.25 * hurt; float way = from_spot(turn, 0.75) / arc; float wide = radius * (0.018 + 0.050 * hurt) * sqrt(max(1.0 - way * way, 0.0)); float split = (wide - abs(r - radius * (0.850 + 0.016 * sin(turn * 5.0) + 0.009 * sin(turn * 17.0 + 1.0) + 0.006 * sin(turn * 41.0) + 0.02 * (mid.r - 0.5)))) * step(0.0, p.x) * (1.0 - tread);
+			float torn = smoothstep(0.0, 0.0012, split) * step(abs(way), 1.0) * (1.0 - fast * 0.6); float rim_ = smoothstep(0.0022, 0.0, abs(split - 0.0004)) * step(abs(way), 1.0) * (1.0 - tread) * step(0.0, p.x); c = mix(c, cord * (0.7 + 0.7 * smoothstep(0.4, 0.7, fine.r)), torn); c = mix(c, vec3(0.004), rim_ * 0.8); h = mix(h, -1.2 + weave * 0.4, torn); rough = mix(rough, 0.92, torn);
+			c *= 1.0 - 0.35 * soaked * max(patch_, torn);
+		}
 		if (rag > 0.5) {      // Torn: dusty and scraped, ripped open down to the carcass, with brown cord where the rubber has gone
 			float inside = tint.g; float torn = tint.r; float turn = a * TAU; float near = smoothstep(3.5, 0.6, far) * (1.0 - fast);
 			float weave = mix(0.5, 0.5 + 0.5 * sin(p.x * 1700.0 + turn * 150.0) * sin(p.x * 1700.0 - turn * 150.0), near); vec3 cord = mix(vec3(0.075, 0.058, 0.040), vec3(0.235, 0.185, 0.125), weave) * (0.65 + 0.7 * fine.g);

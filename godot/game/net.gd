@@ -35,7 +35,7 @@ var open_to_all := false
 var look := {}                       ## name, number, livery, style
 var run := 0
 const PLAIN := {laps = 3, long = false, level = 2, damage = true, cars = 0, track = Track.FIRST, sky = 0, hour = 0, gears = false, quali = false, safety = true}
-const VERSION := 2                   ## Goes up when a page from before can't take part in every race any more
+const VERSION := 3                   ## Goes up when a page from before can't take part in every race any more
 var cfg := PLAIN.duplicate()
 var track := Track.FIRST             ## The one this device has ready. Nobody gets a kart on a track that they haven't loaded
 var seed_ := 0                       ## For what has to come out the same on every screen, such as the weather. Made of the start time: a value of its own can arrive after the race has begun
@@ -357,11 +357,11 @@ static func pack(r: Racer, t: float) -> Array:
 
 static func pack_wear(s: KartSim) -> Array:
 	var a := []; for i in 4: a.append(roundi(s.wear[i] * 1000)); a.append(roundi(s.temp[i]))
-	return a + [roundi(s.fuel * 100), roundi(s.steering * 100 * s.steering_side), roundi(s.bent_axle * 100), roundi(s.frame * 100), roundi(s.engine * 100)]
+	return a + [roundi(s.fuel * 100), roundi(s.steering * 100 * s.steering_side), roundi(s.bent_axle * 100), roundi(s.frame * 100), roundi(s.engine * 100)] + Array(s.strain).map(func(x: float) -> int: return roundi(x * 100))
 static func _put_wear(s: KartSim, w: Array) -> void:
-	if w.size() != 13 or not w.all(func(x: Variant) -> bool: return x is float or x is int): return
+	if w.size() != 17 or not w.all(func(x: Variant) -> bool: return x is float or x is int): return
 	for i in 4: s.wear[i] = clampf(w[i * 2] / 1000.0, 0.0, 1.0); s.temp[i] = clampf(w[i * 2 + 1], 20.0, 160.0)
-	s.fuel = clampf(w[8] / 100.0, 0.0, 8.5); s.steering = clampf(absf(w[9]) / 100.0, 0.0, 1.0); s.steering_side = signf(w[9]) if w[9] != 0 else 1.0; s.bent_axle = clampf(w[10] / 100.0, 0.0, 1.0); s.frame = clampf(w[11] / 100.0, 0.0, 1.0); s.engine = clampf(w[12] / 100.0, 0.0, 1.0)
+	s.fuel = clampf(w[8] / 100.0, 0.0, 8.5); s.steering = clampf(absf(w[9]) / 100.0, 0.0, 1.0); s.steering_side = signf(w[9]) if w[9] != 0 else 1.0; s.bent_axle = clampf(w[10] / 100.0, 0.0, 1.0); s.frame = clampf(w[11] / 100.0, 0.0, 1.0); s.engine = clampf(w[12] / 100.0, 0.0, 1.0); for i in 4: s.strain[i] = clampf(w[13 + i] / 100.0, 0.0, 0.99)
 
 ## Right after the karts were set up. A latecomer sits down in a kart that is already going.
 func begin(late: bool) -> void:

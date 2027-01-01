@@ -114,6 +114,8 @@ func update(full: float, racers: Array[Racer], eye: Vector3) -> void:
 					if away < 30.0 and v > 4.0 and randf() < delta * 9.0: puff(at + Vector3(0, 0.05, 0), s.vel * 0.5 + Vector3(randfn(0, 0.8), randf_range(0.6, 2.2), randfn(0, 0.8)), randf_range(0.004, 0.012), 0.0, 1.0, Color(0.030, 0.029, 0.028, 1.0))
 			else:
 				if _flat.has([r, i]): _flat.erase([r, i])
+				var going := clampf((s.strain[i] - KartSim.WARN) / (1.0 - KartSim.WARN), 0.0, 1.0)      # A thin trail of smoke off the torn tread, thicker the nearer it is to going
+				if s.strain[i] > KartSim.WARN and down and v > 4.0 and away < 60.0 and randf() < delta * (14.0 + 20.0 * going): puff(at + Vector3(randfn(0, 0.05), 0.07, randfn(0, 0.05)), s.vel * randf_range(0.50, 0.80) + Vector3(randfn(0, 0.25), randf_range(0.2, 0.6), randfn(0, 0.25)), 0.12, 0.8 + 0.5 * going, 0.5 + 0.5 * going, Color(0.68, 0.67, 0.66, (0.22 + 0.24 * going) * (0.4 + 0.6 * dry)))
 				if s.strain[i] > KartSim.WARN and down and away < 40.0 and randf() < delta * 7.0: puff(at + Vector3(0, 0.12, 0), s.vel * 0.45 + Vector3(randfn(0, 0.8), randf_range(0.8, 2.0), randfn(0, 0.8)), randf_range(0.015, 0.035), 0.0, 0.8, Color(0.012, 0.012, 0.013, 1.0))
 			_mark([r, i], at, up, dark, mud, (0.092 if i < 2 else 0.150) * (0.80 + 0.25 * minf(weight / 500.0, 1.0)))
 			if away > 70.0: continue

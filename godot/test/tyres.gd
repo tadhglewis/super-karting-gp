@@ -33,6 +33,7 @@ func _go() -> void:
 	if a[1] == "burst":     # a[2] is the wheel
 		await wait(9.0); var k := me.sim; var w := int(a[2]) if a.size() > 2 else 1; var eye := func(d: float) -> void: var c: Camera3D = main.cam; var o := k.basis.x * (1.0 if w % 2 == 1 else -1.0); c.global_position = k.pos + o * d - k.basis.z * d * (0.9 if w < 2 else -0.9) + Vector3(0, 0.35, 0); c.look_at(k.pos - k.basis.z * (0.5 if w < 2 else -0.5) + o * 0.5); c.fov = 38
 		k.strain[w] = 0.9; for i in 10: await process_frame
+		main.set_process(false); main.set_physics_process(false); eye.call(1.0); await shot("torn"); main.set_process(true); main.set_physics_process(true)
 		print(main.hud.modulate.a); main.hud.modulate.a = 1.0; await shot("burst0"); main.hud.modulate.a = 0.0; k.cut[w] = true; k.strain[w] = 1.0; for i in 7: await process_frame
 		main.set_process(false); main.set_physics_process(false); eye.call(2.4); await shot("burst1"); main.set_process(true); main.set_physics_process(true); await wait(2.5); await shot("burst2"); main.set_process(false); main.set_physics_process(false); eye.call(1.0); await shot("burst3"); quit(); return
 	if a[1] == "lap":

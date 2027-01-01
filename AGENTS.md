@@ -22,7 +22,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | What the pits do to a kart, the green to hit, tyre wear and fuel: `_plan()`, `tap()` and `rate()` in `race.gd` | `$G --headless -s test/wear.gd` |
 | When bots come in for rain tyres or slicks, and when you are told to: `_sky_stop()` in `race.gd`, `gain()` and `swap()` in `weather.gd` | `$G --headless -s test/sky.gd`, and with numbers, such as `-- 8 0 0 4`, for who was right and what a stop costs |
 | Hot tyres, what the ground does to them, and a tyre that got a knock: `_tyres()` and `_strain()` in `kart_sim.gd` | `$G --headless -s test/heat.gd`, and `test/burst.gd`. Then `test/field.gd` says how often the computer drivers have a hot tyre |
-| How a burst tyre looks: `rags.gd`, `tread()` in `wreck.gd`, the burst parts of `tyre.gdshader` | `$G --headless -s test/rags.gd`. Pictures: `test/tyres.gd -- <folder> burst 3`, and with `wet` after it |
+| How a torn or burst tyre looks: `rags.gd`, `tread()` in `wreck.gd`, the burst parts of `tyre.gdshader` | `$G --headless -s test/rags.gd`. Pictures: `test/tyres.gd -- <folder> burst 3`, and with `wet` after it |
 | Campaign and championships: `season.gd` | `$G --headless -s test/season.gd` |
 | What is saved: `saves.gd`, `save()` in `main.gd` | `$G --headless --fixed-fps 60 -s test/saves.gd` |
 | Qualifying: `qualifying.gd` | `$G --headless --fixed-fps 60 -s test/quali.gd -- 8 1` |
