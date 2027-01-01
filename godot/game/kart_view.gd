@@ -270,8 +270,12 @@ func _gears(s: KartSim, delta: float) -> void:
 	if _had == 0: _had = s.gear; _rpm = s.rpm
 	if s.gear != _had: _todo = clampi(s.gear - _had, -3, 3) if signi(s.gear - _had) != signi(_todo) else clampi(_todo + s.gear - _had, -3, 3); _had = s.gear; _rpm = s.rpm
 	if delta > 0.0: _rise = lerpf(_rise, clampf((s.rpm - _rpm) / delta, -30000.0, 30000.0), minf(delta * 18.0, 1.0)); _rpm = s.rpm
-	var moving := not s.held and s.speed() > 4.0; var soon := false
-	if moving and s.shifting <= 0.0:
+	var moving := s.speed() > 4.0; var soon := false
+	if moving and s.held:      # The pits roll it, and change the gears at their own speeds
+		var ahead := HAND_OUT + 0.08 if reach < 1.0 else 0.85; var lower := s.in_gear(s.gear - 1) if s.gear > 1 else 0.0
+		if s.throttle > 0.3 and s.gear < 6: soon = s.rpm + clampf(_rise, 0.0, 6000.0) * ahead > KartSim.ROLL_UP
+		elif s.gear > 1 and _rise < 0.0: soon = s.speed() / KartSim.RADIUS_R * lower * 9.5493 + maxf(_rise, -6000.0) * lower / s.in_gear(s.gear) * ahead < KartSim.ROLL_DOWN
+	elif moving and s.shifting <= 0.0:
 		if s.throttle > 0.3 and s.gear < 6: soon = s.rpm > 10500.0 and s.rpm + clampf(_rise, 0.0, 6000.0) * (HAND_OUT + 0.08 if reach < 1.0 else 0.85) > KartSim.UP_AT and (not s.by_itself or s.worth())
 		elif s.brake > 0.2 and s.gear > 1: soon = s.too_high()
 		if not soon and s.gear > 2 and _rise < 0.0: soon = s.speed() / KartSim.RADIUS_R * s.in_gear(s.gear) * 9.5493 + maxf(_rise, -5000.0) * (HAND_OUT + 0.08) < 8300.0
@@ -285,7 +289,7 @@ func _gears(s: KartSim, delta: float) -> void:
 		lever = way * (smoothstep(0.0, 0.045, _stroke) - smoothstep(0.075, 0.17, _stroke))
 		if _stroke > 0.17 or (absi(_todo) > 1 and _stroke > 0.13): _stroke = 0.0; lever = 0.0; _clicked = false; _todo -= int(way)
 	elif lever != 0.0: lever = move_toward(lever, 0.0, delta * 12.0)
-	_hold = move_toward(_hold, 1.0 if s.held and s.rpm > 1000.0 else 0.0, delta * 5.0)
+	_hold = move_toward(_hold, 1.0 if s.held and s.speed() < 2.0 and s.rpm > 1000.0 else 0.0, delta * 5.0)
 
 ## The parts only this kart has, and where they are now.
 func _show_kit(distance: float) -> void:

@@ -667,7 +667,7 @@ func _pace(r: Racer, last: float, slow: float, free: float, off: float) -> void:
 ## The player, or the computer driver, steers again.
 const EASE := 0.8        ## Seconds
 func _hand_back(r: Racer) -> void:
-	var s := r.sim; var p := s.pos; var f := s.forward(); var turned := s.steer; var lie := s.basis; s.held = false; s.reset(Vector3(p.x, track.land(p.x, p.z), p.z), atan2(-f.x, -f.z)); s.steer = turned; s.basis = lie; s.pos.y = track.land(p.x, p.z) + KartSim.height() - 0.004; s.vel = s.forward() * r.way_v; s.settle(); s.pos -= s.vel / 60.0; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0)
+	var s := r.sim; var p := s.pos; var f := s.forward(); var turned := s.steer; var lie := s.basis; var gear := s.gear; s.held = false; s.reset(Vector3(p.x, track.land(p.x, p.z), p.z), atan2(-f.x, -f.z)); s.steer = turned; s.gear = gear; s.basis = lie; s.pos.y = track.land(p.x, p.z) + KartSim.height() - 0.004; s.vel = s.forward() * r.way_v; s.settle(); s.pos -= s.vel / 60.0; s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0)
 	r.pit = Racer.TRACK; r.freed = 0.0; r.box = -1; s.limit = 0.0; r.wants_pit = false; r.pit_out = false; r.served = false; if r == me: said.emit("pit_out", {})
 	if r.ai: r.ai.offset = r.lat - track.at(track.line, r.s); r.ai.want_offset = 0.0
 
@@ -681,7 +681,7 @@ func _roll(r: Racer, delta: float) -> void:
 	var a := w[maxi(i - 3, 0)]; var b := w[mini(i + 4, w.size() - 1)]; var c := w[mini(i + 11, w.size() - 1)]; var d := (b - a).normalized(); var ahead := (c - b).normalized() if c != b else d
 	var bend := -d.angle_to(ahead) / (PitLane.STEP * 7.0) if i + 11 < w.size() else s.steer * 0.4; var angle := atan(bend * (KartSim.A + KartSim.B)); s.angle = lerpf(s.angle, angle, minf(delta * 12.0, 1.0)); s.steer = clampf(s.angle / 0.40, -1.0, 1.0)
 	var fwd := Vector3(d.x, 0, d.y); var c3 := Vector3(p.x, 0, p.y) + fwd * KartSim.B; var up := track.normal(c3.x, c3.z); fwd = (fwd - up * fwd.dot(up)).normalized(); c3.y = lerpf(s.pos.y + s.vel.y * delta, track.land(c3.x, c3.z) + KartSim.height(), 0.25)
-	var was := s.vel; s.basis = Basis(fwd.cross(up), up, -fwd).orthonormalized(); s.pos = c3; s.vel = fwd * r.way_v; s.settle(); s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0); s.at = track.nearest(c3.x, c3.z, s.at)
+	var was := s.vel; s.basis = Basis(fwd.cross(up), up, -fwd).orthonormalized(); s.pos = c3; s.vel = fwd * r.way_v; var gear := s.gear; var rest := s.shifting - delta; s.settle(); s.shifting = KartSim.SHIFT if s.gear != gear else maxf(rest, 0.0); s.axle = r.way_v / KartSim.RADIUS_R; s.wheel_l = r.way_v / KartSim.RADIUS_F; s.wheel_r = s.wheel_l; s.rpm = maxf(s.axle * 60.0 / TAU * s.ratio(), 1800.0); s.at = track.nearest(c3.x, c3.z, s.at)
 	var g := (s.vel - was) / maxf(delta, 0.001) / 9.81; s.g_force = s.g_force.lerp(Vector3(g.dot(s.basis.x), 0.0, g.dot(fwd)), 0.2)
 
 ## How fast to go behind a kart that is right ahead in the lane.

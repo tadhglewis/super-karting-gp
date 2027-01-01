@@ -140,11 +140,14 @@ func shift(way: int) -> bool:
 	if way < 0 and speed() / RADIUS_R * in_gear(to) * 9.5493 > 14900.0: return false
 	gear = to; shifting = SHIFT; return true
 
-## The right gear for this speed, for when something else moved the kart.
+## The right gear for this speed, for when something else moved the kart. Between the two speeds it stays in the gear it is in, or the pit limit would have it go back and forth.
+const ROLL_UP := 12600.0
+const ROLL_DOWN := 10800.0      ## In the lower gear
 func settle() -> void:
 	if not gears: return
-	gear = 1; shifting = 0.0
-	while gear < 6 and speed() / RADIUS_R * in_gear(gear) * 9.5493 > 12600.0: gear += 1
+	shifting = 0.0; var turn := speed() / RADIUS_R * 9.5493
+	while gear < 6 and turn * in_gear(gear) > ROLL_UP: gear += 1
+	while gear > 1 and turn * in_gear(gear - 1) < ROLL_DOWN: gear -= 1
 
 ## The slowest that the road ahead lets you go, within this many seconds.
 func _slowest(secs: float) -> float:
