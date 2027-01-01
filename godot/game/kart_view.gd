@@ -33,7 +33,8 @@ var suit: ShaderMaterial
 var shell: ShaderMaterial
 var tyre_paint: Array[ShaderMaterial] = []
 var wheels: Array[Node3D] = []
-var rags: Array[MeshInstance3D] = []      ## On each wheel, what is left when its tyre has burst
+var rags: Array[MeshInstance3D] = []      ## On each wheel, what hangs loose on a tyre that is coming apart, or what is left when it has burst
+var _torn := PackedFloat32Array([0, 0, 0, 0])      ## The worst each tyre has been. It may hold again when it cools, but it does not heal
 var spots := [Vector3(-0.5, 0.127, -0.593), Vector3(0.5, 0.127, -0.593), Vector3(-0.5925, 0.1395, 0.447), Vector3(0.5925, 0.1395, 0.447)]
 var turned := 0.0
 var axle_turned := 0.0
@@ -83,7 +84,7 @@ func setup(livery: int, style: int, number: int) -> void:
 	var f: MeshInstance3D = kart.get_node("wheel_front"); var r: MeshInstance3D = kart.get_node("wheel_rear"); f.mesh = _hubbed("wheel_front", f.mesh); r.mesh = _hubbed("wheel_rear", r.mesh)
 	for i in 4:
 		var w: MeshInstance3D = (f if i < 2 else r).duplicate(); var m := rubber(i < 2); w.material_override = m; tyre_paint.append(m); kart.add_child(w); w.position = spots[i]; wheels.append(w)
-	for i in 4: var g := MeshInstance3D.new(); g.material_override = tyre_paint[i]; g.visible = false; g.extra_cull_margin = 0.06; g.mesh = Rags.tyre(i < 2, false, i % 2 == 0); wheels[i].add_child(g); rags.append(g)
+	for i in 4: var g := MeshInstance3D.new(); g.material_override = tyre_paint[i]; g.visible = false; g.extra_cull_margin = 0.06; g.mesh = Rags.tyre(i < 2, false, i % 2 == 0); wheels[i].add_child(g); rags.append(g); tyre_paint[i].set_shader_parameter("side", -1.0 if i % 2 == 0 else 1.0)
 	_whole = [f.mesh, r.mesh]; f.free(); r.free()
 	for q: String in PIECES: var n: MeshInstance3D = kart.get_node(q); _made[q] = n.mesh; n.free()
 	_made.piece_nose = (kart.get_node("fairing") as MeshInstance3D).mesh
@@ -323,6 +324,12 @@ func show_speed(kmh: float, lap: int, delta: float) -> void:
 	if absf(_shown - float(display.text)) > 0.75 or display.text == "" or _shown < 1.0: display.text = str(roundi(_shown))
 	if small.size() > 2: small[2].text = str(lap)
 
+## How far gone a tyre looks, 0 to 1. It starts to show before the warning.
+static func near_burst(strain: float) -> float: return clampf((strain - 0.25) / 0.75, 0.0, 1.0)
+var _swell := PackedFloat32Array([0, 0, 0, 0])
+var _wore := PackedFloat32Array([0, 0, 0, 0])
+var _state := [0, 0, 0, 0]      ## 0 whole, 1 coming apart, 2 burst
+
 ## As much of the kart as you can see from this far. A tyre in rags stays visible for longer.
 func _choose(s: KartSim, distance: float) -> void:
 	var d := distance * (0.94 if detail != WHOLE else 1.0) if detail != STILL else distance * 1.04; var rags := s.puncture[0] + s.puncture[1] + s.puncture[2] + s.puncture[3] > 0.0
@@ -351,8 +358,12 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
 		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)) * (Basis(Vector3.UP, PI) if side < 0.0 else Basis()), p)
-		var gone := s.puncture[i] > 0.5; if gone != wheels[i].get_meta("gone", false): wheels[i].set_meta("gone", gone); tyre_paint[i].set_shader_parameter("burst", s.puncture[i]); rags[i].mesh = Rags.tyre(front, s.wets, side < 0.0); rags[i].visible = gone
-		if detail == WHOLE or gone:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
+		var gone := s.puncture[i] > 0.5; var swell := 0.0 if gone else near_burst(s.strain[i]); var was := _swell[i]
+		if s.wear[i] < _wore[i] or was - swell > 0.15 or gone: _torn[i] = 0.0      # A new tyre
+		_wore[i] = s.wear[i]; _torn[i] = maxf(_torn[i], swell); var hurt := maxf(swell, _torn[i] * 0.6); var now := 2 if gone else (1 if hurt > 0.0 else 0)
+		if absf(was - swell) > 0.004 or (swell == 0.0) != (was == 0.0) or now != _state[i]: _swell[i] = swell; tyre_paint[i].set_shader_parameter("swell", swell); tyre_paint[i].set_shader_parameter("hurt", hurt)
+		if now != _state[i]: _state[i] = now; tyre_paint[i].set_shader_parameter("burst", s.puncture[i]); rags[i].mesh = Rags.tyre(front, s.wets, side < 0.0) if gone else Rags.tongues(front, s.wets, side < 0.0); rags[i].visible = now > 0
+		if detail == WHOLE or now > 0:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
 			var down: Vector3 = wheels[i].basis.inverse() * Vector3.DOWN; var m := tyre_paint[i]; m.set_shader_parameter("down", Vector2(down.y, down.z)); m.set_shader_parameter("squash", s.squash[i]); m.set_shader_parameter("push", clampf(s.g_force.x * s.load[i] / SIDEWALL, -0.02, 0.02) * -side * -1.0)
 	if detail == WHOLE: kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
 	if detail == LIGHT and _turn & 1: _damage(s); _late += delta; _turn += 1; return

@@ -2,25 +2,32 @@ class_name Rags
 extends RefCounted
 ## What is left of a tyre that burst: walls torn off in pieces that still sit on the rim, the tread in one long band that peels off, and threads of the carcass. The bare rim under it is the wheel's own.
 ## Made once from numbers, for front and rear, slick and rain, and both sides of the kart. tyre.gdshader draws it with the tyre's own paint.
-## COLOR.a * 16 = 7. COLOR.r: how near a torn edge, g: 1 on the inside, b: 1 for a thread. CUSTOM0: where this bit was on the whole tyre, and how loose it hangs (0 to 1).
+## Before that, the tongues of tread that come loose on a tyre that is about to go. They lie on the whole tyre.
+## COLOR.a * 16 = 7. COLOR.r: how near a torn edge, g: 1 on the inside, b: over 0.5 for a thread, and the rest of it how badly the tyre is hurt when this comes loose. CUSTOM0: where this bit was on the whole tyre, and how loose it hangs (0 to 1).
 
 const FLANGE := 0.0765      ## The edge of the rim
 const DROP := 0.034         ## How much nearer to the road the axle is without air
 const OPEN := 1.25          ## How much of the way round has no tread, rad
 
+## Where a tyre comes apart first, second and third: the middle and half the length of the spot round the tyre, rad, then the same across it, in half widths, and how hurt the tyre is by then. tyre.gdshader has the same numbers.
+const SPOTS: Array[PackedFloat32Array] = [[0.5, 0.60, 0.44, 0.44, 0.02], [2.7, 0.44, -0.46, 0.42, 0.28], [4.6, 0.54, 0.12, 0.46, 0.52]]
+
 static var _made := {}
 
 ## Behind the loading screen, so that a bang in a race costs nothing.
 static func all() -> void:
-	for i in 8: tyre(i & 1, i & 2, i & 4); strip(i & 1, i & 2)
+	for i in 8: tyre(i & 1, i & 2, i & 4); strip(i & 1, i & 2); tongues(i & 1, i & 2, i & 4)
 
-static func tyre(front: bool, wet: bool, left: bool) -> Mesh: return _piece(int(front) + 2 * int(wet) + 4 * int(left), false)
+static func tyre(front: bool, wet: bool, left: bool) -> Mesh: return _piece(int(front) + 2 * int(wet) + 4 * int(left), TYRE)
+## What hangs loose on a tyre that still holds.
+static func tongues(front: bool, wet: bool, left: bool) -> Mesh: return _piece(int(front) + 2 * int(wet) + 4 * int(left), TONGUES)
 ## The piece that flies off.
-static func strip(front: bool, wet: bool) -> Mesh: return _piece(int(front) + 2 * int(wet), true)
+static func strip(front: bool, wet: bool) -> Mesh: return _piece(int(front) + 2 * int(wet), STRIP)
 
-static func _piece(key: int, loose: bool) -> Mesh:
-	var k := key + (100 if loose else 0)
-	if not _made.has(k): _made[k] = Rags.new()._build(key & 1, key & 2, key & 4, loose)
+enum {TYRE, STRIP, TONGUES}
+static func _piece(key: int, what: int) -> Mesh:
+	var k := key + 100 * what
+	if not _made.has(k): _made[k] = Rags.new()._build(key & 1, key & 2, key & 4, what)
 	return _made[k]
 
 var _v := PackedVector3Array()
@@ -29,6 +36,7 @@ var _c := PackedColorArray()
 var _o := PackedFloat32Array()
 var _i := PackedInt32Array()
 var _rng := RandomNumberGenerator.new()
+var _when := 0.0       ## How hurt the tyre is when what is being made comes loose
 var _way := 1.0        ## The wheels on the left are the same model turned round, so there it rolls the other way
 var _r := 0.1395
 var _w := 0.09
@@ -54,7 +62,7 @@ func _sheet(cols: int, rows: int, thick: float, spot: Callable, edge: Callable, 
 			var u: Vector3 = p[mini(i + 1, cols - 1) * rows + j][0] - p[maxi(i - 1, 0) * rows + j][0]; var w: Vector3 = p[i * rows + mini(j + 1, rows - 1)][0] - p[i * rows + maxi(j - 1, 0)][0]; var q := u.cross(w).normalized(); var o: Vector3 = out.call(i, j)
 			n.append(q if q.dot(o) > 0.0 else -q)
 	var ids := [[], []]
-	for side in 2: for k in p.size(): var e: float = edge.call(k / rows, k % rows); ids[side].append(_put(p[k][0] - n[k] * thick * side, n[k] * (1.0 - 2.0 * side), Color(e, float(side), 0.0, 7.0 / 16.0), p[k][1], p[k][2]))
+	for side in 2: for k in p.size(): var e: float = edge.call(k / rows, k % rows); ids[side].append(_put(p[k][0] - n[k] * thick * side, n[k] * (1.0 - 2.0 * side), Color(e, float(side), _when * 0.45, 7.0 / 16.0), p[k][1], p[k][2]))
 	for side in 2: for i in cols - 1: for j in rows - 1: var a := i * rows + j; _quad(ids[side][a], ids[side][a + 1], ids[side][a + rows], ids[side][a + rows + 1])
 	var round_ := []      # The torn edge itself
 	for i in cols: round_.append(i * rows)
@@ -67,7 +75,7 @@ func _sheet(cols: int, rows: int, thick: float, spot: Callable, edge: Callable, 
 		var k: int = round_[m % round_.size()]; var before: Vector3 = p[round_[(m - 1 + round_.size()) % round_.size()]][0]; var after: Vector3 = p[round_[(m + 1) % round_.size()]][0]; var along := (after - before).normalized(); var face := along.cross(n[k]).normalized()
 		if first.is_empty(): first = [k / rows, k % rows]
 		var to_in: Vector3 = p[clampi(k / rows, 1, cols - 2) * rows + clampi(k % rows, 1, rows - 2)][0] - p[k][0]; if face.dot(to_in) > 0.0: face = -face
-		var two := [_put(p[k][0], face, Color(1.0, 0.5, 0.0, 7.0 / 16.0), p[k][1], p[k][2]), _put(p[k][0] - n[k] * thick, face, Color(1.0, 0.5, 0.0, 7.0 / 16.0), p[k][1], p[k][2])]
+		var two := [_put(p[k][0], face, Color(1.0, 0.5, _when * 0.45, 7.0 / 16.0), p[k][1], p[k][2]), _put(p[k][0] - n[k] * thick, face, Color(1.0, 0.5, _when * 0.45, 7.0 / 16.0), p[k][1], p[k][2])]
 		if last: _quad(last[0], last[1], two[0], two[1])
 		last = two
 
@@ -76,12 +84,13 @@ func _thread(from: Vector3, way: Vector3, long: float, rest: Vector3, loose: flo
 	var side := way.cross(Vector3(_rng.randf() - 0.5, _rng.randf() - 0.5, _rng.randf() - 0.5)).normalized() * _rng.randf_range(0.0004, 0.0007); var bend := Vector3(_rng.randfn(0, 1), _rng.randfn(0, 1), _rng.randfn(0, 1)) * long * 0.45; var ids := []
 	for k in 3:
 		var t := k / 2.0; var q := from + way * long * t + bend * t * t; var n := side.cross(way).normalized()
-		for s: float in [-1.0, 1.0]: ids.append(_put(q + side * s * (1.0 - 0.6 * t), n, Color(t, 0.0, 1.0, 7.0 / 16.0), rest, minf(loose + t * 0.25, 1.0))); ids.append(_put(q + side * s * (1.0 - 0.6 * t), -n, Color(t, 0.0, 1.0, 7.0 / 16.0), rest, minf(loose + t * 0.25, 1.0)))
+		for s: float in [-1.0, 1.0]: ids.append(_put(q + side * s * (1.0 - 0.6 * t), n, Color(t, 0.0, 0.55 + _when * 0.45, 7.0 / 16.0), rest, minf(loose + t * 0.25, 1.0))); ids.append(_put(q + side * s * (1.0 - 0.6 * t), -n, Color(t, 0.0, 0.55 + _when * 0.45, 7.0 / 16.0), rest, minf(loose + t * 0.25, 1.0)))
 	for k in 2: var a: int = k * 4; _quad(ids[a], ids[a + 2], ids[a + 4], ids[a + 6]); _quad(ids[a + 1], ids[a + 3], ids[a + 5], ids[a + 7])
 
-func _build(front: bool, wet: bool, left: bool, loose: bool) -> Mesh:
+func _build(front: bool, wet: bool, left: bool, what: int) -> Mesh:
 	_rng.seed = 11 + int(front) * 3 + int(wet) * 7; _way = -1.0 if left else 1.0; _r = 0.127 if front else 0.1395; _w = 0.0585 if front else 0.09
-	if loose: _band(0.0, OPEN * 0.85, wet, true)
+	if what == TONGUES: for q in SPOTS: _tongue(q, wet)
+	elif what == STRIP: _band(0.0, OPEN * 0.85, wet, true)
 	else: _wall(-1.0, wet); _wall(1.0, wet); _band(OPEN, TAU, wet, false)
 	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = _v; a[Mesh.ARRAY_NORMAL] = _n; a[Mesh.ARRAY_COLOR] = _c; a[Mesh.ARRAY_CUSTOM0] = _o; a[Mesh.ARRAY_INDEX] = _i
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); return m
@@ -100,6 +109,19 @@ func _wall(side: float, wet: bool) -> void:
 	_sheet(cols, rows, 0.0032, spot, func(_i_: int, j: int) -> float: return pow(j / (rows - 1.0), 2.0), func(i: int, _j: int) -> Vector3: return Vector3(side, 0, 0) + _at(TAU * i / (cols - 1), 0.2, 0.0))
 	for k in 32 if not wet else 24:
 		var i := _rng.randi_range(0, cols - 1); var q: Array = spot.call(i, rows - 1); var a := TAU * i / (cols - 1); _thread(q[0], (_at(a + _rng.randfn(0, 0.5), 1.0, side * 0.7)).normalized(), _rng.randf_range(0.005, 0.018), q[1], q[2])
+
+## A flap of tread that still hangs on at its front end. Its back end lifts off the tyre.
+func _tongue(q: PackedFloat32Array, wet: bool) -> void:
+	_when = q[4]; var cols := 9; var rows := 6; var ends := PackedFloat32Array(); var sides := PackedFloat32Array()
+	for j in rows: ends.append(_rng.randf_range(-0.10, 0.10))
+	for i in cols * 2: sides.append(_rng.randf_range(0.80, 1.0))
+	var spot := func(i: int, j: int) -> Array:
+		var t := i / (cols - 1.0); var s := j / (rows - 1.0) * 2.0 - 1.0; var a := q[0] + q[1] * (t * 2.0 - 1.0 + ends[j] * t); var x := _w * (q[2] + q[3] * s * (sides[i * 2 + int(s > 0.0)] if t > 0.0 else 1.0))
+		return [_at(a - 0.06 * t * t, _r + 0.0012 + t * t * (0.036 + 0.014 * s * q[2] + 0.006 * sin(s * 4.0 + q[0])), x + 0.008 * t * t * signf(q[2])), _at(a, _r, x), t * 0.95]
+	var edge := func(i: int, j: int) -> float: return 1.0 if i >= cols - 2 or j == 0 or j == rows - 1 else 0.2
+	_sheet(cols, rows, 0.0042 if not wet else 0.0058, spot, edge, func(i: int, _j: int) -> Vector3: return _at(q[0] + q[1] * (i / (cols - 1.0) * 2.0 - 1.0), 1.0, 0.0))
+	for k in 12:
+		var i := cols - 1 if k < 8 else _rng.randi_range(2, cols - 2); var j := _rng.randi_range(0, rows - 1) if k < 8 else (0 if k & 1 else rows - 1); var at: Array = spot.call(i, j); var p: Array = spot.call(i - 1, clampi(j, 1, rows - 2)); var way: Vector3 = (at[0] - p[0]).normalized(); _thread(at[0] - way * 0.002, way, _rng.randf_range(0.006, 0.020), at[1], at[2])
 
 ## The tread, torn off both walls. It lies round the rim in folds, and its ends peel away: the one at the back most.
 func _band(from: float, to: float, wet: bool, off: bool) -> void:
