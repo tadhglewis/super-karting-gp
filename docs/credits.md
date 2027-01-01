@@ -43,8 +43,8 @@ CC0 asks for no credit. We name the people because they earned it.
 | Fronts, galleries and lanterns in the cities | Drawn by our own shaders and `tools/city.py`. No photo is in the game. Where houses look like the real ones, we only looked at photos on [Wikimedia Commons](https://commons.wikimedia.org) and street level pictures on [KartaView](https://kartaview.org) (© KartaView contributors, CC BY-SA 4.0) for things like the shape of a front, the number of storeys and the colours. `fronts.json` in the folder of a city names the photos |
 | Engine, tyres on a dry road and all other sounds | Computed by `tools/sounds.py` |
 | Sponsors, kart brands and driver names | Made up. Any likeness to a real one is chance |
-| The voices of the engineer and the commentator | Computer voices, made by `tools/voice.py` with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache 2.0). The engineer's comes from a written description. The commentator's starts from a clip made with [Ming 3.0](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B) (MIT) |
-| Older voices, only in the history of this repository | Stock voices: "Reuben" and "Alfie" of [Phonon](https://huggingface.co/gradium/phonon-31m-en) by Gradium, and one of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (both Apache 2.0) |
+| All voices | Computer voices from [ElevenLabs](https://elevenlabs.io), made by `tools/voice.py` on a paid plan, which allows use in a public game. Every voice was made there from a written description, and copies nobody |
+| Older voices, only in the history of this repository | Voices made with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) and [Ming 3.0](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B), and stock voices: "Reuben" and "Alfie" of [Phonon](https://huggingface.co/gradium/phonon-31m-en) by Gradium, and one of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (both Apache 2.0) |
 | Garden plants and hedges (`godot/art/plants.png`, `godot/art/hedge.png`) | Drawn by `tools/plants.py` |
 | Shop signs in the cities (`godot/art/shops.png`) | Drawn by `tools/shops.py`. The names are made up |
 

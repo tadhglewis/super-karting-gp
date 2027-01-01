@@ -10,9 +10,9 @@ const UP := 3               ## This place or better in the table moves you up
 
 ## The campaign: three cups, and the top three of one get into the next. `host` is the one who greets you there. `on` is what kind of track it wants, `races` are [laps, endurance, weather, time of day]. `level` runs from 0, the easiest rivals there are, to 1, the best. With `climb` they start that much slower, and are there in the last race. `last_quali` is how many parts the qualifying of the last race has.
 const STAGES := [
-	{name = "CLUB CUP", host = "Bruno Brakes", on = "kart", field = 7, level = 0.2, races = [[3, false], [3, false, Weather.DRY, 1], [5, false, Weather.DRY, 3]], about = "Three short races close to home."},
+	{name = "CLUB CUP", host = "No-Brakes Bruno", on = "kart", field = 7, level = 0.2, races = [[3, false], [3, false, Weather.DRY, 1], [5, false, Weather.DRY, 3]], about = "Three short races close to home."},
 	{name = "NATIONAL CUP", host = "Marge Overtaker", on = "kart", field = 9, quali = 1, level = 0.4, climb = 0.03, races = [[5, false, Weather.DRY, 1], [5, false, Weather.CHANGING], [12, true, Weather.DRY, 2], [5, false, Weather.WET], [8, false, Weather.DRY, 4]], about = "Five races against quicker rivals. One is long, with a pit stop."},
-	{name = "STREET CUP", host = "Apex Annie", on = "street", field = 11, quali = 1, last_quali = 3, level = 0.8, races = [[5, false, Weather.DRY, 1], [8, false, Weather.DRY, 3], [12, true, Weather.DRY, 4]], about = "City streets with a wall on both sides, and the last race at night."},
+	{name = "STREET CUP", host = "Professor Annie", on = "street", field = 11, quali = 1, last_quali = 3, level = 0.8, races = [[5, false, Weather.DRY, 1], [8, false, Weather.DRY, 3], [12, true, Weather.DRY, 4]], about = "City streets with a wall on both sides, and the last race at night."},
 ]
 
 ## What you can win. None of it makes the kart quicker. `top`: a place in the top three of that stage, `win`: first in it, `cup`: a championship of your own.
@@ -29,14 +29,14 @@ const PEOPLE := {
 	"Marge Overtaker": {number = 1, livery = 9, style = 0, hi = "I've buried faster drivers than you. In the results, I mean.", sore = "I keep a little list. Congratulations, you're on it.", even = "Crossed you off my list. Lovely.", lost = "Enjoy it. I don't lose twice to the same person.", won = "Nothing personal, dear. You were in the way.", sorry = "Consider that a formal introduction."},
 	"Slick Ricky": {number = 69, livery = 5, style = 2, hi = "Take a photo now. Later I'll be too quick for it.", sore = "You scratched the paint. Nobody scratches the paint.", even = "Your kart looks better with that dent. You're welcome.", lost = "I let you by. The light was better behind you.", won = "Did you get my good side? You had a long look at it.", sorry = "My mirrors are for my hair, not for you."},
 	"Nonna Turbo": {number = 48, livery = 0, style = 3, hi = "You're too thin to race. Eat something first.", sore = "At my table you'd get no dessert. On the track you get worse.", even = "Good. Now we're friends again. Have a biscuit.", lost = "Very good! Now let an old lady win the next one.", won = "Forty years I've raced here. Forty!", sorry = "I tapped you with love."},
-	"Bruno Brakes": {number = 88, livery = 3, style = 1, hi = "I brake late. If you brake early, we'll meet.", sore = "You hit me while I was braking. I'm ALWAYS braking. Watch yourself.", even = "That was me not braking. On purpose.", lost = "I braked for a duck. You didn't even see the duck.", won = "The secret is the middle pedal. There isn't one.", sorry = "I braked. Just not soon enough."},
+	"No-Brakes Bruno": {number = 88, livery = 3, style = 1, hi = "I brake late. If you brake early, we'll meet.", sore = "You hit me while I was braking. I'm ALWAYS braking. Watch yourself.", even = "That was me not braking. On purpose.", lost = "I braked for a duck. You didn't even see the duck.", won = "The secret is the middle pedal. There isn't one.", sorry = "I braked. Just not soon enough."},
 	"Two-Stroke Tina": {number = 125, livery = 2, style = 0, hi = "Can't hear you! What? Good luck!", sore = "I heard that hit over my own engine. So will you, when I come back.", even = "Loud and clear? Good.", lost = "She was running rich. The engine, not me.", won = "Smell that? That's second place behind me.", sorry = "What? Did I hit something? CAN'T HEAR YOU!"},
 	"Wide Load Walt": {number = 40, livery = 8, style = 4, hi = "There's room to pass me. Somewhere. Probably outside the fence.", sore = "You came through where there was no gap. Next time I'll be even wider.", even = "I only leaned on you a little.", lost = "You found a gap? I'll have that fixed.", won = "Nice view of my bumper, was it?", sorry = "I didn't hit you. You were standing where I am."},
-	"Apex Annie": {number = 12, livery = 10, style = 2, hi = "You turn in too early. I haven't even seen you drive. Everyone does.", sore = "That was my apex. I'm coming to collect it.", even = "Corner returned to its owner.", lost = "Clean lap, that. Annoyingly clean.", won = "Slow in, fast out. Write it down.", sorry = "You were on my line. The line was here first."},
+	"Professor Annie": {number = 12, livery = 10, style = 2, hi = "You turn in too early. I haven't even seen you drive. Everyone does.", sore = "That was my apex. I'm coming to collect it.", even = "Corner returned to its owner.", lost = "Clean lap, that. Annoyingly clean.", won = "Slow in, fast out. Write it down.", sorry = "You were on my line. The line was here first."},
 	"Colin Kerb": {number = 33, livery = 11, style = 3, hi = "Use the kerbs. All of the kerbs. Bits of the grass, too.", sore = "You put me on the grass. I like the kerb, not the grass. I'll remember that.", even = "Did that rattle your teeth? Mine have been loose for years.", lost = "I left some time on the kerbs. And a wheel nut.", won = "It isn't track limits if nobody saw.", sorry = "I bounced. You were where I bounced to."},
 	"Late Lena": {number = 59, livery = 7, style = 1, hi = "Sorry, did it start? I've only just got here.", sore = "I'm always late. My revenge will be too. But it's coming.", even = "Told you I'd get round to it.", lost = "I'd have had you with one more lap. It's always one more lap.", won = "On time for once. How does it feel?", sorry = "Sorry! I left that far too late."},
 	"Gravel Gus": {number = 77, livery = 1, style = 4, hi = "I know every stone beside this track. Met them all.", sore = "You sent me off, and I've still got half the field in my boots. My turn next.", even = "How's the grass? I left it warm for you.", lost = "Shortest route is through the gravel. Turns out it isn't.", won = "Stayed on the track the whole race. I might frame it.", sorry = "I was off, then I was on, then there was you."},
-	"Hairpin Hana": {number = 5, livery = 4, style = 2, hi = "I'll see you at the hairpin. Briefly.", sore = "Every track has a slow corner. That's where I'll be waiting.", even = "Slow corner. As promised.", lost = "Fine. But I was quicker where it's tight.", won = "You left the door open. I even said thank you.", sorry = "The door was open. Well, it is now."},
+	"Hana Okabe": {number = 5, livery = 4, style = 2, hi = "I'll see you at the hairpin. Briefly.", sore = "Every track has a slow corner. That's where I'll be waiting.", even = "Slow corner. As promised.", lost = "Fine. But I was quicker where it's tight.", won = "You left the door open. I even said thank you.", sorry = "The door was open. Well, it is now."},
 }
 
 var cup := {}               ## The championship that is on, or empty
@@ -151,7 +151,7 @@ func score(race: Race) -> bool:
 	for r in list:
 		if r == race.me: continue
 		var m: Dictionary = on.minds.get_or_add(r.name, {sore = 0.0, heat = 0.0, met = 0, ahead = 0}); var b: Dictionary = race.temper.book.get(r.name, {hurt = 0.0, hits = 0, by = 0, paid = 0}); var close := absi(list.find(r) - mine) == 1
-		var sore: float = float(m.sore) * (0.85 if spite(r.name) > 0.6 else 0.6) * (0.25 if b.paid > 0 else 1.0) + minf(b.hurt, 1.2) * (0.25 if b.paid > 0 else 0.8)
+		var sore: float = float(m.sore) * (0.85 if Craft.grudge(r.name) > 0.6 else 0.6) * (0.25 if b.paid > 0 else 1.0) + minf(b.hurt, 1.2) * (0.25 if b.paid > 0 else 0.8)
 		m.sore = snappedf(clampf(sore, 0.0, 1.4) if sore > 0.15 else 0.0, 0.01); m.heat = snappedf(float(m.heat) * 0.8 + minf(b.hits + b.by + b.paid * 2, 6) * 0.5 + (1.0 if close else 0.0), 0.01); m.met = int(m.met) + 1; m.ahead = int(m.ahead) + int(list.find(r) > mine); gap[r.name] = [b, close, list.find(r) > mine]
 	on.said = _speaks(on, gap)
 	career.best = _opened[0]; career.won = _opened[1].duplicate(); career.top = _opened[2].duplicate(); career.cups = _opened[3]; on.prizes = []; var had := prizes()
@@ -162,7 +162,6 @@ func score(race: Race) -> bool:
 	if changed: save()
 	return changed
 
-static func spite(name: String) -> float: return fposmod(hash(name) / 1009.0, 1.0)      # As in Temper
 
 func _promote() -> void:
 	var s: Dictionary = career.series; career.minds.merge(s.minds, true)

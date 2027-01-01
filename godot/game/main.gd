@@ -581,13 +581,14 @@ func _net_race(grid: Array, late: bool) -> void:
 func _begin(late: bool) -> void:
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.Sheet&&Sheet.close()")
 	get_tree().paused = false; state = "race"; menu.visible = false; get_viewport().gui_release_focus(); show_kart.visible = false; lineup.clear(); hud.visible = true; controls.driving = true; controls.steer = 0.0; race.free_run = false; race.record = 0.0; picture.fresh(); _end_cam = 0.0; replay.begin(); ghost.forget(); ghost.show_lap(null if not race.practice or opt.ghost == 0 else (rival if rival else ghost.best())); race.line_up(); world.air.look(race.hour, race.weather); effects.clear_marks(); backfire.clear(); _head = Vector3.ZERO; _count = 1.8 if not race.practice else 1.6; _place = race.me.place; _said = {}; _passes = 0; _worst = 0; _began_at = race.me.slot + 1; _learn = 0 if opt.races < 2 and not race.practice else 99; _done_once = false
-	race.me.view.trophies(opt.helmet, opt.plate); var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; cam.v_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.big_for = 0.0; hud.watch = ""; sound.begin(); controls.centre_tilt()
+	race.me.view.trophies(opt.helmet, opt.plate); var s := race.me.sim; s.pressure_f = 0.52 + opt.pressure * 0.02; s.pressure_r = s.pressure_f; s.sprocket = opt.sprocket; cam.h_offset = 0.0; cam.v_offset = 0.0; _basis = s.basis; hud.note_for = 0.0; hud.big_for = 0.0; hud.watch = ""; sound.begin(); sound.talk.begin(race); controls.centre_tilt()
 	if not _by_myself: net.begin(late); _basis = s.basis; _place = race.me.place; _began_at = _place if late else _began_at
 	for r in race.racers: r.set_meta("was", Transform3D(r.sim.basis, r.sim.pos)); r.view.update(r.sim, 0.016)
 	if late: pass
 	elif race.practice: hud.tell("TIME TRIAL", ("%s's lap: %s" % [_their_name().capitalize() if not rival.name else rival.name, Hud.clock(rival.time)] if ghost.lap and ghost.lap == rival else ("Your best lap: %s" % Hud.clock(ghost.lap.time) if ghost.lap else "The clock starts at the line")), 0, 4.0)
 	elif race.session: hud.tell("QUALIFYING" if race.parts == 1 else "QUALIFYING, PART %d OF %d" % [race.session, race.parts], "Your best lap decides where you start" if race.session == race.parts else "The slowest %d go no further" % (race.racers.size() - race.stay), 0, 5.0)
-	else: sound.say("lights", true); hud.tell("%s, %d LAP%s" % [["SPRINT", "ENDURANCE"][int(race.long)], race.laps, "S" if race.laps > 1 else ""], ("You must stop once. " if race.long else "") + ("" if not race.me.sim.wets else "You start on rain tyres. ") + "Go when the red lights go out", 0, 5.5)
+	else: hud.tell("%s, %d LAP%s" % [["SPRINT", "ENDURANCE"][int(race.long)], race.laps, "S" if race.laps > 1 else ""], ("You must stop once. " if race.long else "") + ("" if not race.me.sim.wets else "You start on rain tyres. ") + "Go when the red lights go out", 0, 5.5)
+	if not late: sound.talk.grid(opt.races == 0)
 	if opt.camera == 0: race.me.view.bare_head = true
 	race.whole = 4 if light or OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.get_environment("PHONE") else 7
 
@@ -606,6 +607,7 @@ func _physics_process(delta: float) -> void:
 	if me.ai == null and state == "race": controls.read(delta, me.sim)
 	elif me.ai == null and state == "paused": me.sim.throttle = 0.0; me.sim.brake = 0.4; me.sim.steer = 0.0
 	race.step(delta); if net.on: net.draw(delta)
+	sound.talk.watch(delta)
 	replay.take(delta); if race.me: ghost.note(race.me, race.time)
 	if _learn < 6 and not me.finished and state == "race" and Engine.get_physics_frames() % 12 == 0 and hud.note_for < 0.4: _teach()
 	if me.finished and not race.session and not _done_once and me.sim.speed() > 0.0 and state == "race": _done_once = true; opt.races += 1; opt.wins += int(me.place == 1 and not race.practice); opt.last = me.place; save(); season.score(race)
@@ -615,7 +617,8 @@ func _physics_process(delta: float) -> void:
 			_wait_place -= delta
 			if _wait_place <= 0.0:
 				if me.place < _place and race.time > 5.0:
-					var p := me.place; _passes += _place - p; _passed(me); sound.say("lead" if p == 1 else ("pass" if randf() < 0.45 else "p_%d" % p), false, func() -> bool: return race.me == me and me.place == p and me.pit == Racer.TRACK and not me.finished)
+					var p := me.place; _passes += _place - p; _passed(me); sound.talk.moved(_place, p)
+				elif race.time > 8.0: sound.talk.moved(_place, me.place)
 				_worst = maxi(_worst, me.place); _place = me.place; _wait_place = 2.5; _ahead = race.order.slice(0, me.place - 1)
 		else: _wait_place = 1.2; if Engine.get_physics_frames() % 30 == 0: _ahead = race.order.slice(0, me.place - 1)
 	if (me.finished or race.phase == Race.OVER) and state == "race":
@@ -765,7 +768,7 @@ func _popped(r: Racer, hard: float) -> void:
 func _lost(where: Vector3, part: int, r: Racer) -> void:
 	var near := clampf(1.0 - where.distance_to(cam.position) / 45.0, 0.0, 1.0); if near > 0.0: sound.shot("hit_hard", 0.55 * near, 1.25)
 	if r != race.me or state != "race": return
-	_jolt = maxf(_jolt, 0.35); _jolt_t = 0.0; controls.shake(0.5, 0.4, 0.15); hud.tell(["LEFT SIDE POD GONE", "RIGHT SIDE POD GONE", "REAR BUMPER GONE", "FRONT BUMPER GONE"][part], "It turns in worse now. The pits have a new one" if part == 3 else "The pits have a new one", 1, 3.5)
+	_jolt = maxf(_jolt, 0.35); _jolt_t = 0.0; controls.shake(0.5, 0.4, 0.15); hud.tell(["LEFT SIDE POD GONE", "RIGHT SIDE POD GONE", "REAR BUMPER GONE", "FRONT BUMPER GONE"][part], "It turns in worse now. The pits have a new one" if part == 3 else "The pits have a new one", 1, 3.5); sound.talk.lost_part(part == 3)
 
 ## The kart is stopped or pushed by a hit, and you aren't: for a moment your head goes on to where the hit came from. This is how far, in metres, for the hardest.
 const LURCH := 0.22
@@ -788,7 +791,7 @@ func _hit(where: Vector3, hard: float, kind: int, mine: bool) -> void:
 			_jolt = jolt; _jolt_t = 0.0; var to := where - race.me.sim.pos; to.y = 0.0; _lurch_v = to.normalized() * jolt * LURCH * SPRING * exp(1.0)
 		if hard > 4.5 and not net.on and _cool("stop", 2.5): Engine.time_scale = 0.25; get_tree().create_timer(0.045 + 0.05 * clampf(hard / 12.0, 0.0, 1.0), true, false, true).timeout.connect(func() -> void: Engine.time_scale = 1.0)     # Everything holds its breath for a blink
 		controls.shake(clampf(hard / 6.0, 0.2, 1.0), clampf(hard / 8.0, 0.2, 1.0), 0.25)
-		if hard > 5.0 and _cool("crash", 14.0): sound.say("crash", true)
+		sound.talk.crashed(hard, kind == 4)
 
 func _cool(k: String, secs: float) -> bool:
 	var t := Time.get_ticks_msec() / 1000.0; if t - float(_said.get(k, -999.0)) < secs: return false
@@ -802,60 +805,55 @@ func _lap(r: Racer) -> void:
 	if better:
 		ghost.keep(l); opt.best = l.time; save()
 		if race.practice and opt.ghost > 0 and rival == null: ghost.show_lap(l)      # From now on you race this one
-	if race.practice and rival and ghost.lap == rival and l and clean and l.time < rival.time and not _beaten: _beaten = true; hud.tell("YOU BEAT %s" % _their_name().to_upper(), "%s, %.3f quicker. Pause to send yours back" % [Hud.clock(l.time), rival.time - l.time], 2, 6.0); sound.say("best"); return
+	if race.practice and rival and ghost.lap == rival and l and clean and l.time < rival.time and not _beaten: _beaten = true; hud.tell("YOU BEAT %s" % _their_name().to_upper(), "%s, %.3f quicker. Pause to send yours back" % [Hud.clock(l.time), rival.time - l.time], 2, 6.0); sound.talk.say(["beat_ghost", "best"]); return
 	if not better and not race.timed() and (r.pit != Racer.TRACK or r.lap > race.laps): return      # The stop, or where you ended, says more
 	hud.tell(Hud.clock(r.last_lap), "Your best lap ever" if better else (("Best lap of all so far" if race.session else "Best lap of this race") if r.last_lap == r.best_lap else "%+.3f on your best" % (r.last_lap - r.best_lap)), 2 if r.last_lap == r.best_lap else 0, 3.4)
-	if race.practice and r.last_lap == r.best_lap and r.lap > 2: sound.say("best")
+	if race.practice and r.lap > 2:
+		if r.last_lap == r.best_lap: sound.talk.say("best")
+		elif r.last_lap - r.best_lap < 0.1: sound.talk.say("near_best")
 
 func _heard(what: String, more: Dictionary) -> void:
-	var n := int(more.get("n", 0))
+	var n := int(more.get("n", 0)); sound.talk.heard(what, more)
 	match what:
-		"go": hud.big = "GO!"; hud.big_for = 1.1; sound.say("go", true); sound.shot("beep", 0.7, 1.3); hud.note_for = 0.0
+		"go": hud.big = "GO!"; hud.big_for = 1.1; sound.shot("beep", 0.7, 1.3); hud.note_for = 0.0
 		"timed_out": hud.big = "P%d" % int(more.place); hud.big_for = 3.0; hud.tell("TIME IS UP", "Your best lap: %s" % Hud.clock(race.me.best_lap) if race.me.best_lap > 0.0 else "No lap that counts", 0, 3.5)
-		"to_go": sound.say("to_go_%d" % n)
-		"last_lap": sound.say("last_lap", true); hud.big = "LAST LAP"; hud.big_for = 1.8
+		"last_lap": hud.big = "LAST LAP"; hud.big_for = 1.8
 		"finish":
-			var p: int = more.place; hud.big = "P%d" % p; hud.big_for = 3.0; sound.say("finish_%d" % p if p <= 3 else ("finish_last" if p == more.of else "finish_mid"), true)
-		"limits": hud.tell("TRACK LIMITS", "Warning %d of 3" % n, 1); sound.say("limits_%d" % n)
-		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1); sound.say("limits_last")
-		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", safety = "You hit the safety kart", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + ("contact" if more.why == "safety" else str(more.why)), true)
-		"pit_in": hud.tell("PIT LANE", "It steers itself. " + Hud.plan_words(race.me), 0, 4.5); sound.say("pit_in")
+			var p: int = more.place; hud.big = "P%d" % p; hud.big_for = 3.0
+		"limits": hud.tell("TRACK LIMITS", "Warning %d of 3" % n, 1)
+		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1)
+		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", safety = "You hit the safety kart", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5)
+		"pit_in": hud.tell("PIT LANE", "It steers itself. " + Hud.plan_words(race.me), 0, 4.5)
 		"pit_step":
 			if more.what in ["repair", "fuel"]: sound.shot("click", 0.7, 0.8)
-			elif more.what == "up" and "tyres" in race.me.jobs: sound.say("service", false, func() -> bool: return race.me and race.me.pit == Racer.SERVICE and race.me.steps.any(func(q: Dictionary) -> bool: return q.get("hit", -1) == 0))      # Not before the lift is up: there is nothing to hit until then
 		"pit_go":
-			var me := race.me; sound.say("pit_go"); if me.jobs.is_empty(): return
+			var me := race.me; if me.jobs.is_empty(): return
 			var all := me.fresh.size(); var hits := me.hits(); hud.tell("%.1f SECONDS" % me.service, "All done" if all == 0 else (("%d of %d in the green" % [hits, all] if all > 1 else ("Right in the green" if hits else "You missed the green")) + (", %.1f s saved" % me.saved if hits else "")), 2 if hits == all else 0, 4.0)
-		"pit_out": var me := race.me; hud.tell("ALL YOURS", "You steer again" if race.practice or race.session or race.phase != Race.GREEN else ("P%d. " % me.place + ("You are in the lead" if me.place == 1 else "%s is %.1f s ahead" % [race.order[me.place - 2].name, _gap(race.order[me.place - 2], me)])), 0, 3.6); sound.say("pit_out")
+		"pit_out": var me := race.me; hud.tell("ALL YOURS", "You steer again" if race.practice or race.session or race.phase != Race.GREEN else ("P%d. " % me.place + ("You are in the lead" if me.place == 1 else "%s is %.1f s ahead" % [race.order[me.place - 2].name, _gap(race.order[me.place - 2], me)])), 0, 3.6)
 		"foul": hud.tell("OFF THE TRACK", "This lap won't count", 1, 2.6)
-		"cut": hud.tell("NOT THAT WAY", "Back to where you left the track", 1, 3.0); sound.say("rescue")
-		"no_stop": hud.tell("+%d SECONDS" % n, "You never made your pit stop", 1, 5.0); sound.say("no_stop", true)
-		"orange": hud.tell("YOUR KART IS BROKEN", "Follow the blue signs to the pits", 1, 6.0); sound.say("orange", true)
+		"cut": hud.tell("NOT THAT WAY", "Back to where you left the track", 1, 3.0)
+		"no_stop": hud.tell("+%d SECONDS" % n, "You never made your pit stop", 1, 5.0)
+		"orange": hud.tell("YOUR KART IS BROKEN", "Follow the blue signs to the pits", 1, 6.0)
 		"tyre_hot": hud.tell("YOUR TYRES ARE HOT", "Ease off until they cool. Pushing keeps them hot", 0, 4.0)
-		"tyre_warn": hud.tell("%s TYRE IS GOING" % ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][more.tyre], "Go easy on it, or get a new one in the pits", 1, 4.0); if _cool("tyre_warn", 12.0): sound.say("tyre_warn")
-		"tyre_burst": hud.tell("BLOWOUT", "Nearly there, bring it home on the rim" if race.laps - race.me.lap < 1 else "Limp to the pits for a new one. Follow the blue signs", 1, 5.0); sound.say("tyre_burst", true)
-		"rain_soon": hud.tell("RAIN IS COMING", "In about %d seconds" % n if n > 9 else "Any moment now", 0, 4.0); sound.say("rain_soon")
-		"rain": hud.tell("RAIN", "Brake sooner. The dark rubber on the line is the slippery part now", 0, 4.5); sound.say("rain")
-		"rain_over": hud.tell("THE RAIN HAS STOPPED", "The racing line dries first. Stay on it", 2, 4.0); sound.say("rain_over")
-		"wets": hud.tell("TIME FOR RAIN TYRES", "They are ready in the pits. Follow the blue signs", 0, 5.0); sound.say("wets")
-		"slicks": hud.tell("DRY ENOUGH FOR SLICKS", "They are ready in the pits. Follow the blue signs", 0, 5.0); sound.say("slicks")
-		"tyres": hud.tell("YOUR TYRES ARE NEARLY GONE", "New ones are in the pits. Follow the blue signs", 0, 5.0); sound.say("tyres")
+		"tyre_warn": hud.tell("%s TYRE IS GOING" % ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"][more.tyre], "Go easy on it, or get a new one in the pits", 1, 4.0)
+		"tyre_burst": hud.tell("BLOWOUT", "Nearly there, bring it home on the rim" if race.laps - race.me.lap < 1 else "Limp to the pits for a new one. Follow the blue signs", 1, 5.0)
+		"rain_soon": hud.tell("RAIN IS COMING", "In about %d seconds" % n if n > 9 else "Any moment now", 0, 4.0)
+		"rain": hud.tell("RAIN", "Brake sooner. The dark rubber on the line is the slippery part now", 0, 4.5)
+		"rain_over": hud.tell("THE RAIN HAS STOPPED", "The racing line dries first. Stay on it", 2, 4.0)
+		"wets": hud.tell("TIME FOR RAIN TYRES", "They are ready in the pits. Follow the blue signs", 0, 5.0)
+		"slicks": hud.tell("DRY ENOUGH FOR SLICKS", "They are ready in the pits. Follow the blue signs", 0, 5.0)
+		"tyres": hud.tell("YOUR TYRES ARE NEARLY GONE", "New ones are in the pits. Follow the blue signs", 0, 5.0)
 		"fuel": hud.tell("FUEL IS LOW", "Fill up in the pits. Follow the blue signs", 1, 5.0)
-		"must_stop": hud.tell("PIT STOP STILL TO DO", "%d laps left. Follow the blue signs" % n, 0, 5.0); sound.say("must_stop")
-		"spin": if _cool("spin", 9.0): sound.say("spin")
-		"bumped": var late := Time.get_ticks_msec() + 1200; if _cool("bumped", 20.0): sound.say("bumped", false, func() -> bool: return Time.get_ticks_msec() < late)      # Not about a hit that is long over
-		"safety": hud.tell("SAFETY KART", "Line up behind it. Nobody passes", 0, 4.5); sound.say("safety", true); sound.shot("beep", 0.5, 0.7)
-		"safety_last": sound.say("safety_last", true)
-		"safety_green": hud.big = "GREEN!"; hud.big_for = 1.1; hud.note_for = 0.0; sound.say("safety_green", true); sound.shot("beep", 0.7, 1.3)
-		"yellow", "blue": if _cool(what, 16.0): sound.say(what)
-		"grudge": if _cool("grudge" + str(more.name), 20.0): hud.tell(("%s WILL REMEMBER THAT" if more.long else "%s IS ANGRY WITH YOU") % str(more.name).to_upper(), "This one holds a grudge" if more.long else "Keep away for a bit and it passes", 1, 2.8); sound.say("grudge")
-		"payback": hud.tell("%s IS COMING FOR YOU" % str(more.name).to_upper(), "You started it" if int(more.lap) >= race.me.lap else "That's for lap %d" % int(more.lap), 1, 2.8); sound.say("payback", true)
+		"must_stop": hud.tell("PIT STOP STILL TO DO", "%d laps left. Follow the blue signs" % n, 0, 5.0)
+		"safety": hud.tell("SAFETY KART", "Line up behind it. Nobody passes", 0, 4.5); sound.shot("beep", 0.5, 0.7)
+		"safety_green": hud.big = "GREEN!"; hud.big_for = 1.1; hud.note_for = 0.0; sound.shot("beep", 0.7, 1.3)
+		"grudge": if _cool("grudge" + str(more.name), 20.0): hud.tell(("%s WILL REMEMBER THAT" if more.long else "%s IS ANGRY WITH YOU") % str(more.name).to_upper(), "This one holds a grudge" if more.long else "Keep away for a bit and it passes", 1, 2.8)
+		"payback": hud.tell("%s IS COMING FOR YOU" % str(more.name).to_upper(), "You started it" if int(more.lap) >= race.me.lap else "That's for lap %d" % int(more.lap), 1, 2.8)
 		"calm": hud.tell("%s HAS CALMED DOWN" % str(more.name).to_upper(), "", 2, 1.8)
-		"even": hud.tell("NOW YOU'RE EVEN", "%s feels much better" % str(more.name), 0, 2.4); sound.say("even")
-		"justice": hud.tell("+%d SECONDS FOR %s" % [n, str(more.name).to_upper()], "Race control saw that", 2, 3.4); sound.say("justice")
-		"rival_pits": if _cool("rival_pits", 4.0): hud.tell("%s IS IN THE PITS" % str(more.name).to_upper(), {tyre = "Blown tyre", engine = "You broke the engine" if more.mine else "Engine trouble", steering = "You bent the steering" if more.mine else "Bent steering", axle = "You bent the axle" if more.mine else "Bent axle", bumper = "Bumper hanging off", stop = "New tyres and fuel", swap = "New tyres"}[more.why], 2, 3.0); if more.mine or more.why not in ["stop", "swap"]: sound.say("rival_pits")
-		"cracked": if _cool("cracked", 12.0): hud.tell("%s IS CRACKING" % str(more.name).to_upper(), "Your pressure did that. Get in there!", 2, 2.4); sound.say("cracked")
-		_: sound.say(what)
+		"even": hud.tell("NOW YOU'RE EVEN", "%s feels much better" % str(more.name), 0, 2.4)
+		"justice": hud.tell("+%d SECONDS FOR %s" % [n, str(more.name).to_upper()], "Race control saw that", 2, 3.4)
+		"rival_pits": if _cool("rival_pits", 4.0): hud.tell("%s IS IN THE PITS" % str(more.name).to_upper(), {tyre = "Blown tyre", engine = "You broke the engine" if more.mine else "Engine trouble", steering = "You bent the steering" if more.mine else "Bent steering", axle = "You bent the axle" if more.mine else "Bent axle", bumper = "Bumper hanging off", stop = "New tyres and fuel", swap = "New tyres"}[more.why], 2, 3.0)
+		"cracked": if _cool("cracked", 12.0): hud.tell("%s IS CRACKING" % str(more.name).to_upper(), "Your pressure did that. Get in there!", 2, 2.4)
 
 ## People by the track cheer when karts change places in front of them, and at the flag.
 func _crowd_sees() -> void:

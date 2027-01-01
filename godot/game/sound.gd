@@ -1,6 +1,6 @@
 class_name Sound
 extends Node
-## Engines, tyres, knocks, and the voice of race control.
+## Engines, tyres, knocks, and the clips of everybody who speaks. Who says what and when is in Talk.
 
 signal speaking(text: String, secs: float)
 const REV := [2400.0, 4200.0, 6800.0, 10200.0]      ## What the four recordings turn at
@@ -12,11 +12,10 @@ var _on: Array[AudioStreamPlayer] = []
 var _off: Array[AudioStreamPlayer] = []
 var _loops := {}
 var _others := {}
-var _lines := {}
-var _voice: AudioStreamPlayer
-var _queue: Array = []
-var _wait := 0.0
-var _last := {}
+var talk := Talk.new()
+var _voice: AudioStreamPlayer          ## The radio and the loudspeakers
+var _shout: AudioStreamPlayer3D        ## A rival, heard from where their kart is
+var _shouts: Racer
 var _shots: Array[AudioStreamPlayer] = []
 var _k := 0
 var _load := 0.0
@@ -34,7 +33,8 @@ func _ready() -> void:
 	for r: float in REV:
 		_on.append(_player(loop("engine_%d_on" % r))); _off.append(_player(loop("engine_%d_off" % r)) if r > 2400.0 else null)
 	for n: String in ["wind", "squeal", "rub", "grass", "kerb", "flap", "rim", "rain", "patter", "spray"]: _loops[n] = _player(loop(n))
-	_voice = _player(null); _script()
+	_voice = _player(null); talk.play = _play; talk.stop = _stop
+	_shout = AudioStreamPlayer3D.new(); _shout.unit_size = 5.0; _shout.max_db = 3.0; _shout.max_distance = 90.0; _shout.panning_strength = 1.5; _shout.attenuation_filter_cutoff_hz = 20500.0; add_child(_shout)
 	for i in 5: _shots.append(_player(null))
 
 func _player(s: AudioStream) -> AudioStreamPlayer:
@@ -42,10 +42,10 @@ func _player(s: AudioStream) -> AudioStreamPlayer:
 
 static func db(x: float) -> float: return linear_to_db(maxf(x, 0.0001))
 
-## Everything is still while the race is. Race control goes on in the middle of the word where it was.
+## Everything is still while the race is. Whoever spoke goes on in the middle of the word where they were.
 func hush(quiet: bool) -> void:
 	if quiet == _hushed: return
-	_hushed = quiet; _voice.volume_db = _talk(); _voice.stream_paused = quiet
+	_hushed = quiet; _voice.volume_db = _talk(); _shout.volume_db = _talk(); _voice.stream_paused = quiet; _shout.stream_paused = quiet
 	for p: AudioStreamPlayer in _on + _off + _loops.values(): if p: p.stop() if quiet else p.play()
 	for o: Array in _others.values(): for q in o:
 		if is_instance_valid(q):
@@ -67,9 +67,9 @@ func begin() -> void:
 
 func update(delta: float, inside: bool) -> void:
 	if _hushed: return
-	_speak(delta)
+	talk.step(delta); if _shouts and is_instance_valid(_shouts.view): _shout.position = _shouts.sim.pos
 	if race.me == null: return
-	_duck = move_toward(_duck, 0.42 if _voice.playing else 1.0, delta * 3.0)
+	_duck = move_toward(_duck, 0.42 if _voice.playing or _shout.playing else 1.0, delta * 3.0)
 	var s := race.me.sim; var v := s.speed(); _load = move_toward(_load, 0.0 if s.shifting > 0.0 else (s.throttle if s.rpm < s.most_revs() else 0.3), delta * (9.0 if not s.gears else 26.0)); _drift = lerpf(_drift, randf_range(-1.0, 1.0), minf(delta * 5.0, 1.0)); _rev = lerpf(_rev, s.revs(), 1.0 - exp(-delta * (16.0 if not s.gears else 38.0))); var rpm := _rev * DEEP * (1.0 + 0.012 * _drift)      # No engine holds one exact note
 	if s.engine > 0.4: rpm *= 1.0 - 0.06 * s.engine * maxf(0.0, sin(race.time * 31.0) * sin(race.time * 7.3))
 	var fast := clampf(v / 30.0, 0.0, 1.0); var loud := _duck * volume * (0.62 if inside else 0.52) * (0.62 + 0.45 * clampf(rpm / DEEP / KartSim.RPM_MAX, 0.0, 1.0))     # It gets louder as it revs, and everything else as it gets faster
@@ -142,31 +142,16 @@ func backfire(hard: float, near: float) -> void:
 	var i := randi_range(1, 3); if i == _pop_was: i = i % 3 + 1
 	_pop_was = i; shot("pop%d" % i if hard < 0.65 else "pop_big", (0.18 + 0.74 * hard) * near * _duck, randf_range(0.88, 1.14) * (1.12 - 0.20 * hard))
 
-## Every line is in voice/script.json, and its clip is voice/<id>.ogg. To change a voice, only replace the clips.
-func _script() -> void:
-	for l: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://voice/script.json")).lines:
-		if not ResourceLoader.exists("res://voice/%s.ogg" % l.id): continue
-		if not _lines.has(l.event): _lines[l.event] = []
-		_lines[l.event].append([l.id, l.text])
+func quiet() -> void: talk.quiet(); _stop()
 
-## Race control says something. Urgent lines push away what waits; the rest only comes when it is quiet.
-## `still`: asked again when its turn comes, because a line can wait behind another and be wrong by then.
-func say(key: String, urgent := false, still := Callable()) -> void:
-	if not _lines.has(key): return
-	var list: Array = _lines[key]; var i := randi() % list.size()
-	if list.size() > 1 and _last.get(key) == i: i = (i + 1) % list.size()
-	if urgent: _queue.clear()
-	elif _queue.size() >= 2: return
-	_last[key] = i; _queue.append([list[i], still])
+func _talk() -> float: return db(volume * 1.25) if voice_on else -80.0      # The settings can change while somebody speaks
 
-func quiet() -> void: _queue.clear(); _voice.stop(); _wait = 0.0; speaking.emit("", 0.0)
+## Puts on the clip of a line. To change a voice, only replace voice/<id>.ogg.
+func _play(line: Dictionary, from: Racer) -> void:
+	var clip: AudioStream = load("res://voice/%s.ogg" % line.id) if line.clip else null; var secs := clip.get_length() if clip else Talk.guess(line.text); talk.lasts(secs); _shouts = from
+	speaking.emit("%s: %s" % [from.name, line.text] if from else str(line.text), secs + 0.55)
+	if not clip or not voice_on: return
+	if from: _shout.position = from.sim.pos; _shout.stream = clip; _shout.volume_db = _talk(); _shout.play()
+	else: _voice.stream = clip; _voice.volume_db = _talk(); _voice.play()
 
-func _talk() -> float: return db(volume * 1.25) if voice_on else -80.0      # The settings can change while it waits
-
-func _speak(delta: float) -> void:
-	_wait -= delta
-	if _wait > 0.0 or _queue.is_empty(): return
-	var next: Array = _queue.pop_front(); var l: Array = next[0]
-	if next[1].is_valid() and not next[1].call(): return
-	var clip: AudioStream = load("res://voice/%s.ogg" % l[0]); _wait = clip.get_length() + 0.35; speaking.emit(l[1], clip.get_length() + 0.9)
-	if voice_on: _voice.stream = clip; _voice.volume_db = _talk(); _voice.play()
+func _stop() -> void: _voice.stop(); _shout.stop(); _shouts = null; speaking.emit("", 0.0)

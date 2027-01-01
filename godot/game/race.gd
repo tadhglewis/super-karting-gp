@@ -17,9 +17,9 @@ const RADIUS := 0.60
 const SOFT := [[0.22, 0.45], [0.18, 0.30], [0.34, 0.25], [0.10, 0.35]]   ## How much it bounces and rubs: tyres, plastic, concrete, fence
 const LIMP := 12.0       ## m/s, for a computer driver whose front end is broken
 const WAIT := 40.0        ## Seconds for the others to finish, after the first one did
-const NAMES := ["Dizzy Lindqvist", "Marge Overtaker", "Slick Ricky", "Nonna Turbo", "Bruno Brakes", "Two-Stroke Tina", "Wide Load Walt", "Apex Annie", "Colin Kerb", "Late Lena", "Gravel Gus", "Hairpin Hana",
-	"Full Send Fiona", "Lockup Larry", "Understeer Uma", "Barry Blowout", "Clutch Clive", "Drift Doris", "Pit Lane Pete", "Greta Grip", "Sideways Sid", "Vera Veloce", "Throttle Theo", "Box Box Bea",
-	"Kingpin Kai", "Slipstream Sue", "Monty Marbles", "Rosa Redline", "Oily Olaf", "Penny Podium", "Chicane Chad", "Tyre Wall Tess"]
+const NAMES := ["Dizzy Lindqvist", "Marge Overtaker", "Slick Ricky", "Nonna Turbo", "No-Brakes Bruno", "Two-Stroke Tina", "Wide Load Walt", "Professor Annie", "Colin Kerb", "Late Lena", "Gravel Gus", "Hana Okabe",
+	"Fiona Flint", "Larry Locke", "Uma Strand", "Barry Patch", "Clive Pemberton", "Drift Doris", "Pit Lane Pete", "Greta Holm", "Sideways Sid", "Vera Veloce", "Theo Swift", "Bea Bexley",
+	"Kai Kingsley", "Slipstream Sue", "Monty Marbles", "Rosa Delgado", "Oily Olaf", "Penny Farthing", "Chad Sterling", "Tyre Wall Tess"]
 
 var track: Track
 var world: World
@@ -838,7 +838,7 @@ func _think(r: Racer, delta: float) -> void:
 		if s.puncture[0] + s.puncture[1] > 0.0 or s.steering > 0.7: a.top = minf(a.top, LIMP)
 		var tired := maxf(s.wear[2], s.wear[3])
 		if not r.wants_pit: r.for_sky = false
-		elif r.for_sky and fposmod(pits.from - r.s, track.length) > pits.leaves + 40.0 and _sky_gain(r) < 6.0: r.wants_pit = false      # The weather turned again on the way: stay out
+		elif r.for_sky and fposmod(pits.from - r.s, track.length) > pits.leaves + 40.0 and _sky_gain(r) < 6.0: r.wants_pit = false; r.for_sky = false      # The weather turned again on the way: stay out
 		if r.wants_pit == false and laps - r.lap >= 1 and ((long and r.stops == 0 and (tired > 0.40 + 0.25 * a.nerve or s.fuel < 1.4 * litres() or r.lap >= laps - 1 or (racers.size() > pits.boxes.size() and r.lap >= 1 + int(fposmod(r.slot * 0.618, 1.0) * (laps - 1))))) or maxf(maxf(s.steering, s.bent_axle), maxf(s.engine, s.bumper * 0.75)) > 0.34 + 0.16 * r.calm or flat or s.cut.has(true)): r.wants_pit = true
 		if guide.on and long and r.stops == 0 and laps - r.lap >= 1 and tired > 0.25 and r.slot % 2 == 0: r.wants_pit = true      # A stop costs less while the others go slowly
 		if not r.wants_pit and not weather.dry() and laps - r.lap >= 1 and _sky_stop(r, a.nerve): r.wants_pit = true; r.for_sky = true
