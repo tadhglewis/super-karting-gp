@@ -23,12 +23,15 @@ const WHEN := {
 	"tyre_hot": [INFO, 5, 45], "tyre_warn": [NEWS, 4, 12], "tyre_burst": [SHOUT, 2, 0], "burst_home": [SHOUT, 2, 0], "tyres": [INFO, 10, 0], "fuel": [INFO, 10, 0], "rain_soon": [INFO, 10, 0], "rain": [NEWS, 5, 0], "rain_over": [INFO, 8, 0], "wets": [NEWS, 6, 0], "slicks": [NEWS, 6, 0],
 	"fastest": [NEWS, 5, 0], "fastest_gone": [INFO, 6, 60], "best": [INFO, 5, 0], "near_best": [INFO, 5, 0], "beat_ghost": [NEWS, 6, 0], "quali_top": [NEWS, 5, 0],
 	"grudge": [NEWS, 4, 20], "calm": [CHAT, 8, 40], "payback": [SHOUT, 1.5, 0], "even": [NEWS, 4, 0], "justice": [NEWS, 6, 0], "chat": [CHAT, 3, 25], "crowd": [CHAT, 3, 110],
-	"r_grid": [NEWS, 2, 0], "r_past": [INFO, 1.2, 12], "r_passed": [INFO, 1.2, 12], "r_angry": [NEWS, 1.5, 8], "r_coming": [NEWS, 1.2, 8], "r_even": [NEWS, 1.5, 0], "r_sorry": [NEWS, 1.2, 12], "r_won": [NEWS, 6, 0], "r_beaten": [NEWS, 6, 0],
+	"feud_ahead": [NEWS, 7, 30], "feud_behind": [NEWS, 7, 30], "feud_back": [NEWS, 2, 20], "feud_even": [INFO, 4, 30],
+	"r_grid": [NEWS, 2, 0], "r_past": [INFO, 1.2, 12], "r_passed": [INFO, 1.2, 12], "r_angry": [NEWS, 1.5, 8], "r_coming": [NEWS, 1.2, 8], "r_even": [NEWS, 1.5, 0], "r_sorry": [NEWS, 1.2, 12], "r_reply": [NEWS, 1.5, 8], "r_won": [NEWS, 6, 0], "r_beaten": [NEWS, 6, 0],
 }
 const AIR := 0.35          ## Seconds between two lines, at least
 const REST := 1.6          ## and before INFO,
 const HUSH := 9.0          ## and before CHAT
 const HEAR := 13.0         ## Metres. A rival further off than this isn't heard
+const ROW := 26.0          ## but two who shout at each other are heard from further
+const SEES := 70.0         ## and the engineer sees them from here
 const ANSWER := 0.15       ## Seconds until someone answers
 ## Who sounds like what. The same driver is always the same person, with a voice that fits how they drive and what they say in the campaign (PEOPLE in Season)
 const VOICES := {
@@ -97,14 +100,14 @@ func quiet() -> void:
 
 # --- saying something
 
-## The first of these events that has lines, and that wasn't said too short a time ago, waits for its turn. `still` is asked again when it comes. `from` is the rival who says it, and `then` what follows, if `then_still`, said by `by` when it is a rival.
-func say(keys: Variant, still := Callable(), from: Racer = null, then: Array = [], then_still := Callable(), by: Racer = null) -> bool:
+## The first of these events that has lines, and that wasn't said too short a time ago, waits for its turn. `still` is asked again when it comes. `from` is the rival who says it, and `then` what follows, if `then_still`, said by `by` when it is a rival. `to` is the other bot it is meant for, when it isn't me.
+func say(keys: Variant, still := Callable(), from: Racer = null, then: Array = [], then_still := Callable(), by: Racer = null, to: Racer = null) -> bool:
 	for key: String in keys if keys is Array else [keys]:
 		if not lines.has(key): continue
 		var w := _when(key)
 		if now - float(_at.get(key, -999.0)) < w[2]: continue
 		if _queue.any(func(q: Dictionary) -> bool: return q.key == key): return true
-		var it := {key = key, rank = w[0], until = now + w[1], still = still, from = from, then = then, then_still = then_still, by = by}
+		var it := {key = key, rank = w[0], until = now + w[1], still = still, from = from, then = then, then_still = then_still, by = by, to = to}
 		if w[0] == SHOUT: _queue = _queue.filter(func(q: Dictionary) -> bool: return q.rank > INFO)
 		var i := 0; while i < _queue.size() and _queue[i].rank >= w[0]: i += 1      # The more it matters the sooner, and else who came first
 		_queue.insert(i, it)
@@ -136,7 +139,7 @@ func step(delta: float) -> void:
 		var was := saying; saying = {}; _silent = now; var then: Array = was.then if was.then else ([was.line.then] if was.line.then else [])
 		for key: String in then:      # The answer comes at once, unless something urgent waits
 			var by: Racer = was.by if key.begins_with("r_") else null
-			if lines.has(key) and not _queue.any(func(q: Dictionary) -> bool: return q.rank == SHOUT): _queue.push_front({key = key, rank = maxi(was.rank, INFO), until = now + 1.5, still = was.then_still if was.then else Callable(), from = by, by = null, then = [], then_still = Callable(), answer = true}); break
+			if lines.has(key) and not _queue.any(func(q: Dictionary) -> bool: return q.rank == SHOUT): _queue.push_front({key = key, rank = maxi(was.rank, INFO), until = now + 1.5, still = was.then_still if was.then else Callable(), from = by, by = null, to = was.from if by and was.to else null, then = [], then_still = Callable(), answer = true}); break
 	if saying: return
 	_queue = _queue.filter(func(q: Dictionary) -> bool: return q.until >= now)
 	for q: Dictionary in _queue:
@@ -201,6 +204,7 @@ func heard(what: String, more: Dictionary) -> void:
 		"grudge": shout(r, "r_angry", ["grudge"])
 		"payback": say("payback", Callable(), null, words(r, "r_coming") if r and voice_of(r) else [], Callable(), r)
 		"even": shout(r, "r_even", ["even"])
+		"feud", "feud_back", "feud_even": _feud(what, r, race.racers.filter(func(o: Racer) -> bool: return o.name == more.with)[0])
 		"rival_pits":
 			if r and r.place == 1 and me.place <= 4: say(["leader_pits", "rival_pits"])
 			elif more.mine or more.why not in ["stop", "swap"]: say("rival_pits")
@@ -211,6 +215,22 @@ func _bumped(r: Racer) -> void:
 	if r and _count("by " + r.name) > 1: say(["bumped_again", "bumped"])
 	elif r and randf() < 0.5: shout(r, "r_sorry", ["bumped"])
 	else: say("bumped")
+
+## Two bots have fallen out: `r` was hit by `o`, and wants it back. They shout at each other, and the engineer tells me what it is good for.
+func _feud(what: String, r: Racer, o: Racer) -> void:
+	var me := race.me; if me == null or me.finished or me.pit != Racer.TRACK or race.timed(): return
+	var far := func(q: Racer) -> float: return q.sim.pos.distance_to(me.sim.pos)
+	var mad := func() -> bool: return race.me == me and not me.finished and race.temper.feud() == r and far.call(r) < SEES
+	if far.call(r) >= SEES: return
+	var loud: bool = far.call(r) < ROW
+	match what:
+		"feud":
+			if loud: say(words(r, "r_angry"), func() -> bool: return far.call(r) < ROW, r, words(o, "r_reply"), func() -> bool: return far.call(o) < ROW, o, o)
+			var l := race.track.length; say("feud_ahead" if fposmod(r.s - me.s, l) < l * 0.5 else "feud_behind", mad)
+		"feud_back":
+			if not loud or not say(words(r, "r_coming"), mad, r, ["feud_back"], mad, null, o): say("feud_back", mad)
+		"feud_even":
+			if not loud or not say(words(r, "r_even"), func() -> bool: return far.call(r) < ROW, r, ["feud_even"], Callable(), null, o): say("feud_even", func() -> bool: return far.call(r) < SEES)
 
 ## I hit something, at this many m/s. `kart` says that it was another kart.
 func crashed(hard: float, kart: bool) -> void:

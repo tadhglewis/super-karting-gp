@@ -3085,6 +3085,66 @@
    "energy": 3
   },
   {
+   "id": "feud_ahead_a",
+   "event": "feud_ahead",
+   "who": "engineer",
+   "when": "Two rivals in front of you have fallen out with each other",
+   "text": "Those two are fighting. Wait for your chance.",
+   "feeling": "low, pleased, rubbing his hands",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "feud_ahead_b",
+   "event": "feud_ahead",
+   "who": "engineer",
+   "when": "Two rivals in front of you have fallen out with each other",
+   "text": "They've fallen out up there. This could be good.",
+   "feeling": "amused, hopeful",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "feud_behind_a",
+   "event": "feud_behind",
+   "who": "engineer",
+   "when": "Two rivals behind you have fallen out with each other",
+   "text": "There's a fight behind you. Lovely. Keep going.",
+   "feeling": "amused, pleased with it",
+   "pace": "quick",
+   "energy": 3
+  },
+  {
+   "id": "feud_back_a",
+   "event": "feud_back",
+   "who": "engineer",
+   "when": "One of two rivals who fell out goes for the other, close to you",
+   "text": "Here it comes. Stay clear of those two!",
+   "feeling": "quick warning, enjoying it",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "feud_back_b",
+   "event": "feud_back",
+   "who": "commentator",
+   "when": "One of two rivals who fell out goes for the other, close to you",
+   "text": "Oh, that's payback! That's payback!",
+   "feeling": "thrilled, shouting",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "feud_even_a",
+   "event": "feud_even",
+   "who": "engineer",
+   "when": "One of two rivals who fell out had their revenge on the other",
+   "text": "Well, they've settled that. Back to work.",
+   "feeling": "dry, a bit sorry it is over",
+   "pace": "easy",
+   "energy": 2
+  },
+  {
    "id": "chat_a",
    "event": "chat",
    "who": "engineer",
@@ -3825,6 +3885,86 @@
    "when": "They ran into you, and did not mean to",
    "text": "My bad! My bad!",
    "feeling": "laughing, careless. Shouted over engines",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "r_reply_hothead_a",
+   "event": "r_reply_hothead",
+   "who": "hothead",
+   "when": "Another rival they ran into has just shouted at them. They shout back",
+   "text": "Come on, then! Come and get me!",
+   "feeling": "fierce, loving it. Shouted over engines",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "r_reply_granny_a",
+   "event": "r_reply_granny",
+   "who": "granny",
+   "when": "Another rival they ran into has just shouted at them. They shout back",
+   "text": "Don't be such a baby, dear!",
+   "feeling": "sweet, merciless. Shouted over engines",
+   "pace": "fast",
+   "energy": 4
+  },
+  {
+   "id": "r_reply_nonna_a",
+   "event": "r_reply_nonna",
+   "who": "nonna",
+   "when": "Another rival they ran into has just shouted at them. They shout back",
+   "text": "It was a kiss, not a hit!",
+   "feeling": "loud, warm, not sorry. Shouted over engines",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "r_reply_cool_a",
+   "event": "r_reply_cool",
+   "who": "cool",
+   "when": "Another rival they ran into has just shouted at them. They shout back",
+   "text": "Then leave me some room.",
+   "feeling": "calm, cold. Shouted over engines",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "r_reply_scatty_a",
+   "event": "r_reply_scatty",
+   "who": "scatty",
+   "when": "Another rival they ran into has just shouted at them. They shout back",
+   "text": "Was that me? I think that was me!",
+   "feeling": "flustered, honest. Shouted over engines",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "r_reply_grumbler_a",
+   "event": "r_reply_grumbler",
+   "who": "grumbler",
+   "when": "Another rival they ran into has just shouted at them. They shout back",
+   "text": "Stop moaning and drive!",
+   "feeling": "gruff, annoyed. Shouted over engines",
+   "pace": "quick",
+   "energy": 4
+  },
+  {
+   "id": "r_reply_jolly_a",
+   "event": "r_reply_jolly",
+   "who": "jolly",
+   "when": "Another rival they ran into has just shouted at them. They shout back",
+   "text": "That's how I say hello!",
+   "feeling": "laughing. Shouted over engines",
+   "pace": "fast",
+   "energy": 5
+  },
+  {
+   "id": "r_reply_show_off_a",
+   "event": "r_reply_show_off",
+   "who": "show_off",
+   "when": "Another rival they ran into has just shouted at them. They shout back",
+   "text": "Aww, did that hurt?",
+   "feeling": "mocking, cocky. Shouted over engines",
    "pace": "fast",
    "energy": 5
   },

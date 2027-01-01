@@ -149,7 +149,7 @@ func _talk() -> float: return db(volume * 1.25) if voice_on else -80.0      # Th
 ## Puts on the clip of a line. To change a voice, only replace voice/<id>.ogg.
 func _play(line: Dictionary, from: Racer) -> void:
 	var clip: AudioStream = load("res://voice/%s.ogg" % line.id) if line.clip else null; var secs := clip.get_length() if clip else Talk.guess(line.text); talk.lasts(secs); _shouts = from
-	speaking.emit("%s: %s" % [from.name, line.text] if from else str(line.text), secs + 0.55)
+	var to: Racer = talk.saying.get("to"); speaking.emit("%s: %s" % [from.name + (" to " + to.name if to else ""), line.text] if from else str(line.text), secs + 0.55)
 	if not clip or not voice_on: return
 	if from: _shout.position = from.sim.pos; _shout.stream = clip; _shout.volume_db = _talk(); _shout.play()
 	else: _voice.stream = clip; _voice.volume_db = _talk(); _voice.play()
