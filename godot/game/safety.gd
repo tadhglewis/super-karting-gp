@@ -48,7 +48,7 @@ func ready() -> void:
 	if car or not race.safety or race.timed() or race.laps < 4 or race.racers.size() < 3: return
 	car = Racer.new(); car.name = "Safety kart"; car.who = Racer.COMPUTER; car.slot = 90; car.pit = Racer.TRACK
 	car.sim = KartSim.new(); car.sim.track = race.track; car.sim.weather = race.weather; car.sim.bursts = false
-	car.ai = AiDriver.new(car.sim, PACE); car.view = KartView.new(); race.add_child(car.view); car.view.setup(2, 0, 0)
+	car.ai = AiDriver.new(car.sim, PACE); car.ai.even = true; car.view = KartView.new(); race.add_child(car.view); car.view.setup(2, 0, 0)
 	var v := car.view; var amber := Color(0.98, 0.50, 0.01); var ink := Color(0.02, 0.02, 0.022)
 	v.paint.set_shader_parameter("one", amber); v.paint.set_shader_parameter("two", ink); v.paint.set_shader_parameter("three", ink); v.suit.set_shader_parameter("one", amber); v.suit.set_shader_parameter("two", ink); v.shell.set_shader_parameter("one", Color(0.92, 0.92, 0.90)); v.shell.set_shader_parameter("two", amber)
 	_board(v); v.visible = false
@@ -202,6 +202,7 @@ func _round() -> void:
 		var d := _on(car.s - 2.5, r.s) - 2.5      # Counts from just behind it
 		if d < 2.5 and absf(r.lat - car.lat) > 1.0 and absf(r.lat - car.lat) < 3.0: a.want_offset = a.offset
 		if d < near and r.sim.speed() < maxf(v - 1.0, 4.0) and absf(r.lat - t.at(t.line, r.s)) < 1.7: near = d; best = r
+	a.swerve = best != null      # Round somebody it goes quicker than round a corner, or its tail brushes them
 	if best == null: return
 	var l := t.at(t.half_l, best.s) - 0.75 - best.lat; var r := best.lat + t.at(t.half_r, best.s) - 0.75
 	a.want_offset = best.lat + (1.7 if l > r else -1.7) - t.at(t.line, best.s); a.top = minf(a.top, 9.0 if maxf(l, r) > 1.5 else 4.0)
