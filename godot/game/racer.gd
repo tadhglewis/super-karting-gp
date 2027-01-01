@@ -109,9 +109,9 @@ var cover_for := 0.0
 var passes := 0          ## Karts I went past
 var slip_time := 0.0
 
-## The step it is at in the box, and the seconds into it. After the last one: their number.
-func step_now() -> Vector2:
-	var t := clock
+## The step it is at in the box, and the seconds into it. After the last one: their number. `ahead`: so much after the last step of the race.
+func step_now(ahead := 0.0) -> Vector2:
+	var t := clock + ahead
 	for i in steps.size():
 		if t < steps[i].long: return Vector2(i, t)
 		t -= steps[i].long

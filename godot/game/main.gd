@@ -807,8 +807,9 @@ func _heard(what: String, more: Dictionary) -> void:
 		"limits_last": hud.tell("TRACK LIMITS", "Last warning. The next one is 5 seconds", 1); sound.say("limits_last")
 		"penalty": hud.tell("+%d SECONDS" % n, {limits = "Track limits", early = "Too early at the start", lane = "Out of your lane at the start", cut = "You took a shortcut", contact = "You pushed someone off", safety = "You hit the safety kart", fairing = "Front bumper hanging off", orange = "You ignored the black and orange flag"}[more.why], 1, 4.5); sound.say("pen_" + ("contact" if more.why == "safety" else str(more.why)), true)
 		"pit_in": hud.tell("PIT LANE", "It steers itself. " + Hud.plan_words(race.me), 0, 4.5); sound.say("pit_in")
-		"pit_box": if "tyres" in race.me.jobs: sound.say("service")
-		"pit_step": if more.what in ["repair", "fuel"]: sound.shot("click", 0.7, 0.8)
+		"pit_step":
+			if more.what in ["repair", "fuel"]: sound.shot("click", 0.7, 0.8)
+			elif more.what == "up" and "tyres" in race.me.jobs: sound.say("service", false, func() -> bool: return race.me and race.me.pit == Racer.SERVICE and race.me.steps.any(func(q: Dictionary) -> bool: return q.get("hit", -1) == 0))      # Not before the lift is up: there is nothing to hit until then
 		"pit_go":
 			var me := race.me; sound.say("pit_go"); if me.jobs.is_empty(): return
 			var all := me.fresh.size(); var hits := me.hits(); hud.tell("%.1f SECONDS" % me.service, "All done" if all == 0 else (("%d of %d in the green" % [hits, all] if all > 1 else ("Right in the green" if hits else "You missed the green")) + (", %.1f s saved" % me.saved if hits else "")), 2 if hits == all else 0, 4.0)
