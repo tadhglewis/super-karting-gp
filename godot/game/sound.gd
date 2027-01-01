@@ -131,8 +131,10 @@ func _follow(delta: float) -> void:
 
 func _level(n: String, loud: float, pitch: float) -> void: _loops[n].volume_db = lerpf(_loops[n].volume_db, db(loud * volume), 0.35); _loops[n].pitch_scale = pitch
 
+var _kept := {}      ## Once read, a sound stays: reading it again and handing it to the browser takes time right when something happens
 func shot(n: String, loud := 1.0, pitch := 1.0) -> void:
-	var p := _shots[_k % _shots.size()]; _k += 1; p.stream = load("res://sound/%s.wav" % n); p.volume_db = db(loud * volume); p.pitch_scale = pitch; p.play()
+	if not _kept.has(n): _kept[n] = load("res://sound/%s.wav" % n)
+	var p := _shots[_k % _shots.size()]; _k += 1; p.stream = _kept[n]; p.volume_db = db(loud * volume); p.pitch_scale = pitch; p.play()
 
 ## A pop in the pipe. Small ones are dry and high, big ones have a thump below.
 var _pop_was := 0
