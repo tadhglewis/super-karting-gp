@@ -48,8 +48,8 @@ func puff(pos: Vector3, vel: Vector3, size: float, grow: float, life: float, c: 
 func sparks(pos: Vector3, hard: float, vel := Vector3.ZERO) -> void:
 	# Bumpers are plastic: most knocks only rub off some dust. Steel meets steel or concrete when it is hard, and that throws thin glowing streaks along the way it was going
 	var going := vel * 0.55
-	for i in clampi(int((hard - 3.5) * 6.0), 0, 32):
-		puff(pos + Vector3(randfn(0, 0.05), randf_range(0.03, 0.12), randfn(0, 0.05)), going + Vector3(randfn(0, 2.3), absf(randfn(0.9, 1.5)), randfn(0, 2.3)), randf_range(0.0022, 0.0045), 0.0, randf_range(0.2, 0.75), Color(1, 1, 1, 1)); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
+	for i in clampi(int((hard - 2.5) * 7.0), 0, 40):
+		puff(pos + Vector3(randfn(0, 0.05), randf_range(0.03, 0.12), randfn(0, 0.05)), vel * randf_range(0.6, 1.0) + Vector3(randfn(0, 3.2), absf(randfn(1.2, 1.5)), randfn(0, 3.2)), randf_range(0.003, 0.0065), 0.0, randf_range(0.2, 0.75), Color(1, 1, 1, 1)); _p[(_pk - 1 + PUFFS) % PUFFS].hot = true
 	for i in clampi(int(hard * 0.8), 1, 5): puff(pos + Vector3(randfn(0, 0.12), 0.12, randfn(0, 0.12)), going * 0.7 + Vector3(randfn(0, 0.5), 0.4, randfn(0, 0.5)), 0.10, 0.9, randf_range(0.35, 0.8), Color(0.62, 0.60, 0.58, 0.20))
 
 ## Glowing crumbs of soot out of the exhaust.

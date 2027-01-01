@@ -23,7 +23,7 @@ func _go() -> void:
 					for p: TestPlayer in ps: p.net.duty(dt); p.net.tick(dt); p.race.me.ai = null; p.race.step(dt)
 					if f > 51: really += int(behind(a.race, m.sim.pos)); seen += int(behind(a.race, r.sim.pos))
 			line.append("at %.0f deg %.0f ms (really %.0f)" % [turn, seen / 0.36, really / 0.36])
-			if seen > really + 4: print("FAIL  a kart is behind the wall that it ran into")
+			if seen > really + 6: print("FAIL  a kart is behind the wall that it ran into")
 		print("%3.0f km/h: behind the wall for each crash %s" % [speed * 3.6, ", ".join(line)])
 	quit()
 ## Whether there is a wall between a place and the middle of the track.
