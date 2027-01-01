@@ -91,6 +91,7 @@ func steer_to(goal: Vector3, _delta: float) -> void:
 	# What the front wheels need for that bend, plus catching a slide
 	var v := sim.speed(); var yaw := sim.spin.y; var want_yaw := bend * v
 	var a := atan(bend * (KartSim.A + KartSim.B)) * (1.0 + v * v * 0.0011) + (want_yaw - yaw) * 0.045
+	if z < 0.0 and v < 6.0: sim.steer = -signf(x) if x != 0.0 else 1.0; return      # Facing the wrong way after a spin: right round, and not up the hill it came down
 	var slide := atan2(sim.vel.dot(sim.basis.x), maxf(sim.vel.dot(-sim.basis.z), 2.0)); a -= slide * 0.55 if absf(slide) > 0.10 else 0.0
 	sim.steer = clampf(a / 0.40, -1.0, 1.0)
 
@@ -99,7 +100,7 @@ func speed_to(want: float, delta: float) -> void:
 	_i = clampf(_i + e * delta * 0.3, -0.2, 0.4)
 	var rear := maxf(sim.slip[2], sim.slip[3])
 	sim.throttle = clampf(0.35 + e * 0.7 + _i, 0.0, 1.0) if e > -0.6 else 0.0
-	if v < 9.0 and e > 4.0: sim.throttle = 1.0      # Off the line everything goes down
+	if v < 9.0 and e > 4.0 and (rear < 2.5 or not sim.gears or sim.forward().dot(track.heads[sim.at]) < 0.0): sim.throttle = 1.0      # Off the line everything goes down. With gears the wheels may only spin to turn it round: on a hill they would spin on the spot, and it would stand there
 	elif rear > 1.25 and v < 20.0: sim.throttle *= clampf(1.9 - rear * 0.7, 0.25, 1.0)
 	sim.brake = clampf(-(e + 0.5) * 0.42, 0.0, 0.85) if e < -0.5 else 0.0
 	if rear > 1.1 and sim.brake > 0.0: sim.brake *= clampf(2.0 - rear * 0.9, 0.2, 1.0)
