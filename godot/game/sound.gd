@@ -34,7 +34,7 @@ func _ready() -> void:
 		_on.append(_player(loop("engine_%d_on" % r))); _off.append(_player(loop("engine_%d_off" % r)) if r > 2400.0 else null)
 	for n: String in ["wind", "squeal", "rub", "grass", "kerb", "flap", "rim", "rain", "patter", "spray"]: _loops[n] = _player(loop(n))
 	_voice = _player(null); talk.play = _play; talk.stop = _stop
-	_shout = AudioStreamPlayer3D.new(); _shout.unit_size = 5.0; _shout.max_db = 3.0; _shout.max_distance = 90.0; _shout.attenuation_filter_cutoff_hz = 20500.0; add_child(_shout)
+	_shout = AudioStreamPlayer3D.new(); _shout.unit_size = 5.0; _shout.max_db = 3.0; _shout.max_distance = 90.0; _shout.panning_strength = 1.5; _shout.attenuation_filter_cutoff_hz = 20500.0; add_child(_shout)
 	for i in 5: _shots.append(_player(null))
 
 func _player(s: AudioStream) -> AudioStreamPlayer:

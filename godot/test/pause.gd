@@ -25,5 +25,10 @@ func _go() -> void:
 	check(not v.playing and main.hud.said_for <= 0.0, "a race started again hears nothing of the old one"); told.clear(); until = Time.get_ticks_msec() + 6000
 	while not v.playing and Time.get_ticks_msec() < until: await process_frame
 	check(v.playing and not v.stream_paused, "and has a voice of its own")
+	var rival: Racer = main.race.racers.filter(func(r: Racer) -> bool: return r != main.race.me)[0]; until = Time.get_ticks_msec() + 30000
+	while rival.sim.speed() < 5.0 and Time.get_ticks_msec() < until: await process_frame
+	s.quiet(); s._play(s.talk.lines.r_past_cool[0], rival); var far := 0.0; var from := rival.sim.pos
+	for i in 40: await process_frame; far = maxf(far, s._shout.position.distance_to(rival.sim.pos))
+	check(s._shout.playing and rival.sim.pos.distance_to(from) > 1.0 and far < 1.5, "a rival's voice moves along with their kart: it went %.1f m, and the voice was %.1f m off at most" % [rival.sim.pos.distance_to(from), far])
 	for f in DirAccess.get_files_at(Saves.folder): DirAccess.remove_absolute(Saves.folder + f)
 	DirAccess.remove_absolute(Saves.folder); print("all fine" if bad == 0 else "FAIL  %d wrong" % bad); quit(int(bad > 0))
