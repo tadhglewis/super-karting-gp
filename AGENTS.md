@@ -18,6 +18,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | The engine where something else holds your speed: `_limits()` in `kart_sim.gd`, `top` in `driver.gd`, the pit lane in `race.gd` | `$G --headless -s test/held.gd`. Nothing may stay on one note |
 | The safety kart: `safety.gd` | `$G --headless -s test/safetyhit.gd`, and `test/net/rooms.gd -- safety` |
 | How the kart drives: `kart_sim.gd` | `$G --headless --fixed-fps 60 -s test/gears.gd`, and `test/laps.gd` |
+| What the steering help does with your gas in a corner: `_feed` in `controls.gd` | `$G --headless -s test/turn.gd` |
 | The driver's hands on the wheel and the gear lever: `_arm()`, `_feel()` and what follows in `kart_view.gd` | `$G --headless --fixed-fps 60 -s test/hold.gd`, and `test/grip.gd` for the lever. Pictures, also of a real lap: `test/hold.gd`'s top says how |
 | Gears, and the hand on the lever, where something else holds your speed: `_gears()` in `kart_view.gd`, `settle()` in `kart_sim.gd`, `_roll()` in `race.gd` | `$G --headless -s test/holdshift.gd`. Every gear has its pull |
 | Pit stops: `pit_lane.gd`, `pit_boxes.gd` | `$G --headless -s test/pits.gd`. Pictures of a real stop: `test/realstop.gd`. One new tyre, with the real key or finger: `test/stop.gd` |

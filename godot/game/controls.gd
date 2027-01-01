@@ -204,8 +204,9 @@ func read(delta: float, s: KartSim) -> void:
 	_still = _still + delta if b > 0.3 and g < 0.1 and (v < 0.5 or s.backing) and not s.held else 0.0; s.backing = _still > 0.45
 	s.steer = steer; s.throttle = gas if out_b < 0.05 or help == 0 else 0.0; s.brake = out_b
 	_drive = lerpf(_drive, lerpf(1.0, 0.45, clampf((_loose - 1.05) / 0.6, 0.0, 1.0)), 1.0 - exp(-delta * 9.0)); if help > 0: s.throttle *= _drive
-	# With 48 hp, full gas in the middle of a corner only pushes it wide. The help feeds it in as you straighten up
-	if help > 0 and s.gears and v > 7.0 and not is_nan(s.goal): _feed = lerpf(_feed, lerpf(1.0, 0.30, clampf((absf(s.goal) * v / maxf(s.bite, 4.0) - 0.50) / 0.40, 0.0, 1.0)), 1.0 - exp(-delta * 10.0)); s.throttle *= _feed
+	# With 48 hp, full gas in the middle of a corner only pushes it wide. The help feeds it in as you straighten up. The low gears pull hardest, so they get the least:
+	# in every gear it leaves about as much pull as the kart without gears has, and the kart keeps gaining speed (test/turn.gd)
+	if help > 0 and s.gears and v > 7.0 and not is_nan(s.goal): _feed = lerpf(_feed, lerpf(1.0, minf(6.5 / s.ratio(), 1.0), clampf((absf(s.goal) * v / maxf(s.bite, 4.0) - 0.50) / 0.40, 0.0, 1.0)), 1.0 - exp(-delta * 10.0)); s.throttle *= _feed
 
 ## 0 to 1: how much too fast you come up to a corner, if you brake as late as a good driver would.
 func _too_fast(s: KartSim) -> float:

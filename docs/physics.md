@@ -16,7 +16,7 @@ Pick it with "Kart" on YOUR KART. Everyone in the race then drives it. The numbe
 
 `test/gears.gd` measures 0 to 100 km/h in 4.0 s (6.3 s without gears) and 1.35 g of braking (0.92 g). A computer driver laps Mooresville 3.7 to 4.9 seconds quicker and reaches 124 km/h there. [Kart Class](https://kartclass.com/blogs/technical-guides/different-types-of-shifter-karts) gives just over 3 s to 60 mph and 90 to 95 mph on long straights, so ours is a little slower off the line.
 
-Changed for fun: the gears change by themselves unless you ask for them (E and Q, the shoulder buttons, or two buttons on the screen). A gear that would burst the engine waits until the kart is slow enough. The engine never stalls, and first is in when you stand still. The front wheels never lock. A kart that tips up on two wheels loses grip and comes down again. The steering help feeds in the gas on the way out of a corner.
+Changed for fun: the gears change by themselves unless you ask for them (E and Q, the shoulder buttons, or two buttons on the screen). A gear that would burst the engine waits until the kart is slow enough. The engine never stalls, and first is in when you stand still. The front wheels never lock. A kart that tips up on two wheels loses grip and comes down again. The steering help holds back some gas in a tight corner, most in first gear and none from fourth up, and feeds it in on the way out. The kart still gains speed while you turn, about as fast as the one without gears (`test/turn.gd`).
 
 ## Where the numbers come from
 - Weight distribution, track widths, frame twist: [IDETC2019-98112, Oxford Brookes](https://radar.brookes.ac.uk)
