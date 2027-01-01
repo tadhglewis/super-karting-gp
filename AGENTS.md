@@ -15,6 +15,7 @@ A Godot 4.8 kart racing game that is exported for browsers. The code is in `godo
 | How good each bot is, and how a race unfolds: `craft.gd`, `_script()` and `_think()` in `race.gd` | `$G --headless -s test/craft.gd`, and `test/field.gd -- 5 2 3 0`, which says how far apart they are, whether you can win, and how often they hit each other. Compare it with main |
 | The safety kart: `safety.gd` | `$G --headless -s test/safetyhit.gd`, and `test/net/rooms.gd -- safety` |
 | How the kart drives: `kart_sim.gd` | `$G --headless --fixed-fps 60 -s test/gears.gd`, and `test/laps.gd` |
+| The driver's hands on the wheel and the gear lever: `_arm()`, `_feel()` and what follows in `kart_view.gd` | `$G --headless --fixed-fps 60 -s test/hold.gd`, and `test/grip.gd` for the lever. Pictures, also of a real lap: `test/hold.gd`'s top says how |
 | Pit stops: `pit_lane.gd`, `pit_boxes.gd` | `$G --headless -s test/pits.gd`. Pictures of a real stop: `test/realstop.gd`. One new tyre, with the real key or finger: `test/stop.gd` |
 | What the pits do to a kart, the green to hit, tyre wear and fuel: `_plan()`, `tap()` and `rate()` in `race.gd` | `$G --headless -s test/wear.gd` |
 | Hot tyres, what the ground does to them, and a tyre that got a knock: `_tyres()` and `_strain()` in `kart_sim.gd` | `$G --headless -s test/heat.gd`, and `test/burst.gd`. Then `test/field.gd` says how often the computer drivers have a hot tyre |
