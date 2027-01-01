@@ -33,6 +33,7 @@ var suit: ShaderMaterial
 var shell: ShaderMaterial
 var tyre_paint: Array[ShaderMaterial] = []
 var wheels: Array[Node3D] = []
+var rags: Array[MeshInstance3D] = []      ## On each wheel, what is left when its tyre has burst
 var spots := [Vector3(-0.5, 0.127, -0.593), Vector3(0.5, 0.127, -0.593), Vector3(-0.5925, 0.1395, 0.447), Vector3(0.5925, 0.1395, 0.447)]
 var turned := 0.0
 var axle_turned := 0.0
@@ -82,6 +83,7 @@ func setup(livery: int, style: int, number: int) -> void:
 	var f: MeshInstance3D = kart.get_node("wheel_front"); var r: MeshInstance3D = kart.get_node("wheel_rear"); f.mesh = _hubbed("wheel_front", f.mesh); r.mesh = _hubbed("wheel_rear", r.mesh)
 	for i in 4:
 		var w: MeshInstance3D = (f if i < 2 else r).duplicate(); var m := rubber(i < 2); w.material_override = m; tyre_paint.append(m); kart.add_child(w); w.position = spots[i]; wheels.append(w)
+	for i in 4: var g := MeshInstance3D.new(); g.material_override = tyre_paint[i]; g.visible = false; g.extra_cull_margin = 0.06; g.mesh = Rags.tyre(i < 2, false, i % 2 == 0); wheels[i].add_child(g); rags.append(g)
 	_whole = [f.mesh, r.mesh]; f.free(); r.free()
 	for q: String in PIECES: var n: MeshInstance3D = kart.get_node(q); _made[q] = n.mesh; n.free()
 	_made.piece_nose = (kart.get_node("fairing") as MeshInstance3D).mesh
@@ -349,8 +351,8 @@ func update(s: KartSim, delta: float, distance := 0.0) -> void:
 		if front and s.steering > 0.2 and side == s.steering_side: b = b * Basis(Vector3.UP, s.steering * 0.25) * Basis(Vector3.BACK, s.steering * 0.18 * side)
 		if not front and s.bent_axle > 0.05: b = b * Basis(Vector3.BACK, 0.05 * s.bent_axle * sin(axle_turned))
 		wheels[i].transform = Transform3D(b * Basis(Vector3.RIGHT, -(turned if front else axle_turned)) * (Basis(Vector3.UP, PI) if side < 0.0 else Basis()), p)
-		var gone := s.puncture[i] > 0.5; if gone != wheels[i].get_meta("gone", false): wheels[i].set_meta("gone", gone); tyre_paint[i].set_shader_parameter("burst", s.puncture[i])
-		if detail == WHOLE:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
+		var gone := s.puncture[i] > 0.5; if gone != wheels[i].get_meta("gone", false): wheels[i].set_meta("gone", gone); tyre_paint[i].set_shader_parameter("burst", s.puncture[i]); rags[i].mesh = Rags.tyre(front, s.wets, side < 0.0); rags[i].visible = gone
+		if detail == WHOLE or gone:     # The tyre is flat where it stands, and its foot stays behind when the kart goes sideways
 			var down: Vector3 = wheels[i].basis.inverse() * Vector3.DOWN; var m := tyre_paint[i]; m.set_shader_parameter("down", Vector2(down.y, down.z)); m.set_shader_parameter("squash", s.squash[i]); m.set_shader_parameter("push", clampf(s.g_force.x * s.load[i] / SIDEWALL, -0.02, 0.02) * -side * -1.0)
 	if detail == WHOLE: kart.get_node("axle").basis = Basis(Vector3.RIGHT, -axle_turned)
 	if detail == LIGHT and _turn & 1: _damage(s); _late += delta; _turn += 1; return
@@ -431,6 +433,11 @@ func _hop(i: int, s: KartSim, v: float, free: float, delta: float) -> void:
 func piece(i: int) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = _made[(PIECES + ["piece_nose"])[i]]; var m: ShaderMaterial = paint.duplicate(); m.set_shader_parameter("loose_turn", PackedVector4Array([Vector4(), Vector4(), Vector4(), Vector4(), Vector4()])); m.set_shader_parameter("loose_move", PackedVector4Array([Vector4(), Vector4(), Vector4(), Vector4(), Vector4()])); n.material_override = m
 	var b := Basis.from_euler(_swing[i]); var o := _held_at(i); n.transform = global_transform * Transform3D(Basis(), kart.position) * Transform3D(b, o - b * o) * Transform3D(Basis(), Vector3(0, 0.1, -0.8) if i == 3 else Vector3.ZERO); return n
+
+## The strip of tread that a burst tyre throws off, where it leaves the wheel.
+func tread(i: int, wet: bool) -> MeshInstance3D:
+	var n := MeshInstance3D.new(); n.mesh = Rags.strip(i < 2, wet); var m: ShaderMaterial = tyre_paint[i].duplicate(); m.set_shader_parameter("burst", 1.0); m.set_shader_parameter("spin", 0.0); m.set_shader_parameter("down", Vector2.ZERO); n.material_override = m
+	n.transform = global_transform * Transform3D(Basis(Vector3.RIGHT, 0.5), wheels[i].position + Vector3(0, 0.10, 0.05)); return n
 
 func _damage(s: KartSim) -> void:
 	var dents := 0.0

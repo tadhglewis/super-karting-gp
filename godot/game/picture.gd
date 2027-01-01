@@ -111,6 +111,7 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 	if guide: guide.visible = true; guide.update(race.guide.car.sim, 0.016); race.guide.lamps(0.1, true)
 	if own: race.racers[2].view.visible = false; _hold(race)
 	for r in kinds: r.view.visible = true; r.view.update(r.sim, 0.016)
+	Rags.all()
 	if own: kinds[1].sim.puncture[2] = 1.0; kinds[1].sim.wear[3] = 0.9; kinds[1].sim.bumper = 0.6; world.start_lights(5)
 	for f in race.world.panels: f.mat.set_shader_parameter("flag", 3)
 	world.air.warm(true)
@@ -122,7 +123,7 @@ func warm(cam: Camera3D, race: Race, effects: Effects, step: Callable) -> void:
 		var at := k.sim.pos
 		if guide: guide.transform = Transform3D(k.sim.basis, t.place(s + 7.0, -1.2))
 		effects.puff(at, Vector3.UP, 0.4, 1.0, 1.0, Color(0.8, 0.8, 0.8, 0.4)); effects.sparks(at, 8.0); effects.shards(at, 8.0, kinds)
-		if i == 2: effects._burst(at, k.sim, 1)
+		if i == 2: effects._burst(at, k.sim, 1); effects.wreck.tread(k, 1, p)
 		effects.update(0.016, kinds, p); effects.dots.visible = true; layers = i == 3; await step.call(float(i) / spots)
 	layers = false; cam.global_transform = was; world.air.warm(false); resize()
 	if not own: return

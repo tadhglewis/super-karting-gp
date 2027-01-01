@@ -1,5 +1,5 @@
 extends SceneTree
-## Pictures of tyre marks, smoke and worn tyres: ~/shot.sh --fixed-fps 60 -s test/tyres.gd -- <folder> <slide|lock|wear|lap>
+## Pictures of tyre marks, smoke and worn tyres: ~/shot.sh --fixed-fps 60 -s test/tyres.gd -- <folder> <slide|lock|wear|lap|burst> [which wheel burst, 0 to 3] [wet]
 class Hand extends AiDriver:
 	var n := 0
 	var kind := "slide"
@@ -28,7 +28,7 @@ func _go() -> void:
 			var m := rear.duplicate(); m.owner = null; var mat := KartView.rubber(false); m.material_override = mat; root.add_child(m); mat.set_shader_parameter("worn", w); mat.set_shader_parameter("hot", 0.5); mat.set_shader_parameter("blister", smoothstep(0.55, 0.9, w) * 0.75); mat.set_shader_parameter("dirt", 0.0)
 			m.global_position = base + b * Vector3((i - 1.5) * 0.40, 0.142, 0); m.global_basis = b * Basis(Vector3.UP, 0.75); i += 1
 		cam.current = true; cam.fov = 27; cam.global_position = base + b * Vector3(0, 0.42, 1.9); cam.look_at(base + Vector3(0, 0.12, 0)); await shot("wear"); quit(); return
-	main.opt.cars = 7 if a[1] != "burst" else 1; main.opt.laps = 3; main.opt.camera = 1; main._solo(); await wait(1.0); var me: Racer = main.race.me; main.race._make_ai(me); me.ai.hold = true; me.ai.hold_lat = 1.3 if me.slot % 2 == 0 else -1.3; me.ai.hold_speed = 12.5
+	main.opt.cars = 7 if a[1] != "burst" else 1; main.opt.laps = 3; main.opt.camera = 1; main.opt.sky = 2 if a.size() > 3 and a[3] == "wet" else 0; main._solo(); await wait(1.0); var me: Racer = main.race.me; main.race._make_ai(me); me.ai.hold = true; me.ai.hold_lat = 1.3 if me.slot % 2 == 0 else -1.3; me.ai.hold_speed = 12.5
 	while main.race.phase != Race.GREEN: await process_frame
 	if a[1] == "burst":     # a[2] is the wheel
 		await wait(9.0); var k := me.sim; var w := int(a[2]) if a.size() > 2 else 1; var eye := func(d: float) -> void: var c: Camera3D = main.cam; var o := k.basis.x * (1.0 if w % 2 == 1 else -1.0); c.global_position = k.pos + o * d - k.basis.z * d * (0.9 if w < 2 else -0.9) + Vector3(0, 0.35, 0); c.look_at(k.pos - k.basis.z * (0.5 if w < 2 else -0.5) + o * 0.5); c.fov = 38

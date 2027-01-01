@@ -1,6 +1,6 @@
 class_name Wreck
 extends Node3D
-## Bodywork that has come off a kart. It flies, tumbles, slides along the road and stays where it comes to rest, until marshals clear it when nobody is near. Only to look at: karts knock it aside.
+## Bodywork that has come off a kart, and tread off a tyre that burst. It flies, tumbles, slides along the road and stays where it comes to rest, until marshals clear it when nobody is near. Only to look at: karts knock it aside.
 
 signal off(where: Vector3, part: int, r: Racer)     ## Left pod, right pod, rear bumper, front bumper
 
@@ -39,6 +39,14 @@ func _shed(r: Racer, i: int, eye: Vector3) -> void:
 	var mid: Vector3 = n.transform * box.get_center(); _all.append({n = n, box = box, mid = mid, turn = n.transform.basis.orthonormalized(), vel = vel, spin = spin, half = box.size * 0.5, t = 0.0, still = 0.0, hit = 0.6, from = r})
 	if _all.size() > MOST: _all.pop_front().n.queue_free()
 
+## The wheel throws the strip up and out, turning fast.
+func tread(r: Racer, i: int, eye: Vector3) -> void:
+	if r.sim.pos.distance_squared_to(eye) > 14400.0 or not r.view.visible: return
+	var n := r.view.tread(i, r.sim.wets); add_child(n); n.visibility_range_end = 70.0; var box := n.mesh.get_aabb(); var s := r.sim; var x := s.basis.x; var side := -1.0 if i % 2 == 0 else 1.0; var fast := clampf(s.speed() / 20.0, 0.0, 1.3)
+	var vel := s.vel * randf_range(0.72, 0.88) + x * side * randf_range(2.6, 4.2) * (0.4 + 0.6 * fast) + Vector3.UP * randf_range(2.4, 4.2) * (0.3 + 0.7 * fast); var spin := x * -randf_range(7.0, 14.0) * fast + s.basis.z * randfn(0, 4.0) * fast + s.basis.y * randfn(0, 4.0) * fast
+	_all.append({n = n, box = box, mid = n.transform * box.get_center(), turn = n.transform.basis.orthonormalized(), vel = vel, spin = spin, half = box.size * 0.5, t = 0.0, still = 0.0, hit = 0.6, from = r})
+	if _all.size() > MOST: _all.pop_front().n.queue_free()
+
 ## It does not go through the kart it came off, but along its side or under its nose.
 func _clear(q: Dictionary) -> void:
 	var s: KartSim = q.from.sim; var at: Vector3 = (q.mid - s.pos) * s.basis; var out := 0.72 + (q.half as Vector3).z
@@ -70,5 +78,5 @@ func _fly(q: Dictionary, h: float) -> void:
 			if slip > 0.01: var way := flat / slip; f -= way * minf(drag * j, slip / (1.0 + way.dot((turn.call(way) as Vector3).cross(arm))))
 			v += f; w += turn.call(f)
 		mid.y += deepest * 0.6
-	q.still = q.still + h if touch > 1 and v.length() < 0.25 and w.length() < 0.5 else 0.0
+	q.still = q.still + h if touch > 1 and v.length() < 0.25 and w.length() < (0.5 if half.length() > 0.16 else 2.5) else 0.0      # A small piece of tread would go on trembling
 	q.vel = v; q.spin = w.limit_length(22.0); q.turn = b.orthonormalized(); q.mid = mid; q.n.transform = Transform3D(q.turn, mid - q.turn * (q.box as AABB).get_center())
