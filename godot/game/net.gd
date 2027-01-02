@@ -282,7 +282,12 @@ func _gone(p: Dictionary) -> void:
 		if grid.filter(func(g: Dictionary) -> bool: return not g.get("gone", false)).size() > int(cfg.cars): grid[i].gone = true      # There are enough karts without it
 		dl.share({grid = grid}); return
 
-## A player who takes over a room in which others race can't go on with a race that they never saw.
+## Whoever isn't in the race can't run it, so someone who is becomes the host. False when nobody is.
+func _hand_on() -> bool:
+	for p: Dictionary in here(): if not p.isMe and not p.away and int(p.get("s", 1)) == 0 and int(p.get("r", 0)) == int(dl.shared.run): dl.make_host(p.id); return true
+	return false
+
+## Someone who waits in the room can become the host while others race. Without anyone left in it, the race is over.
 func _host_changed() -> void:
 	if on:
 		_pings.clear(); _ping_in = 0.0
@@ -291,7 +296,7 @@ func _host_changed() -> void:
 			_off_to = _off
 			if racing:
 				for r in race.racers: if _is_computer(r.id) and r.who == Racer.REMOTE and not r.out: _drive_for(r, "")
-			elif busy(): dl.share({over = int(dl.shared.run), next = now() + 3000.0})
+			elif busy() and not _hand_on(): dl.share({over = int(dl.shared.run), next = now() + 3000.0})
 		elif racing:
 			for r in race.racers: if r.who == Racer.COMPUTER: r.who = Racer.REMOTE; r.ai = null; _far[r] = FarKart.new(r, race.track, pack(r, now()), now())
 	changed.emit()
@@ -331,7 +336,9 @@ func over() -> void:
 	if host(): dl.share({ends = [run, race.racers.map(func(r: Racer) -> Array: return [roundi(r.time * 1000), r.penalty, roundi(r.best_lap * 1000), int(r.out)])], over = run, line = race.order.map(func(r: Racer) -> String: return r.id) if race.session else [], next = now() + (TO_GRID if race.session else (BREAK if open_to_all else 0.0))})
 	_over = run; race_over.emit()
 
-func done() -> void: racing = false; dl.set_mine({s = 1})
+func done() -> void:
+	racing = false; dl.set_mine({s = 1})
+	if host() and busy(): _hand_on()
 
 ## Runs all the time while in a room.
 func _physics_process(delta: float) -> void: duty(delta)

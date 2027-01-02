@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path godot -s test/net/rooms.gd -- <public|full|many|late|loading|qualifying|damage|safety|rain|alone|wreck|drop|finish|away|sleep|host|friends|cheat|late_cheat|shortcut>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
+## godot --headless --path godot -s test/net/rooms.gd -- <public|full|many|late|loading|qualifying|damage|safety|rain|alone|wreck|drop|finish|away|sleep|host|lobby|friends|cheat|late_cheat|shortcut>: everything that can happen in a room, one story at a time. Prints FAIL for what isn't as it should be.
 const DT := 1.0 / 60
 var room := FakeRoom.new()
 var ps: Array[TestPlayer] = []
@@ -142,6 +142,13 @@ func friends() -> void:
 	b.net.leave(); ps.erase(b); run(2.0); check(a.race.racers.any(func(r: Racer) -> bool: return r.out and r.name == "Ben"), "Ben leaves for good: the kart is gone"); check(a.race.order.back().name == "Ben", "and last")
 	var t := run(230.0, func() -> bool: return c.race.phase == Race.OVER and a.race.phase == Race.OVER); check(a.race.phase == Race.OVER and c.race.phase == Race.OVER, "over after %.0f s more: %s" % [t, a.race.order.map(func(r: Racer) -> String: return r.name)]); run(20.0); check(not a.net.busy(), "the next one waits for the host")
 	c.link.leave(); check(taken == [c] and not c.net.on, "the game hears when the site takes Cat out, and not when Ben left by himself")
+
+func lobby() -> void:      # The host goes while the next in line waits in the room: the race goes on for who is in it
+	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(false); run(1.0); b.net.enter("FAKES"); run(0.5); c.net.enter("FAKES"); run(2.0)
+	a.net.set_cfg({laps = 3, long = false, level = 1, damage = true, cars = 6}); run(0.5); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c)); run(5.0)
+	b.in_race = false; b.net.done(); run(2.0); a.link.close(); ps.erase(a); run(8.0)
+	check(c.net.host() and not b.net.host(), "Cat races, so Cat is the host and not Ben"); check(c.net.busy() and racing(c), "and the race goes on")
+	var bots := c.race.racers.filter(func(r: Racer) -> bool: return r.id.begins_with("c")); check(not bots.is_empty() and bots.all(func(r: Racer) -> bool: return r.who == Racer.COMPUTER), "with Cat driving the computer karts")
 
 func cheat() -> void:
 	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(true); run(1.0); b.net.open(true); c.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c)); run(10.0)

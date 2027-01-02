@@ -47,6 +47,7 @@ func take(id: String, m: Dictionary) -> void:
 			var to: Array = members.keys().filter(func(k: String) -> bool: return k != id) if m.to == null else [m.to].map(func(x: String) -> String: return host if x == "host" else x)
 			for k: String in to: if members.has(k) and not members[k].away: members[k].link.down({t = "say", n = m.n, d = m.d, id = id})
 		"kick": if id == host: var l: FakeLink = members[m.id].link; gone(m.id, "removed"); l.down({t = "over", why = "removed"})
+		"host": if id == host and members.has(m.id) and not members[m.id].away: host = m.id; tell({t = "host", id = host})
 		"public": if id == host: about = m.d
 		"bye": gone(id, "left")
 

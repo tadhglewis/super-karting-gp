@@ -76,6 +76,7 @@ func share(values: Dictionary) -> void:
 	for k: String in v: shared[k] = v[k]; up({t = "state", k = k, v = v[k]})
 	share_changed.emit(v)
 func send(name: String, data: Variant = null, to: Variant = null) -> void: up({t = "say", n = name, d = data, to = to})
+func make_host(who: String) -> void: up({t = "host", id = who})
 func kick(who: String) -> void: up({t = "kick", id = who})
 func leave() -> void: up({t = "bye"}); _open = false; _line += 1; room.links.erase(self); players = []; ended.emit("left")
 func flush() -> void:

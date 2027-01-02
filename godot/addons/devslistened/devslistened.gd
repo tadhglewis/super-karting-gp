@@ -39,7 +39,7 @@ signal ended(why: String)
 
 ## Which add-on this is. A game's studio page on Devs Listened says when there is a newer one.
 ## What the calls do is in the SDK that every game loads from the site, so this file rarely changes.
-const VERSION := 4
+const VERSION := 5
 
 ## A player's own fields, which set_mine can't write over.
 const OWN := ["id", "name", "role", "away", "isMe", "isHost"]
@@ -75,15 +75,14 @@ func available() -> bool:
 ## Where the save is outside a browser, such as in the Godot editor.
 const SAVE_FILE := "user://devslistened-save.json"
 
-## The player's save, or null for a new player. Call it once, when the game starts, and wait for it. before is what the
-## game saved on this device before it used this, and only counts the first time.
+## The player's save, or null for a new player. Call it once, when the game starts, and wait for it.
 ##     var save: Variant = await DevsListened.load_save()
-func load_save(options := {}) -> Variant:
+func load_save() -> Variant:
 	if not available():
-		return JSON.parse_string(FileAccess.get_file_as_string(SAVE_FILE)) if FileAccess.file_exists(SAVE_FILE) else options.get("before")
+		return JSON.parse_string(FileAccess.get_file_as_string(SAVE_FILE)) if FileAccess.file_exists(SAVE_FILE) else null
 	_start()
 	# The answer never comes before this function waits for it, as the SDK always takes a moment.
-	_run("loadSave", [options])
+	_run("loadSave")
 	return await _loaded
 
 ## Keeps this as the player's save, in place of the one before: everything at once, without settings that suit one device.
@@ -189,6 +188,10 @@ func predicted_things() -> Dictionary:
 ## The time in milliseconds, the same for everyone. Share when something ends, not how long is left.
 func now() -> float:
 	return Time.get_unix_time_from_system() * 1000.0 + _ahead
+
+## Lets someone else be the host, such as a player who is still racing. Only the host can.
+func make_host(id: String) -> void:
+	_run("makeHost", [id])
 
 ## Removes a player for good. Only the host can.
 func kick(id: String) -> void:
