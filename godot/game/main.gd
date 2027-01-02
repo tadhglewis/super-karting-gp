@@ -210,7 +210,7 @@ func _edges() -> Vector4:
 func _wire() -> void:
 	controls.pressed.connect(_pressed); controls.used.connect(func(_d: int) -> void: _window()); race.said.connect(_heard); race.hit.connect(_hit); race.lamp.connect(func(_on: int) -> void: sound.shot("beep", 0.55, 0.8)); race.lap_done.connect(_lap); race.ended.connect(func() -> void: if net.on: net.over() elif state == "result": _result_again())
 	sound.speaking.connect(func(t: String, secs: float) -> void: hud.said = t; hud.said_for = secs); menu.picked.connect(_picked)
-	net.changed.connect(_net_changed); net.problem.connect(_problem); net.race_on.connect(_net_race); net.news.connect(func(what: String, more: String) -> void: if state in ["race", "paused"]: hud.tell(what, more, 0, 3.0))
+	net.changed.connect(_net_changed); net.problem.connect(_problem); net.taken.connect(home); net.race_on.connect(_net_race); net.news.connect(func(what: String, more: String) -> void: if state in ["race", "paused"]: hud.tell(what, more, 0, 3.0))
 	net.race_over.connect(func() -> void: if state == "result": _result_again() elif state == "paused": _resume())
 	if OS.has_feature("web"): _sheet_tell = JavaScriptBridge.create_callback(func(a: Array) -> void: _sheet(str(a[0]))); JavaScriptBridge.eval("window.Sheet&&(window.kartSheet=0)"); var s := JavaScriptBridge.get_interface("Sheet"); if s: s.listen(_sheet_tell)
 
@@ -412,6 +412,8 @@ func _help_page() -> void:
 
 func _wait_page(t: String) -> void: menu.show_page("wait", "ONE MOMENT", t); menu.row("BACK", func() -> void: net.leave(); home()); menu.focus()
 
+## The code can change while the page is open: with friends from the site it becomes that of their party.
+func _room_title() -> String: return "RACE ONLINE" if net.open_to_all else "ROOM  " + net.code()
 func _room_says() -> String:
 	var wait := net.loading().map(func(p: Dictionary) -> String: return "you" if p.isMe else str(p.name))
 	if net.starts_by > 0.0 and wait: return "Starts as soon as %s got %s ready." % [" and ".join(wait) + (" have" if wait.size() > 1 or wait[0] == "you" else " has"), Track.ALL.get(str(net.cfg.track), "the track")]
@@ -423,7 +425,7 @@ var _bot_speed: Menu.Item
 const GRIDS := [0, 4, 6, 8, 12, 16, 20]
 func _room_page() -> void:
 	var mine: bool = net.host() and not net.open_to_all and not net.lined_up(); var c := net.cfg.duplicate(); var kind := 1 if c.long else 0; var full := int(c.cars)
-	menu.slim = not mine; menu.show_page("room", "RACE ONLINE" if net.open_to_all else "ROOM  " + net.code(), _room_says())
+	menu.slim = not mine; menu.show_page("room", _room_title(), _room_says())
 	if mine and not net.busy(): menu.act("START THE RACE", func() -> void: net.start(); _room_track(), true)
 	elif not net.open_to_all and not net.busy() and not net.lined_up(): menu.words("Waiting for the host to start.", Hud.YELLOW, 18.0)
 	menu.act("SEND THE LINK", func() -> void: JavaScriptBridge.eval("Sheet.share(%s,%s)" % [JSON.stringify(net.code()), JSON.stringify(net.dl.link)]))
@@ -631,7 +633,7 @@ func _process(delta: float) -> void:
 	if state in ["loading", "moving"]: return
 	if _tests and Engine.get_process_frames() % 10 == 0: _debug()
 	if "quick" in _debug_word and race.me and race.time > 50.0: _debug_word = "watched"; race.me.sim.hurt(Vector3(1, 0, 0.1), 7.0)
-	if net.on and state == "menu" and menu.page == "room": menu._sub.text = _room_says()
+	if net.on and state == "menu" and menu.page == "room": menu._title.text = _room_title(); menu._sub.text = _room_says()
 	if net.on and state == "result" and is_instance_valid(_next): _next.visible = net.open_to_all or net.lined_up(); _next.text = _room_says()
 	if state == "replay": replay.frame(delta); return
 	if state == "menu" and menu.page == "home" and _others(): _count_people(delta)

@@ -138,8 +138,10 @@ func friends() -> void:
 	var a := player("Ada"); var b := player("Ben"); a.net.open(false); run(1.0); b.net.enter("FAKES"); run(2.0); check(not a.net.busy(), "friends wait in the room"); a.net.set_cfg({laps = 3, long = false, level = 1, damage = true, cars = 0}); run(0.5); a.net.start(); run(15.0, func() -> bool: return racing(a) and racing(b)); check(a.race.racers.size() == 2, "only the two of them"); run(15.0)
 	var c := player("Cat"); c.net.enter("FAKES"); run(4.0); check(racing(c) and a.race.racers.size() == 3 and b.race.racers.size() == 3, "a third one joins from the pits"); run(20.0); check(a.of("Cat") and a.of("Cat").sim.pos.distance_to(c.race.me.sim.pos) < 1.0 and c.race.me.pit == Racer.TRACK and c.race.me.done > 0.0, "and is on the track, %.0f m" % c.race.me.done)
 	b.link.drop(7.0); run(6.0); check(not "Ben" in grid_ids() and not a.race.racers.any(func(r: Racer) -> bool: return r.out), "Ben drops out: a computer keeps the kart going"); run(4.0); check(a.of("Ben") != null, "and gives it back")
+	var taken := []; for p: TestPlayer in [b, c]: p.net.taken.connect(func() -> void: taken.append(p))
 	b.net.leave(); ps.erase(b); run(2.0); check(a.race.racers.any(func(r: Racer) -> bool: return r.out and r.name == "Ben"), "Ben leaves for good: the kart is gone"); check(a.race.order.back().name == "Ben", "and last")
 	var t := run(230.0, func() -> bool: return c.race.phase == Race.OVER and a.race.phase == Race.OVER); check(a.race.phase == Race.OVER and c.race.phase == Race.OVER, "over after %.0f s more: %s" % [t, a.race.order.map(func(r: Racer) -> String: return r.name)]); run(20.0); check(not a.net.busy(), "the next one waits for the host")
+	c.link.leave(); check(taken == [c] and not c.net.on, "the game hears when the site takes Cat out, and not when Ben left by himself")
 
 func cheat() -> void:
 	var a := player("Ada"); var b := player("Ben"); var c := player("Cat"); a.net.open(true); run(1.0); b.net.open(true); c.net.open(true); run(15.0, func() -> bool: return racing(a) and racing(b) and racing(c)); run(10.0)

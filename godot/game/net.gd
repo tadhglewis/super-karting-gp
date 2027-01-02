@@ -11,6 +11,7 @@ extends Node
 
 signal changed                       ## Who is here, or what the host chose
 signal problem(why: String)
+signal taken                         ## The site took us out of the room, such as when the friends we are with go to another one
 signal race_on(grid: Array, late: bool)
 signal race_over
 signal news(what: String, more: String)
@@ -77,7 +78,9 @@ func _ready() -> void:
 	if dl == null: dl = Site.rooms()
 	dl.opened.connect(_opened)
 	dl.ended.connect(func(why: String) -> void:
-		on = false; racing = false; if why != "left": problem.emit(why))
+		var was := on; on = false; racing = false
+		if why != "left": problem.emit(why)
+		elif was: taken.emit())
 	dl.player_joined.connect(func(_p: Dictionary) -> void: changed.emit())
 	dl.player_left.connect(func(p: Dictionary, _w: String) -> void: _gone(p); changed.emit())
 	dl.host_changed.connect(_host_changed)
