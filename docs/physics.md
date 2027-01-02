@@ -8,6 +8,8 @@ A kart has no springs or dampers. The tyres give a few millimetres and the steel
 ## Kerbs
 The inner half is nearly flat: riding it costs no speed and makes the corner wider. The outer half rises 2 cm to a hump that lifts the wheels, has less grip and turns the kart by about 12 degrees at 80 km/h with steering help, for 1 m/s. `test/kerb.gd` measures this. What you hear and feel grows with speed.
 
+A kart corners so hard that the smallest push from a kerb can tip it: at 2.4 g it is nearly on two wheels already, and without help it would be over in 0.2 seconds. Changed for fun: from 6 degrees of lean the tyres hold less and the driver leans out against it, so it takes more than half a second. Steer to the side it falls to, and it comes back down. Keep turning, and it can still go over.
+
 ## The sound of the engine
 A single-cylinder two-stroke fires once a turn, so the note is the revs divided by 60: 225 Hz at 13,500. `tools/sounds.py` computes the pressure waves in a tuned pipe and hits that note within 1 Hz. A [study of racing and rental karts](https://mdpi.com/2624-599X/6/4/64) finds that racing karts are only 3 to 4 dB louder at low pitches but about 20 dB louder at middle and high ones; ours has half of what you hear between 1 and 5 kHz. The [FIA limit](https://www.fia.com/news/noise-limitation-and-control-karting-directions-use) for a passing kart is 108 dB, far more than a game can or should play.
 

@@ -16,6 +16,7 @@ one feud test/feud.gd &
 one wear test/wear.gd &
 one sky test/sky.gd &
 one heat test/heat.gd &
+one flip test/flip.gd &
 for k in friends host drop finish many; do one "room-$k" test/net/rooms.gd -- $k & done; wait
 for k in public sleep alone away cheat late_cheat shortcut; do one "room-$k" test/net/rooms.gd -- $k & done; one bump test/net/bump.gd -- behind & one after test/net/after.gd -- 55 18 8 0.5 side & one smooth test/net/smooth.gd & one walls test/net/walls.gd & one look test/net/look.gd & one fight test/net/fight.gd -- 100 55 8 stop & one pause test/pause.gd & wait
 grep -q "cost" "$o/race" || echo "FAIL  the race did not end" >> "$o/race"; if grep -H "FAIL\|SCRIPT ERROR\|Parse Error" "$o"/*; then echo "Everything they said is in $o"; exit 1; fi

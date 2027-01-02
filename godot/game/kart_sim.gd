@@ -176,6 +176,8 @@ func _pick(delta: float) -> void:
 		if not low and _braked > 0.26: low = too_high()      # First the foot, then the hand
 		if low and shift(-1): _wait = 0.13
 static func height() -> float: return 0.235
+const TIPS := 0.10         ## From this lean to the road on, about 6 degrees, the kart is up on two wheels. A kerb alone gives 2
+const LEANS_OUT := 12.0    ## How much the driver, leaning out against it, slows it down, 1/s
 const SAG := 0.028         ## How far a burst tyre drops the kart
 
 func reset(p: Vector3, heading: float) -> void:
@@ -276,9 +278,14 @@ func advance(delta: float, steps: int) -> void:
 				_: s *= 1.0 - 0.30 * film; pull += 40.0 * film
 			water = maxf(water, film)
 		mu[i] = (1.98 if i < 2 else 2.30) * s * _soft[i] * (1.0 if i < 2 else 1.0 - 0.24 * hang)
-	if gears and absf(basis.x.y) > 0.05: var edge := 1.0 - clampf((absf(basis.x.y) - 0.05) * 3.0, 0.0, 0.5); for i in 4: mu[i] *= edge      # A tyre on its edge holds less, so it comes down again instead of rolling over
-	_shed(delta); mu[0] *= _nose_grip; mu[1] *= _nose_grip; pull += _scrape
 	var up := track.normal(pos.x, pos.z)
+	if gears and absf(basis.x.y) > 0.05: var edge := 1.0 - clampf((absf(basis.x.y) - 0.05) * 3.0, 0.0, 0.5); for i in 4: mu[i] *= edge      # A tyre on its edge holds less, so it comes down again instead of rolling over
+	# The kart without gears may go over, but slowly enough to catch: up on two wheels the tyres hold less, and less still once you steer to the side it falls to
+	var tips := basis.x.dot(up); var tipping := not gears and absf(tips) > TIPS
+	if tipping:
+		var back := clampf(steer * signf(tips) * 4.0 + 0.5, 0.0, 1.0); var edge := 1.0 - clampf((absf(tips) - TIPS) * (1.0 + 2.0 * back), 0.0, 0.4 + 0.3 * back)
+		for i in 4: mu[i] *= edge
+	_shed(delta); mu[0] *= _nose_grip; mu[1] *= _nose_grip; pull += _scrape
 	var lock := 0.40 + 0.02 * (caster - 14.0) * 0.0
 	var aim := steer * lock + steering * steering_side * 0.05 + _drags
 	var jack := 0.128 * sin(deg_to_rad(caster)) * (1.0 - 0.75 * frame)
@@ -391,6 +398,7 @@ func advance(delta: float, steps: int) -> void:
 		# Turn in the kart's own axes, where the inertia is
 		var local := Vector3(turn.dot(right), turn.dot(top), turn.dot(-ahead)) * iv
 		spin += (right * local.x + top * local.y - ahead * local.z) * dt; spin *= 1.0 - 0.25 * dt
+		if tipping: spin -= ahead * (spin.dot(ahead) * LEANS_OUT * dt)
 		if calm > 0.0 and v2 > 1.5 and up.y > 0.5 and not is_nan(goal) and hang <= 0.0: spin.y += clampf((goal - spin.y) * 22.0, -60.0, 60.0) * calm * dt
 		elif calm > 0.0 and v2 > 3.0 and up.y > 0.5:
 			var ask := clampf(tan(angle) / (A + B) * v2 / (1.0 + v2 * v2 * 0.0016), -23.0 / v2, 23.0 / v2); 
